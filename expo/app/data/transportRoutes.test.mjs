@@ -443,7 +443,7 @@ test('statistics model maps the overview payload into shared statistics models',
         movie: { completed: 2, total: 2, total_minutes: 300, average_score: null, has_score: false },
       },
       history_highlights: {
-        first_play: { title: 'Dune', media_type: 'movie', image: 'https://example.com/dune.jpg', played_at: '2026-01-05T20:00:00Z', item: { media_id: '603', source: 'tmdb', media_type: 'movie', title: 'Dune' } },
+        first_play: { title: 'Dune', media_type: 'movie', image: 'https://example.com/dune.jpg', played_at: new Date(2026, 0, 5, 20).toISOString(), item: { media_id: '603', source: 'tmdb', media_type: 'movie', title: 'Dune' } },
         last_play: null,
         today_card: {},
       },
