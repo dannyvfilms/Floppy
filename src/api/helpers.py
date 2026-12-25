@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from http import HTTPStatus as HTTP  # noqa: N814
 
-from django.db.models import Count, OuterRef, Subquery, prefetch_related_objects
+from django.db.models import Count, OuterRef, Q, Subquery, prefetch_related_objects
 from django.utils.dateparse import parse_date
 from django.utils.timezone import localdate
 from rest_framework.response import Response
@@ -22,12 +22,14 @@ from app.models import (
     Episode,
     Game,
     Item,
+    ItemProviderLink,
     ItemTag,
     Manga,
     MediaTypes,
     Movie,
     ReviewVisibility,
     Season,
+    Sources,
 )
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
@@ -53,7 +55,7 @@ def body_too_large_response(request, file_limit_bytes, message):
     base64 body is 4/3 of the file, plus a margin for the other JSON fields.
     """
     try:
-        declared = int(request.META.get("CONTENT_LENGTH") or 0)
+        declared = int(request.headers.get("content-length") or 0)
     except ValueError:
         declared = 0
     if declared > file_limit_bytes * 4 // 3 + BODY_SLACK_BYTES:
@@ -95,12 +97,34 @@ def resolve_episode_coordinate_for_request(
         )
     return coordinate, None
 
+
 MEDIA_MODIFIABLE_FIELDS = {
     MediaTypes.MOVIE.value: {
-        "score", "status", "start_date", "end_date", "notes", "entry_source", "review_visibility", "review_contains_spoilers",
+        "score",
+        "status",
+        "start_date",
+        "end_date",
+        "notes",
+        "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
-    MediaTypes.TV.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
-    MediaTypes.SEASON.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
+    MediaTypes.TV.value: {
+        "score",
+        "status",
+        "notes",
+        "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
+    },
+    MediaTypes.SEASON.value: {
+        "score",
+        "status",
+        "notes",
+        "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
+    },
     MediaTypes.EPISODE.value: {"end_date", "entry_source"},
     MediaTypes.ANIME.value: {
         "score",
@@ -281,7 +305,8 @@ def build_lists_by_item_id(user, objects):
     seen_item_ids = set()
     for obj in objects:
         item = (
-            obj if isinstance(obj, Item)
+            obj
+            if isinstance(obj, Item)
             else getattr(obj, "list_display_item", None) or getattr(obj, "item", None)
         )
         if item is None or item.id in seen_item_ids:
@@ -357,8 +382,7 @@ def get_media_type_availability(user, media_type):
     message = None
     if not enabled:
         message = (
-            f"{media_type.capitalize()} tracking is disabled in your account "
-            "settings."
+            f"{media_type.capitalize()} tracking is disabled in your account settings."
         )
         alt = _ALTERNATE_LIBRARY_TYPE.get(media_type)
         if alt and getattr(user, f"{alt}_enabled", True):
@@ -660,7 +684,9 @@ def paginate_list_items(request, user, user_list):
     linked = linked_item_groups(items, user)
     if linked:
         _attach_media_with_aggregation(
-            [item for item in items if item.pk in linked], user, linked_groups=linked,
+            [item for item in items if item.pk in linked],
+            user,
+            linked_groups=linked,
         )
     media_objects = []
     prefetch_groups = {}
@@ -968,7 +994,10 @@ def validate_body(body, media_type):
             return filtered_body, error
 
     if "status" in filtered_body:
-        if media_type == MediaTypes.COMIC_ISSUE.value and filtered_body["status"] in (None, ""):
+        if media_type == MediaTypes.COMIC_ISSUE.value and filtered_body["status"] in (
+            None,
+            "",
+        ):
             # ComicissueForm permits an explicitly statusless issue.
             filtered_body["status"] = None
         else:
@@ -1195,6 +1224,61 @@ def get_tracked_season(
     if library_media_type:
         seasons = seasons.filter(item__library_media_type=library_media_type)
     return seasons.order_by("id").first()
+
+
+def get_tracked_season_by_provider_alias(
+    user,
+    media_id,
+    source,
+    season_number,
+    library_media_type=None,
+):
+    """Return one tracked season matched through a provider alias, if unique."""
+    if source not in (Sources.TMDB.value, Sources.TVDB.value):
+        return None
+
+    external_key = f"{source}_id"
+    show_item_ids = set(
+        Item.objects.filter(
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+            **{f"provider_external_ids__{external_key}": str(media_id)},
+        ).values_list("pk", flat=True)
+    )
+    show_item_ids.update(
+        ItemProviderLink.objects.filter(
+            provider=source,
+            provider_media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+            provider_media_id=str(media_id),
+        ).values_list("item_id", flat=True)
+    )
+    season_item_ids = set(
+        ItemProviderLink.objects.filter(
+            provider=source,
+            provider_media_type=MediaTypes.SEASON.value,
+            provider_media_id=str(media_id),
+            season_number=season_number,
+        ).values_list("item_id", flat=True)
+    )
+    season_item_ids.update(
+        Item.objects.filter(
+            media_type=MediaTypes.SEASON.value,
+            season_number=season_number,
+            **{f"provider_external_ids__{external_key}": str(media_id)},
+        ).values_list("pk", flat=True)
+    )
+    if not show_item_ids and not season_item_ids:
+        return None
+
+    seasons = Season.objects.filter(
+        user=user,
+        item__media_type=MediaTypes.SEASON.value,
+        item__season_number=season_number,
+        item__episode_number=None,
+    ).filter(Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids))
+    if library_media_type:
+        seasons = seasons.filter(item__library_media_type=library_media_type)
+    matches = list(seasons.order_by("id").distinct()[:2])
+    return matches[0] if len(matches) == 1 else None
 
 
 def validate_episode_score(raw_score):

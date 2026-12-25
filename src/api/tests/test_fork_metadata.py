@@ -26,59 +26,100 @@ class EpisodeRuntimeTests(FloppyApiTestCase):
 
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": 42})
     def test_resolves_and_persists_existing_episode(self, provider):
-        item = Item.objects.create(media_id="runtime-show", source="tmdb", media_type="episode",
-                                   season_number=9, episode_number=11, title="Episode")
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        item = Item.objects.create(
+            media_id="runtime-show",
+            source="tmdb",
+            media_type="episode",
+            season_number=9,
+            episode_number=11,
+            title="Episode",
+        )
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertEqual(response.json()["runtime_minutes"], 42)
         item.refresh_from_db()
         self.assertEqual(item.runtime_minutes, 42)
-        self.call_api("post", "api_media_episode_runtime",
-                      args=("tv", "tmdb", "runtime-show", 9, 11),
-                      payload={}, headers=self.auth_headers)
+        self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         provider.assert_called_once()
 
     @patch("app.providers.services.get_media_metadata", return_value={})
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
     def test_untracked_missing_runtime_is_safe(self, provider, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "unknown-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "unknown-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertIsNone(response.json()["runtime_minutes"])
         self.assertFalse(Item.objects.filter(media_id="unknown-show").exists())
         provider.assert_called_once()
 
-    @patch("app.providers.services.get_media_metadata", return_value={
-        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
-    })
+    @patch(
+        "app.providers.services.get_media_metadata",
+        return_value={
+            "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+        },
+    )
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
     def test_uses_episode_runtime_from_season(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertEqual(response.json()["runtime_minutes"], 75)
 
     @patch("app.providers.services.get_media_metadata", return_value={})
-    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "unavailable"))
+    @patch(
+        "app.providers.tmdb.episode",
+        side_effect=ProviderAPIError("tmdb", "unavailable"),
+    )
     def test_provider_failure_keeps_runtime_unknown(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertIsNone(response.json()["runtime_minutes"])
 
-    @patch("app.providers.services.get_media_metadata", return_value={
-        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
-    })
-    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found"))
+    @patch(
+        "app.providers.services.get_media_metadata",
+        return_value={
+            "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+        },
+    )
+    @patch(
+        "app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found")
+    )
     def test_episode_lookup_failure_falls_back_to_season(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.json()["runtime_minutes"], 75)
 
 
@@ -214,20 +255,39 @@ class MediaMetadataReadTests(FloppyApiTestCase):
 
     def test_tv_runtime_reuses_stored_episode_total_without_provider_fetch(self):
         """Both tracked and untracked detail reads use the web runtime property."""
-        item = Item.objects.create(source="tmdb", media_type="tv", media_id="runtime-metadata", title="Runtime show")
+        item = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="runtime-metadata",
+            title="Runtime show",
+        )
         for number, minutes in ((1, 30), (2, 45)):
             Item.objects.create(
-                source="tmdb", media_type="episode", media_id=item.media_id, title=f"Episode {number}",
-                season_number=1, episode_number=number, runtime_minutes=minutes,
-                release_datetime=datetime.datetime(2020, 1, number, tzinfo=datetime.UTC),
+                source="tmdb",
+                media_type="episode",
+                media_id=item.media_id,
+                title=f"Episode {number}",
+                season_number=1,
+                episode_number=number,
+                runtime_minutes=minutes,
+                release_datetime=datetime.datetime(
+                    2020, 1, number, tzinfo=datetime.UTC
+                ),
             )
         self.client.force_login(self.user1)
-        with patch("app.providers.services.get_media_metadata", side_effect=AssertionError("must not fetch")):
-            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=AssertionError("must not fetch"),
+        ):
+            response = self.client.get(
+                f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/"
+            )
             self.assertEqual(response.status_code, HTTP.OK, response.content)
             self.assertEqual(response.json()["total_runtime"], "1h 15min")
             TV.objects.create(user=self.user1, item=item, status="Planning")
-            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+            response = self.client.get(
+                f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/"
+            )
             self.assertEqual(response.status_code, HTTP.OK, response.content)
             self.assertEqual(response.json()["total_runtime"], "1h 15min")
 
@@ -436,8 +496,7 @@ class EpisodeScoreTests(FloppyApiTestCase):
                 "title": "Show",
                 "image": "https://example.com/show.jpg",
                 "episodes": [
-                    {"episode_number": episode_number}
-                    for episode_number in (1, 2, 3)
+                    {"episode_number": episode_number} for episode_number in (1, 2, 3)
                 ],
             },
         )
@@ -484,22 +543,36 @@ class EpisodeScoreTests(FloppyApiTestCase):
     def test_score_honours_library_bucket(self):
         """A score aimed at the anime bucket must not land on the default season (#1873, B09)."""
         show = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.TV.value, title="Bucket Show", image="",
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Bucket Show",
+            image="",
         )
         season_item = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.SEASON.value, title="Bucket Show", image="",
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Bucket Show",
+            image="",
             season_number=1,
         )
         episode_item = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.EPISODE.value, title="Bucket Show", image="",
-            season_number=1, episode_number=1,
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Bucket Show",
+            image="",
+            season_number=1,
+            episode_number=1,
         )
-        tv = TV.objects.create(item=show, user=self.user1, status=Status.IN_PROGRESS.value)
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
         season = Season.objects.create(
-            item=season_item, user=self.user1, related_tv=tv,
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
             status=Status.IN_PROGRESS.value,
         )
         episode = Episode.objects.create(item=episode_item, related_season=season)
@@ -554,7 +627,6 @@ class EpisodeScoreTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.NOT_FOUND)
 
-
     def _score_untracked(self, payload):
         return self.call_api(
             "patch",
@@ -593,6 +665,68 @@ class EpisodeScoreTests(FloppyApiTestCase):
         self.assertEqual(season.progress, 0)
         self.assertEqual(season.completed_episode_count, 0)
 
+    def test_archived_season_is_reactivated_for_a_new_rating_without_resurrecting_history(
+        self,
+    ):
+        show = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Archived show",
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Archived show",
+        )
+        season = Season.all_objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+            order_archived=True,
+        )
+        episode_item = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Archived episode",
+        )
+        old_play = Episode.all_objects.create(
+            item=episode_item,
+            related_season=season,
+            end_date=datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
+            order_archived=True,
+        )
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Archived show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/1": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self._score_untracked({"score": 7.0})
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.assertTrue(Season.objects.filter(pk=season.pk).exists())
+        old_play.refresh_from_db()
+        self.assertTrue(old_play.order_archived)
+        self.assertEqual(str(old_play.score), "7.0")
+        rating = self._rating_rows().filter(order_archived=False).get()
+        self.assertEqual(rating.related_season_id, season.pk)
+        self.assertEqual(str(rating.score), "7.0")
+        self.assertTrue(rating.rating_only)
+
     def test_unplayed_episode_of_tracked_season_is_rated(self):
         """A tracked season with no play of the episode takes a rating-only row."""
         Episode.objects.filter(
@@ -604,6 +738,60 @@ class EpisodeScoreTests(FloppyApiTestCase):
         (row,) = self._rating_rows("1001").filter(item__episode_number=3)
         self.assertTrue(row.rating_only)
         self.assertEqual(str(row.score), "5.0")
+
+    def test_tmdb_alias_updates_existing_tvdb_season(self):
+        """A provider alias must not create a second tracked season."""
+        show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Alias Show",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Alias Show",
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Alias Episode",
+            provider_episode_id="10862517",
+        )
+        episode = Episode.objects.create(item=episode_item, related_season=season)
+
+        response = self.call_api(
+            "patch",
+            "api_media_episode_score",
+            args=("tv", "tmdb", "259140", 2, 1),
+            payload={"score": 7},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
 
     def test_clearing_a_rating_only_row_removes_it(self):
         """Clearing the score of an unwatched episode deletes the row."""
