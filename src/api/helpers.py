@@ -1226,6 +1226,221 @@ def get_tracked_season(
     return seasons.order_by("id").first()
 
 
+class AmbiguousSeasonError(Exception):
+    """Raised when provider identities match multiple tracked seasons."""
+
+
+def _show_item_ids(media_id, source):
+    external_key = f"{source}_id"
+    show_item_ids = set(
+        Item.objects.filter(
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+            **{f"provider_external_ids__{external_key}": str(media_id)},
+        ).values_list("pk", flat=True)
+    )
+    show_item_ids.update(
+        ItemProviderLink.objects.filter(
+            provider=source,
+            provider_media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+            provider_media_id=str(media_id),
+        ).values_list("item_id", flat=True)
+    )
+    show_item_ids.update(
+        Item.objects.filter(
+            source=source,
+            media_id=str(media_id),
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+        ).values_list("pk", flat=True)
+    )
+    return show_item_ids
+
+
+def _season_item_ids(media_id, source, season_number):
+    external_key = f"{source}_id"
+    season_item_ids = set(
+        ItemProviderLink.objects.filter(
+            provider=source,
+            provider_media_type=MediaTypes.SEASON.value,
+            provider_media_id=str(media_id),
+            season_number=season_number,
+        ).values_list("item_id", flat=True)
+    )
+    season_item_ids.update(
+        Item.objects.filter(
+            media_type=MediaTypes.SEASON.value,
+            season_number=season_number,
+            **{f"provider_external_ids__{external_key}": str(media_id)},
+        ).values_list("pk", flat=True)
+    )
+    season_item_ids.update(
+        Item.objects.filter(
+            source=source,
+            media_id=str(media_id),
+            media_type=MediaTypes.SEASON.value,
+            season_number=season_number,
+        ).values_list("pk", flat=True)
+    )
+    return season_item_ids
+
+
+def _season_candidates(user, media_id, source, season_number, library_media_type):
+    show_item_ids = _show_item_ids(media_id, source)
+    season_item_ids = _season_item_ids(media_id, source, season_number)
+    if not show_item_ids and not season_item_ids:
+        return []
+    seasons = Season.all_objects.filter(
+        user=user,
+        item__media_type=MediaTypes.SEASON.value,
+        item__season_number=season_number,
+        item__episode_number=None,
+    ).filter(Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids))
+    if library_media_type:
+        seasons = seasons.filter(item__library_media_type=library_media_type)
+    return list(seasons.order_by("id").distinct())
+
+
+def _tracked_shows(user, media_id, source, library_media_type):
+    show_item_ids = _show_item_ids(media_id, source)
+    if not show_item_ids:
+        return []
+    shows = TV.objects.filter(user=user, item_id__in=show_item_ids).select_related(
+        "item"
+    )
+    if library_media_type:
+        shows = shows.filter(item__library_media_type=library_media_type)
+    return list(shows.order_by("id").distinct())
+
+
+def _watched_seasons(candidates):
+    active = [season for season in candidates if not season.order_archived]
+    if active:
+        candidates = active
+    watched_season_ids = set(
+        Episode.all_objects.filter(
+            related_season__in=candidates,
+            rating_only=False,
+            order_archived=False,
+        ).values_list("related_season_id", flat=True)
+    )
+    return [season for season in candidates if season.id in watched_season_ids]
+
+
+def _select_tracked_season(candidates, source, media_id):
+    if not candidates:
+        return None
+    watched = _watched_seasons(candidates)
+    if len(watched) == 1:
+        return watched[0]
+    if watched:
+        raise AmbiguousSeasonError
+    active = [season for season in candidates if not season.order_archived]
+    if active:
+        candidates = active
+    exact = [
+        season
+        for season in candidates
+        if season.item.source == source and str(season.item.media_id) == str(media_id)
+    ]
+    if len(exact) == 1:
+        return exact[0]
+    if len(candidates) == 1:
+        return candidates[0]
+    raise AmbiguousSeasonError
+
+
+def _select_tracked_show(shows):
+    if not shows:
+        return None
+    if len(shows) == 1:
+        return shows[0].item
+    watched_tv_ids = set(
+        Episode.all_objects.filter(
+            related_season__related_tv__in=shows,
+            order_archived=False,
+        ).values_list("related_season__related_tv_id", flat=True)
+    )
+    watched = [show for show in shows if show.id in watched_tv_ids]
+    if len(watched) == 1:
+        return watched[0].item
+    raise AmbiguousSeasonError
+
+
+def _verified_peer_identity(source, media_id):
+    from requests import RequestException
+
+    from app.providers import services, tmdb, tvdb
+
+    if source == Sources.TMDB.value:
+        peer_source = Sources.TVDB.value
+        resolver = tmdb.verified_tvdb_series_id
+    elif source == Sources.TVDB.value:
+        peer_source = Sources.TMDB.value
+        resolver = tvdb.series_tmdb_id
+    else:
+        return None
+    try:
+        peer_id = resolver(media_id)
+    except (services.ProviderAPIError, RequestException, ValueError):
+        return None
+    if peer_id in (None, ""):
+        return None
+    return peer_source, str(peer_id)
+
+
+def resolve_tracked_season_by_provider_alias(
+    user,
+    media_id,
+    source,
+    season_number,
+    library_media_type=None,
+):
+    """Return a tracked season and show for a provider identity."""
+    if source not in (Sources.TMDB.value, Sources.TVDB.value):
+        return None, None
+    candidates = _season_candidates(
+        user, media_id, source, season_number, library_media_type
+    )
+    watched = _watched_seasons(candidates)
+    if len(watched) == 1:
+        season = watched[0]
+        return season, season.related_tv.item
+    if watched:
+        raise AmbiguousSeasonError
+
+    peer = _verified_peer_identity(source, media_id)
+    peer_candidates = []
+    peer_shows = []
+    if peer is not None:
+        peer_source, peer_id = peer
+        peer_candidates = _season_candidates(
+            user, peer_id, peer_source, season_number, library_media_type
+        )
+        peer_watched = _watched_seasons(peer_candidates)
+        if len(peer_watched) == 1:
+            season = peer_watched[0]
+            return season, season.related_tv.item
+        if peer_watched:
+            raise AmbiguousSeasonError
+        if not candidates and peer_candidates:
+            season = _select_tracked_season(peer_candidates, peer_source, peer_id)
+            return season, season.related_tv.item if season is not None else None
+
+    if candidates:
+        season = _select_tracked_season(candidates, source, media_id)
+        return season, season.related_tv.item if season is not None else None
+
+    if peer is not None and not peer_candidates:
+        peer_source, peer_id = peer
+        peer_shows = _tracked_shows(user, peer_id, peer_source, library_media_type)
+
+    shows = {
+        show.item_id: show
+        for show in _tracked_shows(user, media_id, source, library_media_type)
+    }
+    shows.update({show.item_id: show for show in peer_shows})
+    return None, _select_tracked_show(list(shows.values()))
+
+
 def get_tracked_season_by_provider_alias(
     user,
     media_id,
@@ -1234,87 +1449,14 @@ def get_tracked_season_by_provider_alias(
     library_media_type=None,
 ):
     """Return a unique tracked season through an alias or direct identity."""
-    if source not in (Sources.TMDB.value, Sources.TVDB.value):
-        return None
-
-    external_key = f"{source}_id"
-    alias_show_item_ids = set(
-        Item.objects.filter(
-            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
-            **{f"provider_external_ids__{external_key}": str(media_id)},
-        ).values_list("pk", flat=True)
+    season, _show = resolve_tracked_season_by_provider_alias(
+        user,
+        media_id,
+        source,
+        season_number,
+        library_media_type,
     )
-    alias_show_item_ids.update(
-        ItemProviderLink.objects.filter(
-            provider=source,
-            provider_media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
-            provider_media_id=str(media_id),
-        ).values_list("item_id", flat=True)
-    )
-    alias_season_item_ids = set(
-        ItemProviderLink.objects.filter(
-            provider=source,
-            provider_media_type=MediaTypes.SEASON.value,
-            provider_media_id=str(media_id),
-            season_number=season_number,
-        ).values_list("item_id", flat=True)
-    )
-    alias_season_item_ids.update(
-        Item.objects.filter(
-            media_type=MediaTypes.SEASON.value,
-            season_number=season_number,
-            **{f"provider_external_ids__{external_key}": str(media_id)},
-        ).values_list("pk", flat=True)
-    )
-    direct_show_item_ids = set(
-        Item.objects.filter(
-            source=source,
-            media_id=str(media_id),
-            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
-        ).values_list("pk", flat=True)
-    )
-    direct_season_item_ids = set(
-        Item.objects.filter(
-            source=source,
-            media_id=str(media_id),
-            media_type=MediaTypes.SEASON.value,
-            season_number=season_number,
-        ).values_list("pk", flat=True)
-    )
-
-    def find_matches(show_item_ids, season_item_ids, *, archived):
-        if not show_item_ids and not season_item_ids:
-            return []
-        seasons = Season.all_objects.filter(
-            user=user,
-            item__media_type=MediaTypes.SEASON.value,
-            item__season_number=season_number,
-            item__episode_number=None,
-        ).filter(
-            Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids)
-        )
-        if library_media_type:
-            seasons = seasons.filter(item__library_media_type=library_media_type)
-        return list(
-            seasons.filter(order_archived=archived).order_by("id").distinct()[:2]
-        )
-
-    for archived in (False, True):
-        alias_matches = find_matches(
-            alias_show_item_ids, alias_season_item_ids, archived=archived
-        )
-        if len(alias_matches) == 1:
-            return alias_matches[0]
-        if alias_matches:
-            return None
-        direct_matches = find_matches(
-            direct_show_item_ids, direct_season_item_ids, archived=archived
-        )
-        if len(direct_matches) == 1:
-            return direct_matches[0]
-        if direct_matches:
-            return None
-    return None
+    return season
 
 
 def validate_episode_score(raw_score):
