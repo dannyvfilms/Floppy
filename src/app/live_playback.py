@@ -98,6 +98,7 @@ def close_resume_point_without_play(user_id: int, item_id: int) -> None:
 
     complete_playback_progress(user_id, item_id, event_at=event_at)
 
+
 # Types a manual Check-in can put on the card. Media servers only report movies
 # and episodes; these have no runtime to play against, so the card shows elapsed
 # time instead of progress.
@@ -393,6 +394,65 @@ def _identifiers_from_state(
         season_number if season_number is not None else state.get("season_number"),
         episode_number if episode_number is not None else state.get("episode_number"),
     )
+
+
+def _state_matches_item(state: dict | None, item: Item | None) -> bool:
+    if not state or item is None:
+        return False
+    if state.get("mapped_item_id") is not None:
+        return str(state["mapped_item_id"]) == str(item.pk)
+    if state.get("media_type") != item.media_type:
+        return False
+    if item.media_type == MediaTypes.EPISODE.value and (
+        _coerce_int(state.get("season_number")) != item.season_number
+        or _coerce_int(state.get("episode_number")) != item.episode_number
+    ):
+        return False
+    return (state.get("source") or Sources.TMDB.value) == item.source and str(
+        state.get("media_id") or ""
+    ) == str(item.media_id)
+
+
+def update_playback_position(
+    *,
+    user_id: int,
+    item: Item,
+    position_seconds: int,
+    duration_seconds: int | None = None,
+) -> bool:
+    """Move an existing real playback card without changing its session state."""
+    state = get_user_playback_state(user_id)
+    if (
+        not state
+        or state.get("checkin_token")
+        or state.get("status") not in (PLAYBACK_STATUS_PLAYING, PLAYBACK_STATUS_PAUSED)
+        or not _state_matches_item(state, item)
+    ):
+        return False
+
+    now_ts = _now_ts()
+    updated = dict(state)
+    updated.pop("estimated_progress_seconds", None)
+    updated.update(
+        {
+            "view_offset_seconds": max(0, int(position_seconds)),
+            "updated_at_ts": now_ts,
+            "event_ts": float(now_ts),
+            "expires_at_ts": now_ts + PLAYBACK_HARD_STALE_SECONDS,
+            "progress_percent": None,
+            "scrobble_expires_at_ts": None,
+            "stop_expires_at_ts": None,
+        }
+    )
+    if duration_seconds is not None:
+        updated["duration_seconds"] = max(0, int(duration_seconds))
+    updated["pause_expires_at_ts"] = (
+        now_ts + PLAYBACK_PAUSE_STALE_SECONDS
+        if updated.get("status") == PLAYBACK_STATUS_PAUSED
+        else None
+    )
+    set_user_playback_state(user_id, updated)
+    return True
 
 
 def _store_playback_progress(
@@ -1009,9 +1069,7 @@ def get_user_playback_state(
     # when its stop is waiting in the queue.
     if include_saving and slot is None and _is_saving(user_id, state):
         saving = {**state, "status": PLAYBACK_STATUS_SAVING}
-        saving["estimated_progress_seconds"] = _estimate_progress_seconds(
-            state, now_ts
-        )
+        saving["estimated_progress_seconds"] = _estimate_progress_seconds(state, now_ts)
         return saving
     expires_at_ts = _coerce_int(state.get("expires_at_ts"), 0)
     if expires_at_ts and now_ts >= expires_at_ts:
@@ -1426,7 +1484,11 @@ def _resolve_landscape_image(state, state_item):
         backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
         if backdrop:
             return backdrop, "fallback"
-        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+        if (
+            state.get("mapped_item_id")
+            and state_item
+            and helpers.has_real_image(state_item.image)
+        ):
             return state_item.image, "fallback"
         return settings.IMG_NONE, "none"
 
@@ -1445,14 +1507,14 @@ def _resolve_landscape_image(state, state_item):
             return backdrop, "primary"
 
     if state_item and helpers.has_real_image(getattr(state_item, "image", None)):
-        return state_item.image, "fallback" if state.get("mapped_item_id") else "primary"
+        return state_item.image, "fallback" if state.get(
+            "mapped_item_id"
+        ) else "primary"
 
     return settings.IMG_NONE, "none"
 
 
-def active_slots(
-    user_id: int, *, include_saving: bool = False
-) -> list[str | None]:
+def active_slots(user_id: int, *, include_saving: bool = False) -> list[str | None]:
     """Return the cards showing now: the real playback first (``None``), then check-ins.
 
     Check-ins are ordered by when they started, oldest first.
@@ -1465,7 +1527,11 @@ def active_slots(
         state = get_user_playback_state(user_id, slot=slot)
         if state:
             running.append(
-                (_coerce_int(state.get("started_at_ts"), 0), CHECKIN_SLOTS.index(slot), slot),
+                (
+                    _coerce_int(state.get("started_at_ts"), 0),
+                    CHECKIN_SLOTS.index(slot),
+                    slot,
+                ),
             )
     slots.extend(slot for *_, slot in sorted(running))
     return slots
@@ -1485,9 +1551,7 @@ def build_home_playback_card(
     user, slot: str | None = None, *, include_saving: bool = False
 ) -> dict | None:
     """Build template context for one home-page live playback card."""
-    state = get_user_playback_state(
-        user.id, slot=slot, include_saving=include_saving
-    )
+    state = get_user_playback_state(user.id, slot=slot, include_saving=include_saving)
     if not state:
         return None
 
@@ -1554,7 +1618,9 @@ def build_home_playback_card(
     identity = identity_for_item(state_item)
     return {
         "floppy_reference": (
-            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind} if identity else {}
+            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind}
+            if identity
+            else {}
         ),
         "checkin_control": control,
         "title": title,
