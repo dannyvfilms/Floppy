@@ -720,6 +720,8 @@ class MediaEpisodeScoreView(drf_views.APIView):
             if season is not None:
                 media_id = season.item.media_id
                 source = season.item.source
+                if season.order_archived:
+                    season = None
 
         try:
             _, coordinate_error = resolve_episode_coordinate_for_request(
