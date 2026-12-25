@@ -1397,6 +1397,7 @@ class PlaybackProgressView(drf_views.APIView):
                     "position_seconds": progress.position_seconds,
                     "duration_seconds": progress.duration_seconds,
                     "completed": progress.completed,
+                    "updated_at": progress.updated_at,
                 },
                 status=HTTP.OK,
             )
