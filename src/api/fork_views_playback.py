@@ -6,6 +6,7 @@
 # Movies/episodes are stored in app.models.PlaybackProgress; podcasts keep
 # using Podcast.played_up_to_seconds, which the podcast UI already reads.
 import logging
+import threading
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -56,6 +57,27 @@ from .idempotency import execute_with_receipt
 from .schema import FLOPPY_ADDRESS_PROPERTIES, FLOPPY_REFERENCE_PROPERTIES
 
 logger = logging.getLogger(__name__)
+
+
+def _async_update_live_playback(user_id, item, position_seconds, duration_seconds):
+    """Fire-and-forget update of the live playback cache without blocking the request."""
+
+    def _update():
+        try:
+            live_playback.update_playback_position(
+                user_id=user_id,
+                item=item,
+                position_seconds=position_seconds,
+                duration_seconds=duration_seconds,
+            )
+        except Exception:
+            logger.warning(
+                "Could not update live playback for progress write.", exc_info=True
+            )
+
+    thread = threading.Thread(target=_update, daemon=True)
+    thread.start()
+
 
 MEDIA_TYPES = (
     MediaTypes.MOVIE.value,
@@ -1376,17 +1398,12 @@ class PlaybackProgressView(drf_views.APIView):
 
         response = write_with_resume_item(request.user, data, create=True, write=write)
         if response.status_code == HTTP.OK and written_item is not None:
-            try:
-                live_playback.update_playback_position(
-                    user_id=request.user.id,
-                    item=written_item,
-                    position_seconds=position,
-                    duration_seconds=duration,
-                )
-            except Exception:
-                logger.warning(
-                    "Could not update live playback for progress write.", exc_info=True
-                )
+            _async_update_live_playback(
+                user_id=request.user.id,
+                item=written_item,
+                position_seconds=position,
+                duration_seconds=duration,
+            )
         return response
 
     def _put_podcast(self, request):
