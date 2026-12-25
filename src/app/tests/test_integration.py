@@ -1056,6 +1056,50 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLess(abs(box["width"] - viewport["width"]), 2)
         self.assertLess(abs(box["height"] - viewport["height"]), 2)
 
+    def test_track_modal_phone_tabs_keep_their_icons(self):
+        """On a phone the tab strip scrolls instead of squeezing its icons."""
+        item = Item.objects.create(
+            media_id="manual-tabs",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Test Movie",
+            image="http://example.com/image.jpg",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.COMPLETED.value)
+        self.page.goto(
+            self.live_server_url
+            + reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MANUAL.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "manual-tabs",
+                    "title": "test-movie",
+                },
+            ),
+        )
+        # A click before htmx and Alpine are ready opens nothing.
+        self.page.wait_for_load_state("load")
+        self.page.wait_for_function("() => window.htmx && window.Alpine")
+        # The server's placeholder button (x-ref) is swapped out as the page
+        # settles, so wait for the one that stays.
+        self.page.locator('button[aria-label^="Edit entry"]:not([x-ref])').click()
+        # Open at desktop width, where the button is stable, then narrow the window.
+        tabs = self.page.get_by_role("tab").filter(visible=True)
+        expect(tabs.first).to_be_visible()
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        expect(tabs.first).to_be_visible()
+        # The narrow strip asks for 16 px icons; wait for that redraw.
+        expect(tabs.first.locator("svg")).to_have_attribute("width", "16")
+
+        widths = tabs.evaluate_all(
+            "nodes => nodes.map(n => n.querySelector('svg')).filter(Boolean)"
+            ".map(svg => svg.getBoundingClientRect().width)"
+        )
+
+        self.assertGreater(len(widths), 1)
+        self.assertEqual(widths, [16] * len(widths))
+
     @patch("app.providers.services.get_media_metadata")
     def test_track_modal_overlay_is_viewport_anchored_on_long_page(
         self,
