@@ -1245,6 +1245,13 @@ def get_tracked_season_by_provider_alias(
         ).values_list("pk", flat=True)
     )
     show_item_ids.update(
+        Item.objects.filter(
+            source=source,
+            media_id=str(media_id),
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+        ).values_list("pk", flat=True)
+    )
+    show_item_ids.update(
         ItemProviderLink.objects.filter(
             provider=source,
             provider_media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
@@ -1266,10 +1273,18 @@ def get_tracked_season_by_provider_alias(
             **{f"provider_external_ids__{external_key}": str(media_id)},
         ).values_list("pk", flat=True)
     )
+    season_item_ids.update(
+        Item.objects.filter(
+            source=source,
+            media_id=str(media_id),
+            media_type=MediaTypes.SEASON.value,
+            season_number=season_number,
+        ).values_list("pk", flat=True)
+    )
     if not show_item_ids and not season_item_ids:
         return None
 
-    seasons = Season.objects.filter(
+    seasons = Season.all_objects.filter(
         user=user,
         item__media_type=MediaTypes.SEASON.value,
         item__season_number=season_number,
@@ -1277,7 +1292,12 @@ def get_tracked_season_by_provider_alias(
     ).filter(Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids))
     if library_media_type:
         seasons = seasons.filter(item__library_media_type=library_media_type)
-    matches = list(seasons.order_by("id").distinct()[:2])
+    matches = list(seasons.filter(order_archived=False).order_by("id").distinct()[:2])
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        return None
+    matches = list(seasons.filter(order_archived=True).order_by("id").distinct()[:2])
     return matches[0] if len(matches) == 1 else None
 
 
