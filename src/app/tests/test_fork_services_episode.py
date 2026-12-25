@@ -59,7 +59,8 @@ class UntrackedAnimeEpisodeBucketTests(TestCase):
 
     def setUp(self):
         self.user = get_user_model().objects.create_user(
-            username="owner", password="test-pass"
+            username="owner",
+            password="test-pass",  # pragma: allowlist secret
         )
         metadata = {
             "title": "To Be Hero X",
@@ -130,7 +131,8 @@ class UntrackedAnimeEpisodeBucketTests(TestCase):
     def test_anime_page_decides_when_both_catalogue_entries_exist(self):
         self._show_item(MediaTypes.TV.value)
         anime = self._show_item(MediaTypes.ANIME.value)
-        self.client.login(username="owner", password="test-pass")
+        password = "test-pass"  # pragma: allowlist secret
+        self.client.login(username="owner", password=password)
         page = "/details/tvdb/anime/459453/to-be-hero-x/season/1"
 
         with (
@@ -183,3 +185,94 @@ class UntrackedAnimeEpisodeBucketTests(TestCase):
                 self.assertEqual(season.related_tv, tv)
                 tv.item.refresh_from_db()
                 self.assertEqual(tv.item.library_media_type, bucket)
+
+
+class ResolveOrCreateSeasonArchivedTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="archived-owner")
+        show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Show",
+        )
+        self.tv = TV.objects.create(
+            item=show,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Show",
+        )
+        self.season = Season.all_objects.create(
+            item=season_item,
+            user=self.user,
+            related_tv=self.tv,
+            status=Status.IN_PROGRESS.value,
+            order_archived=True,
+        )
+
+    def test_existing_archived_row_is_reused_instead_of_inserting_duplicate(self):
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Show",
+                "image": "",
+                "season/1": {"image": "", "episodes": []},
+            },
+        ):
+            resolved = fork_services_episode.resolve_or_create_season(
+                self.user,
+                "451479",
+                Sources.TVDB.value,
+                1,
+            )
+
+        self.assertEqual(resolved.pk, self.season.pk)
+        self.assertEqual(Season.all_objects.count(), 1)
+
+    def test_competing_insert_is_reused_instead_of_raising(self):
+        original_filter = Season.all_objects.filter
+        identity_lookups = 0
+
+        def hide_existing_on_first_lookup(*args, **kwargs):
+            nonlocal identity_lookups
+            if (
+                kwargs.get("related_tv") == self.tv
+                and kwargs.get("item") == self.season.item
+            ):
+                identity_lookups += 1
+                if identity_lookups == 1:
+                    return original_filter(*args, **kwargs).none()
+            return original_filter(*args, **kwargs)
+
+        with (
+            patch(
+                "app.fork_services_episode.services.get_media_metadata",
+                return_value={
+                    "title": "Show",
+                    "image": "",
+                    "season/1": {"image": "", "episodes": []},
+                },
+            ),
+            patch.object(
+                Season.all_objects, "filter", new=hide_existing_on_first_lookup
+            ),
+        ):
+            resolved = fork_services_episode.resolve_or_create_season(
+                self.user,
+                "451479",
+                Sources.TVDB.value,
+                1,
+            )
+
+        self.assertEqual(resolved.pk, self.season.pk)
+        self.assertEqual(identity_lookups, 2)
+        self.assertEqual(Season.all_objects.count(), 1)
+        self.assertFalse(resolved.order_archived)

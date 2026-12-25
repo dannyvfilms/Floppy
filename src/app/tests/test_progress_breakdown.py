@@ -9,12 +9,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
-from app.providers.services import ProviderAPIError
+from app.providers.services import ProviderAPIError, ProviderCacheMissError
 from app.services.episode_ordering import persist_order
 from app.services.progress_breakdown import (
     UNWATCHED,
     UPCOMING,
     WATCHED,
+    _season_payloads,
     build_progress_breakdown,
 )
 
@@ -48,7 +49,11 @@ def _catalogue(**seasons):
                     "seasons": [{"season_number": number} for number in payloads],
                 },
             }
-        return {f"season/{number}": payloads[number] for number in season_numbers if number in payloads}
+        return {
+            f"season/{number}": payloads[number]
+            for number in season_numbers
+            if number in payloads
+        }
 
     return fake
 
@@ -148,7 +153,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         """A catalogue season the user never tracked is all unwatched."""
         self.watch(self.season(1), 1)
 
-        result = self.breakdown(_catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)]))
+        result = self.breakdown(
+            _catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)])
+        )
 
         self.assertEqual(result.seasons[1].watched, 0)
         self.assertEqual(result.seasons[1].percent, 0)
@@ -160,7 +167,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         self.watch(season_one, 1)
         self.season(2, status=Status.DROPPED.value)
 
-        result = self.breakdown(_catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)]))
+        result = self.breakdown(
+            _catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)])
+        )
 
         self.assertTrue(result.seasons[1].dropped)
         self.assertEqual(result.total, 2)
@@ -234,7 +243,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         self.watch(season_two, 1, 2)
         self.tv.max_progress = 4
 
-        result = self.breakdown(_catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1), _episode(2)]))
+        result = self.breakdown(
+            _catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1), _episode(2)])
+        )
 
         self.assertEqual(result.percent, 100)
         self.assertEqual(result.seasons[0].rewatch_percent, 50)
@@ -247,7 +258,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         """A dropped season being rewatched does not move the show's rewatch line."""
         started = timezone.now() - timedelta(days=1)
         season_one = self.season(1)
-        season_two = self.season(2, status=Status.DROPPED.value, rewatch_started_at=started)
+        season_two = self.season(
+            2, status=Status.DROPPED.value, rewatch_started_at=started
+        )
         self.watch(season_one, 1)
         self.watch(season_two, 1)
 
@@ -264,7 +277,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         self.watch(season_one, 1)
         self.watch(season_two, 1, when=started - timedelta(days=30))
 
-        result = self.breakdown(_catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)]))
+        result = self.breakdown(
+            _catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1)])
+        )
 
         self.assertEqual((result.watched, result.total, result.percent), (2, 3, 67))
         self.assertEqual(result.rewatch_percent, 0)
@@ -284,7 +299,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         season = self.season(1)
         self.watch(season, 2)
 
-        result = self.breakdown(_catalogue(s1=[_episode(1, air_date=None), _episode(2, air_date=None)]))
+        result = self.breakdown(
+            _catalogue(s1=[_episode(1, air_date=None), _episode(2, air_date=None)])
+        )
 
         self.assertEqual(
             [episode["state"] for episode in result.seasons[0].episodes],
@@ -305,8 +322,14 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         """The time left is only offered when every unwatched runtime is known."""
         self.watch(self.season(1), 1)
 
-        known = self.breakdown(_catalogue(s1=[_episode(1), _episode(2, runtime=45), _episode(3, runtime=30)]))
-        unknown = self.breakdown(_catalogue(s1=[_episode(1), _episode(2, runtime=None)]))
+        known = self.breakdown(
+            _catalogue(
+                s1=[_episode(1), _episode(2, runtime=45), _episode(3, runtime=30)]
+            )
+        )
+        unknown = self.breakdown(
+            _catalogue(s1=[_episode(1), _episode(2, runtime=None)])
+        )
 
         self.assertEqual(known.minutes_left, 75)
         self.assertEqual(known.minutes_left_label, "1h 15m")
@@ -317,16 +340,41 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         """When the catalogue is down the modal still lists what was watched."""
         self.watch(self.season(1), 1, 2)
 
-        with patch(
-            "app.providers.services.get_media_metadata",
-            side_effect=ProviderAPIError("tmdb", "boom"),
+        with (
+            patch(
+                "app.providers.services.get_media_metadata",
+                side_effect=ProviderAPIError("tmdb", "boom"),
+            ),
+            patch("app.services.progress_breakdown.logger.warning") as warning,
         ):
             result = build_progress_breakdown(tv=self.tv)
 
+        warning.assert_called_once()
         self.assertTrue(result.catalogue_unavailable)
         self.assertIsNone(result.percent)
         self.assertEqual(result.seasons[0].watched, 2)
         self.assertTrue(result.seasons[0].catalogue_missing)
+
+    def test_cache_miss_is_quiet_for_tmdb_and_tvdb(self):
+        """Stored-only detail reads use the fallback without an outage traceback."""
+        for provider in (Sources.TMDB.value, Sources.TVDB.value):
+            with self.subTest(provider=provider):
+
+                def fake(media_type, media_id, source, season_numbers=None, **kwargs):
+                    if media_type == "tv":
+                        return {"related": {"seasons": [{"season_number": 1}]}}
+                    raise ProviderCacheMissError(source)
+
+                with (
+                    patch(
+                        "app.providers.services.get_media_metadata",
+                        side_effect=fake,
+                    ),
+                    patch("app.services.progress_breakdown.logger.warning") as warning,
+                ):
+                    self.assertEqual(_season_payloads("1396", provider, None), {})
+
+                warning.assert_not_called()
 
     def test_season_missing_from_catalogue_lists_only_watched(self):
         """A tracked season the provider no longer has keeps its watched list."""
@@ -346,7 +394,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         season = self.season(0)
         self.watch(season, 1)
 
-        result = self.breakdown(_catalogue(s0=[_episode(1), _episode(2)]), season=season)
+        result = self.breakdown(
+            _catalogue(s0=[_episode(1), _episode(2)]), season=season
+        )
 
         self.assertEqual([s.number for s in result.seasons], [0])
         self.assertEqual((result.watched, result.total, result.percent), (1, 2, 50))
@@ -367,7 +417,9 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         self.assertEqual(season_view.percent, season.watched_once_percentage)
         self.assertEqual((season_view.watched, season_view.total), (1, 3))
         # The show page's card uses released episodes only, so its modal does too.
-        self.assertEqual((show_view.watched, show_view.total, show_view.percent), (1, 1, 100))
+        self.assertEqual(
+            (show_view.watched, show_view.total, show_view.percent), (1, 1, 100)
+        )
 
     def test_links_point_at_episode_and_season_pages(self):
         """Every season and episode links to its own details page."""
@@ -472,7 +524,9 @@ class CaughtUpTests(BreakdownTestCase):
         season_one = self.season(1, status=Status.COMPLETED.value)
         self.season(2, status=Status.PLANNING.value)
         self.watch(season_one, 1, 2)
-        fake = _catalogue(s1=[_episode(1), _episode(2)], s2=[_episode(1, air_date=FUTURE)])
+        fake = _catalogue(
+            s1=[_episode(1), _episode(2)], s2=[_episode(1, air_date=FUTURE)]
+        )
 
         self.assertFalse(self.breakdown(fake, season=season_one).caught_up)
         self.assertTrue(self.breakdown(fake, tv=self.tv).caught_up)
@@ -513,7 +567,9 @@ class CaughtUpTests(BreakdownTestCase):
 
         def card(fake):
             with patch("app.providers.services.get_media_metadata", side_effect=fake):
-                return render_to_string("app/components/detail_progress_card_slot.html", context)
+                return render_to_string(
+                    "app/components/detail_progress_card_slot.html", context
+                )
 
         caught_up = card(
             _catalogue(s1=[_episode(1), _episode(2), _episode(3, air_date=FUTURE)]),
@@ -549,12 +605,16 @@ class ProgressBreakdownViewTests(BreakdownTestCase):
         self.assertContains(response, "Season 1")
         self.assertContains(response, "1/2")
         self.assertContains(response, "50%")
-        self.assertContains(response, "/details/tmdb/tv/1396/breaking-bad/season/1/episode/2")
+        self.assertContains(
+            response, "/details/tmdb/tv/1396/breaking-bad/season/1/episode/2"
+        )
         self.assertIn("no-store", response["Cache-Control"])
 
     def test_season_breakdown_renders(self):
         """The season fragment works from the season's own id."""
-        response = self.get(reverse("season_progress_breakdown", args=[self.season_one.id]))
+        response = self.get(
+            reverse("season_progress_breakdown", args=[self.season_one.id])
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "1/2")
@@ -568,8 +628,12 @@ class ProgressBreakdownViewTests(BreakdownTestCase):
         self.assertEqual(props["model"]["summary"]["watched"], 1)
         self.assertEqual(props["model"]["summary"]["total"], 2)
         self.assertEqual(props["model"]["seasons"][0]["number"], 1)
-        self.assertEqual(props["model"]["seasons"][0]["episodes"][0]["state"], "watched")
-        self.assertEqual(props["model"]["seasons"][0]["episodes"][1]["state"], "unwatched")
+        self.assertEqual(
+            props["model"]["seasons"][0]["episodes"][0]["state"], "watched"
+        )
+        self.assertEqual(
+            props["model"]["seasons"][0]["episodes"][1]["state"], "unwatched"
+        )
 
     def test_modal_glows_only_for_an_open_rewatch(self):
         """The rewatch line and glow appear while a pass is open, and vanish after."""
@@ -593,7 +657,9 @@ class ProgressBreakdownViewTests(BreakdownTestCase):
         """A provider outage shows the notice instead of an error page."""
         self.fake = ProviderAPIError("tmdb", "boom")
         with patch("app.providers.services.get_media_metadata", side_effect=self.fake):
-            response = self.client.get(reverse("tv_progress_breakdown", args=[self.tv.id]))
+            response = self.client.get(
+                reverse("tv_progress_breakdown", args=[self.tv.id])
+            )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "could not be loaded")
@@ -602,9 +668,14 @@ class ProgressBreakdownViewTests(BreakdownTestCase):
         """Another user's show or season is a 404."""
         self.client.force_login(get_user_model().objects.create_user(username="other"))
 
-        self.assertEqual(self.get(reverse("tv_progress_breakdown", args=[self.tv.id])).status_code, 404)
         self.assertEqual(
-            self.get(reverse("season_progress_breakdown", args=[self.season_one.id])).status_code,
+            self.get(reverse("tv_progress_breakdown", args=[self.tv.id])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.get(
+                reverse("season_progress_breakdown", args=[self.season_one.id])
+            ).status_code,
             404,
         )
 
@@ -659,7 +730,9 @@ class ProgressBreakdownViewTests(BreakdownTestCase):
             props["control"]["openUrl"],
             reverse("season_progress_breakdown", args=[self.season_one.id]),
         )
-        self.assertEqual(props["control"]["cancelUrl"], reverse("cancel_progress_rewatch"))
+        self.assertEqual(
+            props["control"]["cancelUrl"], reverse("cancel_progress_rewatch")
+        )
         self.assertEqual(props["control"]["mediaType"], "season")
         self.assertEqual(props["control"]["tvId"], self.tv.id)
         self.assertIsNone(props["card"]["rewatch"])

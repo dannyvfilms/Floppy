@@ -149,7 +149,11 @@ class ProgressBreakdown:
     @property
     def rewatch_total(self):
         """Name the scope denominator, independently of its position on the bar."""
-        if self.rewatch_run and not self.rewatch_run.explicit and not self.single_season:
+        if (
+            self.rewatch_run
+            and not self.rewatch_run.explicit
+            and not self.single_season
+        ):
             return len(self.rewatch_run.keys)
         return self.total
 
@@ -158,7 +162,11 @@ class ProgressBreakdown:
         """Position a season-only replay over its part of the show."""
         if not self.rewatch_run or self.single_season or not self.total:
             return 0
-        keys = [(season.number, ep["number"]) for season in self.overall for ep in season.counted]
+        keys = [
+            (season.number, ep["number"])
+            for season in self.overall
+            for ep in season.counted
+        ]
         first = self.rewatch_run.keys[0] if self.rewatch_run.keys else None
         return round(keys.index(first) / self.total * 100, 4) if first in keys else 0
 
@@ -170,7 +178,11 @@ class ProgressBreakdown:
     @property
     def rewatch_season(self):
         """Identify a local run when shown against the whole show."""
-        if self.rewatch_run and not self.single_season and not self.rewatch_run.explicit:
+        if (
+            self.rewatch_run
+            and not self.single_season
+            and not self.rewatch_run.explicit
+        ):
             return self.rewatch_run.season_number
         return None
 
@@ -180,7 +192,9 @@ class ProgressBreakdown:
         if self.rewatch_percent is None:
             return ""
         if self.rewatch_season is not None:
-            return _("Season %(season)s rewatch · %(watched)s/%(total)s · %(percent)s%%") % {
+            return _(
+                "Season %(season)s rewatch · %(watched)s/%(total)s · %(percent)s%%"
+            ) % {
                 "season": self.rewatch_season,
                 "watched": self.rewatch_watched,
                 "total": self.rewatch_total,
@@ -196,10 +210,14 @@ class ProgressBreakdown:
     def display_payload(self, instance_id, media_type):
         """Share the same values with Alpine after a fragment refresh."""
         return {
-            "id": instance_id, "media_type": media_type,
-            "percent": self.percent, "rewatch": self.rewatch_percent,
-            "offset": self.rewatch_offset, "width": self.rewatch_width,
-            "label": self.rewatch_label, "run_key": self.run_key,
+            "id": instance_id,
+            "media_type": media_type,
+            "percent": self.percent,
+            "rewatch": self.rewatch_percent,
+            "offset": self.rewatch_offset,
+            "width": self.rewatch_width,
+            "label": self.rewatch_label,
+            "run_key": self.run_key,
             "caught_up": self.caught_up,
         }
 
@@ -289,7 +307,7 @@ def _runtime_minutes(value):
 
 
 def _season_payloads(media_id, source, season_numbers):
-    """Return {season_number: provider payload}, or {} when the provider fails."""
+    """Return season payloads, or {} when the catalogue is unavailable."""
     try:
         with services.interactive_request_scope():
             if season_numbers is None:
@@ -308,6 +326,8 @@ def _season_payloads(media_id, source, season_numbers):
                 source,
                 season_numbers,
             )
+    except services.ProviderCacheMissError:
+        return {}
     except services.ProviderAPIError:
         logger.warning(
             "Progress breakdown could not load episodes for media_id=%s",
@@ -373,30 +393,42 @@ def build_progress_breakdown(*, tv=None, season=None):
     if season is not None:
         tv = season.related_tv
     tracked = list(
-        Season.objects.filter(related_tv=tv)
-        .select_related("item"),
+        Season.objects.filter(related_tv=tv).select_related("item"),
     )
     if season is not None:
         tracked = [season if row.pk == season.pk else row for row in tracked]
     prefetch_related_objects(
         [row for row in tracked if row.is_rewatching],
-        Prefetch("episodes", queryset=Episode.objects.select_related("item").only(
-            "id", "related_season_id", "status", "dropped", "end_date", "created_at",
-            "item__id", "item__episode_number",
-        )),
+        Prefetch(
+            "episodes",
+            queryset=Episode.objects.select_related("item").only(
+                "id",
+                "related_season_id",
+                "status",
+                "dropped",
+                "end_date",
+                "created_at",
+                "item__id",
+                "item__episode_number",
+            ),
+        ),
     )
     media_id, source = tv.tracking_media_id, tv.tracking_source
 
     title = tv.item.title
     payloads = _season_payloads(media_id, source, None)
-    by_number = {tracked_season.item.season_number: tracked_season for tracked_season in tracked}
+    by_number = {
+        tracked_season.item.season_number: tracked_season for tracked_season in tracked
+    }
     listed = {
         (number, episode.get("episode_number"))
         for number, payload in payloads.items()
         for episode in payload.get("episodes", ())
     }
     watched_by_season, aliases = completed_addresses(
-        tv, listed=listed, focus_season=season.item.season_number if season else None,
+        tv,
+        listed=listed,
+        focus_season=season.item.season_number if season else None,
     )
     now = timezone.now()
 
@@ -422,7 +454,8 @@ def build_progress_breakdown(*, tv=None, season=None):
         watched_numbers = watched_by_season.get(number, set())
         pass_numbers = (
             tracked_season.completed_episode_numbers
-            if tracked_season and tracked_season.is_rewatching else watched_numbers
+            if tracked_season and tracked_season.is_rewatching
+            else watched_numbers
         )
         default_title = "Specials" if number == 0 else f"Season {number}"
         seasons.append(
@@ -444,7 +477,8 @@ def build_progress_breakdown(*, tv=None, season=None):
                 rewatching=bool(tracked_season and tracked_season.is_rewatching),
                 tracker=tracked_season,
                 catalogue_missing=payload is None,
-                count_unaired=season is not None and number == season.item.season_number,
+                count_unaired=season is not None
+                and number == season.item.season_number,
                 episodes=_episode_rows(
                     payload,
                     watched_numbers,
