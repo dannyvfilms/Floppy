@@ -1392,9 +1392,14 @@ class PlaybackProgressView(drf_views.APIView):
                 duration,
                 completed=bool(data.get("completed")),
             )
-            progress.item = item
-            references = item_reference_maps([item], viewer=request.user)
-            return Response(_serialize_progress(progress, references), status=HTTP.OK)
+            return Response(
+                {
+                    "position_seconds": progress.position_seconds,
+                    "duration_seconds": progress.duration_seconds,
+                    "completed": progress.completed,
+                },
+                status=HTTP.OK,
+            )
 
         response = write_with_resume_item(request.user, data, create=True, write=write)
         if response.status_code == HTTP.OK and written_item is not None:
