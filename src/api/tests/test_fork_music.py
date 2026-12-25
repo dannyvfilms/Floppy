@@ -816,3 +816,122 @@ class TrackNotesApiTests(MusicApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertFalse(Music.objects.filter(user=self.user1, track=self.track1).exists())
+
+
+class MusicLibraryTests(MusicApiTestCase):
+    """The library groups credits without rewriting imported tracks."""
+
+    def library(self, **params):
+        response = self.call_api(
+            "get", "api_music_library", params=params, headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        return response.json()
+
+    def play(self, track):
+        response = self.call_api(
+            "post",
+            "api_music_song_play",
+            payload={"track_id": track.pk, "album_id": self.album.pk},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.CREATED)
+        return Music.objects.get(user=self.user1, track=track)
+
+    def test_collaboration_and_history(self):
+        partner = Artist.objects.create(name="Guest")
+        self.album.credited_artists.add(self.artist, partner)
+        music = self.play(self.track1)
+        music.notes = "edit"
+        music.save()
+        self.play(self.track1)
+        self.play(self.track2)
+        data = self.library()
+        self.assertEqual(data["stats"]["plays"], 3)
+        self.assertEqual(data["stats"]["tracks"], 2)
+        self.assertEqual(data["stats"]["duration"], 360000)
+        self.assertEqual(len(data["recent"]), 2)
+        self.assertEqual([a["plays"] for a in data["top"]], [3, 3])
+        self.assertEqual(self.library(view="history", limit=1)["count"], 3)
+        for artist in data["top"]:
+            detail = self.library(detail=artist["key"])
+            self.assertEqual(detail["count"], 2)
+            self.assertEqual(len(detail["albums"]), 1)
+
+    def test_favourites_private_and_idempotent(self):
+        self.play(self.track1)
+        for view in ("tracks", "artists", "albums"):
+            key = self.library(view=view)["rows"][0]["key"]
+            for enabled in (True, True, False):
+                payload = {"key": key, "favourite": enabled}
+                response = self.call_api(
+                    "post",
+                    "api_music_library",
+                    payload=payload,
+                    headers=self.auth_headers,
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+                self.assertEqual(
+                    self.library(view=view, liked="1")["count"], int(enabled)
+                )
+                denied = self.call_api(
+                    "post",
+                    "api_music_library",
+                    payload=payload,
+                    headers=self.auth_headers2,
+                )
+                self.assertEqual(denied.status_code, HTTP.NOT_FOUND)
+        self.assertEqual(self.library()["stats"]["plays"], 1)
+
+    def test_flat_imports_keep_verified_bands(self):
+        self.artist.name = "Earth, Wind & Fire"
+        self.artist.save()
+        music = self.play(self.track1)
+        Music.objects.filter(pk=music.pk).update(entry_source="listenbrainz")
+        self.assertEqual(self.library()["top"][0]["title"], self.artist.name)
+        self.artist.name = "One, Two"
+        self.artist.musicbrainz_id = None
+        self.artist.save()
+        self.assertEqual({a["title"] for a in self.library()["top"]}, {"One", "Two"})
+        self.artist.refresh_from_db()
+        self.assertEqual(self.artist.name, "One, Two")
+        self.assertEqual(self.library(view="tracks", q="Two")["count"], 1)
+        self.assertEqual(self.library(view="history", q="missing")["count"], 0)
+
+    def test_solo_and_shared_releases_use_one_artist(self):
+        guest = Artist.objects.create(name="Guest")
+        self.album.credited_artists.add(self.artist, guest)
+        self.play(self.track1)
+        self.album = Album.objects.create(title="Solo", artist=self.artist)
+        solo = Track.objects.create(album=self.album, title="Solo track", track_number=1)
+        self.play(solo)
+        people = self.library(view="artists", q="Testers")
+        self.assertEqual(people["count"], 1)
+        key = people["rows"][0]["key"]
+        detail = self.library(detail=key, limit=1)
+        self.assertEqual(detail["count"], 2)
+        self.assertEqual(detail["albums_count"], 2)
+        self.assertEqual(detail["collaborators"][0]["title"], "Guest")
+        second = self.library(detail=key, section="albums", limit=1, offset=1)
+        self.assertNotEqual(second["rows"][0]["key"], detail["albums"][0]["key"])
+        self.assertEqual(self.library(view="tracks", q="Solo")["count"], 1)
+
+    def test_history_period_and_invalid_filters(self):
+        response = self.call_api(
+            "post",
+            "api_music_song_play",
+            payload={
+                "track_id": self.track1.pk,
+                "album_id": self.album.pk,
+                "end_date": "2001-02-03T12:00:00Z",
+            },
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.CREATED)
+        self.assertEqual(self.library(days="1")["stats"]["plays"], 0)
+        self.assertEqual(self.library(view="history", days="all")["count"], 1)
+        for params in ({"days": "0"}, {"view": "invalid"}, {"sort": "invalid"}):
+            response = self.call_api(
+                "get", "api_music_library", params=params, headers=self.auth_headers
+            )
+            self.assertEqual(response.status_code, HTTP.BAD_REQUEST)

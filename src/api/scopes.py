@@ -172,6 +172,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
         "PUT": "metadata:write",
     },
     "api.fork_views_metadata.MediaEpisodeScoreView": {"PATCH": _W},
+    "api.fork_views_music.MusicLibraryView": {
+        "GET": "music:read",
+        "POST": "music:write",
+    },
     "api.fork_views_music.MusicArtistsView": {
         "GET": "music:read",
         "POST": "music:write",

@@ -2919,3 +2919,24 @@ from users.rating_scale_models import (  # noqa: E402, F401
     RatingCriterion,
     RatingScale,
 )
+
+
+class MusicFavourite(models.Model):
+    """A private library heart, independent of ratings and listening history."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=300)
+
+    class Meta:
+        """Keep repeated saves idempotent."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "key"],
+                name="unique_music_favourite",
+            ),
+        ]
+
+    def __str__(self):
+        """Return the library key."""
+        return self.key

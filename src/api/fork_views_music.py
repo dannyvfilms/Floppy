@@ -17,6 +17,7 @@ from app import (
     fork_services_music,
     history_cache,
     music_artist_page,
+    music_library,
     music_page_repair,
 )
 from app.forms import AlbumTrackerForm, ArtistTrackerForm
@@ -268,6 +269,79 @@ def _invalidate_music_score_days(user, day_keys, reason):
 
 
 # /api/v1/music/artists/
+class MusicLibraryView(drf_views.APIView):
+    """Browse the signed-in listener's library and set private favourites."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "view", str, enum=["overview", "tracks", "artists", "albums", "history"]
+            ),
+            OpenApiParameter("detail", str, description="Library key from a card."),
+            OpenApiParameter("section", str, enum=["albums", "collaborators"]),
+            OpenApiParameter("days", str, enum=["1", "7", "30", "all"]),
+            OpenApiParameter("sort", str, enum=["recent", "plays", "title"]),
+            OpenApiParameter("kind", str),
+            OpenApiParameter("q", str),
+            OpenApiParameter("liked", str, enum=["0", "1"]),
+            OpenApiParameter("limit", int),
+            OpenApiParameter("offset", int),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        """Return the selected page of music owned by this listener."""
+        limit, offset, err = parse_limit_offset(request)
+        if err:
+            return err
+        allowed = {
+            "view": {"overview", "tracks", "artists", "albums", "history"},
+            "days": {"1", "7", "30", "all"},
+            "sort": {"recent", "plays", "title"},
+            "liked": {"0", "1"},
+            "section": {"albums", "collaborators"},
+        }
+        params = request.query_params
+        if any(
+            k in params and params[k] not in values for k, values in allowed.items()
+        ):
+            return Response(
+                {"detail": "Invalid music filter."}, status=HTTP.BAD_REQUEST
+            )
+        result = music_library.library_page(
+            request.user, params, limit=min(60, limit), offset=offset
+        )
+        if result is None:
+            return Response(
+                {"detail": "Item no longer in your library."}, status=HTTP.NOT_FOUND
+            )
+        return Response(result)
+
+    @extend_schema(
+        request={
+            "type": "object",
+            "required": ["key", "favourite"],
+            "properties": {"key": {"type": "string"}, "favourite": {"type": "boolean"}},
+        },
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request):
+        """Save a favourite without touching the item's score or listen count."""
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "Expected a library item."}, status=HTTP.BAD_REQUEST
+            )
+        key = request.data.get("key")
+        value = request.data.get("favourite")
+        if not isinstance(key, str) or not isinstance(value, bool):
+            return Response(
+                {"detail": "Expected key and favourite."}, status=HTTP.BAD_REQUEST
+            )
+        if not music_library.set_favourite(request.user, key, enabled=value):
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        return Response({"key": key, "favourite": value})
+
+
 class MusicArtistsView(drf_views.APIView):
     """List tracked artists or start tracking one."""
 

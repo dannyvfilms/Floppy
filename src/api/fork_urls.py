@@ -495,6 +495,11 @@ urlpatterns = [
         name="api_task_status",
     ),
     re_path(
+        r"^music/library/?$",
+        fork_views_music.MusicLibraryView.as_view(),
+        name="api_music_library",
+    ),
+    re_path(
         r"^music/artists/?$",
         fork_views_music.MusicArtistsView.as_view(),
         name="api_music_artists",
