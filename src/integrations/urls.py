@@ -139,6 +139,48 @@ urlpatterns = [
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
+    path("import/netflix", views.import_netflix, name="import_netflix"),
+    path("import/netflix/pending", views.netflix_pending, name="netflix_pending"),
+    path(
+        "import/netflix/triage",
+        views.netflix_triage_groups,
+        name="netflix_triage_groups",
+    ),
+    path(
+        "import/netflix/triage/search",
+        views.netflix_triage_search,
+        name="netflix_triage_search",
+    ),
+    path(
+        "import/netflix/triage/preview",
+        views.netflix_triage_preview,
+        name="netflix_triage_preview",
+    ),
+    path(
+        "import/netflix/triage/apply",
+        views.netflix_triage_apply,
+        name="netflix_triage_apply",
+    ),
+    path(
+        "import/netflix/triage/dismiss",
+        views.netflix_triage_dismiss,
+        name="netflix_triage_dismiss",
+    ),
+    path(
+        "import/netflix/triage/restore",
+        views.netflix_triage_restore,
+        name="netflix_triage_restore",
+    ),
+    path(
+        "import/netflix/triage/history",
+        views.netflix_triage_history,
+        name="netflix_triage_history",
+    ),
+    path(
+        "import/netflix/triage/rematch",
+        views.netflix_triage_rematch,
+        name="netflix_triage_rematch",
+    ),
     path("import/playnite", views.import_playnite, name="import_playnite"),
     path("import/grouvee", views.import_grouvee, name="import_grouvee"),
     path("import/steam", views.import_steam, name="import_steam"),

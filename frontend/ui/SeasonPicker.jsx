@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Icon } from './Icon';
@@ -39,10 +39,10 @@ export function SeasonPicker({ label, options = [], currentKey, palette, textSty
     </Pressable>
     <DropdownMenu open={Boolean(anchor)} onClose={close} palette={colors} closeLabel={closeLabel}
       anchor={anchor} align="start" estimatedHeight={Math.min(300, 56 * options.length)}>
-      {options.map(season => <DropdownItem key={season.key} palette={colors} selectionGutter
+      <ScrollView>{options.map(season => <DropdownItem key={season.key} palette={colors} selectionGutter
         label={season.label || (season.number === 0 ? 'Specials' : `Season ${season.number}`)}
         description={season.detail} checked={season.key === currentKey} selected={season.key === currentKey}
-        onPress={() => { close(); onSelect?.(season); }} />)}
+        onPress={() => { close(); onSelect?.(season); }} />)}</ScrollView>
     </DropdownMenu>
   </View>;
 }

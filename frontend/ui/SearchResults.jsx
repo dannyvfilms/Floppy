@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FilterBar } from './FilterBar';
 import { HomeShelves } from './HomeShelves';
 import { Spinner } from './Spinner';
 import { mergeSearchRowPage, useStreamedRows } from './searchRows';
@@ -78,6 +79,10 @@ export function SearchResults({
   labels = {},
   palette: paletteOverrides,
   notes = [],
+  filterBar,
+  filterPalette,
+  onChangeFilter,
+  onSearchPeople,
   rows: baseRows = [],
   onlineSources = [],
   onLoadOnlineRow,
@@ -116,6 +121,9 @@ export function SearchResults({
   const shelfRows = onFocusRow && !focused ? rows.map(row => ({ ...row, url: row.url || String(row.rowId) })) : rows;
   const groups = shelfRows.length ? [{ mediaType: 'search', label: '', rows: shelfRows }] : [];
   return <View style={styles.wrapper} testID={testID}>
+    {filterBar ? <FilterBar variant="toolbar" above="heading" filters={filterBar.filters}
+      options={filterBar.options} labels={{ ...labels, ...filterBar.labels }} palette={filterPalette || palette}
+      onChange={onChangeFilter} onLookup={onSearchPeople} /> : null}
     {failed.map(label => <Text key={label} style={[styles.note, { color: palette.textMuted }]}>{`${label} ${copy.unavailable}`}</Text>)}
     {notes.map((note, index) => <Text key={index} style={[styles.note, { color: palette.textMuted }]}>{note}</Text>)}
     {state === 'loading' ? <View style={styles.state}>

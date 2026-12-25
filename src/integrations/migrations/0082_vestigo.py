@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("app", "0251_video_tag_provider_metadata"),
-        ("integrations", "0078_expire_queued_scheduled_imports"),
+        ("integrations", "0081_netflixpendingrow_triage"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

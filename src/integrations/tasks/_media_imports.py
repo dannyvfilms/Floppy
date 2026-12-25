@@ -2,6 +2,7 @@ import json
 import logging
 from datetime import timedelta
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from celery import current_task, shared_task
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -14,7 +15,7 @@ from app.log_safety import exception_summary
 from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
-from integrations import connection_health, import_progress
+from integrations import connection_health, import_progress, netflix_settle
 from integrations.imports import (
     anilist,
     audiobookshelf,
@@ -39,6 +40,7 @@ from integrations.imports import (
     mangabaka,
     mdblist,
     mylar,
+    netflix,
     playnite,
     plex,
     pocketcasts,
@@ -69,7 +71,12 @@ from integrations.jellyfin_sync import (
     JellyfinPushSyncService,
     format_jellyfin_push_message,
 )
-from integrations.models import ImportRun, PocketCastsAccount, YouTubeAccount
+from integrations.models import (
+    ImportRun,
+    NetflixPendingRow,
+    PocketCastsAccount,
+    YouTubeAccount,
+)
 from integrations.plex_watchlist import PlexWatchlistSyncService
 from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
@@ -556,6 +563,60 @@ def import_trakt_export(file, user_id, mode):
         user_id,
         mode,
     )
+
+
+@shared_task(name="Import from Netflix")
+def import_netflix(file, user_id, mode):
+    """Celery task for importing a Netflix viewing-history CSV."""
+    return _run_file_import(netflix.importer, file, user_id, mode)
+
+
+@shared_task(name="Retry Netflix auto-matching")
+def retry_netflix_pending(user_id, attempt=0):
+    """Re-run every parked Netflix row through the current matcher.
+
+    Rows that now resolve get their play recorded — stamped with the run
+    that parked them, so "undo this import" stays correct — and removed;
+    everything else stays for manual review.  ``attempt`` counts the runs
+    queued because TMDB was down, so an outage is retried a few times only.
+    """
+    user = get_user_model().objects.get(id=user_id)
+    rows = list(
+        NetflixPendingRow.objects.filter(
+            user=user,
+            status=NetflixPendingRow.Status.PENDING.value,
+        ).order_by("import_run_id", "id")
+    )
+    removed = 0
+    outage = False
+    resolver = netflix.NetflixResolver(user)
+    resolver.export_language = netflix.detect_language(row.title for row in rows)
+    try:
+        for row in rows:
+            resolver.import_run_id = row.import_run_id
+            if resolver.resolve_pending_row(row):
+                row.delete()
+                removed += 1
+            outage = outage or resolver.outage
+        resolver.outage = False
+        removed += len(netflix_settle.settle(user, resolver))
+        outage = outage or resolver.outage
+    except SoftTimeLimitExceeded:
+        logger.warning(
+            "Netflix retry for %s hit the time limit after removing %d "
+            "row(s); the rest stays for review",
+            user.username,
+            removed,
+        )
+    if outage:
+        netflix.queue_outage_retry(user, attempt + 1)
+    logger.info(
+        "Netflix retry for %s: removed %d of %d row(s)",
+        user.username,
+        removed,
+        len(rows),
+    )
+    return f"Removed {removed} of {len(rows)} pending row(s)."
 
 
 @shared_task(

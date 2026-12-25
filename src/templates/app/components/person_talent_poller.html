@@ -8,5 +8,6 @@
      hx-get="{{ person_detail_url }}"
      hx-vals='js:{talent: "1", attempt: "{{ attempt }}", watched_shown: document.querySelectorAll("#person-watched-grid > [data-person-credit]").length, credits_shown: document.querySelectorAll("#person-filmography-grid > [data-person-credit]").length}'
      hx-include="#filter-form"
-     hx-trigger="load delay:3s"
+     hx-trigger="live-poll"
+     data-live-poll="3"
      hx-swap="outerHTML"></div>

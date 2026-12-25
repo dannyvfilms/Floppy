@@ -3,8 +3,10 @@ from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import OperationalError
 from django.test import TestCase
 from django.utils import timezone
+from psycopg.errors import LockNotAvailable
 
 from app.interactive_requests import INTERACTIVE_REQUEST_CACHE_KEY
 from app.models import (
@@ -91,6 +93,19 @@ class TvProviderMigrationTests(TestCase):
             localized_title="Pilot Localized",
         )
         return Episode.objects.create(related_season=season, item=episode)
+
+    def test_a_short_postgres_lock_is_waited_out(self):
+        busy = OperationalError("busy")
+        busy.__cause__ = LockNotAvailable()
+        for locks, moved in (([busy] * 6, False), ([busy, None], True)):
+            with (
+                self.subTest(moved=moved),
+                patch.object(migration, "lock_switch_inventory", side_effect=locks),
+                patch("app.db_retry.time.sleep"),
+            ):
+                result = migration.migrate_tv_item_to_tvdb(self.show)
+                self.assertEqual(result.migrated, moved, result.reason)
+                self.assertEqual("Another write" in result.reason, not moved)
 
     def test_moves_all_trackers_and_retains_the_source_listing(self):
         other = get_user_model().objects.create_user(username="other viewer")

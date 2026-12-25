@@ -5,6 +5,7 @@ import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
 import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
 import { sectionSpacing } from './sectionSpacing.js';
+import { usePoller } from './usePoller';
 import { themePalette } from './themePalette';
 
 // Web and native shelves must pick the same card width. Web computes it from
@@ -204,7 +205,9 @@ export function rowHeightKey(mediaType, itemWidth) {
   return `${mediaType || ''}:${Math.round(itemWidth)}`;
 }
 
-function DeferredRow({ labels, palette, itemWidth = 176, rowRef, height }) {
+// Also the loading state of other shelf pages (Discover).
+export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
+  const palette = mergePalette(suppliedPalette);
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
     accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
     <View style={styles.skeletonHeader}>
@@ -578,41 +581,31 @@ export function HomeShelves({
   }, [applyRow, onSortRow]);
 
   const pollReady = pollRows.length > 0 || unresolved > 0;
-  useEffect(() => {
-    if (!onRefreshCovers || !pollReady) return undefined;
-    let cancelled = false;
-    let timer = null;
-    const delay = firstPoll.current ? refreshDelayMs : refreshIntervalMs;
+  usePoller(async ({ isCurrent }) => {
     firstPoll.current = false;
-    async function poll() {
-      try {
-        const result = await onRefreshCovers(pollRowsRef.current.map(row => rowKey(row)), unresolved);
-        if (!cancelled && result) {
-          (result.rows || []).forEach(applyRow);
-          if (result.pollRowIds) {
-            const next = new Set(result.pollRowIds.map(String));
-            setRowPatches(current => {
-              const updates = {};
-              Object.entries(current).forEach(([key, row]) => {
-                if (row && next.has(key) !== !!row.pollForCovers) {
-                  updates[key] = { ...row, pollForCovers: next.has(key) };
-                }
-              });
-              return Object.keys(updates).length ? { ...current, ...updates } : current;
-            });
+    const result = await onRefreshCovers(pollRowsRef.current.map(row => rowKey(row)), unresolved);
+    if (!isCurrent()) return false;
+    if (!result) return true;
+    (result.rows || []).forEach(applyRow);
+    if (result.pollRowIds) {
+      const next = new Set(result.pollRowIds.map(String));
+      setRowPatches(current => {
+        const updates = {};
+        Object.entries(current).forEach(([key, row]) => {
+          if (row && next.has(key) !== !!row.pollForCovers) {
+            updates[key] = { ...row, pollForCovers: next.has(key) };
           }
-        }
-      } catch (error) {
-        // A failed poll must not stop cover refreshes; the next interval retries.
-      }
-      if (!cancelled) timer = setTimeout(poll, refreshIntervalMs);
+        });
+        return Object.keys(updates).length ? { ...current, ...updates } : current;
+      });
     }
-    timer = setTimeout(poll, delay);
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [applyRow, onRefreshCovers, pollIdsKey, pollReady, refreshDelayMs, refreshIntervalMs, unresolved]);
+    return true;
+  }, {
+    enabled: !!onRefreshCovers && pollReady,
+    restartKey: `${pollIdsKey}|${unresolved}`,
+    intervalMs: refreshIntervalMs,
+    firstDelayMs: firstPoll.current ? refreshDelayMs : refreshIntervalMs,
+  });
 
   function renderBuiltRows(rows, mediaType) {
     return (rows || []).map(row => <View key={rowKey(row)}
@@ -649,7 +642,7 @@ export function HomeShelves({
         </Pressable>
       </View>;
     }
-    return <DeferredRow key={`pending-${key}`} group={group} rowId={id} labels={labels}
+    return <ShelfSkeleton key={`pending-${key}`} group={group} rowId={id} labels={labels}
       palette={palette} itemWidth={itemWidth} rowRef={lazy ? rowRefFor(key) : undefined}
       height={placeholderHeight(group.mediaType)} />;
   }
