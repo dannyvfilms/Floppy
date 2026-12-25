@@ -976,6 +976,39 @@ def _serialize_progress(progress, references):
     }
 
 
+def _serialize_progress_minimal(progress, item):
+    """Serialize a progress write response without expensive identity lookups.
+
+    Includes the identity fields clients match on (ids, episode_ids, season,
+    episode) but skips the floppy_identity group resolution and detail URL
+    reversing that _serialize_progress performs for list endpoints.
+    """
+    from app.helpers import build_provider_ids
+    from app.services.episode_matching import verified_episode_ids
+
+    is_episode = item.media_type == MediaTypes.EPISODE.value
+    ids = build_provider_ids(item)
+    if is_episode and item.source in ("tmdb", "tvdb") and not item.episode_order_id:
+        ids[item.source] = str(item.media_id)
+
+    data = {
+        "media_type": item.media_type,
+        "source": item.source,
+        "media_id": item.media_id,
+        "season_number": item.season_number,
+        "episode_number": item.episode_number,
+        "ids": ids,
+        "title": item.title,
+        "position_seconds": progress.position_seconds,
+        "duration_seconds": progress.duration_seconds,
+        "completed": progress.completed,
+        "updated_at": progress.updated_at,
+    }
+    if is_episode:
+        data["episode_ids"] = verified_episode_ids([item]).get(item.pk, {})
+    return data
+
+
 def _podcast_updated_at(podcast):
     """Best-effort mutation time for a podcast position.
 
@@ -1393,12 +1426,7 @@ class PlaybackProgressView(drf_views.APIView):
                 completed=bool(data.get("completed")),
             )
             return Response(
-                {
-                    "position_seconds": progress.position_seconds,
-                    "duration_seconds": progress.duration_seconds,
-                    "completed": progress.completed,
-                    "updated_at": progress.updated_at,
-                },
+                _serialize_progress_minimal(progress, item),
                 status=HTTP.OK,
             )
 
