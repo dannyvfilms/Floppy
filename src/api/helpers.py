@@ -1233,32 +1233,25 @@ def get_tracked_season_by_provider_alias(
     season_number,
     library_media_type=None,
 ):
-    """Return one tracked season matched through a provider alias, if unique."""
+    """Return a unique tracked season through an alias or direct identity."""
     if source not in (Sources.TMDB.value, Sources.TVDB.value):
         return None
 
     external_key = f"{source}_id"
-    show_item_ids = set(
+    alias_show_item_ids = set(
         Item.objects.filter(
             media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
             **{f"provider_external_ids__{external_key}": str(media_id)},
         ).values_list("pk", flat=True)
     )
-    show_item_ids.update(
-        Item.objects.filter(
-            source=source,
-            media_id=str(media_id),
-            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
-        ).values_list("pk", flat=True)
-    )
-    show_item_ids.update(
+    alias_show_item_ids.update(
         ItemProviderLink.objects.filter(
             provider=source,
             provider_media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
             provider_media_id=str(media_id),
         ).values_list("item_id", flat=True)
     )
-    season_item_ids = set(
+    alias_season_item_ids = set(
         ItemProviderLink.objects.filter(
             provider=source,
             provider_media_type=MediaTypes.SEASON.value,
@@ -1266,14 +1259,21 @@ def get_tracked_season_by_provider_alias(
             season_number=season_number,
         ).values_list("item_id", flat=True)
     )
-    season_item_ids.update(
+    alias_season_item_ids.update(
         Item.objects.filter(
             media_type=MediaTypes.SEASON.value,
             season_number=season_number,
             **{f"provider_external_ids__{external_key}": str(media_id)},
         ).values_list("pk", flat=True)
     )
-    season_item_ids.update(
+    direct_show_item_ids = set(
+        Item.objects.filter(
+            source=source,
+            media_id=str(media_id),
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+        ).values_list("pk", flat=True)
+    )
+    direct_season_item_ids = set(
         Item.objects.filter(
             source=source,
             media_id=str(media_id),
@@ -1281,24 +1281,40 @@ def get_tracked_season_by_provider_alias(
             season_number=season_number,
         ).values_list("pk", flat=True)
     )
-    if not show_item_ids and not season_item_ids:
-        return None
 
-    seasons = Season.all_objects.filter(
-        user=user,
-        item__media_type=MediaTypes.SEASON.value,
-        item__season_number=season_number,
-        item__episode_number=None,
-    ).filter(Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids))
-    if library_media_type:
-        seasons = seasons.filter(item__library_media_type=library_media_type)
-    matches = list(seasons.filter(order_archived=False).order_by("id").distinct()[:2])
-    if len(matches) == 1:
-        return matches[0]
-    if matches:
-        return None
-    matches = list(seasons.filter(order_archived=True).order_by("id").distinct()[:2])
-    return matches[0] if len(matches) == 1 else None
+    def find_matches(show_item_ids, season_item_ids, *, archived):
+        if not show_item_ids and not season_item_ids:
+            return []
+        seasons = Season.all_objects.filter(
+            user=user,
+            item__media_type=MediaTypes.SEASON.value,
+            item__season_number=season_number,
+            item__episode_number=None,
+        ).filter(
+            Q(related_tv__item_id__in=show_item_ids) | Q(item_id__in=season_item_ids)
+        )
+        if library_media_type:
+            seasons = seasons.filter(item__library_media_type=library_media_type)
+        return list(
+            seasons.filter(order_archived=archived).order_by("id").distinct()[:2]
+        )
+
+    for archived in (False, True):
+        alias_matches = find_matches(
+            alias_show_item_ids, alias_season_item_ids, archived=archived
+        )
+        if len(alias_matches) == 1:
+            return alias_matches[0]
+        if alias_matches:
+            return None
+        direct_matches = find_matches(
+            direct_show_item_ids, direct_season_item_ids, archived=archived
+        )
+        if len(direct_matches) == 1:
+            return direct_matches[0]
+        if direct_matches:
+            return None
+    return None
 
 
 def validate_episode_score(raw_score):
