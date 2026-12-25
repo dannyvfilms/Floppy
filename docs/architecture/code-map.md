@@ -217,6 +217,36 @@ refusals that protect data, sourced by `entrypoint.sh` only when
 `bundled/floppy-bundled-backup`. `scripts/bundled_smoke.sh` is its boot test.
 See `docs/deployment-bundled.md`.
 
+### Offline SQLite test replica
+
+For the standard Docker layout with a signing key mounted at
+`/run/secrets/floppy`, run `scripts/export_replica.sh APP_CONTAINER REDIS_CONTAINER`
+on the source Linux host with Bash, Docker and gzip. This uses SQLite's online
+backup API. Files under the data and backup mounts are copied separately while
+the service runs. A concurrent upload can change between the two reads. Logs,
+Redis contents and SQLite sidecars are excluded.
+
+Keep the printed directory private. It contains credentials, the signing key,
+user data and the exact images. Transfer it over a trusted channel outside the
+checkout and compare its checksums with the source. Checksums detect corruption
+but cannot authenticate the sender. Only import trusted snapshots.
+
+On a Mac with OrbStack running, use `python3 scripts/local_replica.py DIRECTORY`.
+The script starts fresh Redis and Floppy containers on an internal Docker
+network, disables Celery and Beat, and publishes a proxy at
+`http://127.0.0.1:18000`. Use an isolated browser profile to avoid mixing session
+cookies with another localhost app. The server cannot fetch external artwork or
+contact integrations. Browser links and remote assets can still use the Mac's
+network. Source images for a different architecture require emulation support.
+
+For later exports add `--data-only` after the container names if both image IDs
+are still installed locally. Repeat the same import command with the new
+directory. A refresh replaces local edits only after the new app passes its
+health check. Old working directories remain under
+`~/.local/share/floppy-replica/` for manual recovery. Check the `current`
+symlink before removing obsolete copies. Remove unneeded export directories
+from both hosts. Deploy code changes separately and retain the live database.
+
 ## Where new code goes
 
 | New code | Home | The rule that matters |
