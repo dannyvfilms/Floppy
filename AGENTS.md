@@ -21,6 +21,18 @@
   services for automated tests or worker debugging. Keep copied credentials,
   personal data and backups out of logs, commits and review artifacts.
 
+## Mockup first for UI and UX
+
+- Before implementing a UI or UX change, show the proposed interaction in a
+  clickable, static mockup with representative sample data. Keep it separate
+  from application code, live services and the replica database.
+- Prefer a working preview and a short prompt for feedback over a long written
+  specification. Apply requested revisions to the same mockup first.
+- Wait for explicit approval of the approach before application development,
+  local deployment or implementation testing. Approval of a mockup does not
+  waive design contracts, platform checks, review evidence or the production
+  access rule. The mockup is planning material, not a shipped UI component.
+
 ## Mandatory issue-filing gate
 
 This gate applies to every GitHub issue created by an agent, script or API,
