@@ -9,6 +9,7 @@ from app.models import (
     Comic,
     Episode,
     Item,
+    ItemProviderLink,
     MediaTypes,
     MetadataProviderPreference,
     Movie,
@@ -26,59 +27,100 @@ class EpisodeRuntimeTests(FloppyApiTestCase):
 
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": 42})
     def test_resolves_and_persists_existing_episode(self, provider):
-        item = Item.objects.create(media_id="runtime-show", source="tmdb", media_type="episode",
-                                   season_number=9, episode_number=11, title="Episode")
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        item = Item.objects.create(
+            media_id="runtime-show",
+            source="tmdb",
+            media_type="episode",
+            season_number=9,
+            episode_number=11,
+            title="Episode",
+        )
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertEqual(response.json()["runtime_minutes"], 42)
         item.refresh_from_db()
         self.assertEqual(item.runtime_minutes, 42)
-        self.call_api("post", "api_media_episode_runtime",
-                      args=("tv", "tmdb", "runtime-show", 9, 11),
-                      payload={}, headers=self.auth_headers)
+        self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         provider.assert_called_once()
 
     @patch("app.providers.services.get_media_metadata", return_value={})
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
     def test_untracked_missing_runtime_is_safe(self, provider, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "unknown-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "unknown-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertIsNone(response.json()["runtime_minutes"])
         self.assertFalse(Item.objects.filter(media_id="unknown-show").exists())
         provider.assert_called_once()
 
-    @patch("app.providers.services.get_media_metadata", return_value={
-        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
-    })
+    @patch(
+        "app.providers.services.get_media_metadata",
+        return_value={
+            "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+        },
+    )
     @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
     def test_uses_episode_runtime_from_season(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertEqual(response.json()["runtime_minutes"], 75)
 
     @patch("app.providers.services.get_media_metadata", return_value={})
-    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "unavailable"))
+    @patch(
+        "app.providers.tmdb.episode",
+        side_effect=ProviderAPIError("tmdb", "unavailable"),
+    )
     def test_provider_failure_keeps_runtime_unknown(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertIsNone(response.json()["runtime_minutes"])
 
-    @patch("app.providers.services.get_media_metadata", return_value={
-        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
-    })
-    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found"))
+    @patch(
+        "app.providers.services.get_media_metadata",
+        return_value={
+            "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+        },
+    )
+    @patch(
+        "app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found")
+    )
     def test_episode_lookup_failure_falls_back_to_season(self, _episode, _season):
-        response = self.call_api("post", "api_media_episode_runtime",
-                                 args=("tv", "tmdb", "runtime-show", 9, 11),
-                                 payload={}, headers=self.auth_headers)
+        response = self.call_api(
+            "post",
+            "api_media_episode_runtime",
+            args=("tv", "tmdb", "runtime-show", 9, 11),
+            payload={},
+            headers=self.auth_headers,
+        )
         self.assertEqual(response.json()["runtime_minutes"], 75)
 
 
@@ -214,20 +256,39 @@ class MediaMetadataReadTests(FloppyApiTestCase):
 
     def test_tv_runtime_reuses_stored_episode_total_without_provider_fetch(self):
         """Both tracked and untracked detail reads use the web runtime property."""
-        item = Item.objects.create(source="tmdb", media_type="tv", media_id="runtime-metadata", title="Runtime show")
+        item = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="runtime-metadata",
+            title="Runtime show",
+        )
         for number, minutes in ((1, 30), (2, 45)):
             Item.objects.create(
-                source="tmdb", media_type="episode", media_id=item.media_id, title=f"Episode {number}",
-                season_number=1, episode_number=number, runtime_minutes=minutes,
-                release_datetime=datetime.datetime(2020, 1, number, tzinfo=datetime.UTC),
+                source="tmdb",
+                media_type="episode",
+                media_id=item.media_id,
+                title=f"Episode {number}",
+                season_number=1,
+                episode_number=number,
+                runtime_minutes=minutes,
+                release_datetime=datetime.datetime(
+                    2020, 1, number, tzinfo=datetime.UTC
+                ),
             )
         self.client.force_login(self.user1)
-        with patch("app.providers.services.get_media_metadata", side_effect=AssertionError("must not fetch")):
-            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=AssertionError("must not fetch"),
+        ):
+            response = self.client.get(
+                f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/"
+            )
             self.assertEqual(response.status_code, HTTP.OK, response.content)
             self.assertEqual(response.json()["total_runtime"], "1h 15min")
             TV.objects.create(user=self.user1, item=item, status="Planning")
-            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+            response = self.client.get(
+                f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/"
+            )
             self.assertEqual(response.status_code, HTTP.OK, response.content)
             self.assertEqual(response.json()["total_runtime"], "1h 15min")
 
@@ -436,8 +497,7 @@ class EpisodeScoreTests(FloppyApiTestCase):
                 "title": "Show",
                 "image": "https://example.com/show.jpg",
                 "episodes": [
-                    {"episode_number": episode_number}
-                    for episode_number in (1, 2, 3)
+                    {"episode_number": episode_number} for episode_number in (1, 2, 3)
                 ],
             },
         )
@@ -484,22 +544,36 @@ class EpisodeScoreTests(FloppyApiTestCase):
     def test_score_honours_library_bucket(self):
         """A score aimed at the anime bucket must not land on the default season (#1873, B09)."""
         show = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.TV.value, title="Bucket Show", image="",
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Bucket Show",
+            image="",
         )
         season_item = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.SEASON.value, title="Bucket Show", image="",
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Bucket Show",
+            image="",
             season_number=1,
         )
         episode_item = Item.objects.create(
-            media_id="3001", source=Sources.TMDB.value,
-            media_type=MediaTypes.EPISODE.value, title="Bucket Show", image="",
-            season_number=1, episode_number=1,
+            media_id="3001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Bucket Show",
+            image="",
+            season_number=1,
+            episode_number=1,
         )
-        tv = TV.objects.create(item=show, user=self.user1, status=Status.IN_PROGRESS.value)
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
         season = Season.objects.create(
-            item=season_item, user=self.user1, related_tv=tv,
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
             status=Status.IN_PROGRESS.value,
         )
         episode = Episode.objects.create(item=episode_item, related_season=season)
@@ -554,7 +628,6 @@ class EpisodeScoreTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.NOT_FOUND)
 
-
     def _score_untracked(self, payload):
         return self.call_api(
             "patch",
@@ -593,6 +666,68 @@ class EpisodeScoreTests(FloppyApiTestCase):
         self.assertEqual(season.progress, 0)
         self.assertEqual(season.completed_episode_count, 0)
 
+    def test_archived_season_is_reactivated_for_a_new_rating_without_resurrecting_history(
+        self,
+    ):
+        show = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Archived show",
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Archived show",
+        )
+        season = Season.all_objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+            order_archived=True,
+        )
+        episode_item = Item.objects.create(
+            media_id="424242",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Archived episode",
+        )
+        old_play = Episode.all_objects.create(
+            item=episode_item,
+            related_season=season,
+            end_date=datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
+            order_archived=True,
+        )
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Archived show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/1": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self._score_untracked({"score": 7.0})
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.assertTrue(Season.objects.filter(pk=season.pk).exists())
+        old_play.refresh_from_db()
+        self.assertTrue(old_play.order_archived)
+        self.assertEqual(str(old_play.score), "7.0")
+        rating = self._rating_rows().filter(order_archived=False).get()
+        self.assertEqual(rating.related_season_id, season.pk)
+        self.assertEqual(str(rating.score), "7.0")
+        self.assertTrue(rating.rating_only)
+
     def test_unplayed_episode_of_tracked_season_is_rated(self):
         """A tracked season with no play of the episode takes a rating-only row."""
         Episode.objects.filter(
@@ -604,6 +739,273 @@ class EpisodeScoreTests(FloppyApiTestCase):
         (row,) = self._rating_rows("1001").filter(item__episode_number=3)
         self.assertTrue(row.rating_only)
         self.assertEqual(str(row.score), "5.0")
+
+    def test_tmdb_alias_updates_existing_tvdb_season(self):
+        """A provider alias must not create a second tracked season."""
+        show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Alias Show",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Alias Show",
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Alias Episode",
+            provider_episode_id="10862517",
+        )
+        episode = Episode.objects.create(item=episode_item, related_season=season)
+
+        response = self.call_api(
+            "patch",
+            "api_media_episode_score",
+            args=("tv", "tmdb", "259140", 2, 1),
+            payload={"score": 7},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
+
+    def test_tmdb_alias_uses_direct_show_identity(self):
+        """A direct provider identity is enough when no alias map was stored."""
+        show = Item.objects.create(
+            media_id="259140",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Direct Alias Show",
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Direct Alias Show",
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Direct Alias Episode",
+        )
+        episode = Episode.objects.create(item=episode_item, related_season=season)
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Direct Alias Show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self.call_api(
+                "patch",
+                "api_media_episode_score",
+                args=("tv", "tmdb", "259140", 2, 1),
+                payload={"score": 7},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
+
+    def test_tmdb_alias_reactivates_archived_tvdb_season(self):
+        """An archived alias season is reused instead of duplicated."""
+        show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Archived Alias Show",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        tv = TV.objects.create(
+            item=show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Archived Alias Show",
+        )
+        season = Season.all_objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+            order_archived=True,
+        )
+        episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Archived Alias Episode",
+        )
+        episode = Episode.objects.create(item=episode_item, related_season=season)
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Archived Alias Show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self.call_api(
+                "patch",
+                "api_media_episode_score",
+                args=("tv", "tmdb", "259140", 2, 1),
+                payload={"score": 7},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        season.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertFalse(season.order_archived)
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
+
+    def test_tmdb_alias_prefers_existing_alias_over_direct_identity(self):
+        """A second direct identity must not make the known alias ambiguous."""
+        alias_show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Known Alias Show",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        alias_tv = TV.objects.create(
+            item=alias_show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        alias_season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Known Alias Show",
+        )
+        alias_season = Season.objects.create(
+            item=alias_season_item,
+            user=self.user1,
+            related_tv=alias_tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        alias_episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Known Alias Episode",
+        )
+        alias_episode = Episode.objects.create(
+            item=alias_episode_item, related_season=alias_season
+        )
+
+        direct_show = Item.objects.create(
+            media_id="259140",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Direct Show Identity",
+        )
+        direct_tv = TV.objects.create(
+            item=direct_show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        direct_season_item = Item.objects.create(
+            media_id="451480",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Direct Show Identity",
+        )
+        Season.objects.create(
+            item=direct_season_item,
+            user=self.user1,
+            related_tv=direct_tv,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Known Alias Show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self.call_api(
+                "patch",
+                "api_media_episode_score",
+                args=("tv", "tmdb", "259140", 2, 1),
+                payload={"score": 7},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        alias_episode.refresh_from_db()
+        self.assertEqual(str(alias_episode.score), "7.0")
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
 
     def test_clearing_a_rating_only_row_removes_it(self):
         """Clearing the score of an unwatched episode deletes the row."""
@@ -666,6 +1068,373 @@ class EpisodeScoreTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
         self.assertIn("/watch/", response.json()["detail"])
+
+
+class ProviderRatingMatrixTests(FloppyApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self._matrix_metadata_patcher = patch(
+            "app.providers.services.get_media_metadata",
+            return_value={
+                "title": "Matrix Show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        )
+        self._matrix_metadata_patcher.start()
+        self.addCleanup(self._matrix_metadata_patcher.stop)
+
+    def _make_season(self, source, media_id, *, peer=None, with_play=True):
+        external_ids = {f"{source}_id": media_id}
+        if peer is not None:
+            peer_source, peer_id = peer
+            external_ids[f"{peer_source}_id"] = peer_id
+        show = Item.objects.create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.TV.value,
+            title=f"Matrix {media_id}",
+            provider_external_ids=external_ids,
+        )
+        tv = TV.objects.create(
+            item=show,
+            user=self.user1,
+            status=Status.IN_PROGRESS.value,
+        )
+        season_item = Item.objects.create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title=f"Matrix {media_id}",
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title=f"Matrix episode {media_id}",
+        )
+        if with_play:
+            episode = Episode.objects.create(
+                item=episode_item,
+                related_season=season,
+                end_date=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
+            )
+        else:
+            episode = Episode.ratings.create(
+                item=episode_item,
+                related_season=season,
+                status=Status.PLANNING.value,
+                rating_only=True,
+                score=1,
+            )
+        return season, episode
+
+    def _rate(self, source, media_id):
+        return self.call_api(
+            "patch",
+            "api_media_episode_score",
+            args=("tv", source, media_id, 2, 1),
+            payload={"score": 7},
+            headers=self.auth_headers,
+        )
+
+    def _counts(self):
+        return (
+            Item.objects.count(),
+            TV.objects.count(),
+            Season.all_objects.count(),
+            Episode.ratings.count(),
+            ItemProviderLink.objects.count(),
+        )
+
+    def test_tvdb_primary_wins_over_tmdb_duplicate_for_both_payloads(self):
+        tvdb_id = "920002"
+        tmdb_id = "920001"
+        primary, primary_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+            peer=(Sources.TMDB.value, tmdb_id),
+        )
+        duplicate, duplicate_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+            with_play=False,
+        )
+        before = self._counts()
+
+        for source, media_id in (
+            (Sources.TVDB.value, tvdb_id),
+            (Sources.TMDB.value, tmdb_id),
+        ):
+            with self.subTest(source=source):
+                response = self._rate(source, media_id)
+                self.assertEqual(response.status_code, HTTP.OK, response.content)
+                primary_episode.refresh_from_db()
+                duplicate_episode.refresh_from_db()
+                self.assertEqual(str(primary_episode.score), "7.0")
+                self.assertEqual(str(duplicate_episode.score), "1.0")
+                self.assertEqual(self._counts(), before)
+
+        self.assertEqual(primary_episode.related_season, primary)
+        self.assertEqual(duplicate_episode.related_season, duplicate)
+
+    def test_tmdb_primary_wins_over_tvdb_duplicate_for_both_payloads(self):
+        tmdb_id = "930001"
+        tvdb_id = "930002"
+        primary, primary_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+            peer=(Sources.TVDB.value, tvdb_id),
+        )
+        duplicate, duplicate_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+            with_play=False,
+        )
+        before = self._counts()
+
+        for source, media_id in (
+            (Sources.TMDB.value, tmdb_id),
+            (Sources.TVDB.value, tvdb_id),
+        ):
+            with self.subTest(source=source):
+                response = self._rate(source, media_id)
+                self.assertEqual(response.status_code, HTTP.OK, response.content)
+                primary_episode.refresh_from_db()
+                duplicate_episode.refresh_from_db()
+                self.assertEqual(str(primary_episode.score), "7.0")
+                self.assertEqual(str(duplicate_episode.score), "1.0")
+                self.assertEqual(self._counts(), before)
+
+        self.assertEqual(primary_episode.related_season, primary)
+        self.assertEqual(duplicate_episode.related_season, duplicate)
+
+    def test_pure_tvdb_payload_does_not_create_tmdb_rows(self):
+        tvdb_id = "940002"
+        _season, episode = self._make_season(Sources.TVDB.value, tvdb_id)
+        before = self._counts()
+
+        response = self._rate(Sources.TVDB.value, tvdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_pure_tmdb_payload_does_not_create_tvdb_rows(self):
+        tmdb_id = "950001"
+        _season, episode = self._make_season(Sources.TMDB.value, tmdb_id)
+        before = self._counts()
+
+        response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_tmdb_payload_reuses_tvdb_primary_without_stored_alias(self):
+        tvdb_id = "960002"
+        tmdb_id = "960001"
+        _season, episode = self._make_season(Sources.TVDB.value, tvdb_id)
+        before = self._counts()
+
+        with patch(
+            "app.providers.tmdb.verified_tvdb_series_id",
+            return_value=tvdb_id,
+        ):
+            response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_tvdb_payload_reuses_tmdb_primary_without_stored_alias(self):
+        tmdb_id = "970001"
+        tvdb_id = "970002"
+        _season, episode = self._make_season(Sources.TMDB.value, tmdb_id)
+        before = self._counts()
+
+        with patch(
+            "app.providers.tvdb.series_tmdb_id",
+            return_value=tmdb_id,
+        ):
+            response = self._rate(Sources.TVDB.value, tvdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        episode.refresh_from_db()
+        self.assertEqual(str(episode.score), "7.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_tmdb_payload_finds_watched_tvdb_primary_without_alias(self):
+        tvdb_id = "981002"
+        tmdb_id = "981001"
+        _primary, primary_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+        )
+        _duplicate, duplicate_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+            with_play=False,
+        )
+        before = self._counts()
+
+        with patch(
+            "app.providers.tmdb.verified_tvdb_series_id",
+            return_value=tvdb_id,
+        ):
+            response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        primary_episode.refresh_from_db()
+        duplicate_episode.refresh_from_db()
+        self.assertEqual(str(primary_episode.score), "7.0")
+        self.assertEqual(str(duplicate_episode.score), "1.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_tvdb_payload_finds_watched_tmdb_primary_without_alias(self):
+        tmdb_id = "982001"
+        tvdb_id = "982002"
+        _primary, primary_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+        )
+        _duplicate, duplicate_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+            with_play=False,
+        )
+        before = self._counts()
+
+        with patch(
+            "app.providers.tvdb.series_tmdb_id",
+            return_value=tmdb_id,
+        ):
+            response = self._rate(Sources.TVDB.value, tvdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        primary_episode.refresh_from_db()
+        duplicate_episode.refresh_from_db()
+        self.assertEqual(str(primary_episode.score), "7.0")
+        self.assertEqual(str(duplicate_episode.score), "1.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_tmdb_payload_reuses_tvdb_show_when_season_is_missing(self):
+        tvdb_id = "980002"
+        tmdb_id = "980001"
+        show = Item.objects.create(
+            media_id=tvdb_id,
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Matrix TVDB Show",
+            provider_external_ids={"tvdb_id": tvdb_id},
+        )
+        tv = TV.objects.create(
+            item=show,
+            user=self.user1,
+            status=Status.IN_PROGRESS.value,
+        )
+        before_tv_count = TV.objects.count()
+        before_link_count = ItemProviderLink.objects.count()
+
+        with patch(
+            "app.providers.tmdb.verified_tvdb_series_id",
+            return_value=tvdb_id,
+        ):
+            response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.assertEqual(TV.objects.count(), before_tv_count)
+        self.assertEqual(ItemProviderLink.objects.count(), before_link_count)
+        self.assertEqual(
+            Season.all_objects.filter(
+                related_tv=tv,
+                item__season_number=2,
+            ).count(),
+            1,
+        )
+        self.assertFalse(
+            Item.objects.filter(
+                source=Sources.TMDB.value,
+                media_id=tmdb_id,
+            ).exists()
+        )
+        season = Season.objects.get(
+            user=self.user1,
+            related_tv=tv,
+            item__season_number=2,
+        )
+        self.assertEqual(season.item.source, Sources.TVDB.value)
+        rating = Episode.ratings.get(
+            related_season=season,
+            item__episode_number=1,
+        )
+        self.assertEqual(str(rating.score), "7.0")
+
+    def test_provider_link_alias_reuses_watched_primary_without_new_rows(self):
+        tvdb_id = "990002"
+        tmdb_id = "990001"
+        primary, primary_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+        )
+        duplicate, duplicate_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+            with_play=False,
+        )
+        ItemProviderLink.objects.create(
+            item=primary.related_tv.item,
+            provider=Sources.TMDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id=tmdb_id,
+        )
+        before = self._counts()
+
+        response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        primary_episode.refresh_from_db()
+        duplicate_episode.refresh_from_db()
+        self.assertEqual(str(primary_episode.score), "7.0")
+        self.assertEqual(str(duplicate_episode.score), "1.0")
+        self.assertEqual(self._counts(), before)
+
+    def test_multiple_watched_candidates_return_conflict_without_writes(self):
+        tvdb_id = "991002"
+        tmdb_id = "991001"
+        _primary, primary_episode = self._make_season(
+            Sources.TVDB.value,
+            tvdb_id,
+            peer=(Sources.TMDB.value, tmdb_id),
+        )
+        _duplicate, duplicate_episode = self._make_season(
+            Sources.TMDB.value,
+            tmdb_id,
+        )
+        before = self._counts()
+
+        response = self._rate(Sources.TMDB.value, tmdb_id)
+
+        self.assertEqual(response.status_code, HTTP.CONFLICT, response.content)
+        self.assertEqual(response.json()["code"], "ambiguous_season")
+        self.assertEqual(self._counts(), before)
+        primary_episode.refresh_from_db()
+        duplicate_episode.refresh_from_db()
+        self.assertIsNone(primary_episode.score)
+        self.assertIsNone(duplicate_episode.score)
 
 
 class EpisodePatchScoreTests(FloppyApiTestCase):

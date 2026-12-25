@@ -52,17 +52,23 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         scope = self._report_scope(user, payload)
         identity = ("item_id", item["Id"]) if item.get("Id") else None
         media_type = str(item.get("Type") or "").lower()
-        reference = self._stored_playback_reference(user, payload, scope, identity, media_type)
+        reference = self._stored_playback_reference(
+            user, payload, scope, identity, media_type
+        )
         target = external_references.reference_target(reference)
         blocked = reference and reference.review_status != "resolved" and target is None
 
         playback_media_type = self._get_live_playback_media_type(payload)
-        playback_context = None if blocked else self._update_live_playback_state(
-            payload,
-            user,
-            ids,
-            playback_media_type,
-            target=target,
+        playback_context = (
+            None
+            if blocked
+            else self._update_live_playback_state(
+                payload,
+                user,
+                ids,
+                playback_media_type,
+                target=target,
+            )
         )
 
         if not self._should_record(
@@ -75,23 +81,30 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         ):
             return
 
-        if not self._retain_playback(
-            user,
-            payload,
-            scope,
-            identity,
-            media_type,
-        ) or blocked:
+        if (
+            not self._retain_playback(
+                user,
+                payload,
+                scope,
+                identity,
+                media_type,
+            )
+            or blocked
+        ):
             return
         if target is None and not any(ids.values()):
             logger.warning("Ignoring Emby webhook call because no ID was found.")
             return
 
         if target:
-            processed_item = self._process_stored_playback(reference, target, payload, user)
+            processed_item = self._process_stored_playback(
+                reference, target, payload, user
+            )
         else:
             processed_item = self._process_media(payload, user, ids)
-            self._remember_playback_target(user, payload, scope, identity, media_type, processed_item)
+            self._remember_playback_target(
+                user, payload, scope, identity, media_type, processed_item
+            )
         if processed_item and payload["Item"].get("Type") == "Episode" and scope:
             server, profile = scope
             record_server_observation(
@@ -290,6 +303,9 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
             media_id=media_id,
             source=target.source if target else Sources.TMDB.value,
             mapped_item=target,
+            allow_provider_reads=(
+                target is None or playback_media_type == MediaTypes.EPISODE.value
+            ),
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),

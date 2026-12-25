@@ -86,6 +86,17 @@ def rate_episode(season, episode_number, score, *, item=None):
             score=score,
             scored_at=timezone.now(),
         )
+        if score is not None and not rows.filter(order_archived=False).exists():
+            Episode.ratings.create(
+                related_season=season,
+                item=item
+                if item is not None
+                else season.get_episode_item(int(episode_number)),
+                status=Status.PLANNING.value,
+                rating_only=True,
+                score=score,
+                order_archived=False,
+            )
         return True
     if score is None:
         return False

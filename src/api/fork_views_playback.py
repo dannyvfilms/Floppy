@@ -6,6 +6,7 @@
 # Movies/episodes are stored in app.models.PlaybackProgress; podcasts keep
 # using Podcast.played_up_to_seconds, which the podcast UI already reads.
 import logging
+import threading
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -36,6 +37,7 @@ from app.models import (
 )
 from app.models.episode_runtimes import usable_runtime_minutes
 from app.providers import tvdb
+from app.providers.services import ProviderAPIError
 from app.services.episode_evidence import lock_episode_series, provider_manifests
 from app.services.episode_matching import (
     EpisodeCatalogue,
@@ -55,6 +57,27 @@ from .idempotency import execute_with_receipt
 from .schema import FLOPPY_ADDRESS_PROPERTIES, FLOPPY_REFERENCE_PROPERTIES
 
 logger = logging.getLogger(__name__)
+
+
+def _async_update_live_playback(user_id, item, position_seconds, duration_seconds):
+    """Fire-and-forget update of the live playback cache without blocking the request."""
+
+    def _update():
+        try:
+            live_playback.update_playback_position(
+                user_id=user_id,
+                item=item,
+                position_seconds=position_seconds,
+                duration_seconds=duration_seconds,
+            )
+        except Exception:
+            logger.warning(
+                "Could not update live playback for progress write.", exc_info=True
+            )
+
+    thread = threading.Thread(target=_update, daemon=True)
+    thread.start()
+
 
 MEDIA_TYPES = (
     MediaTypes.MOVIE.value,
@@ -153,26 +176,42 @@ class EpisodeAddress:
     source: str = "tmdb"
     peer_address: tuple | None = None
     direct_claims: tuple = ()
+    tmdb_series: str | None = None
 
     def local_home(self, user):
         """Use an already tracked provider home only when its episode is proved."""
         if not self.native_id:
             return self
-        homes = Q(item__source="tmdb", item__media_id=self.series)
-        if self.tvdb_series:
-            homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
+        if self.source == "tvdb":
+            homes = Q(item__source="tvdb", item__media_id=self.series)
+            if self.tmdb_series:
+                homes |= Q(item__source="tmdb", item__media_id=self.tmdb_series)
+            homes |= Q(
+                item__source="tmdb",
+                item__provider_external_ids__tvdb_id=self.series,
+            )
+        else:
+            homes = Q(item__source="tmdb", item__media_id=self.series)
+            if self.tvdb_series:
+                homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
         tracked = list(
             TV.objects.select_for_update()
             .filter(homes, user=user)
             .values_list(
                 "item__source", "active_episode_order_id", "item__library_media_type"
-            )[:2]
+            )
         )
+        if self.source == "tvdb":
+            native_tracked = [row for row in tracked if row[0] == "tvdb"]
+            if native_tracked:
+                tracked = native_tracked
         if len(tracked) > 1 or (
             tracked and (tracked[0][1] or tracked[0][2] == MediaTypes.ANIME.value)
         ):
             raise AmbiguousEpisode
         if tracked and tracked[0][0] == "tvdb":
+            if self.source == "tvdb":
+                return self
             if not self.peer_address:
                 raise AmbiguousEpisode
             season, episode, native_id = self.peer_address
@@ -185,6 +224,8 @@ class EpisodeAddress:
                 self.revisions,
                 source="tvdb",
             )
+        if self.source == "tvdb" and tracked:
+            raise AmbiguousEpisode
         return self
 
     def item(self, user, *, create):
@@ -304,7 +345,7 @@ class EpisodeAddress:
             local_address._check_native()
 
 
-def resume_episode_address(
+def _resume_episode_address_via_tmdb(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve the supplied order to a series and retain the verified episode pair."""
@@ -396,6 +437,181 @@ def resume_episode_address(
     )
 
 
+def _tvdb_series_matches_tmdb(series_id, tmdb_id):
+    if str(tvdb.series_tmdb_id(series_id) or "") != str(tmdb_id):
+        return False
+    return tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
+
+
+def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):
+    """Resolve one TVDB coordinate without requiring a TMDB episode mapping."""
+    if not tvdb.enabled(user):
+        return None
+    if direct:
+        try:
+            origin = tvdb.episode_by_id(tvdb_id)
+        except ProviderAPIError as exc:
+            if exc.status_code == HTTP.NOT_FOUND:
+                return None
+            raise
+        if not isinstance(origin, dict) or (
+            str(origin.get("season_number")) != str(season)
+            or str(origin.get("episode_number")) != str(episode)
+        ):
+            return None
+        series_id = str(origin.get("series_id") or "")
+        native_id = str(origin.get("episode_id") or "")
+        if not series_id or not native_id:
+            return None
+    else:
+        series_id = str(tvdb_id)
+        native_id = None
+
+    if not series_id or (tmdb_id and not _tvdb_series_matches_tmdb(series_id, tmdb_id)):
+        return None
+
+    catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+    if direct:
+        listed, conflict = catalogue.identity((season, episode), native_id)
+        if conflict or listed != native_id:
+            return None
+    else:
+        listed, conflict = catalogue.identity((season, episode))
+        if conflict:
+            return None
+        if not listed:
+            try:
+                with read_only_provider_counts():
+                    metadata = tvdb.tv_with_seasons(series_id, [season])
+            except ProviderAPIError as exc:
+                if exc.status_code == HTTP.NOT_FOUND:
+                    return None
+                raise
+            if not isinstance(metadata, dict):
+                return None
+            season_metadata = metadata.get(f"season/{season}") or {}
+            if not isinstance(season_metadata, dict):
+                return None
+            rows = season_metadata.get("episodes") or []
+            if not isinstance(rows, list):
+                return None
+            matches = [
+                row
+                for row in rows
+                if isinstance(row, dict)
+                and str(row.get("episode_number")) == str(episode)
+            ]
+            if len(matches) != 1:
+                return None
+            native_id = str(matches[0].get("provider_episode_id") or "")
+            if not native_id:
+                return None
+            catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+            listed, conflict = catalogue.identity((season, episode), native_id)
+            if conflict or listed != native_id:
+                return None
+
+    return EpisodeAddress(
+        series_id,
+        season,
+        episode,
+        native_id,
+        revisions=(("tvdb", series_id, tuple(catalogue.revisions)),),
+        source="tvdb",
+        tmdb_series=str(tmdb_id) if tmdb_id else None,
+    )
+
+
+def tvdb_fallback_address(
+    ids, season, episode, coordinate_source, user, resolved_series
+):
+    """Return a verified native TVDB address for an eligible request."""
+    if ids.get("tmdb") or ids.get("imdb") or not ids.get("tvdb"):
+        return None
+    if coordinate_source not in (None, "tvdb"):
+        return None
+
+    tvdb_id = ids["tvdb"]
+    if coordinate_source == "tvdb":
+        address = _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            tmdb_id=resolved_series,
+        )
+        if address:
+            return address
+        return _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            direct=True,
+            tmdb_id=resolved_series,
+        )
+
+    direct = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        direct=True,
+        tmdb_id=resolved_series,
+    )
+    series = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        tmdb_id=resolved_series,
+    )
+    if direct and series:
+        direct_identity = (
+            direct.series,
+            direct.season,
+            direct.episode,
+            direct.native_id,
+        )
+        series_identity = (
+            series.series,
+            series.season,
+            series.episode,
+            series.native_id,
+        )
+        if direct_identity != series_identity:
+            raise AmbiguousEpisode
+        return series
+    return direct or series
+
+
+def resume_episode_address(
+    ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
+):
+    """Resolve an episode, retaining a verified native TVDB fallback."""
+    try:
+        return _resume_episode_address_via_tmdb(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series=resolved_series,
+        )
+    except AmbiguousEpisode:
+        address = tvdb_fallback_address(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series,
+        )
+        if address is not None:
+            return address
+        raise
+
+
 def _find_existing_item(
     media_type, media_id, season_number, episode_number, source=Sources.TMDB.value
 ):
@@ -415,7 +631,12 @@ def _find_existing_item(
         filters["season_number"] = season_number
         filters["episode_number"] = episode_number
         filters["episode_order__isnull"] = True
-    return Item.objects.filter(**filters).select_related("floppy_identity").order_by("id").first()
+    return (
+        Item.objects.filter(**filters)
+        .select_related("floppy_identity")
+        .order_by("id")
+        .first()
+    )
 
 
 def resolve_video_item(user, media_type, ids, season_number, episode_number, *, create):
@@ -444,32 +665,67 @@ def resolve_video_item(user, media_type, ids, season_number, episode_number, *, 
     ).item
 
 
-@contextmanager
-def writing_resume_item(user, data, *, create):
-    """Resolve using the client's numbering and keep the decision valid through save."""
+def write_with_resume_item(user, data, *, create, write):
+    """Run one atomic item write, retrying an ambiguous episode as native TVDB."""
     media_type = data["media_type"]
     ids = data["ids"]
     season, episode = data.get("season_number"), data.get("episode_number")
-    with ExitStack() as stack:
+
+    if media_type != MediaTypes.EPISODE.value:
         try:
-            if media_type == MediaTypes.EPISODE.value:
-                address = resume_episode_address(
-                    ids, int(season), int(episode), data.get("coordinate_source"), user
-                )
-                address = stack.enter_context(address.for_write(user))
-                item = address.item(user, create=create)
-            else:
-                item = resolve_video_item(
-                    user, media_type, ids, season, episode, create=create
-                )
-        except AmbiguousEpisode:
-            raise
+            item = resolve_video_item(
+                user, media_type, ids, season, episode, create=create
+            )
         except Exception:
             logger.warning(
                 "Could not resolve media for playback progress.", exc_info=True
             )
             item = None
-        yield item
+        return write(item)
+
+    try:
+        address = resume_episode_address(
+            ids, int(season), int(episode), data.get("coordinate_source"), user
+        )
+    except AmbiguousEpisode:
+        raise
+    except Exception:
+        logger.warning("Could not resolve media for playback progress.", exc_info=True)
+        return write(None)
+
+    def attempt_write(candidate):
+        stack = ExitStack()
+        try:
+            local = stack.enter_context(candidate.for_write(user))
+            item = local.item(user, create=create)
+        except AmbiguousEpisode as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            raise
+        except Exception as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            logger.warning(
+                "Could not resolve media for playback progress.", exc_info=True
+            )
+            return write(None)
+        with stack:
+            return write(item)
+
+    try:
+        return attempt_write(address)
+    except AmbiguousEpisode:
+        fallback = tvdb_fallback_address(
+            ids,
+            int(season),
+            int(episode),
+            data.get("coordinate_source"),
+            user,
+            address.series
+            if address.source == "tmdb"
+            else getattr(address, "tmdb_series", None),
+        )
+        if fallback is None:
+            raise
+    return attempt_write(fallback)
 
 
 def _resolve_podcast(user, ids):
@@ -569,9 +825,7 @@ def upsert_playback_progress(
     comparable to a webhook's.
     """
     position = 0 if position_seconds is None else position_seconds
-    event_time = (
-        None if event_at is None else datetime.fromtimestamp(event_at, tz=UTC)
-    )
+    event_time = None if event_at is None else datetime.fromtimestamp(event_at, tz=UTC)
     with state_transaction(user.pk):
         progress, created = PlaybackProgress.objects.select_for_update().get_or_create(
             user=user,
@@ -638,19 +892,29 @@ def item_reference_maps(items, *, minimal=False, viewer=None):
     if not episode_media_ids:
         return {}, {}, refs
 
-    shows = Item.objects.filter(
-        media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
-        media_id__in=[media_id for _, media_id in episode_media_ids],
-    ).select_related("floppy_identity").order_by("id")
+    shows = (
+        Item.objects.filter(
+            media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
+            media_id__in=[media_id for _, media_id in episode_media_ids],
+        )
+        .select_related("floppy_identity")
+        .order_by("id")
+    )
     if minimal:
         shows = shows.only(
-            "source", "media_id", "provider_external_ids", "library_media_type", "floppy_identity"
+            "source",
+            "media_id",
+            "provider_external_ids",
+            "library_media_type",
+            "floppy_identity",
         )
-    return {
-        (show.source, show.media_id, show.library_media_type): show for show in shows
-    }, verified_episode_ids(
-        [item for item in items if item.media_type == MediaTypes.EPISODE.value]
-    ), refs
+    return (
+        {(show.source, show.media_id, show.library_media_type): show for show in shows},
+        verified_episode_ids(
+            [item for item in items if item.media_type == MediaTypes.EPISODE.value]
+        ),
+        refs,
+    )
 
 
 def _backing_show(item, show_map):
@@ -710,6 +974,61 @@ def _serialize_progress(progress, references):
         "completed": progress.completed,
         "updated_at": progress.updated_at,
     }
+
+
+def _serialize_progress_minimal(progress, item):
+    """Serialize a progress write response without expensive identity lookups.
+
+    Includes the identity fields clients match on (ids, episode_ids, season,
+    episode, series_title, image, url) but skips the floppy_identity group
+    resolution that _serialize_progress performs for list endpoints.
+    """
+    from app.helpers import build_provider_ids
+    from app.services.episode_matching import verified_episode_ids
+
+    is_episode = item.media_type == MediaTypes.EPISODE.value
+    ids_source = item
+    show = None
+    if is_episode:
+        bucket = (
+            MediaTypes.ANIME.value
+            if item.library_media_type == MediaTypes.ANIME.value
+            else MediaTypes.TV.value
+        )
+        show = (
+            Item.objects.filter(
+                media_type=bucket,
+                media_id=item.media_id,
+                source=item.source,
+            )
+            .order_by("id")
+            .first()
+        )
+        if show:
+            ids_source = show
+    ids = build_provider_ids(ids_source)
+    if is_episode and item.source in ("tmdb", "tvdb") and not item.episode_order_id:
+        ids[item.source] = str(item.media_id)
+
+    data = {
+        "media_type": item.media_type,
+        "source": item.source,
+        "media_id": item.media_id,
+        "season_number": item.season_number,
+        "episode_number": item.episode_number,
+        "ids": ids,
+        "title": item.title,
+        "series_title": show.title if show else None,
+        "image": item.image or (show.image if show else None),
+        "url": _detail_url(item) or (_detail_url(show) if show else None),
+        "position_seconds": progress.position_seconds,
+        "duration_seconds": progress.duration_seconds,
+        "completed": progress.completed,
+        "updated_at": progress.updated_at,
+    }
+    if is_episode:
+        data["episode_ids"] = verified_episode_ids([item]).get(item.pk, {})
+    return data
 
 
 def _podcast_updated_at(podcast):
@@ -1084,6 +1403,7 @@ class PlaybackProgressView(drf_views.APIView):
     )
     def put(self, request):
         """Set or clear a resume position."""
+
         def _execute():
             error = _write_request_error(request.data, require_position=True)
             if error:
@@ -1102,24 +1422,45 @@ class PlaybackProgressView(drf_views.APIView):
     def _put_video(self, request, media_type):
         """Upsert a movie/episode position, creating the Item if needed."""
         data = request.data
-        with writing_resume_item(request.user, data, create=True) as item:
+        position = None
+        duration = None
+        written_item = None
+
+        def write(item):
+            nonlocal position, duration, written_item
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
                     status=HTTP.NOT_FOUND,
                 )
 
-            duration = data.get("duration_seconds")
+            position = _coerce_position(data.get("position_seconds"))
+            raw_duration = data.get("duration_seconds")
+            duration = (
+                _coerce_position(raw_duration) if raw_duration is not None else None
+            )
+            written_item = item
             progress = upsert_playback_progress(
                 request.user,
                 item,
-                _coerce_position(data.get("position_seconds")),
-                _coerce_position(duration) if duration is not None else None,
+                position,
+                duration,
                 completed=bool(data.get("completed")),
             )
-            progress.item = item
-            references = item_reference_maps([item], viewer=request.user)
-            return Response(_serialize_progress(progress, references), status=HTTP.OK)
+            return Response(
+                _serialize_progress_minimal(progress, item),
+                status=HTTP.OK,
+            )
+
+        response = write_with_resume_item(request.user, data, create=True, write=write)
+        if response.status_code == HTTP.OK and written_item is not None:
+            _async_update_live_playback(
+                user_id=request.user.id,
+                item=written_item,
+                position_seconds=position,
+                duration_seconds=duration,
+            )
+        return response
 
     def _put_podcast(self, request):
         """Write a podcast position onto the existing Podcast row."""
@@ -1155,6 +1496,7 @@ class PlaybackProgressView(drf_views.APIView):
     )
     def delete(self, request):
         """Clear a saved resume position."""
+
         def _execute():
             error = _write_request_error(request.data, require_position=False)
             if error:
@@ -1182,7 +1524,7 @@ class PlaybackProgressView(drf_views.APIView):
             )
             return Response(status=HTTP.NO_CONTENT)
 
-        with writing_resume_item(request.user, data, create=False) as item:
+        def write(item):
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
@@ -1210,6 +1552,7 @@ class PlaybackProgressView(drf_views.APIView):
                 PlaybackProgress.objects.filter(scope, user=request.user).delete()
             return Response(status=HTTP.NO_CONTENT)
 
+        return write_with_resume_item(request.user, data, create=False, write=write)
 
 
 _NOW_PLAYING_SCHEMA = {
@@ -1367,19 +1710,25 @@ class HomePlaybackCardsView(drf_views.APIView):
 
     @extend_schema(
         description="Return the signed-in user's active Home playback cards.",
-        responses={200: {"type": "object", "properties": {
-            "cards": {
-                "type": "array",
-                "items": {"type": "object", "properties": FLOPPY_ADDRESS_PROPERTIES},
-            },
-        }}},
+        responses={
+            200: {
+                "type": "object",
+                "properties": {
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": FLOPPY_ADDRESS_PROPERTIES,
+                        },
+                    },
+                },
+            }
+        },
     )
     def get(self, request):
         """Project all active slots without returning check-in tokens."""
         cards = []
-        for slot in live_playback.active_slots(
-            request.user.id, include_saving=True
-        ):
+        for slot in live_playback.active_slots(request.user.id, include_saving=True):
             state = live_playback.get_user_playback_state(
                 request.user.id, slot=slot, include_saving=True
             )
@@ -1396,41 +1745,45 @@ class HomePlaybackCardsView(drf_views.APIView):
                 "media_type": media_type,
                 "media_id": str(media_id),
             }
-            cards.append({
-                "id": f"{source}-{media_type}-{media_id}",
-                **identity,
-                **card.get("floppy_reference", {}),
-                "title": card["title"],
-                "subtitle": card["subtitle"],
-                "episode_code": card["episode_code"],
-                "episode_title": card["episode_title"],
-                "image": card["image"],
-                "status": card["status"],
-                "stale_after_seconds": (
-                    live_playback.PLAYBACK_PAUSE_STALE_SECONDS
-                    if card["status"] in (
-                        live_playback.PLAYBACK_STATUS_PAUSED,
-                        live_playback.PLAYBACK_STATUS_STOPPED,
-                    )
-                    else live_playback.PLAYBACK_HARD_STALE_SECONDS
-                ),
-                "url": card["details_url"],
-                "progress_percent": card["progress_percent"],
-                "offset_seconds": card["offset_seconds"],
-                "duration_seconds": card["duration_seconds"],
-                "updated_at": datetime.fromtimestamp(
-                    card["updated_at_ts"], tz=UTC,
-                ).isoformat(),
-                "actions": (
-                    ["pause", "finish"]
-                    if card["checkin_control"]
-                    and card["checkin_control"]["action"] == "pause"
-                    else ["stop", "cancel"]
-                    if card["checkin_control"]
-                    and card["checkin_control"]["action"] == "stop"
-                    else []
-                ),
-            })
+            cards.append(
+                {
+                    "id": f"{source}-{media_type}-{media_id}",
+                    **identity,
+                    **card.get("floppy_reference", {}),
+                    "title": card["title"],
+                    "subtitle": card["subtitle"],
+                    "episode_code": card["episode_code"],
+                    "episode_title": card["episode_title"],
+                    "image": card["image"],
+                    "status": card["status"],
+                    "stale_after_seconds": (
+                        live_playback.PLAYBACK_PAUSE_STALE_SECONDS
+                        if card["status"]
+                        in (
+                            live_playback.PLAYBACK_STATUS_PAUSED,
+                            live_playback.PLAYBACK_STATUS_STOPPED,
+                        )
+                        else live_playback.PLAYBACK_HARD_STALE_SECONDS
+                    ),
+                    "url": card["details_url"],
+                    "progress_percent": card["progress_percent"],
+                    "offset_seconds": card["offset_seconds"],
+                    "duration_seconds": card["duration_seconds"],
+                    "updated_at": datetime.fromtimestamp(
+                        card["updated_at_ts"],
+                        tz=UTC,
+                    ).isoformat(),
+                    "actions": (
+                        ["pause", "finish"]
+                        if card["checkin_control"]
+                        and card["checkin_control"]["action"] == "pause"
+                        else ["stop", "cancel"]
+                        if card["checkin_control"]
+                        and card["checkin_control"]["action"] == "stop"
+                        else []
+                    ),
+                }
+            )
         return Response({"cards": cards}, status=HTTP.OK)
 
     @extend_schema(
@@ -1462,9 +1815,14 @@ class HomePlaybackCardsView(drf_views.APIView):
         media_id = str(request.data.get("media_id", ""))
         action = request.data.get("action")
         if not all((source, media_type, media_id)) or action not in (
-            "pause", "finish", "stop", "cancel",
+            "pause",
+            "finish",
+            "stop",
+            "cancel",
         ):
-            return Response({"detail": "Invalid playback action."}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": "Invalid playback action."}, status=HTTP.BAD_REQUEST
+            )
 
         control = None
         for slot in live_playback.active_slots(request.user.id):
@@ -1478,7 +1836,10 @@ class HomePlaybackCardsView(drf_views.APIView):
             control = checkin.card_control(request.user.id, state)
             break
         if control is None:
-            return Response({"detail": "This check-in is no longer active."}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": "This check-in is no longer active."},
+                status=HTTP.BAD_REQUEST,
+            )
 
         try:
             if action == "stop" and control["action"] == "stop":
@@ -1490,10 +1851,14 @@ class HomePlaybackCardsView(drf_views.APIView):
             elif action == "finish" and control["action"] == "pause":
                 checkin.finish(request.user, media_type, media_id, source=source)
             else:
-                return Response({"detail": "Unsupported check-in action."}, status=HTTP.BAD_REQUEST)
+                return Response(
+                    {"detail": "Unsupported check-in action."}, status=HTTP.BAD_REQUEST
+                )
         except checkin.CheckInError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
         except Exception:
             logger.exception("Native playback action failed")
-            return Response({"detail": "Playback action failed."}, status=HTTP.BAD_GATEWAY)
+            return Response(
+                {"detail": "Playback action failed."}, status=HTTP.BAD_GATEWAY
+            )
         return Response(status=HTTP.NO_CONTENT)

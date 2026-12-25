@@ -217,7 +217,9 @@ def release_connection_sources(user, account):
     pages = SourcePage.objects.filter(user=user, source=JELLYFIN_COLLECTION_SOURCE)
     states.filter(source_instance_id=collection_id).delete()
     pages.filter(source_instance_id=page_id).delete()
-    oldest_id = user.jellyfin_accounts.order_by("id").values_list("id", flat=True).first()
+    oldest_id = (
+        user.jellyfin_accounts.order_by("id").values_list("id", flat=True).first()
+    )
     if account.id == oldest_id:
         heir = others[0]
         states.filter(source_instance_id=heir.id).update(source_instance_id=None)
@@ -320,17 +322,23 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             scope = account.server_id, account.jellyfin_user_id
         identity = ("item_id", item["Id"]) if item.get("Id") else None
         media_type = str(item.get("Type") or "").lower()
-        reference = self._stored_playback_reference(user, payload, scope, identity, media_type)
+        reference = self._stored_playback_reference(
+            user, payload, scope, identity, media_type
+        )
         target = external_references.reference_target(reference)
         blocked = reference and reference.review_status != "resolved" and target is None
 
         playback_media_type = self._get_live_playback_media_type(payload)
-        playback_context = None if blocked else self._update_live_playback_state(
-            payload,
-            user,
-            ids,
-            playback_media_type,
-            target=target,
+        playback_context = (
+            None
+            if blocked
+            else self._update_live_playback_state(
+                payload,
+                user,
+                ids,
+                playback_media_type,
+                target=target,
+            )
         )
 
         position_seconds, duration_seconds = self._get_playback_progress(payload)
@@ -342,13 +350,16 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         ):
             return
 
-        if not self._retain_playback(
-            user,
-            payload,
-            scope,
-            identity,
-            media_type,
-        ) or blocked:
+        if (
+            not self._retain_playback(
+                user,
+                payload,
+                scope,
+                identity,
+                media_type,
+            )
+            or blocked
+        ):
             return
         if target is None and not any(ids.values()):
             logger.warning(
@@ -357,10 +368,14 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             return
 
         if target:
-            processed_item = self._process_stored_playback(reference, target, payload, user)
+            processed_item = self._process_stored_playback(
+                reference, target, payload, user
+            )
         else:
             processed_item = self._process_media(payload, user, ids)
-            self._remember_playback_target(user, payload, scope, identity, media_type, processed_item)
+            self._remember_playback_target(
+                user, payload, scope, identity, media_type, processed_item
+            )
         if processed_item and processed_item.media_type == MediaTypes.EPISODE.value:
             self._record_episode_report(user, processed_item, account, payload, ids)
         if event_type == "Stop" and processed_item and playback_context:
@@ -993,7 +1008,11 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             key.removesuffix("_id"): str(value) for key, value in ids.items() if value
         }
         catalogue = catalogue_for_episode(
-            source, media_id, season_number, episode_number, reported_ids=reported_ids,
+            source,
+            media_id,
+            season_number,
+            episode_number,
+            reported_ids=reported_ids,
         )
         native, _ = catalogue.identity((season_number, episode_number))
         if not native:
@@ -1584,6 +1603,9 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             media_id=media_id,
             source=target.source if target else Sources.TMDB.value,
             mapped_item=target,
+            allow_provider_reads=(
+                target is None or playback_media_type == MediaTypes.EPISODE.value
+            ),
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),
