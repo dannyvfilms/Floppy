@@ -195,8 +195,9 @@ export default function App({ playbackSession }) {
           : tab === 'settings' ? '/settings/account'
             : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
-  // Consecutive Collection destinations each initialize their own path filters.
-  const collectionKey = active?.screen === 'Collection' ? stack.length : undefined;
+  // Filtered links initialize their own search. Reopening the ordinary drawer
+  // entry keeps the user's current Collection state.
+  const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
   const tabParams = tab === 'library'
     ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
     : undefined;
