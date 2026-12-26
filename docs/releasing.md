@@ -121,6 +121,12 @@ failed verification. If verification fails, stop promotion and follow the
 operator's backup/rollback plan; an older image alone cannot undo migrated data.
 Do not rewrite old tags to conceal a failure.
 
+After the release branch or a version tag passes all publication and verification
+jobs, the Docker Image workflow closes bot-filed publication failures whose tag
+commit is included in the successful build. The closing comment links to that
+build. Missing or unrelated tags and published-image verification failures remain
+open for manual review. A successful rerun can also resolve the same tag.
+
 ## Repository settings requiring maintainer action
 
 Apply these in GitHub Settings only with separate administrative authorization:
