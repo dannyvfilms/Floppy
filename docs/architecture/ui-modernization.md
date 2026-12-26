@@ -23,6 +23,19 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
+```mermaid
+flowchart TD
+    A[Describe the task as an interaction] --> B["npm run ui:plan, then npm run ui:find"]
+    B --> C[Read the owner and one real consumer, on web and Expo]
+    C --> D{Does the existing component cover it?}
+    D -->|yes| E[Reuse it]
+    D -->|a real gap| F[Extend the owner]
+    E --> G[Name the design contract IDs that apply]
+    F --> G
+    G --> H["PR carries the 'UI families' and 'Design contracts' lines"]
+    H --> I["npm run check:ui-architecture, then the parity, asset and test gates"]
+```
+
 See the component live, with its rule and the screens that still override it, in the
 [Components tab](../ui/expo-dashboard.md#components) before editing.
 

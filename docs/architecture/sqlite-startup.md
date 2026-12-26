@@ -40,6 +40,20 @@ before admission, while services remain stopped; stale approvals do not trigger
 a new scan after the incident closes. PostgreSQL retains its existing
 migration/startup path and does not run SQLite verification.
 
+```mermaid
+flowchart TD
+    A[Container starts, services still stopped] --> B["Admission: read the schema, migration history and recovery records"]
+    B -->|compatible, nothing pending| S[Start services]
+    B -->|migrations pending, no valid permit| C[Copy the database, verify the copy, write a permit]
+    C --> M[Admit again, then migrate]
+    M --> S
+    B -->|deadline passed| R[Retry admission once]
+    R -->|passes| S
+    R -->|deadline passed again| P[Park: serve the diagnosis and recovery page]
+    B -->|"unreadable database, open recovery incident, or an earlier failed check"| P
+    S --> V[Background verifier checks the database in slices while serving]
+```
+
 ## Pending migrations: automatic snapshot at startup
 
 When migrations are pending and no valid permit exists, admission exits 11 and

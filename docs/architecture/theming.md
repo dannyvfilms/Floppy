@@ -21,6 +21,18 @@ the root element:
 Only `system` follows the operating system preference. Presets and the custom
 palette are explicit states. Any token change must be checked in every state.
 
+```mermaid
+flowchart TD
+    T[user.theme] --> Q{Which kind?}
+    Q -->|system| S[No class on the root element]
+    S --> OS{Operating system prefers light?}
+    OS -->|yes| L[Light tokens from the media query]
+    OS -->|no| D["Dark defaults from :root"]
+    Q -->|light or dark| E["html.light or html.dark tokens"]
+    Q -->|a preset| P[Preset class changes some tokens and inherits the dark defaults]
+    Q -->|custom| C["html.custom: dark defaults, plus the user's validated colours as inline variables"]
+```
+
 ## Tokens
 
 `src/static/css/input.css` declares the base tokens in four blocks:
