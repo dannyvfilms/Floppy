@@ -51,7 +51,11 @@ reports/
 wiki/
 node_modules/
 /expo/**
+!/expo/app/data/clockText.js
+!/expo/app/data/detailTransportCore.js
+!/expo/app/data/libraryTransportCore.js
 !/expo/app/data/musicTransportCore.js
+!/expo/app/data/userDate.js
 /src/static/expo/
 # Built in the image; a local copy could be stale.
 /src/static/ui/
