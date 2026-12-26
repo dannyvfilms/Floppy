@@ -643,7 +643,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         onEdit={requestEdit}
         onDelete={requestDelete} />
       <HistoryEditDialog
-        entry={editingEntry}
+        entry={editingEntry} use12Hour={display.use12Hour}
         labels={labels}
         palette={historyPalette}
         onClose={() => setEditingEntry(null)}

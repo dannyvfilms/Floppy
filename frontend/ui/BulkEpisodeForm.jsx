@@ -227,7 +227,7 @@ export function BulkEpisodeForm({
       <DateTimePicker
         value={values[name] || ''}
         onChange={next => change(name, next)}
-        trackTime={Boolean(model?.trackTime)}
+        trackTime={Boolean(model?.trackTime)} use12Hour={model?.use12Hour}
         labels={labels.dateTime || {}}
         palette={palette.dateTime || palette}
         quickActions={quickActions}

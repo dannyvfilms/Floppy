@@ -13,18 +13,26 @@ import { clampValue, formatScore, isFilled } from './ratingScaleModel';
 // score field (`inline`). Props only: the caller owns the value and which row is open.
 
 /** A plain number input. Whole numbers unless `decimal`; an empty field means no value. */
-export function NumberInput({ value, min, max, decimal = false, label, onChange, palette, width = 64, align = 'center' }) {
+export function NumberInput({ value, min, max, decimal = false, label, onChange, palette, width = 64, align = 'center',
+  digits, inputStyle, onFocus, onBlur, onKeyPress, onSubmitEditing }) {
   const text = isFilled(value) ? String(value) : '';
   return <TextInput accessibilityLabel={label} keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
     inputMode={decimal ? 'decimal' : 'numeric'} value={text} selectionColor={palette.accent}
+    maxLength={digits} selectTextOnFocus={Boolean(digits)} onFocus={onFocus} onBlur={onBlur}
+    onKeyPress={onKeyPress} onSubmitEditing={onSubmitEditing}
     onChangeText={next => {
+      // Calendar fields keep leading zeroes and handle incomplete values in their owner.
+      if (digits) {
+        if (/^\d*$/.test(next)) onChange(next);
+        return;
+      }
       const cleaned = next.replace(decimal ? /[^0-9.-]/g : /[^0-9-]/g, '');
       if (cleaned === '' || cleaned === '-') { onChange(''); return; }
       if (/\.$/.test(cleaned)) { onChange(cleaned); return; }
       const number = Number(cleaned);
       if (Number.isFinite(number)) onChange(String(clampValue({ min, max }, number)));
     }}
-    style={[styles.numberInput, { width, textAlign: align, color: palette.text,
+    style={inputStyle ?? [styles.numberInput, { width, textAlign: align, color: palette.text,
       backgroundColor: systemFillColor() || palette.surfaceStrong || palette.surface }]} />;
 }
 

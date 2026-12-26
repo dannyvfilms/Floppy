@@ -16,7 +16,12 @@ from app import helpers
 from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes, Sources
 from app.templatetags import app_tags
-from app.track_modal_views import _DummyPodcastWrapper, _render_podcast_show_track_modal
+from app.track_modal_views import (
+    _DummyPodcastWrapper,
+    _render_podcast_show_track_modal,
+    _track_form_date_value,
+)
+from users.templatetags.user_tags import user_uses_12_hour_format
 
 logger = logging.getLogger(__name__)
 
@@ -505,6 +510,7 @@ def episode_manager_props(request, show):
 
     return {
         "listUrl": reverse("podcast_episodes_manage", args=[show.id]),
+        "use12Hour": user_uses_12_hour_format(request.user),
         "addUrl": reverse("podcast_episode_add", args=[show.id]),
         "csrfToken": get_token(request),
         "labels": {
@@ -563,7 +569,7 @@ def episode_payload(episode):
         "description": episode.description or "",
         "episodeNumber": episode.episode_number,
         "seasonNumber": episode.season_number,
-        "published": published.strftime("%Y-%m-%dT%H:%M") if published else "",
+        "published": _track_form_date_value(published, track_time=True),
         "duration": episode_duration_input(episode.duration),
         "audioUrl": episode.audio_url or "",
         "websiteUrl": episode.website_url or "",

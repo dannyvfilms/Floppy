@@ -3,6 +3,7 @@ import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from
 import { getActiveAuthSession } from '../data/authSession.js';
 import { detailEndpoint } from './detailIdentity.mjs';
 import { EDITION_REQUIRED_MESSAGE, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
+import { valueFromDate } from '../../../frontend/ui/dateTime.js';
 import { criteriaBody } from '../../../frontend/ui/ratingScaleModel.js';
 import { createWatchTogether } from '../../../frontend/ui/watchTogetherApi.js';
 
@@ -120,11 +121,7 @@ function resultList(payload) {
   return payload && Array.isArray(payload.results) ? payload.results : [];
 }
 
-function pad(value) {
-  return String(value).padStart(2, '0');
-}
-
-// A date, or with `withTime` the viewer's local "YYYY-MM-DDTHH:mm" the form's
+// A date, or with `withTime` the viewer's local "YYYY-MM-DDTHH:mm[:ss]" the form's
 // date-time input edits. trackDate converts it back to an explicit instant.
 function dateText(value, withTime = false) {
   if (!value) return '';
@@ -132,9 +129,8 @@ function dateText(value, withTime = false) {
   if (!withTime) return text.slice(0, 10);
   if (text.length <= 10) return `${text}T00:00`;
   const date = new Date(text);
-  if (Number.isNaN(date.getTime())) return text.slice(0, 16);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (Number.isNaN(date.getTime())) return text.slice(0, 19);
+  return valueFromDate(date, true);
 }
 
 function trackDate(value) {
@@ -454,19 +450,21 @@ function needsVariant(identity) {
 // `fresh` opens the form for a new entry ("Add new entry") on an already tracked item.
 export async function loadTrack(identity, { trackTime = false, fresh = false } = {}) {
   if (needsVariant(identity)) {
+    const prefs = trackTime ? await request('/api/v1/user/preferences/').catch(() => null) : null;
+    const use12Hour = ['h_mm_ampm', 'hh_mm_ampm'].includes(prefs?.preferences?.time_format);
     if (mediaCardVariant(identity) === 'episode') {
       const state = await request(`${mediaPath(identity)}/state/`);
       return {
         tracked: Boolean(state.tracked),
         title: (state.media && state.media.title) || identity.title || '',
-        model: { ...variantModel(identity, state.media, trackTime), people: await loadPeople(identity) },
+        model: { ...variantModel(identity, state.media, trackTime), use12Hour, people: await loadPeople(identity) },
         tabs: [],
       };
     }
     return {
       tracked: false,
       title: identity.title || '',
-      model: variantModel(identity, null, trackTime),
+      model: { ...variantModel(identity, null, trackTime), use12Hour },
       tabs: [],
     };
   }
@@ -507,6 +505,7 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
       submitLabel: tracked ? 'Update' : 'Add',
       deleteLabel: 'Delete',
       trackTime,
+      use12Hour: ['h_mm_ampm', 'hh_mm_ampm'].includes(prefs?.preferences?.time_format),
     },
     tabs: loaded,
   };

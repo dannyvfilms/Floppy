@@ -312,16 +312,19 @@ test('track datetime-local values round trip in the viewer timezone without shif
     for (const [timezone, local, expected] of [
       ['America/Chicago', '2026-11-10T04:00', '2026-11-10T10:00:00.000Z'],
       ['America/Chicago', '2026-07-10T04:00', '2026-07-10T09:00:00.000Z'],
+      ['America/Chicago', '2026-11-10T00:00:57', '2026-11-10T06:00:57.000Z'],
       ['Asia/Tokyo', '2026-11-10T04:00', '2026-11-09T19:00:00.000Z'],
     ]) {
       process.env.TZ = timezone;
       let persisted;
       const { calls, session } = authFixture((path, options) => {
+        if (path === '/api/v1/user/preferences/') return { preferences: { time_format: 'hh_mm_ampm' } };
         if (options.method === 'POST') persisted = options.body.end_date;
         return { tracked: Boolean(persisted), consumptions: persisted ? [{ end_date: persisted }] : [] };
       });
       configureMediaCardTransport({ auth: session });
       const loaded = await loadTrack(identity, { trackTime: true });
+      assert.equal(loaded.model.use12Hour, true);
       await saveTrack(identity, loaded.model, { end_date: local }, false);
       assert.equal(persisted, expected);
       // Each save adds a watch, so the form reopens for a new one instead of repeating the last date.

@@ -20,6 +20,7 @@ function load(session) {
       dateFormat: source.date_format,
     });
     cache.value = {
+      use12Hour: ['h_mm_ampm', 'hh_mm_ampm'].includes(source.time_format),
       quick: ['season_update', 'both'].includes(source.quick_season_update_mobile),
       libraryQuick: Boolean(source.show_library_progress_controls),
       compact: source.mobile_grid_layout !== 'comfortable',
