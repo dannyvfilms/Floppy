@@ -21,6 +21,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from app.models import MediaTypes, Sources
+from app.providers import credentials
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +282,7 @@ def schedule_backdrop_warm(items) -> int:
 
         warm_backdrops_task.apply_async(
             args=[identities],
+            kwargs={"user_id": credentials.active_user_id()},
             priority=getattr(settings, "CELERY_TASK_PRIORITY_FOLLOWUP", 3),
         )
     except Exception:  # pragma: no cover - Celery not available

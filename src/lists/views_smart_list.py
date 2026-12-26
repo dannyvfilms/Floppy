@@ -31,7 +31,6 @@ from app.models import Item, MediaTypes
 from app.release_years import prefill_display_release_years
 from app.table_browser import build_table_browser_props, table_json_url
 from lists import smart_rules
-from lists.forms import CustomListForm
 from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.views_helpers import (
     _adapt_list_items_for_table,
@@ -491,8 +490,4 @@ def _smart_list_detail_response(
         return response
 
     context["media_type_breakdown"] = _build_media_type_breakdown(custom_list)
-    if can_edit:
-        context["form"] = CustomListForm(instance=custom_list, user=request.user)
-    else:
-        context["form"] = None
     return render(request, "lists/smart_list_detail.html", context)

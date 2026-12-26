@@ -9,11 +9,13 @@ from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
+from app import image_cache, local_covers
 from app.models import Item, MediaTypes
 from app.services import metadata_resolution
-from lists import smart_rules
+from lists import covers, metadata_refresh, smart_rules
 from lists.models import (
     CustomList,
     CustomListItem,
@@ -40,6 +42,8 @@ from .contract_serializers import (
     ListItemsReorderRequestSerializer,
 )
 from .errors import failure_response
+from .fork_views_metadata import ItemCoverView
+from .helpers import body_too_large_response
 
 logger = logging.getLogger(__name__)
 
@@ -363,6 +367,88 @@ class ListSmartSyncView(drf_views.APIView):
             {"items_count": custom_list.items.count()},
             status=HTTP.OK,
         )
+
+
+# /api/v1/lists/[list_id]/metadata-sync/
+class ListMetadataSyncView(drf_views.APIView):
+    """Refresh every title in a list from its provider, in the background."""
+
+    @extend_schema(
+        operation_id="syncListMetadata",
+        request=None,
+        responses={200: OpenApiTypes.OBJECT, 202: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, list_id):
+        """Queue the refresh; 200 means nothing new was queued (see ``detail``)."""
+        custom_list, error = _get_editable_list(request, list_id)
+        if error:
+            return error
+        state, started = metadata_refresh.start(custom_list, request.user)
+        return Response(
+            {
+                "started": started,
+                "total": state["total"],
+                "done": state["done"],
+                "detail": metadata_refresh.describe(state, started),
+            },
+            status=HTTP.ACCEPTED if started else HTTP.OK,
+        )
+
+
+# /api/v1/lists/[list_id]/cover/
+class ListCoverView(drf_views.APIView):
+    """A list's own cover: its titles' covers (GET), set one (POST), remove it (DELETE).
+
+    POST takes the same bodies as an item's cover (``ItemCoverView``).
+    """
+
+    parser_classes = (MultiPartParser, FormParser, JSONParser)
+
+    @extend_schema(operation_id="listListCoverCandidates", responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, list_id):
+        """Return the current cover and the covers of the list's titles."""
+        custom_list, error = _get_editable_list(request, list_id)
+        if error:
+            return error
+        return Response({
+            "current": image_cache.rewrite_image_url(custom_list.picker_cover),
+            "custom": bool(custom_list.cover_image),
+            "candidates": [
+                {**row, "image": image_cache.rewrite_image_url(row["image"])}
+                for row in covers.candidates(custom_list)
+            ],
+        })
+
+    @extend_schema(
+        operation_id="setListCover",
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, list_id):
+        """Store an uploaded file or a linked image as the list's cover."""
+        too_large = body_too_large_response(
+            request, local_covers.MAX_COVER_BYTES, "That image is larger than 10 MB.",
+        )
+        if too_large is not None:
+            return too_large
+        custom_list, error = _get_editable_list(request, list_id)
+        if error:
+            return error
+        try:
+            value = ItemCoverView.stored_cover(request, local_covers)
+        except local_covers.CoverError as cover_error:
+            return Response({"detail": cover_error.message}, status=HTTP.BAD_REQUEST)
+        covers.set_cover(custom_list, value)
+        return Response({"id": custom_list.id, "image": value}, status=HTTP.OK)
+
+    @extend_schema(operation_id="removeListCover", responses={204: None})
+    def delete(self, request, list_id):
+        """Go back to showing the list's first title."""
+        custom_list, error = _get_editable_list(request, list_id)
+        if error:
+            return error
+        covers.set_cover(custom_list, "")
+        return Response(status=HTTP.NO_CONTENT)
 
 
 # /api/v1/lists/[list_id]/sort-default/

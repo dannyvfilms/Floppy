@@ -2,22 +2,16 @@ import React from 'react';
 import { mountRoot } from '../settings/root';
 import { StremioAddonConfigurator } from './StremioConfigurator';
 import { copyText } from './clipboard';
+import { themePalette } from './themePalette';
 
-const palette = {
-  panel: 'var(--color-panel)',
-  surfaceDim: 'var(--color-surface-dim)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceHover: 'var(--color-surface-hover)',
+const palette = themePalette([
+  'panel', 'surfaceDim', 'surfaceStrong', 'surfaceHover', 'text', 'textSecondary', 'textMuted', 'accent',
+  'warning', 'accentContrast:background',
+], {
   border: 'var(--color-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentContrast: 'var(--color-page-bg)',
-  warning: 'var(--color-warning-text)',
   radius: 6,
   focusStyle: {},
-};
+});
 
 function addonBaseUrl() {
   const path = window.location.pathname

@@ -15,7 +15,8 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import carousel, favorites
+from api import fork_helpers
+from app import carousel, custom_metadata, favorites
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -53,7 +54,10 @@ from app.helpers import current_entry_key
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_fields, metadata_resolution, youtube_game_watch
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import (
+    stored_metadata_fallback,
+    with_stored_book_details,
+)
 from app.services.rewatch_progress import rewatch_state_payload
 from app.tag_views import build_detail_tag_sections
 from app.templatetags.app_tags import (
@@ -152,7 +156,7 @@ def _owned_entries(user, item):
 _nonempty_list = nonempty_list
 
 
-def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None, season_metadata=None):
+def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None, season_metadata=None, metadata=None):
     """Return bounded actual consumptions, separate from the audit change log.
 
     ``tracked`` is the row the page already loaded; it is reused rather than
@@ -213,6 +217,13 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
                 entry.max_progress = maximum
     else:
         app_models.BasicMedia.objects.annotate_max_progress(entries, item.media_type)
+    max_progress_volumes = None
+    if item.media_type == app_models.MediaTypes.MANGA.value:
+        max_progress_volumes = (metadata or {}).get("max_progress_volumes")
+        if max_progress_volumes is None:
+            max_progress_volumes = getattr(item, "provider_volume_count", None)
+        for entry in entries:
+            entry.max_progress_volumes = max_progress_volumes
     results = []
     for entry in entries:
         physical = item if entry.item_id == item.pk else entry.item
@@ -231,10 +242,12 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
             "display_score": _primitive(viewer.scale_score_for_display(entry.score)) if viewer.ratings_enabled else None,
             "scale_max": viewer.rating_scale_max,
             "progress": entry.progress,
+            "progress_volumes": getattr(entry, "progress_volumes", None),
             "formatted_progress": getattr(entry, "formatted_progress", None),
             "progress_unit": getattr(entry, "progress_unit", ""),
             "progress_is_percentage": getattr(entry, "progress_is_percentage", False),
             "max_progress": getattr(entry, "max_progress", None),
+            "max_progress_volumes": getattr(entry, "max_progress_volumes", None),
             "completed_episode_count": entry.completed_episode_count if item.media_type in {"tv", "season"} else None,
             "reading_time": getattr(entry, "reading_time", None),
             "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
@@ -516,6 +529,36 @@ def _child_row(raw, *, media_type, parent_media_type, source, media_id, public_v
     }
 
 
+def _apply_edited_comic_issue_titles(metadata, source):
+    """Prefer an issue's edited title over the provider's placeholder name."""
+    for key in ("issues", "episodes"):
+        rows = metadata.get(key)
+        if not isinstance(rows, list) or not rows:
+            continue
+        media_ids = [
+            str(row["media_id"])
+            for row in rows
+            if isinstance(row, dict) and row.get("media_id")
+        ]
+        if not media_ids:
+            continue
+        items = {
+            str(item.media_id): item
+            for item in Item.objects.filter(
+                source=source,
+                media_type=MediaTypes.COMIC_ISSUE.value,
+                media_id__in=media_ids,
+            )
+        }
+        updated = []
+        for row in rows:
+            item = items.get(str(row.get("media_id"))) if isinstance(row, dict) else None
+            title = custom_metadata.edited_title(item) if item else None
+            updated.append({**row, "title": title} if title else row)
+        metadata = {**metadata, key: updated}
+    return metadata
+
+
 def _gallery_slide(gallery, name):
     """One slide of a detail carousel, or an empty dict when it has none."""
     return (gallery or {}).get(name) or {}
@@ -750,8 +793,15 @@ class DetailPageView(drf_views.APIView):
             metadata = stored_metadata_fallback(item, include_children=stored_detail)
 
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata = with_stored_book_details(metadata, item)
         rt_metadata = (provider_metadata or {}) if detail_type == "season" else metadata
         rt_season_number = season_number if detail_type == "season" else None
+        if item is not None and custom_metadata.locked_fields(item):
+            # Edits made on top of a provider display apply here too; the
+            # viewer's private field selection below still wins for video.
+            metadata = custom_metadata.build_provider_overlay_metadata(metadata, item)
+        if media_type == MediaTypes.COMIC.value:
+            metadata = _apply_edited_comic_issue_titles(metadata, source)
         if selection:
             metadata = metadata_fields.apply_metadata_fields(
                 metadata, selection, detail_kind=identity.kind
@@ -1030,7 +1080,10 @@ class DetailPageView(drf_views.APIView):
             "status": getattr(tracked, "status", None),
             "score": getattr(tracked, "score", None),
             "progress": progress,
+            "progress_volumes": getattr(tracked, "progress_volumes", None),
             "max_progress": metadata.get("max_progress"),
+            "max_progress_volumes": metadata.get("max_progress_volumes")
+            or getattr(item, "provider_volume_count", None),
             "notes": getattr(tracked, "notes", ""),
             "review_visibility": getattr(tracked, "review_visibility", "private"),
             "review_contains_spoilers": bool(
@@ -1054,6 +1107,7 @@ class DetailPageView(drf_views.APIView):
             viewer, item, public_view=public_view, can_write=can_write, media_type=media_type,
             tracked=tracked,
             season_metadata=metadata if detail_type == "season" else None,
+            metadata=metadata,
         )
         is_authenticated = bool(viewer)
         layout_family = {
@@ -1788,7 +1842,7 @@ class MediaRewatchView(MediaProgressCardView):
         tracked_type = (
             MediaTypes.SEASON.value if season_number is not None else media_type
         )
-        filters = app_models.BasicMedia.objects.filter_media(
+        filters = fork_helpers.viewer_media(
             request.user,
             media_id,
             tracked_type,
@@ -1968,10 +2022,9 @@ class MediaCheckInView(drf_views.APIView):
 
     def _phase(self, request, media_type, source, media_id):
         from app import checkin, checkin_session, helpers
-        from app.models import BasicMedia
         from app.services.completion import select_preferred_activity_entry
 
-        entries = BasicMedia.objects.filter_media_prefetch(
+        entries = fork_helpers.viewer_media_prefetch(
             request.user, media_id, media_type, source,
         )
         # Session types act on the entry the page shows and Check-in moves.
@@ -2210,7 +2263,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
             sort_child_dicts,
         )
         from app.metadata_sync_views import _build_flat_anime_episode_preview
-        from app.models import BasicMedia, Episode
+        from app.models import Episode
         from app.providers import services
         from app.services import metadata_resolution
         from users.appearance import resolved_detail_layouts
@@ -2276,7 +2329,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
                                "rating_season_id": row.get("rating_season_id") or rating.preview_rating_season}
         visible_content = resolved_detail_layouts(request.user.detail_page_layouts).get("series", {}).get("content", [])
         related = display_metadata.get("related") or {} if "related" in visible_content else {}
-        tracked = BasicMedia.objects.filter_media(request.user, media_id, media_type, source).exists()
+        tracked = fork_helpers.viewer_media(request.user, media_id, media_type, source).exists()
         token = request.auth
         can_write = not hasattr(token, "has_scope") or token.has_scope("watchlist:write")
         return Response({"pagination": {"total": total}, "load_more": load_more,
@@ -2465,6 +2518,10 @@ class MediaActivityTimelineView(drf_views.APIView):
     Same ``history_processor`` output (formatted change descriptions per
     record), newest first, grouped by the day of the record in the viewer's
     zone and date format. ``id`` deletes through the ``history`` endpoint.
+
+    A video's plays come as ``watches`` on their day: how long each counts for,
+    why, and the positions YouTube reported. ``entries`` then holds only what the
+    viewer changed, since the plays say what each sync recorded.
     """
 
     @extend_schema(
@@ -2476,7 +2533,7 @@ class MediaActivityTimelineView(drf_views.APIView):
         from django.utils import timezone
 
         from app import history_processor
-        from app.models import BasicMedia
+        from app.templatetags.app_tags import time_format
         from users.templatetags.user_tags import user_datetime_format
 
         lookup_type = media_type
@@ -2485,16 +2542,24 @@ class MediaActivityTimelineView(drf_views.APIView):
                 MediaTypes.EPISODE.value if episode_number is not None else MediaTypes.SEASON.value
             )
         medias = list(
-            BasicMedia.objects.filter_media(
+            fork_helpers.viewer_media(
                 request.user, media_id, lookup_type, source,
                 season_number=season_number, episode_number=episode_number,
             ).order_by("created_at", "pk")
         )
-        entries = []
+        entries, watches = [], []
         for number, media in enumerate(medias, start=1):
             history = media.history.all()
             if lookup_type == MediaTypes.PODCAST.value:
                 history = history.filter(end_date__isnull=False)
+            processed = history_processor.process_history_entries(
+                history, lookup_type, number, request.user,
+            )
+            if lookup_type == MediaTypes.VIDEO.value:
+                plays = history_processor.video_watches(media.plays.all(), request.user)
+                if plays:
+                    processed = history_processor.viewer_changes(processed)
+                    watches.extend(plays)
             entries.extend(
                 {
                     "id": entry["id"],
@@ -2502,19 +2567,23 @@ class MediaActivityTimelineView(drf_views.APIView):
                     "instance": number,
                     "when": entry["date"],
                     "date": user_datetime_format(entry["date"], request.user),
+                    "time": time_format(entry["date"], request.user),
                     "changes": [str(change["description"]) for change in entry["changes"]],
                 }
-                for entry in history_processor.process_history_entries(
-                    history, lookup_type, number, request.user,
-                )
+                for entry in processed
             )
-        entries.sort(key=lambda row: row["when"], reverse=True)
         days = []
-        for row in entries:
+        for kind, row in sorted(
+            [*(("watches", row) for row in watches), *(("entries", row) for row in entries)],
+            key=lambda pair: pair[1]["when"], reverse=True,
+        ):
             day = timezone.localtime(row["when"]).strftime("%Y-%m-%d")
             if not days or days[-1]["day"] != day:
-                days.append({"day": day, "label": user_date_format(row["when"], request.user), "entries": []})
-            days[-1]["entries"].append({**row, "when": row["when"].isoformat()})
+                days.append({
+                    "day": day, "label": user_date_format(row["when"], request.user),
+                    "watches": [], "entries": [],
+                })
+            days[-1][kind].append({**row, "when": row["when"].isoformat()})
         return Response({"multipleInstances": len(medias) > 1, "days": days})
 
 

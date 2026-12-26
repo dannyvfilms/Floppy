@@ -40,7 +40,7 @@ function trackModalParseProgressMinutes(value) {
     return Number.parseInt(hoursString, 10) * 60 + minutes;
   }
 
-  const unitPattern = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|hr|h|minutes?|mins?|min)/g;
+  const unitPattern = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|hr|h|minutes?|mins?|min|m)/g;
   const matches = [...normalizedValue.matchAll(unitPattern)];
   if (!matches.length) {
     return null;
@@ -395,6 +395,17 @@ function trackModalHandleOpen(event) {
   trackModalOpenWhenReady(formId);
 }
 
+// Opening a tracker always fetches a fresh form. Drop the previous copy when that request goes out: left in
+// place it is shown first, and then replaced under whatever the person had already changed in it.
+function trackModalDropStaleForm(event) {
+  const target = event.detail?.target;
+  const previous = target?.querySelector?.(":scope > [data-track-popup], :scope > [data-track-modal-root]");
+  if (event.detail?.requestConfig?.verb !== "get" || !previous) {
+    return;
+  }
+  window.htmx.swap(target, "", { swapStyle: "innerHTML", swapDelay: 0, settleDelay: 0 });
+}
+
 function trackModalHandleToast(event) {
   window.showTrackToast(event.detail || {});
 }
@@ -405,6 +416,7 @@ if (!window.__floppyMediaStatusDateHandlerBound) {
   document.addEventListener("closeModal", trackModalHandleClose);
   document.addEventListener("openModal", trackModalHandleOpen);
   document.addEventListener("showToast", trackModalHandleToast);
+  document.addEventListener("htmx:beforeSend", trackModalDropStaleForm);
 }
 
 document.addEventListener("alpine:init", () => {
@@ -415,9 +427,9 @@ document.addEventListener("alpine:init", () => {
     },
     suppressStatusDateAutofill: false,
     manualStartDate: false,
-    // The End date stays empty until the user acts: it is only filled in on
-    // save (or when Progress needs it). endCleared records an explicit "no end
-    // date" (the clear button or None).
+    // The End date is filled in where the user can see it, when the status says
+    // it is finished (or Progress needs it), and never on save. endCleared
+    // records an explicit "no end date" (the clear button or None).
     isNewForm: false,
     endCleared: false,
     // Track original values to detect intentionally empty dates
@@ -481,9 +493,21 @@ document.addEventListener("alpine:init", () => {
       trackModalDispatchInputEvents(startDateField);
     },
 
-    // Whether saving with an empty End date should record "now". Same cases the
-    // modal used to pre-fill: a new entry, or an edit whose status changed to
-    // Completed / In progress. An explicit "no end date" always wins.
+    // Completed means finished now, unless a date is already there.
+    fillFinishedEndDate() {
+      const statusField = this.$el.querySelector('[name="status"]');
+      const endDateField = this.$el.querySelector('[name="end_date"]');
+      if (statusField?.value !== "Completed" || endDateField?.value || !this.shouldDefaultEndDate()) {
+        return;
+      }
+      endDateField.value = this.getCurrentDateTime(endDateField);
+      this.autoFilled.end_date = true;
+      trackModalDispatchInputEvents(endDateField);
+    },
+
+    // Whether an empty End date may be filled with "now": a new entry, or an
+    // edit whose status changed to Completed / In progress. An explicit "no end
+    // date" always wins.
     shouldDefaultEndDate() {
       const statusField = this.$el.querySelector('[name="status"]');
       const endDateField = this.$el.querySelector('[name="end_date"]');
@@ -545,11 +569,6 @@ document.addEventListener("alpine:init", () => {
             form.setAttribute("novalidate", "novalidate");
             form.noValidate = true;
 
-            // An untouched End date saves as now (unless it was cleared on purpose).
-            if (endDateField && !endDateField.value && this.shouldDefaultEndDate()) {
-              endDateField.value = this.getCurrentDateTime(endDateField);
-            }
-
             // Remove required from date fields one more time
             if (endDateField) {
               endDateField.removeAttribute("required");
@@ -595,8 +614,9 @@ document.addEventListener("alpine:init", () => {
         }
       }
 
-      // The End date is not pre-filled on open, so the Just Finished and Start
-      // Now shortcuts stay available (see shouldDefaultEndDate).
+      if (isNewForm) {
+        this.fillFinishedEndDate();
+      }
       if (isNewForm && statusField && statusField.value === "In progress") {
         this.syncStartDateFromProgress();
       }
@@ -625,6 +645,7 @@ document.addEventListener("alpine:init", () => {
           // A new status re-arms the default End date.
           this.endCleared = false;
 
+          this.fillFinishedEndDate();
           if (status === "Completed" || status === "In progress") {
             this.syncStartDateFromProgress();
           }
@@ -637,13 +658,10 @@ document.addEventListener("alpine:init", () => {
       const isDateTime =
         field.type === "datetime-local" || field.dataset.trackTime === "true";
 
-      if (isDateTime) {
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 16);
-      }
-
-      return date.toISOString().slice(0, 10);
+      // toISOString is UTC, so shift first to keep this device's day and time.
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, isDateTime ? 16 : 10);
     },
   }));
 });

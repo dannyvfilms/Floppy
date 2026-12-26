@@ -2,7 +2,6 @@ import logging
 
 from celery import shared_task
 from django.contrib.auth import get_user_model
-from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +31,4 @@ def refresh_plex_sections(user_id):
         )
         return
 
-    account.sections = sections
-    account.sections_refreshed_at = timezone.now()
-    account.save(update_fields=["sections", "sections_refreshed_at"])
+    account.store_sections(sections)

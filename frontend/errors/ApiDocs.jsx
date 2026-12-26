@@ -33,20 +33,6 @@ function cardPalette(palette) {
   };
 }
 
-function actionPalette(palette) {
-  return {
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    radius: 6,
-    focusStyle: palette.focusStyle,
-  };
-}
-
 export function ApiDocCommand({ caption, note, command, copyLabel = defaultLabels.copy,
   copiedLabel = defaultLabels.copied, onCopy, palette }) {
   return <View style={styles.command}>
@@ -79,7 +65,6 @@ export function ApiGlossary({ terms, palette }) {
 
 export function ApiSchemaLinks({ entries, labels = {}, onOpen, palette }) {
   const copy = { ...defaultLabels, ...labels };
-  const buttons = actionPalette(palette);
   return <View style={styles.rows}>
     {entries.map(entry => <View key={entry.title} style={[styles.row, { borderColor: palette.border }]}>
       <View style={styles.rowHeading}>
@@ -94,7 +79,7 @@ export function ApiSchemaLinks({ entries, labels = {}, onOpen, palette }) {
       <Text style={[styles.rowCopy, { color: palette.textMuted }]}>{entry.description}</Text>
       <View style={styles.inlineAction}>
         <Button label={copy.open} tone="surface" onPress={() => onOpen?.(entry)}
-          accessibilityLabel={`${copy.open} ${entry.title}`} palette={buttons} />
+          accessibilityLabel={`${copy.open} ${entry.title}`} />
       </View>
     </View>)}
   </View>;

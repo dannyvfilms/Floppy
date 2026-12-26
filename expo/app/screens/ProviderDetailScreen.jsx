@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
-import { AppState, Linking, Text } from 'react-native';
+import { AppState, Linking, Text, View } from 'react-native';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
 import { copyText, pickImportFile } from '../data/fileFlows';
+import { getActiveAuthSession } from '../data/authSession';
+import { createNetflixActions } from '../data/netflixTransportCore';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import CatalogGrantsSlot from '../surfaces/CatalogGrantsSlot';
 import { SettingsSurface } from './SettingsScreen';
@@ -29,6 +31,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   const [state, setState] = useState(transport.mode === 'server' ? 'loading' : 'signedOut');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [netflixPending, setNetflixPending] = useState(0);
 
   useEffect(() => {
     if (transport.mode !== 'server') return undefined;
@@ -41,6 +44,16 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
     // The detail is refetched per tab and after every write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transport, slug, tab, reload]);
+
+  // The review button says whether anything waits, as the web link does.
+  useEffect(() => {
+    const request = slug === 'netflix' ? getActiveAuthSession()?.request : null;
+    if (!request) return undefined;
+    let active = true;
+    createNetflixActions(request).load()
+      .then(answer => { if (active) setNetflixPending(answer.total); }, () => {});
+    return () => { active = false; };
+  }, [slug, reload]);
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
 
@@ -70,23 +83,25 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   }, [refresh]);
 
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   if (state !== 'ready') {
     const signedOut = state === 'signedOut';
     return <SettingsSurface navigate={navigate}>
       {state === 'loading' ? <Text style={{ color: palette.textMuted }}>Loading provider…</Text> : <>
         <Text accessibilityRole="alert" style={{ color: palette.danger }}>{signedOut ? SIGNED_OUT : error}</Text>
-        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" palette={buttons}
+        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" size="base"
           onPress={signedOut ? () => navigate?.('Auth') : refresh} />
       </>}
     </SettingsSurface>;
   }
 
   return <SettingsSurface navigate={navigate}>
-    <ProviderDetailView detail={detail} tab={tab} palette={colors} buttonPalette={buttons}
+    <ProviderDetailView detail={detail} tab={tab} palette={colors}
+      headerAction={slug === 'netflix' ? <View style={{ alignItems: 'flex-start' }}>
+        <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" size="base" onPress={() => navigate?.('NetflixReview')} />
+      </View> : null}
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
-        ? <CatalogGrantsSlot palette={colors} buttonPalette={buttons} /> : null}
+        ? <CatalogGrantsSlot palette={colors} /> : null}
       onTab={setTab}
       onOpenUrl={url => { if (url) Linking.openURL(url).catch(() => {}); }}
       onCopy={text => copyText(text)}

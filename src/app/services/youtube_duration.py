@@ -8,14 +8,14 @@ from statistics import mean, median, stdev
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Prefetch, Q
 from django.utils import timezone
 
-from app.models import Episode, Movie, Sources, VideoPlay
+from app.models import Episode, Movie, Sources, VideoPlay, YouTubePositionObservation
+from app.models.video import COMPLETED_RATIO
 from app.play_duration import (
     VIDEO_DAY_SECONDS,
     VIDEO_MAX_SYNC_WINDOW,
-    is_reported_video_position,
     tracked_video_play_seconds,
 )
 from app.services.video_format import effective_format
@@ -25,6 +25,13 @@ DAY_SECONDS = VIDEO_DAY_SECONDS
 MAX_SESSION_GAP = 30 * 60
 MAX_SHORT_GAP = 3 * 60
 MAX_SYNC_WINDOW = VIDEO_MAX_SYNC_WINDOW
+# YouTube draws no resume bar below a tenth, so 10% only says "opened". Measured
+# visits left there lasted well under a minute or two, whatever the length.
+LOWEST_BAR_PERCENT = 10
+GLANCE_SECONDS = 45
+# YouTube reports no position for a Short. Most are played out, but the long ones
+# are left early about half the time, so one nothing timed counts up to this.
+MAX_UNTIMED_SHORT = 90
 MIN_SAMPLES = 8
 CHANNEL_PRIOR_SAMPLES = 16
 PROFILE_SAMPLE = 4096
@@ -269,6 +276,99 @@ def _prepare_context(neighbors):
     return formats, contexts, boundaries, starts, playback_boundaries
 
 
+def _progress_estimate(samples, runtime, *, broadcast=False):
+    """Credit plausible changes between observations of a finite video.
+
+    @param broadcast - A replay's bar can jump to the live edge, so a jump too
+        fast to have been played earns nothing.
+    """
+    total = 0
+    previous = None
+    for sample in samples:
+        length = sample.runtime_seconds or runtime
+        if sample.video_format == "live" or not length or sample.percent is None:
+            previous = None
+            continue
+        position = length * sample.percent // 100
+        if previous:
+            old, when, old_length = previous
+            elapsed = (sample.observed_at - when).total_seconds()
+            delta = position - old
+            if length == old_length and elapsed > 0 and delta > 0:
+                # Allow percent rounding and ordinary playback speed.
+                if delta <= elapsed * 2 + length / 100:
+                    total += min(delta, int(elapsed * 2))
+                elif not broadcast and elapsed <= MAX_SYNC_WINDOW:
+                    # The viewer skipped ahead. They can have watched no longer
+                    # than the time between the two syncs.
+                    total += min(delta, int(elapsed))
+        previous = position, sample.observed_at, length
+    return total or None
+
+
+def _opening_credit(play, position):
+    """How much of a first seen position was watched on this day.
+
+    @returns Seconds, or 0 when the bar only shows an earlier day's position.
+    """
+    # A single early position is as likely a preview as a sitting, so a later
+    # watch is not reduced by it. A sustained earlier watch is a continuation.
+    resumed = max((
+        earlier for earlier, changes in getattr(play, "_earlier_positions", ())
+        if changes > 1 or earlier > MAX_SYNC_WINDOW
+    ), default=0)
+    if position > resumed:
+        return position - resumed
+    finished = (_runtime(play) or 0) * COMPLETED_RATIO
+    return 0 if position == resumed and position < finished else position
+
+
+def _only_opened(play, position, runtime):
+    """Whether the bar sits at YouTube's lowest mark, which is not a position."""
+    samples = [s.percent for s in getattr(play, "_position_samples", ()) if s.percent]
+    percent = max(samples) if samples else position * 100 / runtime
+    return percent <= LOWEST_BAR_PERCENT
+
+
+def _short_estimate(play, profile, formats, context, runtime):
+    """Estimate a Short nothing timed. The sync lists it but never how far it got."""
+    if not runtime:
+        if getattr(play.video.item, "video_game_tag", None) is None:
+            # Its length is still being looked up. A guess now would only be
+            # replaced minutes later.
+            return None, ["unknown"]
+        seconds, reason = _typical(profile, play, formats, context, None, allow_gap=True)
+        return seconds, [reason or "unknown"]
+    seconds, reason = _typical(profile, play, formats, context, runtime, allow_gap=False)
+    if seconds is None:
+        seconds, reason = min(runtime, MAX_UNTIMED_SHORT), "runtime"
+        if runtime > seconds:
+            reason = "short_cap"
+    evidence = [reason]
+    seconds = min(seconds, runtime)
+    if play.progress and play.progress < seconds:
+        seconds = play.progress
+        evidence.append("position_bound")
+    return seconds, evidence
+
+
+def _live_visit_estimate(play, profile, formats, context, companions):
+    """Estimate a live visit nothing timed from what was watched around it.
+
+    YouTube lists a day's Shorts apart from its other videos, so list order
+    cannot show that a stream came up between two Shorts. Arriving in the same
+    sync as mostly Shorts can.
+    """
+    shorts = [p for p in companions if formats[p.pk] == "short"]
+    if context == ("short", "short") or len(shorts) * 2 > len(companions):
+        runtimes = [min(r, MAX_UNTIMED_SHORT) for p in shorts if (r := _runtime(p))]
+        usual = profile.get(("duration", ("format", "short"))) or profile.get(("gap", ("format", "short")))
+        if runtimes or usual:
+            return int(median(runtimes) if runtimes else usual["median"]), ["nearby_shorts"]
+    seconds, reason = _typical(profile, play, formats, context, None, allow_gap=True)
+    return seconds, [reason or "unknown"]
+
+
 def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     """Estimate a complete viewing date, regardless of page or channel filters."""
     formats, contexts, boundaries, starts, playback_boundaries = (
@@ -277,6 +377,10 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     results = {}
     uncertain = set()
     positions = set()
+    windowed = defaultdict(list)
+    for p in plays:
+        if p.window_start and p.window_end:
+            windowed[p.window_start, p.window_end].append(p)
     # How long this viewer's sittings run, never less than the session limit.
     sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
@@ -286,6 +390,41 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         start = starts.get(p.pk)
         if p.observed_seconds is not None:
             results[p.pk] = (p.observed_seconds, ["observed"])
+            continue
+        samples = getattr(p, "_position_samples", ())
+        # A video may be classified as an archive after a live visit.
+        seen_live = any(sample.video_format == "live" for sample in samples)
+        broadcast = seen_live or kind in ("live", "archive")
+        progression = _progress_estimate(samples, runtime, broadcast=broadcast)
+        if progression:
+            # What was already on the bar when the video was first seen.
+            first = samples[0]
+            if first.percent and runtime and not seen_live:
+                opening = runtime * first.percent // 100
+                window = (p.window_end - p.window_start).total_seconds() if p.window_start and p.window_end else 0
+                if not broadcast or (
+                    first.observed_at == p.window_end and opening <= window <= MAX_SYNC_WINDOW
+                ):
+                    progression += _opening_credit(p, opening)
+            results[p.pk] = (progression, ["position_change"])
+            positions.add(p.pk)
+            continue
+        if seen_live:
+            kind = "live"
+        # A long replay's bar fills at once, so on its own it is a visit too.
+        unplayed_replay = kind == "archive" and (runtime or 0) > MAX_SESSION_GAP
+        if unplayed_replay and gap is None and p.progress and _only_opened(p, p.progress, runtime):
+            results[p.pk] = (GLANCE_SECONDS, ["lowest_bar"])
+            positions.add(p.pk)
+            continue
+        if gap is None and start is None and (kind == "live" or unplayed_replay):
+            companions = [other for other in windowed.get((p.window_start, p.window_end), ()) if other.pk != p.pk]
+            results[p.pk] = _live_visit_estimate(p, profile, formats, contexts.get(p.pk), companions)
+            uncertain.add(p.pk)
+            continue
+        if gap is None and start is None and kind == "short" and p.from_history_sync:
+            results[p.pk] = _short_estimate(p, profile, formats, contexts.get(p.pk), runtime)
+            uncertain.add(p.pk)
             continue
         # A reported position is more specific than a viewing profile. Keep a
         # real earlier boundary when one exists, and never count a live edge as
@@ -300,6 +439,16 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             )
         ):
             position = min(p.progress, runtime)
+            if (gap is None or gap >= runtime) and _only_opened(p, position, runtime):
+                results[p.pk] = (min(position, GLANCE_SECONDS), ["lowest_bar"])
+                positions.add(p.pk)
+                continue
+            if gap is None:
+                position = _opening_credit(p, position)
+                if not position:
+                    results[p.pk] = (None, ["unknown"])
+                    uncertain.add(p.pk)
+                    continue
             if gap is None or gap >= runtime:
                 evidence = ["resume_position"]
                 # A replay's position is a proxy, so a media-server play that
@@ -412,8 +561,13 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         day_start = timezone.make_aware(datetime.combine(_day(plays[0]), time.min))
         day_end = day_start + timedelta(days=1)
         available = max(0, int((min(end, day_end) - max(start, day_start)).total_seconds()))
-        known_outliers = {p.pk for p in plays if _runtime(p) or formats[p.pk] == "live"}
-        _share_budget(results, ids, uncertain, available, "sync_window", known_outliers)
+        proxies = {}
+        for p in windowed[start, end]:
+            if p.pk in positions and p.pk in ids:
+                first = next(iter(getattr(p, "_position_samples", ())), None)
+                opening = (_runtime(p) or 0) * (first.percent or 0) // 100 if first else results[p.pk][0]
+                proxies[p.pk] = min(results[p.pk][0], opening, available)
+        _share_budget(results, ids, uncertain, available, "sync_window", proxies)
 
     daily = profile.get(("daily_observed", "youtube"))
     if daily:
@@ -421,23 +575,24 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     return results
 
 
-def _share_budget(results, ids, uncertain, available, reason, known_outliers=()):
-    strong = sum(results[pk][0] or 0 for pk in ids if pk not in uncertain)
+def _share_budget(results, ids, uncertain, available, reason, proxies=None):
+    """Scale uncertain estimates down to the time available. Unused time is idle.
+
+    @param proxies - Position based seconds that fell inside the interval, by
+        play. They share the time with the estimates instead of claiming it
+        first, because a long watch can run far past the interval it began in.
+    """
+    proxies = proxies or {}
+    strong = sum(results[pk][0] or 0 for pk in ids if pk not in uncertain and pk not in proxies)
     remaining = max(0, available - strong)
     estimates = {
         pk: results[pk][0] for pk in ids
         if pk in uncertain and results[pk][0] is not None
     }
-    total = sum(estimates.values())
+    total = sum(estimates.values()) + sum(proxies.values())
     if total > remaining:
         for pk, seconds in estimates.items():
             results[pk] = (seconds * remaining // total, [*results[pk][1], reason])
-    elif known_outliers:
-        unknown = [pk for pk in ids if pk in uncertain and results[pk][0] is None]
-        # A window is an upper bound. It can bound a single unmeasured outlier
-        # after ordinary runtimes, but cannot infer a split among unknown plays.
-        if len(unknown) == 1 and unknown[0] in known_outliers and remaining > total:
-            results[unknown[0]] = (remaining - total, [reason])
 
 
 def _interruptions(user_id, lower, upper):
@@ -452,17 +607,48 @@ def _interruptions(user_id, lower, upper):
     return sorted(set(movies) | set(episodes))
 
 
+def _attach_earlier_positions(user_id, plays):
+    """Give sampled plays the positions their video reached on earlier days."""
+    sampled = [p for p in plays if p._position_samples]
+    if not sampled:
+        return
+    earlier = defaultdict(list)
+    for video_id, day, progress, changes in (
+        _youtube_plays()
+        .filter(video__user_id=user_id, video_id__in={p.video_id for p in sampled}, progress__gt=0)
+        .annotate(changes=Count("position_observations"))
+        .values_list("video_id", "history_day", "progress", "changes")
+    ):
+        if day:
+            earlier[video_id].append((day, progress, changes))
+    for p in sampled:
+        p._earlier_positions = [
+            (progress, changes) for day, progress, changes in earlier[p.video_id] if day < _day(p)
+        ]
+
+
 def profile_key(user_id):
     """Cache key of the viewing habits estimates are made from."""
-    return f"youtube-duration-profile:v2:{user_id}"
+    return f"youtube-duration-profile:v4:{user_id}"
+
+
+def announce_duration_change(user_id, days, *, reason):
+    """Refresh every total built from these days after a bulk duration write."""
+    from app.services.youtube_game_watch import invalidate_watch_summaries
+    from app.signals import _handle_media_cache_change, _history_specs
+
+    invalidate_watch_summaries(user_id)
+    _handle_media_cache_change(
+        user_id, "video", reason=reason,
+        history_specs=_history_specs(days), statistics_day_values=days,
+        history_dates_may_have_moved=False,
+    )
 
 
 def reconcile_days(user_id, days, *, metrics=None):
     """Persist estimates in date blocks, and invalidate effective duration changes."""
     from app.history_cache import history_day_key
     from app.history_cache_lifecycle import invalidate_history_days
-    from app.services.youtube_game_watch import invalidate_watch_summaries
-    from app.signals import _handle_media_cache_change, _history_specs
 
     key = profile_key(user_id)
     profile = cache.get(key)
@@ -472,7 +658,6 @@ def reconcile_days(user_id, days, *, metrics=None):
     metrics = Counter() if metrics is None else metrics
     changed_days = set()
     evidence_days = set()
-    confidence_days = set()
     changed_count = 0
     # Coalesce nearby dates, without loading an entire sparse history at once.
     blocks = []
@@ -488,10 +673,15 @@ def reconcile_days(user_id, days, *, metrics=None):
             neighbors = list(_with_metadata(
                 _youtube_plays().filter(video__user_id=user_id, end_date__gte=lower, end_date__lt=upper)
                 .order_by("pk")
-            ))
+            ).prefetch_related(Prefetch(
+                "position_observations",
+                queryset=YouTubePositionObservation.objects.order_by("observed_at"),
+                to_attr="_position_samples",
+            )))
             by_day = defaultdict(list)
             for p in neighbors:
                 by_day[_day(p)].append(p)
+            _attach_earlier_positions(user_id, neighbors)
             prepared = None
             changed = []
             for day in block:
@@ -510,7 +700,6 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
                     before = tracked_video_play_seconds(p)
-                    was_reported = is_reported_video_position(p.progress, before, p.duration_evidence)
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
                     after = tracked_video_play_seconds(p)
                     changed.append(p)
@@ -518,8 +707,6 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if before == after:
                         metrics["evidence_only"] += 1
                         evidence_days.add(history_day_key(p.end_date))
-                        if was_reported != is_reported_video_position(p.progress, after, evidence):
-                            confidence_days.add(history_day_key(p.end_date))
                         continue
                     metrics["effective_changed"] += 1
                     metrics["from_unknown"] += int(before is None)
@@ -541,11 +728,6 @@ def reconcile_days(user_id, days, *, metrics=None):
     if evidence_days - changed_days - {None}:
         invalidate_history_days(user_id, evidence_days - changed_days - {None},
                                 reason="youtube_duration_evidence")
-    if confidence_days - changed_days - {None}:
-        from app.statistics_cache import invalidate_statistics_days
-
-        invalidate_statistics_days(user_id, confidence_days - changed_days - {None},
-                                   reason="youtube_duration_evidence")
     days = sorted(changed_days - {None})
     if days:
         metrics["dates_invalidated"] += len(days)
@@ -553,10 +735,5 @@ def reconcile_days(user_id, days, *, metrics=None):
             ("oldest_date", days[0], min), ("newest_date", days[-1], max),
         ):
             metrics[name] = compare(metrics.get(name, value), value)
-        invalidate_watch_summaries(user_id)
-        _handle_media_cache_change(
-            user_id, "video", reason="youtube_duration_change",
-            history_specs=_history_specs(days), statistics_day_values=days,
-            history_dates_may_have_moved=False,
-        )
+        announce_duration_change(user_id, days, reason="youtube_duration_change")
     return changed_count

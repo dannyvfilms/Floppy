@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import formats, timezone
 
@@ -429,6 +429,7 @@ class PodcastHistoryModalTests(TestCase):
         self.assertEqual(response.context["timeline"], [])
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class SessionHistoryModalTests(TestCase):
     """Test the in-place, day-grouped session history fragment."""
 
@@ -901,6 +902,7 @@ class SessionHistoryModalTests(TestCase):
         self.assertNotContains(track_html, "Other Track")
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class DeleteHistoryRecordViewTests(TestCase):
     """Test the delete history record view."""
 
@@ -1149,6 +1151,7 @@ class DeleteHistoryRecordViewTests(TestCase):
         )
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryMonthViewTests(TestCase):
     """Test unfiltered history month page behavior."""
 
@@ -2940,6 +2943,7 @@ class HistoryViewAuthorFilterTests(TestCase):
         self.assertIn("Uncredited Book", titles)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryImpliedGenreFilterTests(TestCase):
     def setUp(self):
         _start_model_metadata_patches(self)

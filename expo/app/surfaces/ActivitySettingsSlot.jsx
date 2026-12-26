@@ -21,7 +21,7 @@ export const surface = {
 };
 
 function ActivityForm({ resource, onNavigate }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const activityPalette = { ...settingsPalette, pageCards: true, pageGap: 24,
     importRunCompletedText: palette.importRunCompletedText,
     importRunCompletedBackground: palette.importRunCompletedBackground };
@@ -101,11 +101,11 @@ function ActivityForm({ resource, onNavigate }) {
           noSchedulesHint: 'Enable a recurring import or Plex watchlist sync to see it here',
           noHistoryHint: 'Import your media from any source to see the history here',
           cleanupWindow: 'Permanently delete everything of a media type imported from one source, e.g. before re-importing from a different source.' }}
-        palette={activityPalette} buttonPalette={buttonPalette} />}
-      palette={activityPalette} buttonPalette={buttonPalette} />
+        palette={activityPalette} />}
+      palette={activityPalette} />
     {actionError ? <Text accessibilityRole="alert" style={{ color: settingsPalette.danger }}>{actionError}</Text> : null}
     <ConfirmDialog visible={Boolean(confirmMessage)} title="Are you sure?" message={confirmMessage}
-      onConfirm={() => decide(true)} onCancel={() => decide(false)} palette={settingsPalette} buttonPalette={buttonPalette} />
+      onConfirm={() => decide(true)} onCancel={() => decide(false)} palette={settingsPalette} />
   </>;
 }
 

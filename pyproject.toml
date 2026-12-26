@@ -67,6 +67,9 @@ test = [
 dev = [
     { include-group = "lint" },
     { include-group = "test" },
+    # Refreshes the browser when a template, static file or Python module
+    # changes under runserver. Dev-only: the Docker build skips this group.
+    "django-browser-reload==1.21.0",
 ]
 
 [tool.uv]
@@ -209,4 +212,4 @@ concurrency = ["multiprocessing"]
 # built with it drops every later test. ctrace keeps one context per test.
 core = "ctrace"
 dynamic_context = "test_function"
-omit = ["*/migrations/*", "*/tests/*", "*/__init__.py", "*/admin.py"]
+omit = ["*/migrations/*", "*/tests/*", "*/__init__.py", "*/admin.py", "*/0001_scratch.py"]

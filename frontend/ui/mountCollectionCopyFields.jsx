@@ -3,25 +3,15 @@ import { createPortal } from 'react-dom';
 import { mountRoot } from '../settings/root';
 import { GroupSurface, GroupHeading } from './GroupedRows';
 import { CollectionContextCard, CollectionCopyEditor, CollectionEpisodeList, CollectionEpisodeToggle, CollectionShowMore, collectionSeasonEpisodes } from './CollectionCopies';
+import { themePalette } from './themePalette';
 
 // The web theme's CSS variables as a shared-component palette (React Native Web resolves var()).
-export const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent-strong)',
-  accentContrast: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
+export const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast', 'danger', 'success', 'warning', 'overlay',
+], {
   focusStyle: {},
-};
+});
 
 function CopyFieldsAdapter({ host, props }) {
   const [values, setValues] = useState(props.values || {});

@@ -1,0 +1,20 @@
+// Draws one family's live examples inside the dashboard's isolated frame. The
+// dashboard sends the family and theme, and gets the drawn height back.
+import { createElement } from 'react';
+import { mountRoot } from '../settings/root';
+import { readThemePalette } from '../providers/transport.web';
+import { setIconRenderer } from './Icon';
+import { Icon } from './IconRenderer.web.jsx';
+import { InteractionGallery } from './InteractionGallery';
+import { MarkdownPreview } from './MarkdownPreview';
+
+setIconRenderer((spec, options) => createElement(Icon, { spec, ...options }));
+const host = document.getElementById('gallery');
+let unmount;
+window.showFamily = (family, theme) => {
+  unmount?.();
+  document.documentElement.className = theme;
+  unmount = mountRoot(host, createElement(InteractionGallery, { family, palette: readThemePalette(), Preview: MarkdownPreview }));
+};
+new ResizeObserver(() => parent.galleryHeight?.(host.scrollHeight)).observe(host);
+parent.galleryReady?.();

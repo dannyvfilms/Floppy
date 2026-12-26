@@ -572,9 +572,20 @@ def _history_info_parts(entry, media_type, history_mode, user):
             {"text": _safe(entry, "date_range_display"), "muted": True},
         ]
     if media_type in {MediaTypes.MOVIE.value, MediaTypes.PODCAST.value}:
+        count_text = _plays_text(plays)
+        # A sitting is a listening session; "plays" means completions.
+        if media_type == MediaTypes.PODCAST.value and _safe(entry, "time_range_display"):
+            sessions = _safe(entry, "session_count") or 1
+            count_text = ngettext("%(count)s session", "%(count)s sessions", sessions) % {
+                "count": sessions,
+            }
         return [
-            {"text": _plays_text(plays), "link": True},
-            {"text": when(played, user), "muted": True},
+            {"text": count_text, "link": True},
+            # A podcast sitting says from when to when it was heard.
+            {
+                "text": _safe(entry, "time_range_display") or when(played, user),
+                "muted": True,
+            },
         ]
     if media_type == MediaTypes.MUSIC.value:
         if _safe(entry, "music_grouped"):
@@ -1165,7 +1176,7 @@ def progress_changer_model(media, csrf_token="", library_card=False):
     )
     max_progress = getattr(media, "max_progress", None)
     unit = ""
-    if show_units and getattr(media, "progress_unit", None) != "minutes":
+    if show_units and getattr(media, "progress_unit", None) not in {"minutes", "seconds"}:
         count = max_progress or (getattr(media, "progress", 0) or 0)
         if media_type == MediaTypes.TV.value:
             unit = ngettext("Episode", "Episodes", count)

@@ -7,7 +7,7 @@ import logging
 from datetime import date, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 
-from django.db.models import Model
+from django.db.models import Model, Prefetch, prefetch_related_objects
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.types import OpenApiTypes
@@ -15,9 +15,10 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import statistics_cache, stats_cast_crew
+from app import statistics_cache, statistics_export, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
+from app.statistics_deferred import lean_streak_data, streak_rankings_detail
 from app.statistics_goal_cards import build_goal_cards
 from app.statistics_insights import build_insights
 from app.statistics_scope import (
@@ -60,6 +61,42 @@ _MODEL_PROJECTION_FIELDS = (
     "end_date",
     "notes",
 )
+
+
+_PREFETCH_BATCH = 20
+
+
+def _prefetch_embedded_shows(value):
+    """Load the seasons and episodes of every TV row in the data at once.
+
+    A TV row's progress and dates are read from its seasons and episodes, and
+    projecting them one row at a time cost a few thousand queries (about 19 s
+    on a large library).
+    """
+    from app.models import TV, Episode
+
+    shows = []
+
+    def collect(item):
+        if isinstance(item, TV):
+            shows.append(item)
+        elif isinstance(item, dict):
+            for child in item.values():
+                collect(child)
+        elif isinstance(item, (list, tuple, set)):
+            for child in item:
+                collect(child)
+
+    collect(value)
+    # In batches: one query over hundreds of shows can pass SQLite's expression limit.
+    for start in range(0, len(shows), _PREFETCH_BATCH):
+        prefetch_related_objects(
+            shows[start : start + _PREFETCH_BATCH],
+            "seasons__item",
+            # Joined, not prefetched: a second IN query over a long show's
+            # episodes fails on SQLite ("expression tree is too large").
+            Prefetch("seasons__episodes", queryset=Episode.objects.select_related("item")),
+        )
 
 
 def _json_safe(value):
@@ -314,6 +351,15 @@ class StatisticsOverviewView(drf_views.APIView):
                 str,
                 description="previous_period, last_year or none (default: preference)",
             ),
+            OpenApiParameter(
+                "lean",
+                str,
+                description=(
+                    "1 leaves each streak type's ranked rows out (marked "
+                    "rankings_deferred); read them with getStatisticsStreakRankings. "
+                    "They are tens of megabytes on a long video or music history."
+                ),
+            ),
         ],
     responses={200: OpenApiTypes.OBJECT},
     )
@@ -338,6 +384,8 @@ class StatisticsOverviewView(drf_views.APIView):
             range_name=range_name,
         )
         building = bool(data.pop("statistics_building", False))
+        if request.query_params.get("lean") == "1":
+            data = lean_streak_data(data)
         if media_type:
             data = scope_statistics_data(data, media_type)
             # A range with no snapshot yet is served empty while it builds;
@@ -374,6 +422,7 @@ class StatisticsOverviewView(drf_views.APIView):
             for cover in (card, *card.get("artworkChoices", [])):
                 if cover["image"].startswith("/"):
                     cover["image"] = request.build_absolute_uri(cover["image"])
+        _prefetch_embedded_shows(data)
         statistics = _json_safe(data)
         rankings = statistics.get("rankings", {})
         ranked_rows = list(rankings.get("contributorRows", {}).values())
@@ -421,6 +470,76 @@ class StatisticsOverviewView(drf_views.APIView):
                 "insights": build_insights(data, request.user),
                 "statistics": statistics,
             },
+            status=HTTP.OK,
+        )
+
+
+# /api/v1/statistics/streak-rankings/
+class StatisticsStreakRankingsView(drf_views.APIView):
+    """One media type's complete ranked streak rows, left out of a lean overview."""
+
+    @extend_schema(
+        operation_id="getStatisticsStreakRankings",
+        parameters=[
+            OpenApiParameter("kind", str, required=True, description="Media type, as in streaks.by_type."),
+            OpenApiParameter("start_date", str),
+            OpenApiParameter("end_date", str),
+            OpenApiParameter("range_name", str),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        """Return the ranked streak rows for one type in the range."""
+        kind = request.query_params.get("kind")
+        if not kind:
+            return Response({"detail": "kind is required."}, status=HTTP.BAD_REQUEST)
+        start_date, end_date, range_name, error = _resolve_range(request)
+        if error:
+            return error
+        data = statistics_cache.get_statistics_data(
+            request.user, start_date, end_date, range_name=range_name,
+        )
+        if data.get("statistics_building"):
+            return Response({"building": True}, status=HTTP.ACCEPTED)
+        return Response(_json_safe(streak_rankings_detail(data.get("streaks"), kind)))
+
+
+# /api/v1/statistics/export/
+class StatisticsExportView(drf_views.APIView):
+    """Every statistic for a range and media filter as one text or CSV document."""
+
+    @extend_schema(
+        operation_id="getStatisticsExport",
+        parameters=[
+            OpenApiParameter("media_type", str, description="Comma-separated media types; omit for all."),
+            OpenApiParameter("range_name", str),
+            OpenApiParameter("start_date", str),
+            OpenApiParameter("end_date", str),
+            OpenApiParameter("format", str, enum=["text", "csv"], description="Default text."),
+            OpenApiParameter("per_year", bool, description="Add a section per calendar year (default true)."),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        """Return the export as ``{filename, content_type, content}``."""
+        kind = request.query_params.get("format", "text")
+        if kind not in ("text", "csv"):
+            return Response({"detail": "format must be text or csv."}, status=HTTP.BAD_REQUEST)
+        start_date, end_date, range_name, error = _resolve_range(request)
+        if error:
+            return error
+        media_types = web_statistics._normalize_statistics_media_types(
+            request.query_params.get("media_type", ""),
+            allowed=set(request.user.get_enabled_media_types())
+            | {MediaTypes.TV.value, MediaTypes.MOVIE.value,
+               MediaTypes.ANIME.value, MediaTypes.GAME.value},
+        )
+        filename, content_type, content = statistics_export.build_document(
+            request.user, start_date, end_date, range_name, media_types, kind,
+            per_year=request.query_params.get("per_year", "true").lower() not in ("0", "false"),
+        )
+        return Response(
+            {"filename": filename, "content_type": content_type, "content": content},
             status=HTTP.OK,
         )
 

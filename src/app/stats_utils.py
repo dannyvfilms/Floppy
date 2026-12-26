@@ -11,6 +11,33 @@ from django.utils import timezone
 
 from app.models import MediaTypes
 
+
+def metadata_names(value):
+    """Coerce a provider name list (strings or name dictionaries) to labels."""
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    names = []
+    for entry in value or []:
+        name = (entry.get("name") or entry.get("title") or "") if isinstance(entry, dict) else str(entry or "")
+        if name.strip():
+            names.append(name.strip())
+    return names
+
+
+def franchise_names(item):
+    """Franchises and series, once per distinct provider name."""
+    names, seen = [], set()
+    for value in (
+        item.get("provider_franchise_ids"), item.get("provider_franchise_name"),
+        item.get("provider_collection_ids"), item.get("provider_collection_name"),
+    ):
+        for name in metadata_names(value):
+            key = " ".join(name.casefold().split())
+            if key not in seen:
+                seen.add(key)
+                names.append(name)
+    return names
+
 # ---------------------------------------------------------------------------
 # Module-level constants
 # ---------------------------------------------------------------------------

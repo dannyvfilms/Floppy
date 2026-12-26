@@ -142,11 +142,11 @@ from app.models import (
     Movie,
     Music,
     Podcast,
-    PodcastPlay,
     Sources,
     Track,
 )
 from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services import podcast_listening
 from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
@@ -740,6 +740,8 @@ def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
         podcast = podcasts_lookup.get(history_record.podcast_id)
         if not podcast or not podcast.item:
             continue
+        if not history_record.counts_as_play:
+            continue
         key = (podcast.item.media_id, podcast.item.source)
         podcast_play_counts[key] = podcast_play_counts.get(key, 0) + 1
 
@@ -776,8 +778,13 @@ def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
             elif podcast.item.image:
                 poster = podcast.item.image
 
-            minutes_listened = podcast.progress or 0
-            runtime_minutes = podcast.item.runtime_minutes or minutes_listened
+            minutes_listened, time_range = podcast_listening.heard(
+                history_record, podcast, user
+            )
+            # A sitting is as long as what was heard, not the whole episode.
+            runtime_minutes = minutes_listened if time_range else (
+                podcast.item.runtime_minutes or minutes_listened
+            )
             play_count = podcast_play_counts.get(
                 (podcast.item.media_id, podcast.item.source), 1
             )
@@ -796,6 +803,7 @@ def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
                 "display_title": podcast.item.title,
                 "progress_display": f"{minutes_listened}m",
                 "date_range_display": None,
+                "time_range_display": time_range,
                 "episode_label": None,
                 "episode_code": None,
                 "played_at_local": played_at_local,
@@ -806,7 +814,7 @@ def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
                 else None,
                 "play_count": play_count,
                 "instance_id": podcast.id,
-                "entry_key": str(history_record.id),
+                "entry_key": history_record.id,
             }
             _attach_entry_score(entry, podcast)
             entries.append(entry)
@@ -1360,25 +1368,23 @@ def build_history_days(
     podcast_history_records = []
     podcasts_lookup = {}
     if process_podcasts:
-        podcast_history_records = PodcastPlay.objects.filter(
-            podcast__user=user,
-            end_date__isnull=False,
-        ).order_by("-end_date")
-    if process_podcasts and start_date:
-        podcast_history_records = podcast_history_records.filter(
-            end_date__gte=start_date
+        # The end bound is inclusive here and exclusive in listen_rows.
+        podcast_history_records = sorted(
+            podcast_listening.listen_rows(
+                user,
+                start_date,
+                end_date + timedelta(microseconds=1) if end_date else None,
+            ),
+            key=lambda row: row.end_date,
+            reverse=True,
         )
-    if process_podcasts and end_date:
-        podcast_history_records = podcast_history_records.filter(end_date__lte=end_date)
+    podcast_ids = list({row.podcast_id for row in podcast_history_records})
     if process_podcasts and podcast_show_filter:
-        podcast_history_records = podcast_history_records.filter(
-            podcast__show_id=podcast_show_filter
+        podcast_ids = list(
+            Podcast.objects.filter(
+                id__in=podcast_ids, show_id=podcast_show_filter
+            ).values_list("id", flat=True)
         )
-    podcast_ids = (
-        list(set(podcast_history_records.values_list("podcast_id", flat=True)))
-        if process_podcasts
-        else []
-    )
     if process_podcasts and podcast_ids:
         podcasts_lookup = {
             p.id: p

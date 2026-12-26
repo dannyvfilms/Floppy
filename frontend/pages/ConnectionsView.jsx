@@ -48,7 +48,7 @@ function Notice({ error, children, palette }) {
     style={[styles.copy, { color: error ? palette.danger : palette.success }]}>{children}</Text>;
 }
 
-function DeviceApproval({ device, copy, palette, buttonPalette }) {
+function DeviceApproval({ device, copy, palette }) {
   const [code, setCode] = useState('');
   const [found, setFound] = useState(null);
   const [state, setState] = useState({ busy: '', error: '', done: '' });
@@ -74,7 +74,7 @@ function DeviceApproval({ device, copy, palette, buttonPalette }) {
       onChangeText={value => { setCode(value); setFound(null); }} palette={palette} />
     <View style={styles.row}>
       <Button label={copy.deviceLookup} tone="surface" busy={state.busy === 'lookup'} disabled={!code.trim() || !!state.busy}
-        onPress={() => run('lookup', async () => { setFound(await device.lookup(code)); return {}; })} palette={buttonPalette} />
+        onPress={() => run('lookup', async () => { setFound(await device.lookup(code)); return {}; })} />
     </View>
     {found ? <View style={styles.stack}>
       <Text style={[styles.title, { color: palette.text }]}>{found.application}</Text>
@@ -82,9 +82,9 @@ function DeviceApproval({ device, copy, palette, buttonPalette }) {
         {scope.label}{scope.description ? `: ${scope.description}` : ''}
       </Text>)}
       <View style={styles.row}>
-        <Button label={copy.approve} busy={state.busy === 'approve'} disabled={!!state.busy} palette={buttonPalette}
+        <Button label={copy.approve} busy={state.busy === 'approve'} disabled={!!state.busy}
           onPress={() => run('approve', async () => { await device.decide(code, 'approve'); setFound(null); setCode(''); return { done: copy.deviceAllowed }; })} />
-        <Button label={copy.deny} tone="danger-solid" busy={state.busy === 'deny'} disabled={!!state.busy} palette={buttonPalette}
+        <Button label={copy.deny} tone="danger-solid" busy={state.busy === 'deny'} disabled={!!state.busy}
           onPress={() => run('deny', async () => { await device.decide(code, 'deny'); setFound(null); setCode(''); return { done: copy.deviceDenied }; })} />
       </View>
     </View> : null}
@@ -93,7 +93,7 @@ function DeviceApproval({ device, copy, palette, buttonPalette }) {
   </SettingsCard>;
 }
 
-function SyncRow({ row, copy, palette, buttonPalette, onDirection, onPause }) {
+function SyncRow({ row, copy, palette, onDirection, onPause }) {
   const [error, setError] = useState('');
   const [direction, setDirection] = useState(row.direction);
   const [busy, setBusy] = useState(false);
@@ -120,9 +120,9 @@ function SyncRow({ row, copy, palette, buttonPalette, onDirection, onPause }) {
       options={row.direction_choices} value={direction} disabled={busy}
       onChange={event => { setDirection(event.target.value); setSaved(false); }} />
     <View style={styles.row}>
-      <Button label={copy.save} disabled={busy} busy={busy} onPress={() => guard(() => onDirection(row, direction))} palette={buttonPalette} />
+      <Button label={copy.save} disabled={busy} busy={busy} onPress={() => guard(() => onDirection(row, direction))} />
       <Button label={row.kill_switch ? copy.resume : copy.pause} tone="surface" onPress={() => guard(() => onPause(row, !row.kill_switch))}
-        disabled={busy} palette={buttonPalette} />
+        disabled={busy} />
     </View>
     <View style={styles.stack}>
       {row.capabilities.map(capability => <Text key={capability.code} style={[styles.copy, {
@@ -147,7 +147,6 @@ export function ConnectionsView({
   error = '',
   labels,
   palette = {},
-  buttonPalette = {},
   onRetry,
   onOpenProvider,
   onDirection,
@@ -169,7 +168,7 @@ export function ConnectionsView({
   if (state === 'error') {
     return <View style={styles.page}>{head}
       <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text>
-      {onRetry ? <View style={styles.row}><Button label={copy.retry} tone="surface" onPress={onRetry} palette={buttonPalette} /></View> : null}
+      {onRetry ? <View style={styles.row}><Button label={copy.retry} tone="surface" onPress={onRetry} /></View> : null}
     </View>;
   }
   const { accounts = [], sync = [], conflicts = [] } = data || {};
@@ -184,7 +183,6 @@ export function ConnectionsView({
         </Text>
         <View style={styles.row}>
           {[true, false].map(watched => <Button key={String(watched)} tone="surface" label={watched ? copy.watched : copy.unwatched}
-            palette={buttonPalette}
             onPress={async () => {
               setConflictError('');
               try { await onResolve(conflict, watched); } catch (reason) { setConflictError(reason?.message || 'The request failed. Try again.'); }
@@ -205,11 +203,10 @@ export function ConnectionsView({
     <View style={styles.stack}>
       <Text role="heading" aria-level={3} style={[styles.section, { color: palette.text }]}>{copy.syncTitle}</Text>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>
-      {sync.length ? sync.map(row => <SyncRow key={row.id} row={row} copy={copy} palette={palette}
-        buttonPalette={buttonPalette} onDirection={onDirection} onPause={onPause} />)
+      {sync.length ? sync.map(row => <SyncRow key={row.id} row={row} copy={copy} palette={palette} onDirection={onDirection} onPause={onPause} />)
         : <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.noSync}</Text>}
     </View>
-    {device ? <DeviceApproval device={device} copy={copy} palette={palette} buttonPalette={buttonPalette} /> : null}
+    {device ? <DeviceApproval device={device} copy={copy} palette={palette} /> : null}
   </View>;
 }
 

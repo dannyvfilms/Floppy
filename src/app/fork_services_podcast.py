@@ -205,7 +205,13 @@ def refresh_show_episodes_from_rss(show, episodes_data=None):
 
         if existing is not None:
             website_url = (episode_data.get("website_url") or "").strip()
-            if website_url and existing.website_url != website_url:
+            # A manually added episode's own website link is an explicit edit:
+            # a feed re-read may fill it in while blank, but must not replace
+            # the value the user set. Feed-owned rows keep tracking the feed.
+            is_manual_link = (
+                existing.episode_uuid.startswith("manual-") and existing.website_url
+            )
+            if website_url and not is_manual_link and existing.website_url != website_url:
                 existing.website_url = website_url
                 website_updates.append(existing)
             continue

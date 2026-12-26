@@ -263,6 +263,11 @@ class DiscoverTests(FloppyApiTestCase):
 class HomeTests(FloppyApiTestCase):
     """GET /home returns serialized home groups."""
 
+    def setUp(self):
+        """Drop shelves cached under ids an earlier test also used."""
+        super().setUp()
+        cache.clear()
+
     def test_home_groups(self):
         """Groups include the user's tracked media rows, fully serialized."""
         response = self.call_api("get", "api_home", headers=self.auth_headers)
@@ -348,6 +353,9 @@ class HomeTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
 
     def test_upcoming_cards_keep_next_event_with_cached_order(self):
+        # Rolled-back tests reuse row ids, so an earlier test's cached row can
+        # still sit under this one's key.
+        cache.clear()
         row = HomeScreenRow.objects.create(
             user=self.user1,
             media_type=MediaTypes.ANIME,

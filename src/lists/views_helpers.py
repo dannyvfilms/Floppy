@@ -9,6 +9,7 @@ import logging
 from collections import defaultdict
 from copy import copy
 from dataclasses import replace
+from urllib.parse import urlencode
 
 from django.apps import apps
 from django.conf import settings
@@ -669,6 +670,15 @@ def _attach_list_card_overrides(item_list):
 # ---------------------------------------------------------------------------
 # List search result normalization
 # ---------------------------------------------------------------------------
+
+
+def next_search_page(request, query, media_type, page, total_pages):
+    """Return the context that lets the list search load its next page on scroll."""
+    params = {"q": query, "media_type": media_type, "page": page + 1, "more": 1}
+    return {
+        "has_next": page < total_pages,
+        "next_url": f"{request.path}?{urlencode(params)}",
+    }
 
 
 def _extract_list_search_results(media_type, data):

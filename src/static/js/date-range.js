@@ -57,6 +57,7 @@ function dateRangePicker(options = {}) {
     initialMediaTypeOptions = [],
     initialSelectedMediaTypes = "",
     refreshUrl = "",
+    exportUrl = "",
     cacheStatusUrl = "/api/cache-status/",
     compareModeUpdateUrl = "",
     mediaTypesUpdateUrl = "",
@@ -102,7 +103,6 @@ function dateRangePicker(options = {}) {
     refreshPollTimer: null,
     refreshPollStopped: false,
     refreshPollStarted: false,
-    refreshWaitSignaled: false,
     predefinedRanges,
     comparisonOptions,
 
@@ -206,6 +206,8 @@ function dateRangePicker(options = {}) {
       clearTimeout(this.refreshPollTimer);
     },
 
+    // Drives the toolbar indicator only. A background update must not reload the
+    // page; only Refresh and a never-built range wait for one.
     async pollRefreshStatus() {
       clearTimeout(this.refreshPollTimer);
       if (this.refreshPollStopped || !this.isKnownPredefinedRange(this.selectedRange)) return;
@@ -216,11 +218,6 @@ function dateRangePicker(options = {}) {
         const status = await response.json();
         if (this.refreshPollStopped) return;
         this.refreshing = Boolean(status.is_refreshing || status.refresh_scheduled || status.background_refreshing);
-        if (status.is_refreshing && !this.refreshWaitSignaled) {
-          this.refreshWaitSignaled = true;
-          window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-        }
-        if (!status.is_refreshing) this.refreshWaitSignaled = false;
       } catch (error) {
         console.warn("Statistics refresh status unavailable", error);
       }
@@ -229,8 +226,23 @@ function dateRangePicker(options = {}) {
       }
     },
 
+    // The export covers the range and media filter on screen, so the toolbar
+    // asks for the address instead of rebuilding it from the page.
+    statisticsExportUrl(format) {
+      const url = new URL(exportUrl, window.location.origin);
+      url.searchParams.set("format", format);
+      url.searchParams.set("start-date", this.startDate);
+      url.searchParams.set("end-date", this.endDate);
+      if (this.isKnownPredefinedRange(this.selectedRange)) {
+        url.searchParams.set("range-name", this.selectedRange);
+      }
+      url.searchParams.set("media-type", StatsMediaMerge.formatMediaTypeParam(this.selectedMediaTypes));
+      return url.pathname + url.search;
+    },
+
     statisticsToolbarModel() {
       return {
+        exportUrl: exportUrl ? format => this.statisticsExportUrl(format) : null,
         model: {
           refreshing: this.refreshing,
           range: {
@@ -267,6 +279,20 @@ function dateRangePicker(options = {}) {
           apply: gettext("Apply Range"),
           refresh: gettext("Refresh statistics"),
           refreshing: gettext("Refreshing statistics"),
+          export: gettext("Share or export statistics"),
+          shareText: gettext("Share as Text"),
+          shareCsv: gettext("Share as CSV"),
+          previewText: gettext("Statistics as text"),
+          previewCsv: gettext("Statistics as CSV"),
+          copy: gettext("Copy"),
+          share: gettext("Share"),
+          download: gettext("Download"),
+          closePreview: gettext("Close"),
+          exporting: gettext("Preparing export…"),
+          copied: gettext("Copied to clipboard"),
+          downloaded: gettext("Download started"),
+          shared: gettext("Shared"),
+          exportFailed: gettext("The export could not be prepared. Try again."),
         },
       };
     },
@@ -812,7 +838,6 @@ function dateRangePicker(options = {}) {
           // banner. All page reloads go through CacheUpdater which guards on
           // data.exists before reloading, preventing blank-page races.
           window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-          this.refreshWaitSignaled = true;
           this.pollRefreshStatus();
         } else {
           console.error("Failed to refresh statistics");

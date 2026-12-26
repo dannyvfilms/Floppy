@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { Icon } from './Icon';
 import { Sidebar } from './Sidebar';
+import { useSidebarEdge } from './useSidebarEdge.web';
 import { markCurrentSavedViews } from './savedViewHref.mjs';
 import { rootStyle } from './rootStyle.web';
 
@@ -299,10 +300,12 @@ function SidebarView({ host, props }) {
     if (item?.href) window.location.assign(item.href);
   }, []);
 
+  const edge = useSidebarEdge(host, props.labels.resize);
+
   return <React.Fragment>
     <MobileState host={host} />
     <HtmxBridge host={host} />
-    <Sidebar model={model} pins={pinModel} palette={palette} labels={props.labels}
+    <Sidebar edge={edge} model={model} pins={pinModel} palette={palette} labels={props.labels}
       renderIcon={renderIcon} rowActions={finePointer ? 'hover' : 'always'} enableSortable={enableSortable}
       onNavigate={onNavigate} onToggleGroup={writeOpen} onToggleLists={open => writeOpen('lists', open)}
       onUnpinList={unpinList} onDeleteView={onDeleteView} onFinishReorder={onFinishReorder}

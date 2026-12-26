@@ -24,7 +24,7 @@
                     hx-target="closest .tag-modal-shell"
                     hx-swap="outerHTML"
                     hx-confirm="Delete the &quot;{{ tag.name|escape }}&quot; tag from your library? This removes it from every item."
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer"
+                    class="inline-flex h-8 w-8 items-center justify-center ui-corner text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer"
                     title="{% translate "Delete tag" %}"
                     aria-label="{% blocktranslate trimmed with value_1=tag.name %}Delete {{ value_1 }} tag{% endblocktranslate %}">
               {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
@@ -57,7 +57,7 @@
              required
              class="flex-1 px-3 py-2 rounded-md bg-[var(--color-page-bg)] text-sm text-[var(--color-text)] placeholder-[var(--color-text-muted)] border border-[var(--color-border)] focus:outline-none focus:ring-2 focus:ring-indigo-500">
       <button type="submit"
-              class="px-3 py-2 bg-violet-600 text-white text-sm rounded-md hover:bg-violet-700 cursor-pointer">
+              class="px-3 py-2 bg-violet-600 text-white text-sm ui-corner hover:bg-violet-700 cursor-pointer">
         {% translate "Add" %}
       </button>
     </form>
@@ -93,7 +93,7 @@
                       hx-target="closest .tag-modal-shell"
                       hx-swap="outerHTML"
                       hx-confirm="Delete the &quot;{{ tag.name|escape }}&quot; tag from your library? This removes it from every item."
-                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer"
+                      class="inline-flex h-8 w-8 items-center justify-center ui-corner text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer"
                       title="{% translate "Delete tag" %}"
                       aria-label="{% blocktranslate trimmed with value_1=tag.name %}Delete {{ value_1 }} tag{% endblocktranslate %}">
                 {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
@@ -126,7 +126,7 @@
                required
                class="flex-1 px-3 py-2 rounded-md bg-[var(--color-page-bg)] text-sm text-[var(--color-text)] placeholder-[var(--color-text-muted)] border border-[var(--color-border)] focus:outline-none focus:ring-2 focus:ring-indigo-500">
         <button type="submit"
-                class="px-3 py-2 bg-violet-600 text-white text-sm rounded-md hover:bg-violet-700 cursor-pointer">
+                class="px-3 py-2 bg-violet-600 text-white text-sm ui-corner hover:bg-violet-700 cursor-pointer">
           {% translate "Add" %}
         </button>
       </form>

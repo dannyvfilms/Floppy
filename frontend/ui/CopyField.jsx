@@ -4,28 +4,15 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  success: '#10b981',
-  danger: '#ef4444',
-  link: '#818cf8',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'link',
+], {
   radius: 8,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 /**
  * Copyable read-only value. The caller supplies the platform clipboard action;
@@ -57,11 +44,9 @@ export function CopyField({
   onCopy,
   disabled = false,
   palette = {},
-  buttonPalette = {},
   testID,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const [state, setState] = useState('idle');
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const timer = useRef(null);
@@ -89,15 +74,14 @@ export function CopyField({
       ? <View style={styles.error}>
         <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: colors.danger }]}>{errorMessage}</Text>
         <View style={styles.errorActions}>
-          <Button label={manualLabel} tone="surface" onPress={() => setRecoveryOpen(true)} palette={buttons} />
-          <Button label={retryLabel} tone="surface" onPress={copy} palette={buttons} />
+          <Button label={manualLabel} tone="surface" onPress={() => setRecoveryOpen(true)} />
+          <Button label={retryLabel} tone="surface" onPress={copy} />
         </View>
       </View>
       : null;
 
   const recovery = <ConfirmDialog visible={recoveryOpen} title={recoveryTitle} message={recoveryMessage}
-    confirmLabel={retryLabel} cancelLabel={closeLabel} palette={{ ...colors, overlay: 'rgba(0, 0, 0, 0.6)' }}
-    buttonPalette={{ ...buttons, 'danger-solid': buttons.primary }}
+    confirmLabel={retryLabel} confirmTone="primary" cancelLabel={closeLabel} palette={{ ...colors, overlay: 'rgba(0, 0, 0, 0.6)' }}
     onCancel={() => setRecoveryOpen(false)}
     onConfirm={() => { setRecoveryOpen(false); copy(); }} />;
 
@@ -130,7 +114,7 @@ export function CopyField({
     <View style={styles.labelRow}>
       <Text style={[styles.label, { color: colors.textMuted }]}>{label}</Text>
       <Button label={copyLabel} tone="surface" busy={state === 'busy'} disabled={disabled || (!value && !valueSlot)}
-        accessibilityLabel={`${copyLabel} ${label}`} onPress={copy} palette={buttons} />
+        accessibilityLabel={`${copyLabel} ${label}`} onPress={copy} />
     </View>
     {valueSlot || <View style={[styles.valueBox, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: colors.radius }]}>
       <Text selectable accessibilityLabel={`${label}: ${value}`} style={[styles.value, { color: colors.textSecondary }]}>{value}</Text>

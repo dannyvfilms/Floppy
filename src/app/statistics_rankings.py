@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.utils.translation import gettext, gettext_noop
 
+from app import statistics_title_facts
 from app.history_artwork import attach_list_art
 from app.models import (
     Album,
@@ -29,7 +30,7 @@ from app.statistics_goal_cards import (
     _rated_titles,
 )
 from app.stats_reading import _extract_item_authors, _fetch_reading_items_with_authors
-from app.stats_utils import _coerce_genre_list
+from app.stats_utils import _coerce_genre_list, franchise_names
 from app.templatetags import app_tags
 
 RANKING_LIMIT = 20
@@ -40,6 +41,7 @@ INTEREST_DIMENSIONS = {
     "genres": gettext_noop("Genres"), "tags": gettext_noop("Tags"),
     "studios": gettext_noop("Studios"), "authors": gettext_noop("Authors"),
     "years": gettext_noop("Release Years"), "decades": gettext_noop("Decades"),
+    "franchises": gettext_noop("Franchises"),
     "countries": gettext_noop("Countries"), "languages": gettext_noop("Languages"),
     "platforms": gettext_noop("Platforms"), "artists": gettext_noop("Artists"),
     "albums": gettext_noop("Albums"), "mediaTypes": gettext_noop("Media Types"),
@@ -77,10 +79,10 @@ def _entry(kind, title, image, href, minutes, count=0, unit="", **extra):
     }
 
 
-def _read_metadata(user, item_ids):
-    items, tags = {}, defaultdict(list)
+def _load_rows(item_ids):
+    rows = {}
     for batch in _batches(item_ids):
-        rows = Item.objects.filter(pk__in=batch).values(
+        for row in Item.objects.filter(pk__in=batch).values(
             "id",
             "title",
             "source",
@@ -101,13 +103,27 @@ def _read_metadata(user, item_ids):
             "themes",
             "platforms",
             "season_number",
-        )
-        items.update((row["id"], row) for row in rows)
-        for item_id, name in ItemTag.objects.filter(
-            item_id__in=batch,
-            tag__user=user,
-        ).values_list("item_id", "tag__name"):
-            tags[item_id].append(name)
+        ):
+            rows[row["id"]] = row
+    return rows
+
+
+def _read_metadata(user, item_ids):
+    item_ids = list(item_ids)
+    items = statistics_title_facts.read_through("row", item_ids, _load_rows)
+
+    def load_tags(missing):
+        names = {item_id: [] for item_id in missing}
+        for batch in _batches(missing):
+            for item_id, name in ItemTag.objects.filter(
+                item_id__in=batch,
+                tag__user=user,
+            ).values_list("item_id", "tag__name"):
+                names[item_id].append(name)
+        return names
+
+    kept = statistics_title_facts.read_through("tags", item_ids, load_tags, user.pk)
+    tags = defaultdict(list, {item_id: names for item_id, names in kept.items() if names})
     return items, tags
 
 
@@ -119,6 +135,7 @@ def _item_memberships(item, kind, tags, studios, authors):
         "tags": tags.get(item_id, []),
         "years": [str(release.year)] if release else [],
         "decades": [_decade(release.year)] if release else [],
+        "franchises": franchise_names(item),
         "studios": studios.get(item_id, []),
         "authors": authors.get(item_id, []) if kind in READING else [],
         "countries": [_country_label(item["country"])] if item["country"] else [],
@@ -182,7 +199,12 @@ def _read_studios(item_ids):
     A porting or supporting company is incidental, not a creative interest,
     so it is left out. An unknown role (older rows, other providers) stays.
     """
-    studios = defaultdict(list)
+    kept = statistics_title_facts.read_through("studios", item_ids, _load_studios)
+    return defaultdict(list, kept)
+
+
+def _load_studios(item_ids):
+    studios = {}
     for batch in _batches(item_ids):
         rows = (
             ItemStudioCredit.objects.filter(item_id__in=batch)
@@ -195,7 +217,7 @@ def _read_studios(item_ids):
             .values_list("item_id", "studio__name")
         )
         for item_id, name in rows:
-            studios[item_id].append(name)
+            studios.setdefault(item_id, []).append(name)
     return studios
 
 

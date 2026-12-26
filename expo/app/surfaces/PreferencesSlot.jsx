@@ -288,7 +288,7 @@ function validate(values) {
 }
 
 function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [initial] = useState(() => preferencesToForm(payload));
   const [meta] = useState(() => preferencesMeta(payload));
   const [values, setValues] = useState(initial);
@@ -371,7 +371,6 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
     formError={formError}
     palette={{ ...settingsPalette, preferenceCards: true }}
     onSectionLink={onOpenCards}
-    buttonPalette={buttonPalette}
   />
   </>;
 }

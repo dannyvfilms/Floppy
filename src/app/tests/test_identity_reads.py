@@ -4,7 +4,9 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -171,6 +173,36 @@ class IdentityReadTests(TestCase):
         completed, duplicates = completed_addresses(tv, listed={(1, 1), (1, 2)})
         self.assertEqual(completed, {1: {1}})
         self.assertEqual(duplicates, {1: {2}})
+
+    def test_progress_follows_a_corrected_source_play(self):
+        shown, _ = self.track("tmdb", self.viewer)
+        played, tracker = self.track("tvdb", self.viewer)
+        watch = self.play("tvdb", 1, tracker)
+        reference = ExternalReference.objects.create(
+            user=self.viewer, integration="jellyfin", source_account="test-account",
+            external_namespace="server-item", external_identity="native-episode",
+            media_type="episode",
+        )
+        event = retain_playback_event(
+            reference, account_key="test-account", server_key="test-server",
+            event_id="one-episode-play", occurred_at=watch.end_date,
+        )
+        bind_source_play(event, watch)
+        self.assertEqual(completed_addresses(shown)[0], {})
+        self.assertEqual(completed_addresses(played)[0], {1: {1}})
+
+        set_playback_source_target(self.viewer, reference.pk, self.episodes["tmdb", 3])
+        self.assertEqual(completed_addresses(shown)[0], {1: {3}})
+        self.assertEqual(completed_addresses(played)[0], {})
+
+    def test_progress_never_builds_one_oversized_statement(self):
+        """PostgreSQL took 9 seconds to compile the former 48,000 character query."""
+        tv, tracker = self.track("tmdb", self.viewer)
+        self.play("tmdb", 1, tracker)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(completed_addresses(tv)[0], {1: {1}})
+        self.assertLess(max(len(query["sql"]) for query in queries), 15_000)
+        self.assertLessEqual(len(queries), 9)
 
     def test_daily_history_follows_the_viewers_source_binding_but_preserves_its_play(self):
         _, physical = self.track("tmdb", self.viewer)

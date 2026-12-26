@@ -27,7 +27,6 @@ export function SettingsAppearanceView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   disabled = false,
 }) {
   const copy = { ...settingsAppearanceCopy, ...(labels || {}) };
@@ -35,7 +34,7 @@ export function SettingsAppearanceView({
     {content || <>
     <AppearanceEditor SaveBar={SaveBar} swatches={swatches} themeIcon={themeIcon} presets={presets} colors={colors} effects={effects} families={families}
       values={values} initialValues={initialValues} onChange={onChange} onSave={onSave}
-      validate={validate} labels={labels} palette={palette} buttonPalette={buttonPalette}
+      validate={validate} labels={labels} palette={palette}
       disabled={disabled} />
     </>}
   </SettingsPage></View>;

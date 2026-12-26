@@ -2,18 +2,11 @@ import React, { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard';
 import { musicAlbumCardModel } from './cardModels';
+import { themePalette } from './themePalette';
 
-const PALETTE = {
-  card: '#27272a',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  link: '#818cf8',
-  star: '#facc15',
+const PALETTE = themePalette(['card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder'], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   statusColors: {
     Completed: '#10b981',
     'In progress': '#6366f1',
@@ -21,8 +14,8 @@ const PALETTE = {
     Planning: '#38bdf8',
     Dropped: '#ef4444',
   },
-  rating: { lit: '#f59e0b', unlit: '#52525b', muted: '#a1a1aa', focusStyle: {} },
-};
+  rating: themePalette(['unlit', 'muted'], { lit: '#f59e0b', focusStyle: {} }),
+});
 
 const DEFAULT_LABELS = {
   rate: 'Rate',

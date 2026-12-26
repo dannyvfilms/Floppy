@@ -219,10 +219,18 @@ def _strip_volatile(value):
         }
     if isinstance(value, list):
         return [_strip_volatile(item) for item in value]
+    if isinstance(value, str):
+        return _strip_built(value)
     return value
 
 
+def _strip_built(value):
+    """Drop the build time the detail URL carries."""
+    return re.sub(r"built=[0-9A-Za-z%.+-]*", "built=", value)
+
+
 def _strip_csrf(html):
+    html = _strip_built(html)
     html = re.sub(r'(csrfmiddlewaretoken"? value=|csrf_token["\']?:\s*)"[^"]*"', "", html)
     # Per-request values: CSRF tokens inside page JSON, and the random element
     # id components get on every render.

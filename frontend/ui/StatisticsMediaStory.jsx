@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SHELF_CARD_WIDTHS } from './HomeShelves';
 import { MediaCard } from './MediaCard';
@@ -114,7 +114,6 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeKey]);
 
-  const [headlineHeight, setHeadlineHeight] = useState(0);
   // Shape of each loaded backdrop, so a narrow screen can fit its width.
   const [aspects, setAspects] = useState({});
   // Distance from the section to each side of the window, so the artwork can
@@ -128,41 +127,97 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
 
   // Artwork crossfade: the previous backdrop stays mounted underneath while
   // the new one fades in, so switching periods never flashes an empty frame.
+  // The fade is gated on the new backdrop being loaded and measured, not on
+  // a timer started at selection: the old code swapped the source and
+  // removed the previous layer 380 ms later whatever state the new image
+  // was in (flash when it won the race, pop-in when it lost), and sheared
+  // the artwork box when the real aspect replaced the 16/9 guess mid-fade.
   const [backdropState, setBackdropState] = useState({ src: '', prev: null });
-  const backdropFade = useRef(new Animated.Value(1)).current;
+  const backdropFade = useRef(new Animated.Value(0)).current;
+  const backdropAnim = useRef(null);
+  const shownSrcRef = useRef('');
   const textFade = useRef(new Animated.Value(1)).current;
+  const textAnim = useRef(null);
   const firstSelection = useRef(true);
   const featuredSrcNow = backdropSrcFor(observations[selectedIndex]?.representative);
+  // Fades the committed artwork in; the outgoing layer leaves with it. A
+  // running fade is only stopped by the fade that replaces it, never by a
+  // newer selection still loading, so it cannot be left half way.
+  const fadeBackdropIn = (src, duration) => {
+    backdropAnim.current?.stop?.();
+    backdropAnim.current = Animated.timing(backdropFade, {
+      toValue: 1, duration, useNativeDriver: true,
+    });
+    backdropAnim.current.start(({ finished }) => {
+      if (finished) {
+        setBackdropState(prev => (prev.src === src && prev.prev ? { ...prev, prev: null } : prev));
+      }
+    });
+  };
   useEffect(() => {
-    if (featuredSrcNow) {
-      Image.getSize(featuredSrcNow, (imageWidth, imageHeight) => {
-        if (imageWidth && imageHeight) {
-          setAspects(prev => ({ ...prev, [featuredSrcNow]: imageWidth / imageHeight }));
-        }
-      }, () => {});
+    if (featuredSrcNow === shownSrcRef.current) {
+      // Back to the artwork already on the stage, possibly part way through
+      // fading out for a period that had none.
+      if (featuredSrcNow) fadeBackdropIn(featuredSrcNow, 220);
+      return undefined;
     }
-    setBackdropState(prev => (prev.src === featuredSrcNow
-      ? prev
-      : { src: featuredSrcNow, prev: prev.src || null }));
-    if (featuredSrcNow) {
-      backdropFade.setValue(0);
-      Animated.timing(backdropFade, {
-        toValue: 1, duration: 380, useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setBackdropState(prev => (prev.prev ? { ...prev, prev: null } : prev));
+    let cancelled = false;
+    if (!featuredSrcNow) {
+      // A period with no backdrop: fade the current art out instead of
+      // unmounting the stage in the same frame as the selection.
+      backdropAnim.current?.stop?.();
+      // Only the current layer fades; an outgoing one would reappear.
+      setBackdropState(prev => (prev.prev ? { ...prev, prev: null } : prev));
+      backdropAnim.current = Animated.timing(backdropFade, {
+        toValue: 0, duration: 220, useNativeDriver: true,
       });
+      backdropAnim.current.start(({ finished }) => {
+        if (finished && !cancelled) {
+          shownSrcRef.current = '';
+          setBackdropState({ src: '', prev: null });
+        }
+      });
+      return () => { cancelled = true; };
     }
+    const src = featuredSrcNow;
+    const measured = new Promise(resolve => {
+      Image.getSize(src, (imageWidth, imageHeight) => {
+        resolve(imageWidth && imageHeight ? imageWidth / imageHeight : null);
+      }, () => resolve(null));
+    });
+    const prefetched = typeof Image.prefetch === 'function'
+      ? Promise.resolve().then(() => Image.prefetch(src)).catch(() => {})
+      : Promise.resolve();
+    Promise.all([measured, prefetched]).then(([aspect]) => {
+      if (cancelled) return;
+      if (aspect) {
+        setAspects(prev => (prev[src] === aspect ? prev : { ...prev, [src]: aspect }));
+      }
+      const prevSrc = shownSrcRef.current || null;
+      shownSrcRef.current = src;
+      setBackdropState({ src, prev: prevSrc && prevSrc !== src ? prevSrc : null });
+      backdropAnim.current?.stop?.();
+      backdropFade.setValue(0);
+      fadeBackdropIn(src, 380);
+    });
+    // A rapid run of selections settles on the last one: superseded loads
+    // resolve into a cancelled closure and never touch the stage.
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [featuredSrcNow]);
-  useEffect(() => {
+  // Layout effect, so the reset to transparent lands before the new text
+  // paints instead of one frame of it flashing at full opacity.
+  useLayoutEffect(() => {
     if (firstSelection.current) {
       firstSelection.current = false;
       return;
     }
+    textAnim.current?.stop?.();
     textFade.setValue(0);
-    Animated.timing(textFade, {
+    textAnim.current = Animated.timing(textFade, {
       toValue: 1, duration: 220, useNativeDriver: true,
-    }).start();
+    });
+    textAnim.current.start();
   }, [selectedIndex, scopeKey, textFade]);
 
   if (!observations.length || !observations.some(obs => !obs.empty)) return null;
@@ -202,13 +257,32 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
     return { width: artWidth, right: spans ? centredRight : 0, height: Math.round(artWidth / aspect) };
   };
   const shownSrc = backdropState.src || featuredSrc;
-  const artHeight = artFor(shownSrc).height;
+  // The frame height is a property of the screen width and of the whole
+  // period set, never of the selected card: the tallest artwork box any
+  // period in this scope needs, or the fixed text-plus-cards term below,
+  // whichever is larger. Deriving it from the selected card's artwork (and
+  // from its measured headline, as before) resized the frame — masks,
+  // blurred fill and all — on every switch.
+  const frameArtHeight = observations.reduce((max, obs) => {
+    const src = backdropSrcFor(obs.representative);
+    return src ? Math.max(max, artFor(src).height) : max;
+  }, 0);
   // Fixed per screen width, so choosing another period does not move the page.
-  const artworkSpacer = !wide && featuredSrc ? Math.round(spread * 0.37) : 0;
-  const headlineMinHeight = wide ? Math.max(baseHeight - 120, 180) : 0;
+  // The spacer follows whether any period has artwork, not the selected
+  // one, so an artless period does not collapse the stage.
+  const anyArtwork = observations.some(obs => backdropSrcFor(obs.representative));
+  const artworkSpacer = !wide && anyArtwork ? Math.round(spread * 0.37) : 0;
+  // Fixed headline reserve, from the typography in `styles` below and
+  // `headlineSize`: the period line, two headline lines at the largest
+  // narrow size, three subtitle lines, the gaps between them and the
+  // block's bottom padding. Wide screens already reserved at least this
+  // much via `baseHeight - 120`.
+  const headlineMinHeight = wide
+    ? Math.max(baseHeight - 120, 180)
+    : (22 - 4) + 8 + Math.round(28 * 1.15) * 2 + 8 + 22 * 3 + 20;
   const cardsHeight = Math.round(cardWidth * 1.5);
-  const frameHeight = Math.max(artHeight, artworkSpacer
-    + (headlineHeight || headlineMinHeight || 120) + Math.round(cardsHeight * 0.7));
+  const frameHeight = Math.max(frameArtHeight, artworkSpacer
+    + headlineMinHeight + Math.round(cardsHeight * 0.7));
   // The headline shrinks toward one line in its column; a long one wraps to a
   // second line at a readable size instead of being cut off.
   const { prefix, rest } = headlineParts(selected.headline);
@@ -254,11 +328,19 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
     <StatisticsSectionHeading testID="stats-media-story-heading" title={copy.title}
       subtitle={copy.copy} palette={palette} />
     <View style={styles.stage}>
-      {featuredSrc ? (
+      {/* Shown while a backdrop is featured, crossfading or fading out;
+          gated on the committed layer as well as the selection so an
+          artless period fades the old art away instead of dropping it. */}
+      {featuredSrc || backdropState.src || backdropState.prev ? (
         <View testID="stats-media-story-artwork" pointerEvents="none" style={backdropStyle}>
+          {/* The art has soft, see-through edges, so the outgoing picture has
+              to fade too: left opaque it shows through and then snaps off. */}
           {backdropState.prev ? (
-            <StoryBackdrop key={`prev-${backdropState.prev}`}
-              style={StyleSheet.absoluteFill} {...backdropProps(backdropState.prev)} />
+            <Animated.View key={`prev-${backdropState.prev}`} style={[StyleSheet.absoluteFill, {
+              opacity: backdropFade.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 1, 0] }),
+            }]}>
+              <StoryBackdrop style={StyleSheet.absoluteFill} {...backdropProps(backdropState.prev)} />
+            </Animated.View>
           ) : null}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropFade }]}>
             <StoryBackdrop key={shownSrc}
@@ -267,7 +349,7 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
         </View>
       ) : null}
       {artworkSpacer ? <View style={{ height: artworkSpacer }} /> : null}
-      <Animated.View onLayout={event => setHeadlineHeight(event.nativeEvent.layout.height)}
+      <Animated.View
         style={[styles.headlineBlock, {
           minHeight: headlineMinHeight,
           maxWidth: wide ? '54%' : '100%',

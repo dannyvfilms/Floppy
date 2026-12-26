@@ -24,7 +24,6 @@ export function SettingsCardsView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   disabled = false,
   renderPreview,
 }) {
@@ -34,7 +33,7 @@ export function SettingsCardsView({
     <CardsEditor catalog={catalog} saved={saved} initialSaved={initialSaved}
       initialTouchActions={initialTouchActions} active={active}
       touchActions={touchActions} onChange={onChange} onSave={onSave} validate={validate}
-      labels={labels} palette={palette} buttonPalette={buttonPalette} disabled={disabled} renderPreview={renderPreview} />
+      labels={labels} palette={palette} disabled={disabled} renderPreview={renderPreview} />
     </>}
   </SettingsPage></View>;
 }

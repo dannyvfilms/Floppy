@@ -115,6 +115,12 @@ CELERY_TASK_ALWAYS_EAGER = True
 CELERY_RESULT_BACKEND = "cache+memory://"
 CELERY_TASK_STORE_EAGER_RESULT = True
 
+# Every tracked save schedules a History rebuild. Eager Celery would run it on
+# the spot, up to a fifth of the suite's CPU time, mostly in tests that never read
+# History. It stays queued, as it does for a moment on a server. A test about the
+# rebuilt cache turns it on with @override_settings(TEST_RUN_HISTORY_REFRESH=True).
+TEST_RUN_HISTORY_REFRESH = False
+
 TESTING = True
 
 # Keep test output bounded: the console handler writes to the real stderr,

@@ -92,10 +92,10 @@ class VideoStatisticsTests(TestCase):
             self.assertEqual(history["watch_seconds"], expected)
             self.assertEqual(history["resume_seconds"], expected)
             self.assertEqual(history["duration_evidence"], ["resume_position"])
-            self.assertFalse(history["is_estimate"])
+            self.assertTrue(history["is_estimate"])
         playback = _read_video_playback(self.user.pk, [play.video.item_id for play in plays])
         for play in plays:
-            self.assertEqual(playback[play.video.item_id], {"observed": 0, "reported": 1, "estimated": 0})
+            self.assertEqual(playback[play.video.item_id], {"observed": 0, "reported": 0, "estimated": 1})
         data = get_statistics_data(self.user, start_date=None, end_date=None)
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 47)
 

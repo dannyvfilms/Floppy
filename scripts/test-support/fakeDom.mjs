@@ -31,6 +31,8 @@ export function installFakeDom() {
   doc.defaultView = globalThis;
   globalThis.document = doc;
   globalThis.window = globalThis;
+  globalThis.addEventListener ??= () => {};
+  globalThis.removeEventListener ??= () => {};
   // react-dom reads navigator.userAgent once a DOM exists; Node 20 has no global
   // navigator (Node 21+ does, and keeps its own).
   if (!globalThis.navigator) globalThis.navigator = { userAgent: 'node' };

@@ -55,7 +55,6 @@ export function ProviderImportPanel({
   onDeleteSchedule,
   hasFileImport = false,
   palette = {},
-  buttonPalette = {},
 }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   const [username, setUsername] = useState('');
@@ -92,7 +91,7 @@ export function ProviderImportPanel({
     {connection.canSync ? <View style={styles.section}>
       <RowGroup title={copy.syncTitle} palette={palette} note={copy.syncCopy} />
       <Button label={pending === 'sync' ? copy.syncing : copy.syncAction} busy={pending === 'sync'} width="full"
-        disabled={!!pending} onPress={() => run('sync', () => onSync?.())} palette={buttonPalette} />
+        disabled={!!pending} onPress={() => run('sync', () => onSync?.())} size="base" />
     </View> : null}
     {connection.canSchedule ? <View style={styles.section}>
       <RowGroup title={copy.importTitle} palette={palette}>
@@ -100,8 +99,7 @@ export function ProviderImportPanel({
           autoCapitalize="none" value={username} onChangeText={setUsername} palette={palette} />
       </RowGroup>
       <Button label={pending === 'import' ? copy.starting : copy.start} busy={pending === 'import'} width="full"
-        disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))}
-        palette={buttonPalette} />
+        disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))} size="base" />
     </View> : null}
     {unavailable ? <GroupNote palette={palette}>{copy.unavailable}</GroupNote> : null}
     {notice ? <GroupNote tone="success" palette={palette}>{notice}</GroupNote> : null}
@@ -112,12 +110,12 @@ export function ProviderImportPanel({
         detail={[row.frequency, row.next_run ? `${copy.nextRun}: ${formatWhen(row.next_run)}` : '',
           row.last_run ? `${copy.lastRun}: ${formatWhen(row.last_run)}` : ''].filter(Boolean).join(' · ')}
         accessory={<Button label={copy.deleteSchedule} tone="danger-solid" size="sm" disabled={!!pending}
-          onPress={() => setDeleteTarget(row)} palette={buttonPalette} />} />)
+          onPress={() => setDeleteTarget(row)} />} />)
         : <GroupedRow key="none" label={copy.noSchedules} multiline palette={palette} />}
     </RowGroup> : null}
     <ConfirmDialog visible={!!deleteTarget} title={copy.deleteTitle} message={copy.deleteMessage}
       confirmLabel={copy.deleteSchedule} cancelLabel={copy.keep} busy={pending === 'delete'}
-      palette={palette} buttonPalette={buttonPalette}
+      palette={palette}
       onCancel={() => setDeleteTarget(null)}
       onConfirm={() => {
         const target = deleteTarget;

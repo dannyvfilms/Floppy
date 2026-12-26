@@ -11,7 +11,7 @@ python3 scripts/expo_dashboard.py --serve
 ```
 
 Open <http://127.0.0.1:8765>. By default it reads the `latest` branch from git, so a commit that
-reaches `latest` appears on the open page within a few seconds. It needs only Python 3.
+reaches `latest` appears on the open page within a few seconds. Use Python 3, Node and the locked root npm dependencies.
 
 | Option | Effect |
 | --- | --- |
@@ -22,6 +22,33 @@ reaches `latest` appears on the open page within a few seconds. It needs only Py
 | (no `--serve`) | Write a one-off snapshot to `.floppy/expo-dashboard.html` and open it. |
 
 The script is `scripts/expo_dashboard.py` with its page in `scripts/expo_dashboard.template.html`.
+
+## Components
+
+The **Components** tab shows one shared component family at a time:
+
+- **Live example**: the real component from this checkout, in its tones, sizes and states, on the dark or light theme.
+  Nothing is saved.
+- **Uses that still take their look from the screen**: how many uses pass a palette, colour or style, by component.
+  Press a component to list the files. Choices a component offers itself (`tone`, `size`, `variant`) do not count.
+- **Rule**: the design contract that decides how it looks, read from the file that defines it.
+- **No rule yet**: shared components that several files restyle and no contract describes.
+
+The goal for each count is zero: the component and its contract decide, and one change there reaches every screen.
+A count includes uses that only pass the theme through, because the screen could still change it.
+
+`scripts/ui_library.mjs` does the counting. It reads the chosen ref as data and never runs it, while the examples and
+rules always come from this checkout. For hand-built controls that bypass a component, use `npm run ui:inventory`.
+
+To add a live example, extend `frontend/ui/InteractionGallery.jsx` and set `gallery` on the family in
+`docs/ui/architecture-registry.json` (presentation records are listed in the page's `LIVE`). Pass values and the
+theme only: an example that needs styling shows a gap in the component.
+
+The same examples run on a device in development. From `expo/`:
+
+```bash
+EXPO_PUBLIC_INTERACTION_PREVIEW=action npx expo start
+```
 
 ## What the bars mean
 
@@ -67,8 +94,8 @@ The rule is repeated in [the register's maintenance section](component-register.
 
 - Sizes count non-comment lines. Components are detected from imports and JSX, not by running the app.
 - The tree stops at another page's screen, so shared screen helpers are listed once under the page that owns them.
-- It does not read the web side's server templates, so it cannot show how much of a legacy page's
-  web counterpart is still server-rendered; it only marks pages with no web adapter.
+- Page conversion bars still measure
+  the native tree only. Conditional templates and dynamic imports require review.
 - Sign-offs come from the ref being read. A line added on a branch shows after it reaches `latest`,
   or immediately with `--worktree` on that branch.
-- This tool can be removed once the Expo migration is finished.
+- The Components tab stays useful after native sign-off.

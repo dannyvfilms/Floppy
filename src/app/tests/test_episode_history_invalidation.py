@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
 from app import cache_utils, history_cache, signals
@@ -22,6 +22,7 @@ def _episode_metadata(media_type, *_args, **_kwargs):
     }
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class EpisodeHistoryInvalidationTests(TransactionTestCase):
     def setUp(self):
         cache.clear()

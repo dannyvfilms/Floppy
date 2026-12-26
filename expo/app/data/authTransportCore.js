@@ -143,6 +143,38 @@ function queryString(query = {}) {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
+// Covers the server hands out itself (uploads, the image cache, the
+// Audiobookshelf and Plex proxies) arrive as paths. A browser resolves them
+// against the page; a native app has no page, so it adds the server address as
+// the reply arrives, which covers every screen at once. All four are public.
+const SERVED_IMAGE = /^(?:\/[\w.~-]+)*\/(?:covers\/[\da-f]+\.[a-z]+|(?:image-cache|import\/(?:audiobookshelf|plex)\/cover)\/[^/?#\s]+:[^/?#\s]+)$/;
+
+function mapStrings(value, change) {
+  if (typeof value === 'string') return change(value);
+  if (Array.isArray(value)) return value.map(entry => mapStrings(entry, change));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, change)]));
+}
+
+function serverImageUrl(serverUrl, value) {
+  if (!SERVED_IMAGE.test(value)) return value;
+  const [, origin = '', prefix = ''] = /^([a-z]+:\/\/[^/]+)(\/.*?)?\/*$/i.exec(serverUrl) || [];
+  if (!origin) return value;
+  // A server mounted under a sub-path may or may not include it in the path.
+  return prefix && value.startsWith(`${prefix}/`) ? `${origin}${value}` : `${origin}${prefix}${value}`;
+}
+
+// The reverse, so a cover sent back (choosing artwork) is stored as the server
+// wrote it and not tied to the address this phone happens to use.
+function serverImagePath(serverUrl, value) {
+  const [, origin = '', prefix = ''] = /^([a-z]+:\/\/[^/]+)(\/.*?)?\/*$/i.exec(serverUrl) || [];
+  if (!origin || !value.startsWith(`${origin}/`)) return value;
+  const path = value.slice(origin.length);
+  if (!SERVED_IMAGE.test(path)) return value;
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  return prefix && path.startsWith(`${prefix}/covers/`) ? path.slice(prefix.length) : path;
+}
+
 function requestUrl(baseUrl, path, query) {
   const value = String(path || '');
   if (!value.startsWith('/') || value.startsWith('//')) {
@@ -509,7 +541,8 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     let body;
     if (options.body !== undefined || options.json !== undefined) {
       headers['Content-Type'] = 'application/json';
-      body = JSON.stringify(options.body !== undefined ? options.body : options.json);
+      const sent = options.body !== undefined ? options.body : options.json;
+      body = JSON.stringify(browser ? sent : mapStrings(sent, value => serverImagePath(target, value)));
     } else if (options.form !== undefined) {
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
       const params = new URLSearchParams();
@@ -575,7 +608,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       }
       throw error;
     }
-    return data;
+    return browser ? data : mapStrings(data, value => serverImageUrl(target, value));
   }
 
   // Access tokens from the device flow last an hour; the refresh token rotates,

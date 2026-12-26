@@ -1,6 +1,6 @@
 import { Dialog } from './controls/Dialog';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,24 +11,19 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { matchesText } from './foldText.mjs';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  disabled: '#71717a',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const MIN_LOOKUP_LENGTH = 2;
+
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'disabled', 'overlay',
+]);
+
+// The platform's own menu for the toolbar triggers, supplied by the app root (iOS: the system Liquid Glass menu).
+// Without one the toolbar draws the shared DropdownMenu.
+export const SystemMenuContext = createContext(null);
 
 const defaultLabels = {
   filters: 'Filters',
@@ -39,6 +34,8 @@ const defaultLabels = {
   allStatuses: 'All statuses',
   statuses: 'statuses',
   sort: 'Sort',
+  group: 'Group By',
+  groupStyle: 'Show as',
   view: 'View',
   savedViews: 'Saved views',
   clear: 'Clear',
@@ -70,6 +67,10 @@ const defaultLabels = {
   all: 'All',
   searchOptions: 'Search options',
   noOptions: 'No options found',
+  searchPeople: 'Search people',
+  searchingPeople: 'Searching…',
+  noPeople: 'No one by that name',
+  peopleFailed: 'People could not load. Try again.',
   editOrder: 'Edit Item Order',
   doneOrder: 'Done Editing Order',
   saveAsDefault: 'Save as default',
@@ -172,11 +173,6 @@ function sectionSummary(section, filters) {
   return match ? match.label : String(value);
 }
 
-function sectionCount(filters, sections) {
-  return (sections || []).filter((section) =>
-    section.countAsFilter !== false && sectionIsActive(section, sectionValue(filters, section))).length;
-}
-
 function sectionSummaryText(filters, sections) {
   const parts = [];
   for (const section of sections || []) {
@@ -188,27 +184,13 @@ function sectionSummaryText(filters, sections) {
   return parts;
 }
 
-function activeFilterCount(filters, options) {
-  let count = sectionCount(filters, options.sections);
-  if ((filters.mediaTypes || []).length) {
-    count += 1;
-  }
-  if (options.statuses !== false && (filters.statuses || []).length) {
-    count += 1;
-  }
-  for (const range of options.ranges || []) {
-    if (isRangeActive((filters.ranges || {})[range.key])) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
 function availableValues(options) {
   return (options || []).filter((item) => !item.disabled);
 }
 
 function filterSummary(filters, options, copy = defaultLabels) {
+  // A page whose sections read as one thing, such as a release date, words the button itself.
+  if (options.summary) return options.summary;
   const parts = [];
   if ((filters.mediaTypes || []).length) {
     parts.push(typeSummary(filters, options, copy));
@@ -221,7 +203,7 @@ function filterSummary(filters, options, copy = defaultLabels) {
     }
   }
   if (!parts.length) {
-    return 'All';
+    return copy.allFilters;
   }
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
@@ -245,19 +227,28 @@ export function FilterBar({
   disabled = false,
   resultCount,
   variant = 'full',
-  showClear = true,
+  // What the toolbar sits on. Above a row's own heading its controls are chips, so they do not
+  // read as a second line of loose text; directly above a list or grid they stay plain text.
+  above = 'list',
   trailing = null,
   // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
   reorder = null,
   onChange,
   onClear,
+  // Finds options for a `lookup` section as the person types: (section, text) => [{ value, label, detail }].
+  onLookup,
 }) {
   const toolbar = variant === 'toolbar';
+  const chips = toolbar && above === 'heading';
+  const SystemMenu = useContext(SystemMenuContext);
+  const systemMenu = toolbar && Boolean(SystemMenu);
+  // The platform sheet comes with the platform menu; otherwise the shared Dialog.
+  const Sheet = (systemMenu && SystemMenu.Sheet) || Dialog;
   const { width } = useWindowDimensions();
   const compact = width < 720;
   const copy = mergeLabels(labels);
   const colors = { ...defaultPalette, ...(palette || {}) };
-  const styles = useMemo(() => createStyles(colors, compact), [colors, compact]);
+  const styles = useMemo(() => createStyles(colors, compact, width < 360), [colors, compact, width < 360]);
   const menuPalette = { ...colors, surfaceMuted: colors.surfaceMuted || colors.surfaceHover };
   const [openSheet, setOpenSheet] = useState(null);
   // The toolbar's three dropdowns open as the app's standard anchored dropdown; the sheet stays for the
@@ -271,11 +262,14 @@ export function FilterBar({
   const savedViews = options.savedViews || [];
   const sections = options.sections || [];
   const views = options.views || [];
-  const count = activeFilterCount(filters, options);
   const isDisabled = disabled || (busy && !toolbar);
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
   const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
   const viewValue = optionLabel(options.views, filters.view);
+  // Group By lives in the Filters menu; picking a grouping or style reloads the page.
+  const groupChoices = options.groupBy || [];
+  const showGroup = groupChoices.length > 1;
+  const groupBy = filters.groupBy || 'item';
 
   function emit(intent) {
     if (isDisabled) {
@@ -332,7 +326,7 @@ export function FilterBar({
       within: current.within || '',
       unit: current.unit || (range.units && range.units[0] ? range.units[0].value : 'days'),
     });
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `range:${range.key}`, parent }));
     } else {
       setOpenSheet(`range:${range.key}`);
@@ -348,7 +342,7 @@ export function FilterBar({
         mode: filters.modes?.[section.key] || section.modeValue,
       });
     }
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `section:${section.key}`, parent }));
     } else {
       setOpenSheet(`section:${section.key}`);
@@ -484,16 +478,20 @@ export function FilterBar({
     </>;
   }
 
+  const lookupRows = (section) => <LookupRows section={section} chosen={sectionValue(filters, section) || []}
+    mode={(filters.modes || {})[section.key] || section.modeValue} copy={copy} palette={menuPalette}
+    onLookup={onLookup} emit={emit} />;
+
   // The rows of a section's options: any/all modes, a search field when long, a clear row, then the options.
   const sectionRows = (section) => {
     if (section.type === 'text') return textSectionRows(section);
+    if (section.lookup) return lookupRows(section);
     const isMulti = section.type === 'multi';
     const value = sectionValue(filters, section);
     const mode = (filters.modes || {})[section.key] || section.modeValue;
     const clearValue = sectionClearValue(section);
     const all = section.options || [];
-    const term = panelSearch.trim().toLowerCase();
-    const visible = term ? all.filter((option) => String(option.label).toLowerCase().includes(term)) : all;
+    const visible = all.filter((option) => matchesText(option.label, panelSearch));
     const hasClearOption = all.some((option) => String(option.value) === String(clearValue));
     const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
     const clear = () => {
@@ -508,7 +506,7 @@ export function FilterBar({
       {section.searchable && all.length > 8 ? <DropdownField label={copy.searchOptions} value={panelSearch}
         onChangeText={setPanelSearch} placeholder={copy.searchOptions} palette={menuPalette} /> : null}
       {isMulti ? <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.all} checked={selectedValues.length === 0}
-        palette={menuPalette} onPress={clear} /> : !hasClearOption ? <DropdownItem accessibilityRole="radio" selectionGutter
+        palette={menuPalette} onPress={clear} /> : !hasClearOption && !section.required ? <DropdownItem accessibilityRole="radio" selectionGutter
         label={copy.any} checked={!sectionIsActive(section, value)} palette={menuPalette} onPress={clear} /> : null}
       {visible.map((option) => <DropdownItem key={option.value} accessibilityRole={isMulti ? 'checkbox' : 'radio'} selectionGutter
         label={option.label} disabled={option.disabled} palette={menuPalette}
@@ -542,11 +540,114 @@ export function FilterBar({
     <DropdownItem label={copy.clearRange} accessibilityRole="button" palette={menuPalette} onPress={() => clearRange(range)} />
   </>;
 
+  // The same rows as the dropdown below, as a system menu (iOS): submenus instead of drill-ins.
+  const separator = (key) => ({ key, separator: true });
+  const multiItems = (key, list) => (list || []).map((option) => ({ key: option.value, label: option.label,
+    checked: (filters[key] || []).includes(option.value), disabled: option.disabled, keepOpen: true,
+    onPress: () => toggleMulti(key, option.value) }));
+  const sectionItems = (section) => {
+    const isMulti = section.type === 'multi';
+    const value = sectionValue(filters, section);
+    const mode = (filters.modes || {})[section.key] || section.modeValue;
+    const all = section.options || [];
+    const clear = () => emit({ type: 'clearField', key: section.key });
+    const hasClearOption = all.some((option) => String(option.value) === String(sectionClearValue(section)));
+    return [
+      ...(section.modes || []).map((item) => ({ key: `mode-${item.value}`, label: item.label, checked: mode === item.value,
+        keepOpen: true, onPress: () => emit({ type: 'fieldMode', key: section.key, value: item.value }) })),
+      ...(section.modes?.length ? [separator('modes')] : []),
+      ...(isMulti ? [{ key: 'all', label: copy.all, checked: !(value || []).length, keepOpen: true, onPress: clear }]
+        : hasClearOption || section.required ? [] : [{ key: 'any', label: copy.any, checked: !sectionIsActive(section, value), onPress: clear }]),
+      ...all.map((option) => ({ key: `option-${option.value}`, label: option.label, disabled: option.disabled, keepOpen: isMulti,
+        checked: isMulti ? (value || []).some((item) => String(item) === String(option.value)) : String(value) === String(option.value),
+        onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
+    ];
+  };
+  // A system menu cannot hold a search field, so typed sections open the sheet.
+  const sectionItem = (section, label = section.label) => (section.type === 'text' || section.lookup
+    ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
+    : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
+  const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
+    detail: rangeText(range) || copy.any, onPress: () => openRange(range) });
+  const filterItems = () => {
+    const types = (options.mediaTypes || []).length
+      ? [{ key: 'mediaTypes', label: copy.mediaType, detail: typeSummary(filters, options, copy), items: multiItems('mediaTypes', options.mediaTypes) }]
+      : [];
+    const dateRow = hasDate ? { key: 'date', label: copy.date, detail: dateDetail, items: [
+      ...(addedRange ? [rangeItem(addedRange, copy.addedDate)] : []),
+      ...(completedRange ? [rangeItem(completedRange, copy.completedDate)] : []),
+      ...(releaseRange ? [rangeItem(releaseRange, copy.releaseDate)] : []),
+      ...(yearSection ? [sectionItem(yearSection)] : []),
+      ...(releaseSection ? [sectionItem(releaseSection, copy.releaseStatus)] : []),
+    ] } : null;
+    let dateShown = false;
+    const rows = [];
+    sections.forEach((section) => {
+      if (!dateKeys.includes(section.key)) rows.push(sectionItem(section));
+      else if (dateRow && !dateShown) { rows.push(dateRow); dateShown = true; }
+    });
+    if (dateRow && !dateShown) rows.push(dateRow);
+    return [
+      ...types, ...(types.length && rows.length ? [separator('types')] : []), ...rows,
+      ...(rootRanges.length ? [separator('ranges')] : []),
+      ...rootRanges.map((range) => rangeItem(range, sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label)),
+      separator('clear'), { key: 'clearAll', label: copy.clearAll, onPress: clearAll },
+    ];
+  };
+  const statusItems = () => [
+    ...multiItems('statuses', options.statuses || []),
+    separator('clear'), { key: 'clearStatus', label: copy.clearStatus, onPress: () => emit({ type: 'set', key: 'statuses', value: [] }) },
+  ];
+  const sortItems = () => {
+    const sortItem = (option) => ({ key: option.value, label: option.label, checked: filters.sort === option.value,
+      disabled: option.disabled, onPress: () => chooseSingle('sort', option.value) });
+    let dateShown = false;
+    const rows = [];
+    (options.sorts || []).forEach((option) => {
+      if (!isDateSort(option)) rows.push(sortItem(option));
+      else if (!dateShown) {
+        dateShown = true;
+        rows.push({ key: 'date', label: copy.date, detail: dateSorts.find((item) => item.value === filters.sort)?.label,
+          items: dateSorts.map(sortItem) });
+      }
+    });
+    if (sortDefault || reorder?.available) rows.push(separator('actions'));
+    if (sortDefault) {
+      rows.push({ key: 'default', label: copy.saveAsDefault, detail: pairLabel(sortDefault.saved), items: [
+        { key: 'list', label: copy.saveForThisList, checked: pairMatchesCurrent(sortDefault.override), onPress: () => saveSortDefault('list') },
+        { key: 'global', label: copy.saveForAllLists, checked: pairMatchesCurrent(sortDefault.global), onPress: () => saveSortDefault('global') },
+        separator('use'),
+        { key: 'clear', label: copy.useGlobalDefault, detail: pairLabel(sortDefault.global), disabled: !sortDefault.override,
+          onPress: () => saveSortDefault('clear') },
+        { key: 'status', label: savedStatusLabel, detail: pairLabel(sortDefault.saved), disabled: true },
+      ] });
+    }
+    if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
+    return rows;
+  };
+  const filtersFull = filterSummary(filters, options, copy);
+  const filtersLabel = filtersFull === copy.filters ? filtersFull : `${copy.filters}: ${filtersFull}`;
+  // A phone shows the page's short summary; screen readers still get the full one.
+  const filtersValue = (compact && options.summaryShort) || filtersFull;
+  // A hand-made order, or one like "best match", has no direction: the menu caret replaces the arrow.
+  const directionless = Boolean(reorder?.available
+    || (options.sorts || []).find((item) => item.value === filters.sort)?.directionless);
+  // A chip that narrows the results carries a check, so it does not rely on colour.
+  const filtersOn = chips && filtersFull !== copy.allFilters;
+  const statusOn = chips && options.statuses !== false && statusSummary(filters, options, copy) !== copy.allStatuses;
+  const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
+    style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
+    <SystemMenu label={label} value={selected ? `✓ ${value}` : value} chip={chips} items={items} caret={caret} isDisabled={isDisabled}
+      color={colors.textSecondary} />
+  </View>;
+
   return <View style={styles.bar}>
-    <View style={styles.triggers}>
-      {options.filters === false ? null : <Trigger
-        label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
-        value={filterSummary(filters, options, copy)}
+    <View style={[styles.triggers, toolbar && styles.triggersToolbar, chips && styles.chipLine]}>
+      {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
+        filtersValue, filterItems(), { selected: filtersOn }) : <Trigger
+        chip={chips} selected={filtersOn}
+        label={filtersLabel}
+        value={filtersValue}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
         plain={toolbar}
         disabled={isDisabled}
@@ -554,7 +655,9 @@ export function FilterBar({
         nodeRef={triggerNodes.filters}
         styles={styles} />}
 
-      {options.statuses === false ? null : <Trigger
+      {options.statuses === false ? null : systemMenu ? systemTrigger(`${copy.status}: ${statusSummary(filters, options, copy)}`,
+        statusSummary(filters, options, copy), statusItems(), { selected: statusOn }) : <Trigger
+        chip={chips} selected={statusOn}
         label={`${copy.status}: ${statusSummary(filters, options, copy)}`}
         value={statusSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'status' : openSheet === 'status'}
@@ -571,26 +674,28 @@ export function FilterBar({
         onPress={() => emit({ type: 'reorder', value: false })}
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
-      </Pressable> : toolbar ? <View style={styles.sortControl}>
-        <Trigger
+      </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={[styles.sortControl, chips && styles.chip]}>
+        {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
+          optionLabel(options.sorts, filters.sort), sortItems(), { caret: directionless, boxed: false }) : <Trigger
+          chip={chips} boxed={false}
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
-          caret={Boolean(reorder?.available)}
+          caret={directionless}
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
-          styles={styles} />
+          styles={styles} />}
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
-        {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
-        {reorder?.available ? null : <Pressable
+        {directionless ? null : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${copy.sort} ${filters.direction === 'asc' ? copy.descending : copy.ascending}`}
           accessibilityState={{ disabled: isDisabled }}
           disabled={isDisabled}
           onPress={() => emit({ type: 'set', key: 'direction', value: filters.direction === 'asc' ? 'desc' : 'asc' })}
-          style={({ pressed }) => [styles.sortArrow, pressed && styles.pressed]}>
+          hitSlop={chips ? 6 : undefined}
+          style={({ pressed }) => [styles.sortArrow, chips && styles.chipArrow, pressed && styles.pressed]}>
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
         </Pressable>}
       </View> : <Trigger
@@ -617,16 +722,6 @@ export function FilterBar({
         onPress={() => openRange(ranges[0])}
         styles={styles} /> : null}
 
-      {showClear && count > 0 ? <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={copy.clearAll}
-        accessibilityState={{ disabled: isDisabled }}
-        disabled={isDisabled}
-        onPress={clearAll}
-        style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
-        <Text style={styles.clearText}>{copy.clear}</Text>
-      </Pressable> : null}
-
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
 
@@ -638,7 +733,7 @@ export function FilterBar({
       </Text> : null}
     </View>}
 
-    {toolbar ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
+    {toolbar && !systemMenu ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
       estimatedHeight={420} onClose={closeMenu}>
       <ScrollView keyboardShouldPersistTaps="handled">
         {menu?.key === 'filters' && panel === 'mediaTypes' ? <>
@@ -649,6 +744,11 @@ export function FilterBar({
             palette={menuPalette} onPress={() => toggleMulti('mediaTypes', option.value)} />)}
         </> : null}
         {menu?.key === 'filters' && !panel ? <>
+          {showGroup ? <>
+            <DropdownItem label={copy.group} chevron palette={menuPalette} detail={optionLabel(groupChoices, groupBy)}
+              onPress={() => setMenu(current => ({ ...current, panel: 'groupBy' }))} />
+            <DropdownSeparator palette={menuPalette} />
+          </> : null}
           {(options.mediaTypes || []).length ? <DropdownItem label={copy.mediaType} chevron palette={menuPalette}
             detail={typeSummary(filters, options, copy)}
             onPress={() => setMenu(current => ({ ...current, panel: 'mediaTypes' }))} /> : null}
@@ -676,6 +776,20 @@ export function FilterBar({
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
+        </> : null}
+        {menu?.key === 'filters' && panel === 'groupBy' ? <>
+          <DropdownBackItem label={copy.group} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          {groupChoices.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+            label={option.label} checked={groupBy === option.value} palette={menuPalette}
+            onPress={() => { emit({ type: 'groupBy', value: option.value }); setMenu(null); }} />)}
+          {groupBy !== 'item' && (options.groupStyles || []).length ? <>
+            <DropdownSeparator palette={menuPalette} />
+            <DropdownHeading palette={menuPalette}>{copy.groupStyle}</DropdownHeading>
+            {options.groupStyles.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+              label={option.label} checked={(filters.groupStyle || 'lanes') === option.value} palette={menuPalette}
+              onPress={() => { emit({ type: 'groupStyle', value: option.value }); setMenu(null); }} />)}
+          </> : null}
         </> : null}
         {menu?.key === 'filters' && panel === 'date' ? <>
           <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
@@ -774,7 +888,7 @@ export function FilterBar({
       </> : null}
     </DropdownMenu> : null}
 
-    <Dialog
+    <Sheet
       open={Boolean(openSheet)}
       title={sheetTitle}
       closeLabel={copy.close}
@@ -826,7 +940,7 @@ export function FilterBar({
           onChoose={(value) => chooseSingle('view', value)}
           onSavedView={chooseSavedView} /> : null}
 
-        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection ? <SectionSheet
+        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection?.lookup ? lookupRows(activeSection) : activeSection ? <SectionSheet
           section={activeSection}
           value={sectionValue(filters, activeSection)}
           mode={(filters.modes || {})[activeSection.key] || activeSection.modeValue}
@@ -854,11 +968,52 @@ export function FilterBar({
           onApply={() => applyRange(activeRange)}
           onClear={() => clearRange(activeRange)} /> : null}
       </View>
-    </Dialog>
+    </Sheet>
   </View>;
 }
 
-function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef }) {
+// A section whose choices are too many to list: who is picked, then whoever matches the typed name.
+function LookupRows({ section, chosen, mode, copy, palette, onLookup, emit }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState({ query: '', options: [], failed: false });
+  const text = query.trim();
+  useEffect(() => {
+    if (text.length < MIN_LOOKUP_LENGTH || !onLookup) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      Promise.resolve(onLookup(section, text))
+        .then(options => { if (active) setFound({ query: text, options, failed: false }); })
+        .catch(() => { if (active) setFound({ query: text, options: [], failed: true }); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [text, onLookup]);
+  const picked = value => chosen.some(item => String(item) === String(value));
+  const selected = (section.options || []).filter(option => picked(option.value));
+  const searching = text.length >= MIN_LOOKUP_LENGTH;
+  const matches = searching ? found.options.filter(option => !picked(option.value)) : [];
+  const row = option => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
+    label={option.label} description={option.detail} checked={picked(option.value)} numberOfLines={1} palette={palette}
+    onPress={() => { emit({ type: 'toggleField', key: section.key, value: option.value, option }); setQuery(''); }} />;
+  return <>
+    <DropdownField accessibilityLabel={copy.searchPeople} placeholder={copy.searchPeople} value={query}
+      onChangeText={setQuery} autoFocus autoCorrect={false} maxLength={100} palette={palette} />
+    {/* All or any only means something once there are two. */}
+    {selected.length > 1 ? <>
+      {(section.modes || []).map(item => <DropdownItem key={item.value} accessibilityRole="radio" selectionGutter
+        label={item.label} checked={mode === item.value} palette={palette}
+        onPress={() => emit({ type: 'fieldMode', key: section.key, value: item.value })} />)}
+      <DropdownSeparator palette={palette} />
+    </> : null}
+    {selected.map(row)}
+    {selected.length && searching ? <DropdownSeparator palette={palette} /> : null}
+    {matches.map(row)}
+    {searching && !matches.length ? <DropdownItem disabled palette={palette}
+      label={found.query !== text ? copy.searchingPeople : found.failed ? copy.peopleFailed : copy.noPeople} /> : null}
+  </>;
+}
+
+function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef,
+  chip = false, selected = false, boxed = chip }) {
   const ref = useRef(null);
   // The plain (toolbar) triggers report their window rectangle so the dropdown opens under them.
   const press = () => {
@@ -875,8 +1030,10 @@ function Trigger({ label, value, expanded, disabled, onPress, styles, plain = fa
     accessibilityState={{ expanded, disabled }}
     disabled={disabled}
     onPress={press}
-    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
-    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain]}>{value}</Text>
+    hitSlop={chip ? { top: 6, bottom: 6 } : undefined}
+    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, chip && styles.chipBody, boxed && styles.chip,
+      selected && styles.chipOn, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
+    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain, chip && styles.chipText]}>{selected ? `✓ ${value}` : value}</Text>
     {plain ? (caret ? <View style={styles.caret} /> : null) : <Text style={styles.chevron}>▾</Text>}
   </Pressable>;
 }
@@ -950,10 +1107,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
   const isMulti = section.type === 'multi';
-  const term = search.trim().toLowerCase();
-  const visible = term
-    ? options.filter((option) => String(option.label).toLowerCase().includes(term))
-    : options;
+  const visible = options.filter((option) => matchesText(option.label, search));
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
@@ -982,7 +1136,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
       role="checkbox"
       selected={selectedValues.length === 0}
       onPress={onClear}
-      palette={palette} /> : !hasClearOption ? <OptionRow
+      palette={palette} /> : !hasClearOption && !section.required ? <OptionRow
         label={copy.any}
         role="radio"
         selected={!sectionIsActive(section, value)}
@@ -1168,11 +1322,13 @@ function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, on
   </View>;
 }
 
-function createStyles(colors, compact) {
+function createStyles(colors, compact, tiny = false) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    trailing: { marginLeft: 'auto' },
+    // C-TOOLBAR: the toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
+    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 0 : 8 },
+    trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1186,9 +1342,17 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8 },
-    triggerTextPlain: { fontSize: 16, fontWeight: '400' },
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: tiny ? 4 : compact ? 6 : 8, gap: tiny ? 3 : compact ? 6 : 8, flexShrink: 1, minWidth: 0 },
+    triggerTextPlain: { fontSize: tiny ? 14 : 16, fontWeight: '400', flexShrink: 1, minWidth: 0 },
+    // C-SELECT.3 chip: 32 high, outlined at rest; filled, with an accent outline and a check, once it narrows the results.
+    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, flexShrink: 1, minWidth: 0 },
+    chipLine: { gap: compact ? 6 : 8 },
+    chipOn: { backgroundColor: colors.surfaceStrong, borderColor: colors.accent },
+    chipBody: { minHeight: 32, paddingHorizontal: tiny ? 8 : 12, gap: 6 },
+    chipText: { fontSize: 14, lineHeight: 18 },
+    chipArrow: { minWidth: 28, minHeight: 32, paddingRight: 4 },
     caret: {
+      flexShrink: 0,
       width: 0,
       height: 0,
       borderLeftWidth: 5,
@@ -1200,8 +1364,8 @@ function createStyles(colors, compact) {
     },
     doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
     doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
-    sortControl: { flexDirection: 'row', alignItems: 'center' },
-    sortArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    sortControl: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
+    sortArrow: { minWidth: tiny ? 20 : compact ? 28 : 44, flexShrink: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,
@@ -1217,8 +1381,6 @@ function createStyles(colors, compact) {
     chevron: { color: colors.textMuted, fontSize: 12 },
     pressed: { opacity: 0.72 },
     disabledText: { color: colors.disabled },
-    clear: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-    clearText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
     meta: { minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 },
     metaText: { color: colors.textMuted, fontSize: 12 },
     overlay: { flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center', backgroundColor: colors.overlay },

@@ -51,7 +51,7 @@ export const metadataReviewCopy = {
 
 const KIND = { matched: 'matched', suggested: 'suggested' };
 
-function ReferenceRow({ row, saved, copy, palette, buttonPalette, busy, onFix, onReference }) {
+function ReferenceRow({ row, saved, copy, palette, busy, onFix, onReference }) {
   const target = row.corrected || row.matched;
   return <View style={[styles.reference, { borderColor: palette.border }]}>
     <View style={styles.referenceCopy}>
@@ -60,14 +60,14 @@ function ReferenceRow({ row, saved, copy, palette, buttonPalette, busy, onFix, o
     </View>
     <View style={styles.row}>
       {target ? <Button label={saved ? copy.edit : copy.fix} tone="surface" disabled={busy}
-        onPress={() => onFix(target)} palette={buttonPalette} /> : null}
+        onPress={() => onFix(target)} /> : null}
       <Button label={saved ? copy.remove : copy.ignore} tone="surface" disabled={busy}
-        onPress={() => onReference(row, saved ? 'remove' : 'ignored')} palette={buttonPalette} />
+        onPress={() => onReference(row, saved ? 'remove' : 'ignored')} />
     </View>
   </View>;
 }
 
-function FixFlow({ item, copy, palette, buttonPalette, onSearch, onPreview, onApply, onDone }) {
+function FixFlow({ item, copy, palette, onSearch, onPreview, onApply, onDone }) {
   const [provider, setProvider] = useState('');
   const [providers, setProviders] = useState([]);
   const [query, setQuery] = useState('');
@@ -115,8 +115,8 @@ function FixFlow({ item, copy, palette, buttonPalette, onSearch, onPreview, onAp
         options={providers} palette={palette} onChange={event => setProvider(event.target.value)} /> : null}
       <TextField id="match-query" name="q" label={copy.searchLabel} value={query} onChangeText={setQuery} palette={palette} />
       <View style={styles.row}>
-        <Button label={copy.search} busy={busy === 'search'} disabled={!query.trim() || !!busy} onPress={search} palette={buttonPalette} />
-        <Button label={copy.cancel} tone="surface" onPress={onDone} palette={buttonPalette} />
+        <Button label={copy.search} busy={busy === 'search'} disabled={!query.trim() || !!busy} onPress={search} />
+        <Button label={copy.cancel} tone="surface" onPress={onDone} />
       </View>
       {results ? <MetadataMatchResults model={{ results: results.map(result => ({ ...result, actionLabel: copy.review })), variant: 'libraryMove', query }}
         busyId={busy} palette={palette} onChoose={choose} /> : null}
@@ -152,9 +152,9 @@ function FixFlow({ item, copy, palette, buttonPalette, onSearch, onPreview, onAp
       </SettingsCard> : null}
       <TextField id="match-note" name="note" label={copy.note} value={note} maxLength={500} onChangeText={setNote} palette={palette} />
       <View style={styles.row}>
-        <Button label={copy.apply} busy={busy === 'apply'} disabled={!!busy || needs > 0 || undecided > 0} palette={buttonPalette}
+        <Button label={copy.apply} busy={busy === 'apply'} disabled={!!busy || needs > 0 || undecided > 0}
           onPress={() => guard('apply', async () => { await onApply(item.id, preview, { mapping, decisions, note }); onDone(true); })} />
-        <Button label={copy.cancel} tone="surface" onPress={() => { setPreview(null); setError(''); }} palette={buttonPalette} />
+        <Button label={copy.cancel} tone="surface" onPress={() => { setPreview(null); setError(''); }} />
       </View>
     </View>}
     {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
@@ -171,7 +171,6 @@ export function MetadataReviewView({
   error = '',
   labels,
   palette = {},
-  buttonPalette = {},
   onRetry,
   onReference,
   onSearch,
@@ -196,12 +195,12 @@ export function MetadataReviewView({
   if (state === 'error') {
     return <View style={styles.page}>{head}
       <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text>
-      {onRetry ? <View style={styles.row}><Button label={copy.retry} tone="surface" onPress={onRetry} palette={buttonPalette} /></View> : null}
+      {onRetry ? <View style={styles.row}><Button label={copy.retry} tone="surface" onPress={onRetry} /></View> : null}
     </View>;
   }
   if (fixing) {
     return <View style={styles.page}>
-      <FixFlow item={fixing} copy={copy} palette={palette} buttonPalette={buttonPalette}
+      <FixFlow item={fixing} copy={copy} palette={palette}
         onSearch={onSearch} onPreview={onPreview} onApply={onApply}
         onDone={applied => { setFixing(null); if (applied) { setNotice(copy.applied); onChanged?.(); } }} />
     </View>;
@@ -221,12 +220,12 @@ export function MetadataReviewView({
     {actionError ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{actionError}</Text> : null}
     {!needsReview.length && !saved.length ? <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.empty}</Text> : null}
     {needsReview.length ? <SettingsCard title={copy.title} palette={card}>
-      {needsReview.map(row => <ReferenceRow key={row.id} row={row} copy={copy} palette={palette} buttonPalette={buttonPalette}
+      {needsReview.map(row => <ReferenceRow key={row.id} row={row} copy={copy} palette={palette}
         busy={busy} onFix={setFixing} onReference={reference} />)}
     </SettingsCard> : null}
     {saved.length ? <SettingsCard title={copy.savedTitle} palette={card}>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.savedCopy}</Text>
-      {saved.map(row => <ReferenceRow key={row.id} saved row={row} copy={copy} palette={palette} buttonPalette={buttonPalette}
+      {saved.map(row => <ReferenceRow key={row.id} saved row={row} copy={copy} palette={palette}
         busy={busy} onFix={setFixing} onReference={reference} />)}
     </SettingsCard> : null}
   </View>;

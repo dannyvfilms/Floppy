@@ -13,7 +13,7 @@ and docs/ui/component-register.md (owner sign-off). A file counts as signed off 
 `- Sign-off:` line in the register lists it; the format is in docs/ui/expo-dashboard.md.
 Requires Node and the repository's locked npm dependencies.
 """
-import argparse, collections, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
+import argparse, collections, html, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'expo_dashboard.template.html')
@@ -222,6 +222,12 @@ class Scan:
             raise RuntimeError('Interaction scan failed. Check npm ci and the reported file. ' + result.stderr[:750])
         report = json.loads(result.stdout)
         patterns = report['patterns']
+        components = subprocess.run(
+            ['node', 'scripts/ui_library.mjs'], cwd=ROOT,
+            input=json.dumps(sources), text=True, capture_output=True, check=False,
+        )
+        if components.returncode:
+            raise RuntimeError('Component scan failed. ' + components.stderr[:750])
         records = report['files']
         reach = collections.defaultdict(lambda: collections.defaultdict(set))
         for page in self.pages:
@@ -288,7 +294,7 @@ class Scan:
                              layer=layer, screens=screens, reach=platforms, **record))
         rows.sort(key=lambda row: (-len(row['findings']), -len(row['screens']), row['path']))
         return dict(scanned=len(records), policy=report['policy'], patterns=patterns, rows=rows,
-                    references=report.get('references', {}),
+                    references=report.get('references', {}), library=json.loads(components.stdout),
                     screens=[p['key'] for p in self.pages])
 
 
@@ -349,9 +355,34 @@ class Scan:
         return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
-def render(data):
-    html = open(TEMPLATE).read()
-    return html.replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/'))
+def gallery_document():
+    """The live examples, isolated so the app's styles and the dashboard's never mix."""
+    def local(path):
+        with open(os.path.join(ROOT, path)) as stream:
+            return stream.read()
+
+    bundle = subprocess.run([
+        os.path.join(ROOT, 'node_modules/.bin/esbuild'), 'frontend/ui/mountInteractionGallery.web.js',
+        '--bundle', '--minify', '--jsx=automatic', '--alias:react-native=react-native-web',
+        '--resolve-extensions=.web.tsx,.web.ts,.web.jsx,.web.js,.tsx,.ts,.jsx,.js,.json',
+        '--define:global=globalThis', '--define:process.env.NODE_ENV="production"',
+    ], cwd=ROOT, capture_output=True, text=True, check=False)
+    if bundle.returncode:
+        raise RuntimeError('Gallery build failed: ' + bundle.stderr[:1000])
+    css = local('src/static/css/main.css') + local('src/static/ui/settings-islands.css')
+    scripts = local('src/static/js/libraries/marked-12.0.2.min.js') + '\n;' + bundle.stdout
+    return ('<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><style>' + css
+            + 'body{margin:0;background:var(--color-page-bg);color:var(--color-text)}#gallery{padding:24px}'
+            + '</style><body><main id="gallery"></main><script>'
+            + scripts.replace('</script', '<\\/script') + '</script></body></html>')
+
+
+def render(data, *, live=False):
+    with open(TEMPLATE) as stream:
+        template = stream.read()
+    return (template.replace('/*LIVE*/false', json.dumps(live))
+            .replace('/*GALLERY*/', html.escape(gallery_document(), quote=True))
+            .replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/')))
 
 
 _cache = {'key': None, 'data': None, 'fetched': 0.0}
@@ -526,7 +557,7 @@ def main():
             try:
                 data = current(args)
                 is_json = self.path.startswith('/data.json')
-                body, ctype = (json.dumps(data) if is_json else render(data)).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
+                body, ctype = (json.dumps(data) if is_json else render(data, live=True)).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
                 self.send_response(200)
             except Exception as e:  # show the failure in the browser instead of a dead tab
                 body, ctype = f'scan failed: {e}'.encode(), 'text/plain'

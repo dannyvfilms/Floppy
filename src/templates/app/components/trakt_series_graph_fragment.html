@@ -12,7 +12,8 @@ HTMX stops automatically — same pattern as prefetch_artist_covers.
 <div id="trakt-series-graph-{{ source }}-{{ media_id }}"
      {% if poll_for_graph %}
        hx-get="{% url 'trakt_series_graph_fragment' source=source media_id=media_id %}?attempt={{ next_attempt }}"
-       hx-trigger="every 5s"
+       hx-trigger="live-poll"
+       data-live-poll="5"
        hx-target="this"
        hx-swap="outerHTML"
      {% endif %}>

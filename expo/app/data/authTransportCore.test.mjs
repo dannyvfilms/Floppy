@@ -940,3 +940,44 @@ test('a database-busy 503 is retried for a safe request, honouring Retry-After',
   await assert.rejects(() => auth.request('/api/v1/write/', { method: 'POST', body: {} }));
   assert.equal(calls.filter(call => call.url.endsWith('/write/')).length, 1);
 });
+
+test('covers the server serves itself get its address natively and lose it when sent back', async () => {
+  const reply = {
+    items: [
+      { image: '/import/audiobookshelf/cover/MTphMQ==:sig' },
+      { image: '/import/plex/cover/abc:sig' },
+      { image: '/covers/0a1b2c.webp' },
+      { image: '/floppy/image-cache/abc:sig', poster: 'https://images.example/p.jpg' },
+    ],
+    path: '/api/v1/home/row/1/',
+    refresh: '/music/artist/1/covers/refresh',
+  };
+  const { fetchImpl, calls } = createFetch([
+    { match: url => url.endsWith('/api/v1/user/sidebar/'), respond: () => response({ body: {} }) },
+    { match: () => true, respond: () => response({ body: reply }) },
+  ]);
+  const auth = createAuthTransport({ storage: createStorage(), fetchImpl });
+  await auth.signInWithToken({ serverUrl: 'http://floppy.local:8000/floppy', token: 'token-1' });
+
+  const data = await auth.request('/api/v1/home/');
+  const root = 'http://floppy.local:8000/floppy';
+  assert.deepEqual(data.items.map(item => item.image), [
+    `${root}/import/audiobookshelf/cover/MTphMQ==:sig`,
+    `${root}/import/plex/cover/abc:sig`,
+    `${root}/covers/0a1b2c.webp`,
+    `${root}/image-cache/abc:sig`,
+  ]);
+  assert.equal(data.items[3].poster, 'https://images.example/p.jpg');
+  assert.equal(data.path, reply.path);
+  assert.equal(data.refresh, reply.refresh);
+
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  await auth.request('/api/v1/media/', {
+    method: 'PATCH',
+    body: { image_url: data.items[2].image, other: data.items[3].image },
+  });
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    image_url: '/covers/0a1b2c.webp',
+    other: '/floppy/image-cache/abc:sig',
+  });
+});

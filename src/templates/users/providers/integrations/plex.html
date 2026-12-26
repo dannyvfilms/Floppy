@@ -30,7 +30,7 @@
           </div>
           <div class="pt-2">
             <button type="submit"
-                    class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                    class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
               {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
               {% translate "Save Changes" %}
             </button>
@@ -89,7 +89,7 @@
           {% if provider_slug %}<input type="hidden" name="next" value="{{ request.get_full_path }}">{% endif %}
             <div class="relative" @click.outside="dropdownOpen = false">
               <button type="button"
-                      class="h-10 px-3 text-sm bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] rounded-md transition-colors flex items-center gap-2 w-full cursor-pointer"
+                      class="h-10 px-3 text-sm bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] ui-corner transition-colors flex items-center gap-2 w-full cursor-pointer"
                       @click="dropdownOpen = !dropdownOpen"
                       :aria-expanded="dropdownOpen">
                 {% include "app/icons/funnel.svg" with classes="w-4 h-4" %}
@@ -136,7 +136,7 @@
 
             <div class="pt-2">
               <button type="submit"
-                      class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                      class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
                 {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
                 {% translate "Save Changes" %}
               </button>
@@ -179,7 +179,7 @@
             </div>
             <div class="pt-1">
               <button type="submit"
-                      class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                      class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
                 {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
                 {% translate "Save Changes" %}
               </button>
@@ -297,7 +297,7 @@
             {% include "users/components/plex_library_selector.html" %}
 
             <button type="submit"
-                    class="h-10 flex items-center justify-center px-3 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer whitespace-nowrap">
+                    class="h-10 flex items-center justify-center px-3 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer whitespace-nowrap">
               {% include "app/icons/link.svg" with classes="w-4 h-4 mr-2" %}
               {% translate "Share" %}
             </button>
@@ -395,7 +395,7 @@
                     </div>
                     {% include "users/components/plex_library_selector.html" %}
                     <button type="submit"
-                            class="h-10 flex items-center justify-center px-3 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer whitespace-nowrap">
+                            class="h-10 flex items-center justify-center px-3 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer whitespace-nowrap">
                       {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
                       {% translate "Save" %}
                     </button>
@@ -407,7 +407,7 @@
           {% if provider_slug %}<input type="hidden" name="next" value="{{ request.get_full_path }}">{% endif %}
                       <input type="hidden" name="plex_webhook_share_id" value="{{ share.pk }}">
                       <button type="submit"
-                              class="px-3 py-1.5 text-xs rounded-md bg-red-500/10 text-red-300 border border-red-400/30 hover:bg-red-500/20 transition-colors cursor-pointer">
+                              class="px-3 py-1.5 text-xs ui-corner bg-red-500/10 text-red-300 border border-red-400/30 hover:bg-red-500/20 transition-colors cursor-pointer">
                         {% translate "Revoke Access" %}
                       </button>
                     </form>
@@ -437,7 +437,7 @@
                   <input type="hidden" name="plex_webhook_share_id" value="{{ share.pk }}">
                   <input type="hidden" name="enabled" value="{% if share.recipient_enabled %}0{% else %}1{% endif %}">
                   <button type="submit"
-                          class="px-3 py-1.5 text-xs rounded-md {% if share.recipient_enabled %}bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20{% else %}bg-indigo-600 text-white hover:bg-indigo-700{% endif %} transition-colors cursor-pointer">
+                          class="px-3 py-1.5 text-xs ui-corner {% if share.recipient_enabled %}bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20{% else %}bg-indigo-600 text-white hover:bg-indigo-700{% endif %} transition-colors cursor-pointer">
                     {% if share.recipient_enabled %}{% translate "Turn Off" %}{% else %}{% translate "Turn On" %}{% endif %}
                   </button>
                 </form>

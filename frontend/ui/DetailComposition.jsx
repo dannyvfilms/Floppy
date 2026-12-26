@@ -6,6 +6,7 @@ import { DetailBackdrop } from './DetailBackdrop';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
 import { SeasonPicker } from './SeasonPicker';
+import { themePalette } from './themePalette';
 
 const defaultLabels = {
   altTitle: 'Show alternative title',
@@ -15,21 +16,10 @@ const defaultLabels = {
   noSynopsis: 'No synopsis available.',
 };
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
-  placeholder: '#3f3f46',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'placeholder',
+]);
 
 function resolvePalette(palette) {
   return { ...defaultPalette, ...(palette || {}) };
@@ -188,9 +178,24 @@ export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, acti
         return onOpenTitle ? <Pressable accessibilityRole="link" accessibilityLabel={model.title} onPress={onOpenTitle}
           style={styles.mobileHeroLogoLink}>{titleNode}</Pressable> : titleNode;
       })()}
-      {model.activityText ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} /> : null}
-      {model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
-      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} textStyle={styles.mobileHeroMeta} />
+      {/* A season's picker leads the date line, as on the website, instead of taking its own row. */}
+      {model.seasonLabel ? <>
+        {model.activityText && model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
+        <View style={styles.mobileHeroSeasonLine}>
+          <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} textStyle={styles.mobileHeroMeta} />
+          {model.activityText || model.mobileMeta ? <>
+            <Text style={styles.mobileHeroMeta}>•</Text>
+            <View style={styles.mobileHeroSeasonMeta}>
+              {model.activityText
+                ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} />
+                : <Text numberOfLines={1} style={styles.mobileHeroMeta}>{model.mobileMeta}</Text>}
+            </View>
+          </> : null}
+        </View>
+      </> : <>
+        {model.activityText ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} /> : null}
+        {model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
+      </>}
       {actions ? <View style={styles.mobileHeroActions}>{actions}</View> : <DetailActions model={model} palette={colors} />}
     </View>
   </View>;
@@ -272,41 +277,17 @@ export function DetailSynopsis({ model, labels, palette, hideWhenEmpty = false }
   </View>;
 }
 
-export function DetailActions({ model, labels, palette }) {
-  const colors = resolvePalette(palette);
+export function DetailActions({ model, labels }) {
   const actions = model?.actions;
   if (!actions || model?.readOnly) return null;
   const primary = actions.primary;
   const items = actions.items || [];
   if (!primary && !items.length) return null;
-  const buttonPalette = {
-    primary: {
-      background: colors.accentStrong,
-      pressed: colors.accent,
-      hovered: colors.accent,
-      text: colors.accentContrast,
-      border: colors.accentStrong,
-    },
-    surface: {
-      background: colors.surface,
-      pressed: colors.surfaceStrong,
-      hovered: colors.surfaceStrong,
-      text: colors.text,
-      border: colors.border,
-    },
-    danger: {
-      background: colors.danger,
-      pressed: colors.danger,
-      hovered: colors.danger,
-      text: colors.accentContrast,
-      border: colors.danger,
-    },
-  };
   return <View style={styles.actions}>
     {primary ? <Button label={primary.label} tone={primary.tone || 'primary'} width="full"
-      onPress={primary.onPress} palette={buttonPalette} /> : null}
+      onPress={primary.onPress} /> : null}
     {items.map((item, index) => <Button key={`${item.label}-${index}`} label={item.label}
-      tone={item.tone || 'surface'} width="full" onPress={item.onPress} palette={buttonPalette} />)}
+      tone={item.tone || 'surface'} width="full" onPress={item.onPress} />)}
   </View>;
 }
 
@@ -336,6 +317,8 @@ const styles = StyleSheet.create({
   mobileHero: { overflow: 'visible' },
   mobileHeroContent: { alignItems: 'center', gap: 8, paddingBottom: 8 },
   mobileHeroActions: { alignSelf: 'stretch' },
+  mobileHeroSeasonLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, maxWidth: '100%' },
+  mobileHeroSeasonMeta: { flexShrink: 1, minWidth: 0 },
   mobileHeroLogoLink: { alignItems: 'center' },
   mobileHeroTitle: { color: '#fff', fontSize: 32, fontWeight: '800', textAlign: 'center' },
   mobileHeroMeta: { color: '#fff', fontSize: 14, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 4 },

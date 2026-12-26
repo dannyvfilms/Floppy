@@ -248,6 +248,9 @@ test('web and server controls follow the same interaction contract', () => {
   const old = '<button>Old</button>';
   assert.deepEqual(addedTemplateControls(old, old + '<!-- <select> --><input type="hidden">'), []);
   assert.deepEqual(addedTemplateControls(old, old + old + '<dialog></dialog>').map(([id]) => id), ['action','sheet']);
+  const shaped = '<button class="px-4 rounded-md">Save</button>';
+  assert.deepEqual(addedTemplateControls(shaped, shaped.replace('rounded-md', 'ui-corner')), []);
+  assert.equal(addedTemplateControls(shaped, shaped.replace('px-4', 'px-8')).length, 1);
 });
 
 test('catalog ownership, consumer references and explicit PR selection are required', () => {
@@ -283,6 +286,8 @@ test('retire the unused MusicView modal API while retaining live album and relat
   assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
   assert.deepEqual(controlDebt("export * from './MusicView'"), ['tracking']);
   assert.deepEqual(controlDebt('const v=<Button tone="ghost" palette={palette}/>'), []);
+  for (const tone of ['ghost', 'text', 'text-quiet']) assert.deepEqual(controlDebt(`const v=<Button tone="${tone}"/>`), []);
+  assert.deepEqual(controlDebt('const v=<Button tone="loud"/>'), ['action']);
   assert.deepEqual(controlDebt('const v=<Button tone="purple" palette={palette}/>'), ['action']);
   const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
   assert.deepEqual(controlDebt(step,'','frontend/ui/DateTimePicker.jsx'), []);
@@ -526,4 +531,23 @@ test('ui:inventory answers per file with canonical use, debt, replacement and pl
   const catalog = runNode('python3', ['scripts/expo_dashboard.py', '--worktree', '--catalog', '--family', 'action'], { encoding: 'utf8' });
   assert.match(catalog, /canonical\s+frontend\/ui\/Button\.jsx/);
   assert.match(catalog, /platform variant\s+frontend\/ui\/Button\.web\.jsx/);
+});
+
+test('a button that stops choosing its own look does not make its dialog a new one', () => {
+  const dialog = (save, cancel = 'tone="surface"') => `import { Modal } from 'react-native'; import { Button } from './Button';
+    const v = <Modal><Button label="Cancel" ${cancel} /><Button label="Save" ${save} /></Modal>;`;
+  const before = dialog('palette={buttons}', 'tone="surface" palette={buttons}');
+  assert.deepEqual(controlDebt(dialog(''), before), []);
+  assert.deepEqual(controlDebt(dialog('size="base"'), before), []);
+  assert.notDeepEqual(controlDebt(dialog('onPress={other}'), before), []);
+  assert.ok(controlDebt(dialog('tone="danger-solid"'), before).includes('confirmation'));
+});
+
+test('a page cannot draw its own Back beside the one the device shows', () => {
+  const own = jsx => `import { Pressable } from 'react-native'; import { Button } from './Button'; const v = ${jsx};`;
+  for (const jsx of ['<Button label="Back" />', '<Button label={text.back} />', '<Pressable accessibilityLabel="Back" />']) {
+    assert.ok(controlDebt(own(jsx), '').includes('navigation'), jsx);
+  }
+  assert.deepEqual(controlDebt(own('<PageBack label={text.back} />'), ''), []);
+  assert.ok(!controlDebt(own('<Button label="Back to Ratings" />'), '').includes('navigation'));
 });

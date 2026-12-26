@@ -1,6 +1,7 @@
 from django.urls import path, register_converter
 
 from app import (
+    anime_seasons_views,
     checkin_views,
     converters,
     cover_views,
@@ -10,6 +11,7 @@ from app import (
     history_views,
     media_details_views,
     progress_views,
+    ratings_views,
     review_views,
     views,
 )
@@ -20,13 +22,28 @@ register_converter(converters.SourceChecker, "source")
 
 
 urlpatterns = [
-    path("floppy/<str:kind>/<uuid:public_id>/", floppy_identity_views.detail, name="floppy_identity_detail"),
-    path("floppy/<str:kind>/<uuid:public_id>/action/", floppy_identity_views.action, name="floppy_identity_action"),
-    path("reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"),
+    path(
+        "floppy/<str:kind>/<uuid:public_id>/",
+        floppy_identity_views.detail,
+        name="floppy_identity_detail",
+    ),
+    path(
+        "floppy/<str:kind>/<uuid:public_id>/action/",
+        floppy_identity_views.action,
+        name="floppy_identity_action",
+    ),
+    path(
+        "reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"
+    ),
     path("user/<str:username>/reviews", review_views.user_reviews, name="user_reviews"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
+    path("ratings/", ratings_views.ratings_page, name="ratings"),
     path("progress/", progress_views.progress_page, name="progress"),
-    path("progress/cancel-rewatch/", progress_views.cancel_progress_rewatch, name="cancel_progress_rewatch"),
+    path(
+        "progress/cancel-rewatch/",
+        progress_views.cancel_progress_rewatch,
+        name="cancel_progress_rewatch",
+    ),
     path(
         "tv/<int:tv_id>/episode-ordering/",
         episode_order_views.episode_ordering_settings,
@@ -59,6 +76,16 @@ urlpatterns = [
     ),
     path("", views.home, name="home"),
     path("discover", views.discover_page, name="discover"),
+    path(
+        "discover/anime-seasons/row",
+        anime_seasons_views.anime_season_row_fragment,
+        name="anime_season_row",
+    ),
+    path(
+        "discover/anime-seasons",
+        anime_seasons_views.anime_seasons_page,
+        name="anime_seasons",
+    ),
     path("discover/rows", views.discover_rows, name="discover_rows"),
     path("discover/refresh", views.refresh_discover, name="refresh_discover"),
     path("discover/action", views.discover_action, name="discover_action"),
@@ -117,6 +144,11 @@ urlpatterns = [
         name="music_track_details",
     ),
     path(
+        "details/music/artist/<int:artist_id>/<slug:artist_slug>/track/<int:track_id>/<slug:track_slug>/",
+        views.music_track_details_no_album,
+        name="music_track_details_no_album",
+    ),
+    path(
         "details/music/album/<int:album_id>/releases",
         views.list_music_releases,
         name="list_music_releases",
@@ -167,6 +199,11 @@ urlpatterns = [
         "update-score/<media_type:media_type>/<int:instance_id>",
         views.update_media_score,
         name="update_media_score",
+    ),
+    path(
+        "score-poll/<media_type:media_type>/<int:instance_id>",
+        views.detail_score_poll,
+        name="detail_score_poll",
     ),
     path(
         "update-episode-score/<int:season_id>/<int:episode_number>",
@@ -313,7 +350,9 @@ urlpatterns = [
         name="search_parent_season",
     ),
     path("statistics", views.statistics, name="statistics"),
+    path("statistics/export", views.statistics_export_view, name="statistics_export"),
     path("statistics/refresh", views.refresh_statistics, name="refresh_statistics"),
+    path("statistics/detail", views.statistics_detail, name="statistics_detail"),
     path(
         "statistics/preferences",
         views.update_statistics_preferences,
@@ -445,6 +484,11 @@ urlpatterns = [
     ),
     path("music/album/<int:album_id>/", views.album_detail, name="album_detail"),
     path("music/track/<int:track_id>/", views.track_detail, name="track_detail"),
+    path(
+        "music/track/<int:track_id>/play/",
+        views.music_track_play,
+        name="music_track_play",
+    ),
     path(
         "music/album/<int:album_id>/update-score/",
         views.update_album_score,

@@ -404,6 +404,7 @@ class _WebhookTask(FloppyTask):
     def on_failure(self, exc, task_id, args, kwargs, einfo):
         """Log one WARNING when the final attempt fails (no payload values)."""
         event_id, provider, user_id = self._log_fields(args, kwargs)
+        live_playback.finish_playback_saving(user_id, event_id)
         logger.warning(
             "webhook_failed event_id=%s provider=%s user_id=%s outcome=error "
             "retries=%s error=%s",
@@ -454,7 +455,7 @@ def process_webhook(
     telemetry and to keep a late event from overwriting newer state.
     ``event_id`` ties receipt, worker start and the saved result together.
     """
-    return _process_webhook(
+    result = _process_webhook(
         provider,
         payload,
         user_id,
@@ -462,6 +463,9 @@ def process_webhook(
         received_at=received_at,
         event_id=event_id,
     )
+    # A raise skips this, so the card keeps saying "saving" through retries.
+    live_playback.finish_playback_saving(user_id, event_id)
+    return result
 
 
 def _schedule_verifier(session_id, countdown, revision):

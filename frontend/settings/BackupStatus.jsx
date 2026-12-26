@@ -1,15 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { themePalette } from '../ui/themePalette';
 
 // Presentation only: the server supplies translated sections, lines and tones.
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surfaceStrong: '#3f3f46',
-  warning: '#f59e0b',
+const defaultPalette = themePalette(['text', 'textSecondary', 'textMuted', 'surfaceStrong', 'warning'], {
   monoFontFamily: 'monospace',
-};
+});
 
 export function BackupStatus({ sections = [], palette = {} }) {
   const colors = { ...defaultPalette, ...palette };

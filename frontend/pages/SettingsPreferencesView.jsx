@@ -22,7 +22,6 @@ export function SettingsPreferencesView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   disabled = false,
   csrf,
   fieldErrors = {},
@@ -34,7 +33,7 @@ export function SettingsPreferencesView({
     {content || <>
     <PreferencesForm SaveBar={SaveBar} sections={sections} values={values} initialValues={initialValues}
       onChange={onChange} onSave={onSave} validate={validate} labels={labels}
-      palette={palette} buttonPalette={buttonPalette} disabled={disabled}
+      palette={palette} disabled={disabled}
       csrf={csrf} fieldErrors={fieldErrors} formError={formError} onSectionLink={onSectionLink} />
     </>}
   </SettingsPage></View>;

@@ -598,6 +598,11 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         help_text="Total episode count reported by the metadata provider",
     )
+    provider_volume_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Total volume count reported by the metadata provider",
+    )
     series_name = models.TextField(null=True, blank=True)
     series_position = models.FloatField(null=True, blank=True)
     metadata_migration_pinned_at = models.DateTimeField(
@@ -868,6 +873,9 @@ class Item(CalendarTriggerMixin, models.Model):
             if value is None:
                 setattr(self, field_name, {})
 
+        if not self._state.adding:
+            self._hold_locked_fields(update_fields)
+
         if (
             self.pk
             and not self._state.adding
@@ -883,6 +891,17 @@ class Item(CalendarTriggerMixin, models.Model):
             )
         else:
             super().save(*args, **kwargs)
+
+    def _hold_locked_fields(self, update_fields):
+        """Keep locked fields' columns, whichever refresh is writing them."""
+        from app import custom_metadata
+
+        guarded = custom_metadata.LOCKABLE_COLUMNS
+        if update_fields is not None and guarded.isdisjoint(update_fields):
+            return
+        for column, value in custom_metadata.locked_columns(self).items():
+            if update_fields is None or column in update_fields:
+                setattr(self, column, value)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
@@ -1129,10 +1148,19 @@ class Item(CalendarTriggerMixin, models.Model):
 
     def resolve_title_preference(self, preference):
         """Resolve display and alternative titles for a preference value."""
+        localized_title = self.localized_title
+        if "manual_metadata" not in self.get_deferred_fields() and self.manual_metadata:
+            from app import custom_metadata
+
+            # A locked title is the person's choice, so it outranks the
+            # provider's localized one unless that was locked too.
+            locked = custom_metadata.locked_fields(self)
+            if "title" in locked and "localized_title" not in locked:
+                localized_title = self.title
         return self.resolve_title_variants(
             title=self.title,
             original_title=self.original_title,
-            localized_title=self.localized_title,
+            localized_title=localized_title,
             preference=preference,
         )
 

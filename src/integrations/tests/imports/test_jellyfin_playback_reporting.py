@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from datetime import timezone as dt_timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -68,6 +68,85 @@ def playback_row(
     )
 
 
+def jellyfin_server(items, requests):
+    """Answer item listings like a server, recording what was asked for."""
+
+    def request(_client, _method, path, **kwargs):
+        params = kwargs["params"]
+        requests.append(params)
+        if "Ids" in params:
+            wanted = set(params["Ids"].split(","))
+            found = [item for item in items if item["Id"] in wanted]
+        else:
+            found = [item for item in items if item["UserData"]["Played"]]
+        response = Mock()
+        response.json.return_value = {"Items": found, "TotalRecordCount": len(found)}
+        return response
+
+    return patch(
+        "integrations.jellyfin_client.JellyfinClient._request",
+        autospec=True,
+        side_effect=request,
+    )
+
+
+class NarrowLibraryReadTests(TestCase):
+    """Imports read the items they need, never the whole library (#2512)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="narrow")
+        self.account = JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://jellyfin.example",
+            api_key="encrypted",
+            jellyfin_user_id="jf-user",
+        )
+        self.requests = []
+        self.episode = {
+            "Id": "episode", "Type": "Episode", "SeriesId": "series",
+            "UserData": {"Played": True},
+        }
+        series = {"Id": "series", "Type": "Series", "UserData": {"Played": False}}
+        unrelated = {"Id": "unrelated", "Type": "Movie", "UserData": {"Played": False}}
+        self.enterContext(
+            jellyfin_server([self.episode, series, unrelated], self.requests)
+        )
+        self.enterContext(
+            patch(
+                "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
+                return_value="api-key",
+            )
+        )
+        self.importer = JellyfinPlaybackReportingImporter(self.user, self.account)
+
+    def assert_only_episode_and_series_read(self):
+        self.assertEqual(
+            [params["Ids"] for params in self.requests], ["episode", "series"]
+        )
+
+    def test_pending_events_read_their_items_and_series(self):
+        self.importer.import_activity_rows([{
+            "rowid": 1, "date_created": "2024-01-02 03:04:05", "user_id": "jf-user",
+            "item_id": "episode", "item_type": "Episode", "play_duration": 120,
+        }])
+
+        self.assert_only_episode_and_series_read()
+
+    def test_export_upload_reads_its_items_and_series(self):
+        self.importer.import_data(
+            playback_row(item_id="episode", item_type="Episode")
+        )
+
+        self.assert_only_episode_and_series_read()
+
+    def test_backfill_asks_for_played_items_and_their_series(self):
+        self.importer.import_library_backfill()
+
+        self.assertEqual(self.requests[0]["Filters"], "IsPlayed")
+        self.assertEqual(self.requests[0]["IncludeItemTypes"], "Movie,Episode")
+        self.assertEqual([p["Ids"] for p in self.requests[1:]], ["series"])
+
+
 class PlaybackReportingParserTests(TestCase):
     """Cover the unescaped nine-column Playback Reporting format."""
 
@@ -113,7 +192,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_filters_other_users_and_reports_missing_items(
         self,
         mock_library,
@@ -141,7 +220,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_resolves_movie_by_provider_id_and_preserves_timestamp(
         self,
         mock_library,
@@ -194,7 +273,7 @@ class PlaybackReportingImporterTests(TestCase):
         mock_decrypt.assert_called()
 
     @patch("integrations.imports.jellyfin_playback_reporting.decrypt_or_raise", return_value="api-key")
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("app.providers.tvdb._request")
     @patch("app.providers.tmdb.find")
     @patch("app.providers.tmdb.movie", return_value={"title": "Resolved film", "max_progress": 1})
@@ -229,7 +308,7 @@ class PlaybackReportingImporterTests(TestCase):
         )
 
     @patch("integrations.imports.jellyfin_playback_reporting.decrypt_or_raise", return_value="api-key")
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("app.providers.tvdb._request", return_value={"data": {
         "id": 222,
         "remoteIds": [{"sourceName": "TheMovieDB.com - TV", "id": "333"}],
@@ -255,7 +334,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_imports_a_mapped_mal_movie_without_catalog_ids(self, mock_library, _decrypt):
         self.account.server_id = "server-one"
         self.account.save(update_fields=["server_id"])
@@ -292,7 +371,7 @@ class PlaybackReportingImporterTests(TestCase):
     @patch(
         "integrations.imports.jellyfin_playback_reporting.fork_services_episode.resolve_or_create_season"
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_resolves_tvdb_only_episode_on_a_dual_provider_series(
         self,
         mock_library,
@@ -378,7 +457,7 @@ class PlaybackReportingImporterTests(TestCase):
     @patch(
         "integrations.imports.jellyfin_playback_reporting.fork_services_episode.resolve_or_create_season"
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_skips_episode_already_recorded_by_webhook(
         self,
         mock_library,
@@ -469,7 +548,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_skips_movie_already_recorded_by_webhook(
         self,
         mock_library,
@@ -512,7 +591,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_completion_threshold_for_api_and_tsv(self, mock_library, mock_decrypt):
         for path in ("api", "tsv"):
             for item_type in ("Movie", "Episode"):
@@ -612,7 +691,7 @@ class PlaybackActivityAPIImportTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_imports_rows_with_rowid_identity_and_tracks_max_rowid(
         self,
         mock_library,
@@ -807,7 +886,7 @@ class StartStampedDuplicateTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_session_longer_than_the_window_is_still_a_duplicate(self, mock_library, _decrypt):
         mock_library.return_value = self.library
         counts, warnings = JellyfinPlaybackReportingImporter(self.user, self.account).import_data(
@@ -841,7 +920,7 @@ class StartStampedDuplicateTests(TestCase):
     @patch(
         "integrations.imports.jellyfin_playback_reporting.fork_services_episode.resolve_or_create_season",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     def test_a_later_separate_session_is_still_imported(self, mock_library, mock_season, _decrypt):
         mock_library.return_value = self.library
         mock_season.return_value = Season.objects.get(user=self.user)

@@ -46,6 +46,7 @@ FILE_IMPORTS = {
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
     "imdb": ("import_imdb", "imdb_csv", ".csv", "Import movies and TV shows from your ratings", "Select CSV File"),
+    "netflix": ("import_netflix", "netflix_csv", ".csv", "Upload the viewing activity CSV from Netflix. Floppy asks only about plays it can't match.", "Select CSV File"),
     "goodreads": ("import_goodreads", "goodreads_csv", ".csv", "Import from Goodreads backup", "Select CSV File"),
     "youtube": ("import_youtube_takeout", "youtube_takeout", ".json,.html,.zip,.tgz,.tar.gz",
                 "Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, the zip, or the .tgz archive.", "Select File", {"fields": ("mode",)}),
@@ -383,7 +384,7 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug == "koito":
+        elif slug in {"koito", "pocketcasts"}:
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
@@ -396,7 +397,7 @@ def import_preferences(request, slug, context=None):
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else _("Only sync new items")
         )
-        explanation = _("Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically.") if slug == "pocketcasts" else (
+        explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
             _("This integration manages its own schedule and import behavior.")
         )

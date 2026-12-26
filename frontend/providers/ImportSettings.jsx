@@ -3,37 +3,19 @@ import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { ComboField } from '../ui/controls/ComboField';
 import { Tooltip } from '../ui/controls/Tooltip';
+import { textRoles } from '../ui/textRoles';
 import { Chip } from '../settings/Chip';
 import { GroupBody, GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const defaultLabels = {
   preferences: 'Import preferences',
@@ -95,7 +77,7 @@ function Select({ id, label, value, options, disabled, colors, onChange, after }
 /** A select with an info trigger beside its label. */
 function GuidedSelect({ helpLabel, helpText, ...select }) {
   return <Select {...select}
-    after={helpText ? <Tooltip label={helpLabel || select.label} text={helpText} palette={select.colors} /> : null} />;
+    after={helpText ? <Tooltip label={helpLabel || select.label} text={helpText} textSize={textRoles.cardTitle.fontSize} palette={select.colors} /> : null} />;
 }
 
 /**
@@ -108,11 +90,9 @@ export function ImportPreferencesCard({
   onValuesChange,
   onSave,
   palette = {},
-  buttonPalette = {},
 }) {
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const [values, setValues] = useState(() => ({ ...model.values }));
   const [saveState, setSaveState] = useState('');
@@ -195,7 +175,7 @@ export function ImportPreferencesCard({
         onChangeText={time => save({ ...values, time })} /> : null}
     </RowGroup>
     {saveText ? <GroupNote tone={saveState === 'error' ? 'danger' : saveState === 'saved' ? 'success' : undefined} palette={colors}>{saveText}</GroupNote> : null}
-    {saveState === 'error' ? <Button label={labels.retry} tone="surface" onPress={() => save(values)} palette={buttons} /> : null}
+    {saveState === 'error' ? <Button label={labels.retry} tone="surface" onPress={() => save(values)} size="base" /> : null}
   </View>;
 }
 

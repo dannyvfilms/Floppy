@@ -1,6 +1,6 @@
 import React from 'react';
+import { EditorActions } from './MediaCardFormControls';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 import { ModalSheet } from './Modal';
 
@@ -17,7 +17,7 @@ import { ModalSheet } from './Modal';
 // editor's delete block), rendered inside the scroll/body in every host.
 export function RatingSheet({
   renderSheet, open, title, subtitle, onClose, onRequestClose, dismissGuarded = false, children, footer, palette,
-  closeLabel = 'Close', fitContent = false, back,
+  closeLabel = 'Close', fitContent = false, back, actions,
   primaryLabel, primaryPendingLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = 'Cancel', danger,
 }) {
   const requestClose = onRequestClose || onClose;
@@ -41,22 +41,14 @@ export function RatingSheet({
     </ScrollView>,
   });
   // Read-only panels handed a presenter keep the plain close-only call.
-  if (renderSheet) return renderSheet({ open, title, subtitle, subtitleColor: palette.textMuted, onClose: requestClose, onRequestClose: requestClose, back, children });
+  if (renderSheet) return renderSheet({ open, title, subtitle, subtitleColor: palette.textMuted, onClose: requestClose, onRequestClose: requestClose, back, actions, children });
   // Editor fallback without a presenter (the browser mounts): the shared Dialog host, with the
   // same guarded dismissal and pending primary as the sheet toolbar. The subtitle becomes the
   // body's first line because Dialog's header carries only the title.
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
-    actions={footer || <View style={styles.dialogFooter}>
-      <View style={styles.footerButton}>
-        <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={primaryBusy} onPress={requestClose}
-          palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-            hovered: palette.surfaceStrong, text: palette.textSecondary, border: palette.border } }} />
-      </View>
-      <View style={styles.footerButton}>
-        <Button label={primaryLabel} pendingLabel={primaryPendingLabel} size="lg" width="full" palette={palette} busy={primaryBusy}
-          disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
-      </View>
-    </View>}>
+    actions={footer || <EditorActions align="end" label={primaryLabel} pendingLabel={primaryPendingLabel}
+      cancelLabel={cancelLabel} onCancel={requestClose} onSubmit={onPrimary} busy={primaryBusy}
+      disabled={primaryDisabled} />}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
     {children}
     {danger}
@@ -73,6 +65,4 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 18 },
   sheetScroll: { flex: 1 },
   body: { padding: 16, gap: 16 },
-  dialogFooter: { flexDirection: 'row', gap: 12, width: '100%' },
-  footerButton: { flex: 1 },
 });

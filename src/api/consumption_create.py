@@ -143,9 +143,12 @@ def create_provider_consumption(user, media_type, body):
 
     media_form.save()
     apply_image_url(item, media_form.cleaned_data.get("image_url"))
-    episode_count_fields = metadata_utils.apply_provider_episode_count(item, metadata)
-    if episode_count_fields:
-        item.save(update_fields=episode_count_fields)
+    provider_count_fields = metadata_utils.apply_provider_episode_count(item, metadata)
+    provider_count_fields.extend(
+        metadata_utils.apply_provider_volume_count(item, metadata),
+    )
+    if provider_count_fields:
+        item.save(update_fields=provider_count_fields)
     BasicMedia.objects.annotate_episode_progress([media_form.instance], media_type)
     return media_form.instance
 

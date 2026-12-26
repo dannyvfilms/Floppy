@@ -45,7 +45,8 @@ export function playbackCardFromPayload(payload) {
     subtitleLine: payload.subtitle || (payload.release_year ? String(payload.release_year) : ''),
     href: payload.url || '',
     image,
-    status: ['paused', 'stopped'].includes(payload.status) ? 'paused' : 'playing',
+    status: payload.status === 'saving' ? 'saving'
+      : ['paused', 'stopped'].includes(payload.status) ? 'paused' : 'playing',
     offsetSeconds: offset,
     durationSeconds: duration,
     updatedAtSeconds: Number.isFinite(updatedAt) ? Math.floor(updatedAt / 1000) : 0,

@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -56,7 +58,10 @@ class ListPeopleTests(TestCase):
         # The shared ListPeople island reads these props; the markup above is its fallback.
         self.assertContains(response, 'id="list-people-props"')
         # People come off a list from the person page, like media; no chip here.
-        self.assertNotContains(response, "Remove")
+        # (The page's list editor has its own "Remove" for the cover, so look only at the people.)
+        people = response.content.decode().split("data-list-person", 1)[1].split("</section>", 1)[0]
+        self.assertNotIn("Remove", people)
+        self.assertNotIn("Remove", json.dumps(response.context["list_people_props"]))
 
 
 class ListPeopleApiTests(TestCase):

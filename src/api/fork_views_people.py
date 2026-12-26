@@ -12,7 +12,7 @@ from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import cache_utils, favorites, people_views
+from app import cache_utils, favorites, people_views, search_filters
 from app.models import Person, PersonTag, Tag
 from app.providers import services
 from lists.models import CustomList, CustomListPerson
@@ -29,6 +29,7 @@ PERSON_FILTER_PARAMS = (
     "source",
     "rating",
     "collection",
+    "adult_mode",
     "sort",
     "direction",
 )
@@ -85,6 +86,36 @@ class PersonView(drf_views.APIView):
     def get(self, request, source, person_id):
         """Return hero, counts, watched and filmography credits, and filters."""
         return _profile_response(request, people_views.person_detail, source, person_id)
+
+
+# /api/v1/people/search/
+class PersonSearchView(drf_views.APIView):
+    """Find TMDB people by name, for the search page's People filter."""
+
+    @extend_schema(
+        operation_id="searchPeople",
+        parameters=[
+            OpenApiParameter(
+                name="query",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                description="Person name to search (minimum two characters).",
+            ),
+        ],
+        responses={200: dict, 502: DetailErrorSerializer},
+    )
+    def get(self, request):
+        """Return bounded, normalized TMDB person matches."""
+        query = str(request.query_params.get("query") or "").strip()
+        try:
+            people = search_filters.find_people(query)
+        except services.ProviderAPIError as exc:
+            logger.warning("People search provider failed: %s", exc)
+            return Response(
+                {"detail": "TMDB is currently unavailable."},
+                status=HTTP.BAD_GATEWAY,
+            )
+        return Response({"query": query, "people": people}, status=HTTP.OK)
 
 
 # /api/v1/studios/[source]/[studio_id]/

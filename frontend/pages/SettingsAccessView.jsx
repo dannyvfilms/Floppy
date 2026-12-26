@@ -26,7 +26,6 @@ export function SettingsAccessView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
 }) {
   const copy = { ...settingsAccessCopy, ...(labels || {}) };
@@ -41,11 +40,11 @@ export function SettingsAccessView({
       <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>Authorized applications</Text>
     </Pressable> : null}
     {!applicationsOnly ? <>
-    <AccessTokenCard {...accountToken} palette={palette} buttonPalette={buttonPalette} />
-    <AppTokensCard {...appTokens} palette={palette} buttonPalette={buttonPalette} />
-    {showCatalogGrants ? <CatalogGrantsCard {...catalogGrants} palette={palette} buttonPalette={buttonPalette} /> : null}
+    <AccessTokenCard {...accountToken} palette={palette} />
+    <AppTokensCard {...appTokens} palette={palette} />
+    {showCatalogGrants ? <CatalogGrantsCard {...catalogGrants} palette={palette} /> : null}
     </> : null}
-    {applicationsOnly || !onOpenApplications ? <AuthorizedApplicationsCard {...applications} palette={palette} buttonPalette={buttonPalette} /> : null}
+    {applicationsOnly || !onOpenApplications ? <AuthorizedApplicationsCard {...applications} palette={palette} /> : null}
     </>}
   </SettingsPage></View>;
 }

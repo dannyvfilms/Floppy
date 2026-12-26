@@ -3,6 +3,7 @@ from datetime import timedelta
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
+from django.test import override_settings
 from django.utils import timezone
 
 from app.models import Item, Movie, Status
@@ -67,6 +68,7 @@ class HistoryGenresTests(FloppyApiTestCase):
                 self.assertEqual(media_ids, {first.item.media_id, second.item.media_id})
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryEntryTests(FloppyApiTestCase):
     """PATCH/DELETE /history/entries/<type>/<instance_id>/."""
 
@@ -187,6 +189,7 @@ class HistoryEntryTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryFeedExtrasTests(FloppyApiTestCase):
     """Sessions, day overflow, release days and saved views."""
 

@@ -4,7 +4,7 @@
   <label class="block text-sm text-[var(--color-text-secondary)] mb-1">{% translate "Libraries" %}</label>
   <div class="relative" @click.outside="dropdownOpen = false">
     <button type="button"
-            class="h-10 px-3 text-sm bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] rounded-md transition-colors flex items-center gap-2 w-full cursor-pointer"
+            class="h-10 px-3 text-sm bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] ui-corner transition-colors flex items-center gap-2 w-full cursor-pointer"
             @click="dropdownOpen = !dropdownOpen"
             :aria-expanded="dropdownOpen">
       {% include "app/icons/funnel.svg" with classes="w-4 h-4" %}

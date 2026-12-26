@@ -93,7 +93,10 @@ def schedule_game_artwork_warm(media_ids):
         return 0
     ids = sorted({str(media_id) for media_id in media_ids})
     for start in range(0, len(ids), GAME_ARTWORK_WARM_CHUNK):
-        warm_game_artwork_task.delay(ids[start : start + GAME_ARTWORK_WARM_CHUNK])
+        warm_game_artwork_task.delay(
+            ids[start : start + GAME_ARTWORK_WARM_CHUNK],
+            user_id=credentials.active_user_id(),
+        )
     return len(ids)
 
 

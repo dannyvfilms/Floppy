@@ -23,7 +23,6 @@ export function UtilitiesView({
   cacheStatus = {},
   labels = {},
   palette = {},
-  buttonPalette = {},
   icons = {},
 }) {
   const copy = { ...utilitiesLabels, ...(labels || {}) };
@@ -36,15 +35,15 @@ export function UtilitiesView({
       <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: palette.text || '#fafafa' }]}>{copy.copyHeading}</Text>
       {copyFields.map((field, index) => <CopyField key={field.id || field.label || index}
         {...field} onCopy={field.onCopy || onCopy}
-        palette={palette} buttonPalette={buttonPalette} />)}
+        palette={palette} />)}
     </View> : null}
     {install && Object.keys(install).length ? <View style={styles.section}>
       <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: palette.text || '#fafafa' }]}>{copy.installHeading}</Text>
-      <InstallPromptCard state={installState} palette={palette} buttonPalette={buttonPalette} {...install} />
+      <InstallPromptCard state={installState} palette={palette} {...install} />
     </View> : null}
     {cache && Object.keys(cache).length ? <View style={styles.section}>
       <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: palette.text || '#fafafa' }]}>{copy.cacheHeading}</Text>
-      <CacheStatusCard status={cacheStatus} palette={palette} buttonPalette={buttonPalette} icons={icons} {...cache} />
+      <CacheStatusCard status={cacheStatus} palette={palette} icons={icons} {...cache} />
     </View> : null}
   </View>;
 }

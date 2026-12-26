@@ -18,7 +18,7 @@ export const surface = {
 };
 
 function AppearanceForm({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => appearanceFromPayload(payload));
   const [values, setValues] = useState(model.values);
   const [savedValues, setSavedValues] = useState(model.values);
@@ -45,7 +45,6 @@ function AppearanceForm({ transport, payload }) {
     onChange={setValues}
     onSave={save}
     palette={{ ...settingsPalette, pageCards: true }}
-    buttonPalette={{ ...buttonPalette, primary: { ...buttonPalette.primary, background: settingsPalette.accent, text: settingsPalette.accentText } }}
   />;
 }
 

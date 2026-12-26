@@ -7,22 +7,12 @@ import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './D
 import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  disabled: '#71717a',
-};
+const defaultPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'overlay', 'disabled',
+]);
 
 // Same stroke as templates/app/icons/chevron-down.svg.
 const CHEVRON_DOWN = {
@@ -65,6 +55,8 @@ export function SelectField({
   triggerTextStyle,
   labelStyle,
   popover = false,
+  // Which edge of the field the menu lines up with; a value in a label column uses 'start'.
+  menuAlign,
   multiple = false,
   // Opt-in searchable expansion: a row at the foot of the first level (`customLabel`, e.g. "Other Platforms…")
   // opens a second level listing these choices (strings or {value,label})
@@ -166,17 +158,17 @@ export function SelectField({
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
-    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} closeLabel={defaultLabels.close}
+    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} align={menuAlign} closeLabel={defaultLabels.close}
       // Unanchored, the menu is a dialog: give it the same surface as the other fields' dialogs.
       palette={popover ? colors : { ...colors, surfaceStrong: colors.surface }}
       estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}
-      // Passed on both levels so one Escape does one thing: without it, the key's release closes the menu that
-      // the same press had just stepped back.
-      onRequestClose={hasCustom ? () => (level === 'custom' ? setLevel('root') : setOpen(false)) : undefined}>
+      // Always passed so one Escape does one thing: without it, the key's release also closes the dialog behind
+      // the menu, or the menu that the same press had just stepped back.
+      onRequestClose={() => (hasCustom && level === 'custom' ? setLevel('root') : setOpen(false))}>
       {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
       {popover ? null : <View style={styles.dialogHeader}>
         <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
-        <Button tone="ghost" palette={colors} label={defaultLabels.closeAction}
+        <Button tone="ghost" label={defaultLabels.closeAction}
           accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
       </View>}
       {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}

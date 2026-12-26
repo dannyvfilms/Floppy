@@ -8,7 +8,7 @@ import { useSettingsResource } from './useSettingsResource';
 
 // Install credentials belong to the Stremio setup, as on its web Tracking tab.
 // Keep the one-time credential in this adapter; presentation receives a slot.
-function CatalogGrantsForm({ data, transport, palette, buttonPalette }) {
+function CatalogGrantsForm({ data, transport, palette }) {
   const [grants, setGrants] = useState(() => grantsFromPayload(data));
   const [status, setStatus] = useState({ busy: false, error: '', success: '' });
   const [oneTimeSecret, setOneTimeSecret] = useState(null);
@@ -63,10 +63,10 @@ function CatalogGrantsForm({ data, transport, palette, buttonPalette }) {
     secretSlot={oneTimeSecret ? <Text selectable accessibilityLabel="New install secret"
       style={{ color: palette.textSecondary, fontFamily: 'monospace', fontSize: 14, flex: 1 }}>{secretRef.current}</Text> : null}
     onCreate={createGrant} onRevoke={revokeGrant} onCopySecret={copySecret}
-    palette={palette} buttonPalette={buttonPalette} />;
+    palette={palette} />;
 }
 
-export default function CatalogGrantsSlot({ palette = {}, buttonPalette = {} }) {
+export default function CatalogGrantsSlot({ palette = {} }) {
   const resource = useSettingsResource(transport => transport.loadGrants());
   if (resource.state !== 'ready') {
     return <View style={{ gap: 12 }}>
@@ -74,8 +74,8 @@ export default function CatalogGrantsSlot({ palette = {}, buttonPalette = {} }) 
         style={{ color: resource.state === 'loading' ? palette.textMuted : palette.danger }}>
         {resource.state === 'loading' ? 'Loading install credentials…' : resource.message || 'Could not load install credentials.'}
       </Text>
-      {resource.state === 'error' ? <Button label="Retry" tone="surface" palette={buttonPalette} onPress={resource.reload} /> : null}
+      {resource.state === 'error' ? <Button label="Retry" tone="surface" onPress={resource.reload} /> : null}
     </View>;
   }
-  return <CatalogGrantsForm data={resource.data} transport={resource.transport} palette={palette} buttonPalette={buttonPalette} />;
+  return <CatalogGrantsForm data={resource.data} transport={resource.transport} palette={palette} />;
 }

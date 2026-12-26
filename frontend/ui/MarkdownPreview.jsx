@@ -1,16 +1,12 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { inlineMarkdown, markdownBlocks } from './markdown';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#52525b',
-  link: '#818cf8',
+const DEFAULT_PALETTE = themePalette(['text', 'textSecondary', 'textMuted', 'border', 'link'], {
   codeBackground: '#1f2328',
   codeText: '#e4e4e7',
-};
+});
 
 const HEADING_SIZE = { 1: 21, 2: 19, 3: 17, 4: 15, 5: 14, 6: 13 };
 

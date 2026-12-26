@@ -7,7 +7,10 @@ import { ProgressChanger, progressControlHeight } from './ProgressChangerTheme.w
 import { createViewportRowWatcher } from './homeRowWatcher.web';
 import { createRemoteHomeActions, mergeHomeRowPage } from './homeTransportCore';
 import { createWebRequest } from './webRequest.web';
+import { WatchInvitations } from './WatchTogether';
+import { createWatchTogether } from './watchTogetherApi';
 import { rootStyle } from './rootStyle.web';
+import { theme } from './theme';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -51,7 +54,7 @@ function readPalette() {
     loading: color('--color-accent', '#6366f1'),
     focus: color('--color-accent', '#6366f1'),
     card: color('--color-surface', '#27272a'),
-    star: '#facc15',
+    star: theme.star,
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
     placeholder: color('--color-surface-strong', '#3f3f46'),
@@ -94,7 +97,9 @@ function Adapter({ host, props }) {
   const [refreshSignal, setRefreshSignal] = useState(0);
   const itemWidth = useShelfCardWidth();
   // The same Home endpoints the Expo app calls, over the page's cookie session.
-  const [home] = useState(() => createRemoteHomeActions(createWebRequest({ csrfToken: props.csrfToken })));
+  const [request] = useState(() => createWebRequest({ csrfToken: props.csrfToken }));
+  const [home] = useState(() => createRemoteHomeActions(request));
+  const [together] = useState(() => createWatchTogether(request));
   const rowLimit = props.itemsLimit || undefined;
   // Rows below the fold load as they come within reach of the viewport.
   const [watchRow] = useState(() => createViewportRowWatcher());
@@ -175,6 +180,10 @@ function Adapter({ host, props }) {
   }
 
   return <HomeView
+    notice={props.readOnly ? null : <WatchInvitations api={together} palette={palette} itemWidth={itemWidth}
+      renderCard={(card, onAction) => <MediaCard model={card} labels={props.labels} host={host} standalone onAction={onAction}
+        variant={card.shape === 'square' ? 'grid-square' : 'grid'} />}
+      onAdded={() => setRefreshSignal(n => n + 1)} />}
     groups={props.groups || []}
     deferredGroups={props.deferredGroups || []}
     showMediaTypeHeaders={!!props.showMediaTypeHeaders}

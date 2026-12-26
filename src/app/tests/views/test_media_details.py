@@ -162,6 +162,12 @@ class MediaDetailsViewTests(TestCase):
             html=False,
         )
 
+        # With no stats there are no rows, so the empty message stays put.
+        self.assertNotContains(
+            response,
+            'data-props-id="detail-sidebar-collection-props"',
+        )
+
         mock_get_metadata.assert_called_once_with(
             MediaTypes.MOVIE.value,
             "238",
@@ -439,6 +445,59 @@ class MediaDetailsViewTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.genres, ["Comedy", "Romance"])
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_manga_detail_shows_volume_progress_beside_chapters(
+        self,
+        mock_get_metadata,
+    ):
+        mock_get_metadata.return_value = {
+            "media_id": "volume-detail",
+            "title": "Volume Manga",
+            "media_type": MediaTypes.MANGA.value,
+            "source": Sources.MAL.value,
+            "source_url": "https://myanimelist.net/manga/volume-detail",
+            "image": "http://example.com/image.jpg",
+            "synopsis": "Test synopsis",
+            "max_progress": 64,
+            "max_progress_volumes": 10,
+            "genres": [],
+            "details": {},
+            "related": {},
+            "cast": [],
+            "crew": [],
+            "studios_full": [],
+        }
+        item = Item.objects.create(
+            media_id="volume-detail",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Volume Manga",
+            image="http://example.com/image.jpg",
+        )
+        Manga.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=20,
+            progress_volumes=3,
+        )
+
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MAL.value,
+                    "media_type": MediaTypes.MANGA.value,
+                    "media_id": item.media_id,
+                    "title": "volume-manga",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Progress: 20/64", html=False)
+        self.assertContains(response, "Vol. 3/10", html=False)
+
     @patch("app.providers.services.session.get")
     def test_media_details_renders_service_unavailable_page_when_tmdb_is_unreachable(
         self,
@@ -669,7 +728,7 @@ class MediaDetailsViewTests(TestCase):
             content,
         )
         self.assertIn(
-            'class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"',
+            'class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"',
             content,
         )
         self.assertIn("Add to tracker", content)
@@ -1508,7 +1567,7 @@ class MediaDetailsViewTests(TestCase):
         # The page render arms an early poll; the swapped-in fragment must
         # not, or every swap re-fires `load` and polls once per second.
         self.assertContains(
-            detail_response, 'hx-trigger="load delay:500ms, every 5s"'
+            detail_response, 'data-live-poll="5" data-live-first="0.5"'
         )
         # React draws the album cards from these props, so a loaded cover is the album's image.
         self.assertContains(detail_response, "data-music-albums-root", html=False)
@@ -1528,8 +1587,8 @@ class MediaDetailsViewTests(TestCase):
             refresh_response, '"image": "http://example.com/scored-album.jpg"', html=False
         )
         self.assertContains(refresh_response, "Refreshing cover art")
-        self.assertContains(refresh_response, 'hx-trigger="every 5s"')
-        self.assertNotContains(refresh_response, "load delay")
+        self.assertContains(refresh_response, 'data-live-poll="5"')
+        self.assertNotContains(refresh_response, "data-live-first")
 
     @patch("app.services.music.needs_discography_sync", return_value=False)
     @patch("app.services.music_scrobble.dedupe_artist_albums")
@@ -11757,6 +11816,14 @@ class MediaDetailsViewTests(TestCase):
         self.assertContains(response, "COLLECTED SEASONS")
         self.assertContains(response, "1/1")
         self.assertContains(response, "COLLECTED EPISODES")
+        # The shared card mounts only when its props sit inside its parent.
+        html = response.content.decode()
+        wrapper = html.index('id="detail-sidebar-collection-props"')
+        self.assertGreater(wrapper, html.index('<div class="space-y-3">'))
+        self.assertLess(
+            wrapper,
+            html.index('data-props-id="detail-sidebar-collection-props"'),
+        )
         self.assertContains(response, "2/2")
 
     @patch("app.providers.services.get_media_metadata")

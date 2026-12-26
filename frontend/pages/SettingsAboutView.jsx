@@ -34,7 +34,6 @@ export function SettingsAboutView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
@@ -46,7 +45,7 @@ export function SettingsAboutView({
     {banner ? <ReleaseUpdateBanner {...banner} palette={palette} labels={labels} /> : null}
     <AboutOverviewCard {...overview} palette={palette} labels={presentation.overview?.labels || labels} icons={presentation.overview?.icons || icons} />
     <WhatsNewCard {...whatsNew} palette={palette} labels={presentation.whatsNew?.labels || labels} icons={presentation.whatsNew?.icons || icons} />
-    <InstallCard {...install} palette={palette} buttonPalette={buttonPalette} labels={presentation.install?.labels || labels} icons={presentation.install?.icons || icons} />
+    <InstallCard {...install} palette={palette} labels={presentation.install?.labels || labels} icons={presentation.install?.icons || icons} />
     <ProjectResourcesCard {...resources} palette={palette} labels={presentation.resources?.labels || labels} icons={presentation.resources?.icons || icons} />
     <DeveloperSpecsCard {...specs} palette={palette} labels={presentation.specs?.labels || labels} icons={presentation.specs?.icons || icons} />
     <AttributionsCard {...attributions} palette={palette} labels={presentation.attributions?.labels || labels} icons={presentation.attributions?.icons || icons} />

@@ -1,4 +1,7 @@
 import { Modal, ModalCloseButton } from '../Modal';
+import { IconButton } from '../IconButton';
+import { actionIcons } from '../actionIcons';
+import { infoIconSize } from '../infoIconSize';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -6,9 +9,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 const FALLBACK_PALETTE = {
   triggerBackground: 'transparent',
   triggerHoverBackground: 'rgba(161, 161, 170, 0.16)',
-  triggerBorder: 'transparent',
   triggerText: '#a1a1aa',
-  triggerSize: 20,
   bubbleBackground: '#3f3f46',
   bubbleBorder: '#3f3f46',
   bubbleText: '#fafafa',
@@ -23,6 +24,9 @@ const FALLBACK_PALETTE = {
 const PLACEMENTS = new Set(['top', 'bottom', 'left', 'right']);
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 8;
+// The smallest web target. The hit slop brings native to 48.
+const TARGET = 24;
+const HIT_SLOP = 12;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -32,8 +36,8 @@ function clamp(value, min, max) {
  * Accessible help trigger with a native popover bubble.
  *
  * The legacy contract is `Tooltip({ label, text })`. Callers may also control
- * visibility with `open`/`onOpenChange`, choose a `placement`, supply a palette,
- * or replace the trigger glyph with `trigger`/`children`.
+ * visibility with `open`/`onOpenChange`, choose a `placement` or supply a palette.
+ * `textSize` is the font size of the text beside the trigger.
  */
 export function Tooltip({
   label,
@@ -42,8 +46,7 @@ export function Tooltip({
   onOpenChange,
   placement = 'top',
   palette,
-  trigger,
-  children,
+  textSize = 16,
   closeLabel = 'Close',
 }) {
   const viewport = useWindowDimensions();
@@ -54,13 +57,12 @@ export function Tooltip({
   const isControlled = open !== undefined;
   const visible = isControlled ? Boolean(open) : internalOpen;
   const colors = { ...FALLBACK_PALETTE, ...(palette || {}) };
-  // The circle and letter follow the theme's text colour: the fixed gray vanished on light.
+  // The icon follows the theme's text colour: the fixed gray vanished on light.
   if (palette?.textSecondary && !palette.triggerText) colors.triggerText = palette.textSecondary;
-  if (palette?.textSecondary && !palette.triggerBorder) colors.triggerBorder = palette.textSecondary;
   const fontSize = colors.fontSize ?? 12;
   const side = PLACEMENTS.has(placement) ? placement : 'top';
   const content = text ?? label ?? '';
-  const customTrigger = trigger ?? children;
+  const iconSize = infoIconSize(textSize);
 
   function changeOpen(next) {
     if (!isControlled) {
@@ -132,39 +134,13 @@ export function Tooltip({
   left = clamp(left, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewport.width - bubbleWidth - VIEWPORT_MARGIN));
   top = clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewport.height - height - VIEWPORT_MARGIN));
 
-  const renderedTrigger = typeof customTrigger === 'function'
-    ? customTrigger({ open: visible, onOpenChange: changeOpen, toggle: () => changeOpen(!visible) })
-    : customTrigger;
-  const triggerContent = customTrigger
-    ? typeof renderedTrigger === 'string'
-      ? <Text style={{ color: colors.triggerText }}>{renderedTrigger}</Text>
-      : renderedTrigger
-    : <View accessible={false} importantForAccessibility="no-hide-descendants"
-      style={[styles.glyph, {
-        width: colors.triggerSize,
-        height: colors.triggerSize,
-        borderRadius: colors.triggerSize / 2,
-        borderColor: colors.triggerBorder,
-      }]}>
-      <Text style={[styles.glyphText, { color: colors.triggerText, fontSize }]}>i</Text>
-    </View>;
-
-  return <View style={styles.root}>
-    <Pressable
-      ref={triggerRef}
-      accessibilityRole="button"
-      accessibilityLabel={label || (typeof content === 'string' ? content : undefined)}
-      accessibilityState={{ expanded: visible }}
-      hitSlop={6}
-      onPress={() => changeOpen(!visible)}
-      style={({ pressed, hovered, focused }) => [styles.trigger, {
-        width: customTrigger ? undefined : colors.triggerSize,
-        height: customTrigger ? undefined : colors.triggerSize,
-        borderRadius: colors.triggerSize / 2,
-        backgroundColor: pressed || hovered ? colors.triggerHoverBackground : colors.triggerBackground,
-      }, focused && colors.focusStyle]}>
-      {triggerContent}
-    </Pressable>
+  return <View ref={triggerRef} collapsable={false} style={styles.root}>
+    {/* The target is bigger than the icon, so the margin pulls it back in: the row is laid out around the icon. */}
+    <IconButton icon={actionIcons.info} iconSize={iconSize} size={TARGET} hitSlop={HIT_SLOP}
+      label={label || (typeof content === 'string' ? content : undefined)} expanded={visible}
+      palette={{ text: colors.triggerText, surface: colors.triggerBackground,
+        surfaceHover: colors.triggerHoverBackground, focusStyle: colors.focusStyle }}
+      style={{ margin: (iconSize - TARGET) / 2 }} onPress={() => changeOpen(!visible)} />
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.overlay} pointerEvents="box-none" accessibilityViewIsModal>
         <Pressable accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
@@ -201,10 +177,8 @@ export function Tooltip({
 }
 
 const styles = StyleSheet.create({
-  root: { alignSelf: 'flex-start' },
-  trigger: { alignItems: 'center', justifyContent: 'center' },
-  glyph: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  glyphText: { fontWeight: '700' },
+  // Centred on the text beside it, also in a row that lines its text up on the baseline.
+  root: { alignSelf: 'center' },
   overlay: { flex: 1 },
   bubble: {
     position: 'absolute',

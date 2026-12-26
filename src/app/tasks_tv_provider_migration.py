@@ -10,6 +10,7 @@ silently rewrite the library.
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from celery import shared_task
 
@@ -122,6 +123,7 @@ def move_user_tv_library_task(user_id: int):
     """
     from django.contrib.auth import get_user_model
 
+    from app.db_retry import run_retryable_db_operation
     from app.models import MediaTypes
     from app.providers.services import ProviderAPIError
     from app.services import library_migration, metadata_resolution
@@ -139,7 +141,12 @@ def move_user_tv_library_task(user_id: int):
     unresolved = []
     for item in list(library_migration.tv_items_to_move(user, target_source)):
         try:
-            library_migration.switch_tv_provider(user, item)
+            # A retry previews again: the writer it met may have changed the show.
+            run_retryable_db_operation(
+                partial(library_migration.switch_tv_provider, user, item),
+                operation_name="TV provider move",
+                retry_postgres_contention=True,
+            )
         except (LibraryMigrationError, ProviderAPIError) as error:
             unresolved.append(item.title)
             logger.warning("Left %r on its current provider: %s", item.title, error)

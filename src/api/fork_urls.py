@@ -18,9 +18,11 @@ from . import (
     fork_views_library_changes,
     fork_views_list_imports,
     fork_views_lists,
+    fork_views_live,
     fork_views_media_associations,
     fork_views_metadata,
     fork_views_music,
+    fork_views_netflix,
     fork_views_onboarding,
     fork_views_people,
     fork_views_playback,
@@ -30,6 +32,7 @@ from . import (
     fork_views_progress_page,
     fork_views_provider_connect,
     fork_views_providers,
+    fork_views_ratings,
     fork_views_scrobble,
     fork_views_search,
     fork_views_settings,
@@ -38,6 +41,7 @@ from . import (
     fork_views_tracking,
     fork_views_users,
     fork_views_video,
+    fork_views_watch_together,
     fork_views_watched_state,
 )
 
@@ -90,6 +94,11 @@ urlpatterns = [
     path("floppy/<str:kind>/<uuid:public_id>/unlink/", fork_views_identity.FloppyRelationshipView.as_view(),
          {"operation":"unlink"}, name="api_floppy_unlink"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/<str:play_type>/<int:play_id>/", fork_views_identity.FloppyPlayView.as_view(), name="api_floppy_play"),
+    path("watch-together/", fork_views_watch_together.WatchInvitationsView.as_view(), name="api_watch_together"),
+    path("watch-together/people/", fork_views_watch_together.WatchPeopleView.as_view(), name="api_watch_people"),
+    path("watch-together/entries/<str:entry_type>/<int:entry_id>/", fork_views_watch_together.WatchEntryView.as_view(), name="api_watch_entry"),
+    path("watch-together/people/<int:person_id>/always/", fork_views_watch_together.TrustedWatcherView.as_view(), name="api_watch_trusted"),
+    path("watch-together/<int:share_id>/", fork_views_watch_together.WatchInvitationView.as_view(), name="api_watch_invitation"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/", fork_views_identity.FloppyWatchView.as_view(), name="api_floppy_watch"),
 
     re_path(
@@ -395,6 +404,26 @@ urlpatterns = [
         name="api_history_entry",
     ),
     re_path(
+        r"^ratings/?$",
+        fork_views_ratings.RatingsView.as_view(),
+        name="api_ratings",
+    ),
+    re_path(
+        r"^ratings/coverage/?$",
+        fork_views_ratings.RatingCoverageView.as_view(),
+        name="api_ratings_coverage",
+    ),
+    re_path(
+        r"^ratings/references/?$",
+        fork_views_ratings.RatingReferencesView.as_view(),
+        name="api_ratings_references",
+    ),
+    re_path(
+        r"^ratings/agreement/?$",
+        fork_views_ratings.RatingAgreementView.as_view(),
+        name="api_ratings_agreement",
+    ),
+    re_path(
         r"^progress/?$",
         fork_views_progress_page.ProgressPageView.as_view(),
         name="api_progress_page",
@@ -508,6 +537,21 @@ urlpatterns = [
         r"^music/artists/(?P<artist_id>\d+)/albums/?$",
         fork_views_music.MusicArtistAlbumsView.as_view(),
         name="api_music_artist_albums",
+    ),
+    re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/candidates/?$",
+        fork_views_music.MusicArtistAlbumMergeCandidatesView.as_view(),
+        name="api_music_artist_album_merge_candidates",
+    ),
+    re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/preview/?$",
+        fork_views_music.MusicArtistAlbumMergePreviewView.as_view(),
+        name="api_music_artist_album_merge_preview",
+    ),
+    re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/?$",
+        fork_views_music.MusicArtistAlbumMergesView.as_view(),
+        name="api_music_artist_album_merges",
     ),
     re_path(
         r"^music/artists/(?P<artist_id>\d+)/sync-discography/?$",
@@ -695,6 +739,16 @@ urlpatterns = [
         name="api_podcast_episode_play_detail",
     ),
     re_path(
+        r"^lists/(?P<list_id>\d+)/cover/?$",
+        fork_views_lists.ListCoverView.as_view(),
+        name="api_list_cover",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/metadata-sync/?$",
+        fork_views_lists.ListMetadataSyncView.as_view(),
+        name="api_list_metadata_sync",
+    ),
+    re_path(
         r"^lists/(?P<list_id>\d+)/smart-rules/?$",
         fork_views_lists.ListSmartRulesView.as_view(),
         name="api_list_smart_rules",
@@ -820,6 +874,11 @@ urlpatterns = [
         name="api_recommendations",
     ),
     re_path(
+        r"^people/search/?$",
+        fork_views_people.PersonSearchView.as_view(),
+        name="api_people_search",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/?$",
         fork_views_people.PersonView.as_view(),
         name="api_person",
@@ -853,6 +912,11 @@ urlpatterns = [
         r"^studios/(?P<source>[^/]+)/(?P<studio_id>[^/]+)/?$",
         fork_views_people.StudioView.as_view(),
         name="api_studio",
+    ),
+    re_path(
+        r"^discover/anime-seasons/?$",
+        fork_views_discover.AnimeSeasonsView.as_view(),
+        name="api_discover_anime_seasons",
     ),
     re_path(
         r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
@@ -1146,6 +1210,46 @@ urlpatterns = [
         name="api_imports_activity",
     ),
     re_path(
+        r"^imports/netflix/pending/?$",
+        fork_views_netflix.NetflixPendingView.as_view(),
+        name="api_netflix_pending",
+    ),
+    re_path(
+        r"^imports/netflix/search/?$",
+        fork_views_netflix.NetflixSearchView.as_view(),
+        name="api_netflix_search",
+    ),
+    re_path(
+        r"^imports/netflix/preview/?$",
+        fork_views_netflix.NetflixPreviewView.as_view(),
+        name="api_netflix_preview",
+    ),
+    re_path(
+        r"^imports/netflix/apply/?$",
+        fork_views_netflix.NetflixApplyView.as_view(),
+        name="api_netflix_apply",
+    ),
+    re_path(
+        r"^imports/netflix/dismiss/?$",
+        fork_views_netflix.NetflixDismissView.as_view(),
+        name="api_netflix_dismiss",
+    ),
+    re_path(
+        r"^imports/netflix/restore/?$",
+        fork_views_netflix.NetflixRestoreView.as_view(),
+        name="api_netflix_restore",
+    ),
+    re_path(
+        r"^imports/netflix/history/?$",
+        fork_views_netflix.NetflixHistoryView.as_view(),
+        name="api_netflix_history",
+    ),
+    re_path(
+        r"^imports/netflix/rematch/?$",
+        fork_views_netflix.NetflixRematchView.as_view(),
+        name="api_netflix_rematch",
+    ),
+    re_path(
         r"^imports/(?P<service>[\w-]+)/?$",
         fork_views_integrations.ImportDispatchView.as_view(),
         name="api_import_dispatch",
@@ -1174,6 +1278,11 @@ urlpatterns = [
         r"^playback/now-playing/?$",
         fork_views_playback.NowPlayingView.as_view(),
         name="api_playback_now_playing",
+    ),
+    re_path(
+        r"^live/?$",
+        fork_views_live.LiveStampView.as_view(),
+        name="api_live_stamp",
     ),
     re_path(
         r"^playback/home-cards/?$",
@@ -1214,6 +1323,16 @@ urlpatterns = [
         r"^statistics/overview/?$",
         fork_views_statistics.StatisticsOverviewView.as_view(),
         name="api_statistics_overview",
+    ),
+    re_path(
+        r"^statistics/export/?$",
+        fork_views_statistics.StatisticsExportView.as_view(),
+        name="api_statistics_export",
+    ),
+    re_path(
+        r"^statistics/streak-rankings/?$",
+        fork_views_statistics.StatisticsStreakRankingsView.as_view(),
+        name="api_statistics_streak_rankings",
     ),
     re_path(
         r"^statistics/preferences/?$",

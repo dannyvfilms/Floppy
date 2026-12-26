@@ -12,30 +12,15 @@ import {
   submitNativeForm,
   formRequest,
 } from './transport.web';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  background: 'var(--color-surface)',
-  surface: 'var(--color-surface)',
-  page: 'var(--color-page-bg)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  link: 'var(--color-link)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  focus: 'var(--color-accent)',
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'link',
+  'accent', 'accentText', 'danger', 'success', 'warning', 'focus', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover', 'background:surface', 'page:background', 'accentStrong:accent',
+  'warningBadgeText:warning',
+], {
   radius: 'var(--theme-radius, .5rem)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
   fontFamily: 'inherit',
   interactiveStyle: {
     cursor: 'pointer', textDecorationLine: 'none',
@@ -51,8 +36,7 @@ const palette = {
   warningBackground: 'rgba(245, 158, 11, .1)',
   warningBadgeBorder: 'rgba(245, 158, 11, .4)',
   warningBadgeBackground: 'rgba(245, 158, 11, .2)',
-  warningBadgeText: 'var(--color-warning-text)',
-};
+});
 
 function draftFromFallback(host, model) {
   // Preserve edits made to the fallback while the lazy module was loading.
@@ -131,11 +115,10 @@ export function mountProvider(host, model) {
     onOpenUrl={navigate}
     onNavigate={navigate}
     slots={{
-      connection: ({ palette: slotPalette, buttonPalette }) => <ProviderSettingsView
+      connection: ({ palette: slotPalette }) => <ProviderSettingsView
         model={{ ...model, credentials, account, labels: model.labels }}
         tab="connection"
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onSave={saveCredentials}
         onClear={clearCredentials}
         onOpenLink={onOpenLink}
@@ -147,28 +130,25 @@ export function mountProvider(host, model) {
         onCopy={copyText}
         labels={model.credentials?.labels}
       />,
-      activity: ({ palette: slotPalette, buttonPalette }) => <ProviderActivityView
+      activity: ({ palette: slotPalette }) => <ProviderActivityView
         model={{ labels: model.labels, csrf, next: returnTo }}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onFetch={fetchActivity}
         onCopy={copyText}
         onConfirm={confirmAction}
         onSubmit={submitNativeForm}
         t={t}
       />,
-      sync: model.send ? ({ palette: slotPalette, buttonPalette }) => <ProviderSendView
+      sync: model.send ? ({ palette: slotPalette }) => <ProviderSendView
         send={model.send}
         // A crashed server answers with a web page; say the standard line, not the parser error.
         request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
           .catch(() => { throw new Error(model.send.labels.failed); })}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
       /> : null,
-      metadata: ({ palette: slotPalette, buttonPalette }) => <ProviderMetadataView
+      metadata: ({ palette: slotPalette }) => <ProviderMetadataView
         model={model}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onLoadFieldPreferences={() => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'GET', csrf })}
         onSaveFieldPreferences={values => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'PATCH', csrf, values })}
         onSaveProxy={saveProxy}

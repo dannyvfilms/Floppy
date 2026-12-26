@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { textRoles } from './textRoles';
-import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
-import { InterestSection, RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
-import { TrendBars } from './StatisticsActivity';
+import { actionIcons } from './actionIcons';
+import { BreakdownRow, GroupHeading, BreakdownCard, RowGroup, GroupedRow } from './GroupedRows';
+import { InterestSection, interestModeKeys, RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
+import { Insight, TrendBars } from './StatisticsActivity';
 import {
   activityInsight,
+  dailyActivityMetric,
+  formatDailyMinutes,
   formatRating,
   ratingInsight,
   statusInsight,
@@ -51,60 +54,113 @@ function Card({ rows, palette, variant, ...card }) {
   </BreakdownCard>;
 }
 
-function Activity({ insights, selected, summary, rangeDays, palette, variant }) {
+// The daily mix drawn like Rating Distribution: a readout, then one column per
+// media type in its own color with its time and share written under it.
+function ActivityComposition({ model, palette }) {
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [model.daily, model.mix.length]);
+  const color = palette.light ? '#3546a3' : palette.link;
+  const [leader] = model.mix;
+  const picked = model.mix[active ?? 0];
+  const days = count(model.rangeDays, 'day', 'days');
+  const sentence = !picked ? 'Nothing logged in this period.'
+    : model.mix.length === 1 ? `${picked.label} only: ${picked.tracked} over ${days}.`
+      : active === null ? `${leader.label} leads with ${leader.daily} a day.`
+        : `${picked.label}: ${picked.daily} a day, ${picked.share} of your time.`;
+  return <View testID="stats-activity-composition" style={styles.section}>
+    <StatisticsSectionHeading title="Daily Mix" subtitle={`Average over ${days}, quiet days included.`}
+      icon="pulse" tint={color} palette={palette} />
+    <Insight large testID="stats-insight-value" headline={`${model.daily} a day`} sentence={sentence}
+      color={color} palette={palette} />
+    {model.mix.length > 1 ? <TrendBars solid hoverOnMove color={color} palette={palette} leader={0}
+      active={active} onPick={setActive} minSlotWidth={68} labelWidth={68} testID="stats-activity-mix-bar"
+      bars={model.mix.map(type => ({
+        name: type.kind, short: type.label, value: type.minutes, color: type.color,
+        lines: [type.daily, type.share],
+        accessibilityLabel: `${type.label}: ${type.daily} per day, ${type.share} of tracked time`,
+      }))} /> : null}
+  </View>;
+}
+
+// Supporting figures as one grouped card: too many to read as tiles (C-STATS).
+function Figures({ figures, palette, variant }) {
+  if (!figures.length) return null;
+  return <View style={styles.section}>
+    <StatisticsSectionHeading title="Habits" subtitle="How you spend that time." icon="layers"
+      tint={palette.link} palette={palette} />
+    <RowGroup testID="stats-activity-figures" palette={palette} variant={variant}>
+      {figures.map(figure => <GroupedRow key={figure.key} icon={actionIcons[figure.icon]} label={figure.label}
+        value={figure.value} palette={palette} />)}
+    </RowGroup>
+  </View>;
+}
+
+function Years({ years, palette }) {
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [years.rows.length]);
+  const color = palette.light ? '#3546a3' : palette.link;
+  const rows = [...years.rows].reverse();
+  const unit = years.columns[0].toLowerCase();
+  const bars = rows.map(row => ({
+    name: row.label, short: row.label, value: row.counts[0],
+    lines: [row.values[0], ...(years.columns[1] ? [`${row.values[1]} finished`] : [])],
+    accessibilityLabel: `${row.label}: ${row.values.map((value, index) => `${value} ${years.columns[index].toLowerCase()}`).join(', ')}`,
+  }));
+  return <View style={styles.section}>
+    <StatisticsSectionHeading title="By Year" subtitle={`${years.columns[0]} in each calendar year.`}
+      icon="calendar" tint={color} palette={palette} />
+    <TrendBars bars={bars} color={color} palette={palette} leader={bars.length - 1} active={active} onPick={setActive}
+      hoverOnMove minSlotWidth={72} labelWidth={72} testID="stats-activity-year-bar" />
+    <Text style={[textRoles.meta, { color: palette.textMuted }]}>
+      {bars[active ?? bars.length - 1].lines[0]} {unit} in {bars[active ?? bars.length - 1].name}.
+    </Text>
+  </View>;
+}
+
+function Activity({ model: source, palette, variant, Menu, detail, onDetail, onSelectHighlight }) {
+  const [mode, setMode] = useState('genres');
+  const selected = source.mediaTypes?.selected || [];
+  const insights = source.insights;
+  const summary = source.summary || {};
+  const rangeDays = source.rangeDays;
   const model = activityInsight(insights, selected, { totalMinutes: summary.totalMinutes, rangeDays });
-  const shared = { palette, variant };
-  const typed = (values, columns) => values.map((entry, index) => columns[index] === 'Hours'
-    ? entry : `${entry} ${columns[index].toLowerCase()}`);
-  const monthly = model.rows.find(row => row.key === 'per_month') || model.rows[0];
-  const finished = model.reading.filter(row => row.finished);
-  const years = model.years;
-  return <>
-    {monthly ? <Section title="Consumption Rates" {...shared}>
-      <Card {...shared} label="rates and media types"
-        title={`${typed(monthly.values, model.columns)[0]} ${monthly.label.replace('Per', 'a')}`}
-        meta={typed(monthly.values, model.columns)[1]}
-        segments={model.mix.map(type => ({ key: type.kind, value: type.minutes, color: type.color }))}
-        caption={`${model.total} tracked`}
-        rows={[
-          ...model.rows.map(row => ({ key: row.key, label: row.label, value: typed(row.values, model.columns).join(' · ') })),
-          { key: 'media-types', divider: true },
-          ...model.mix.map(type => ({ key: type.kind, label: type.label, value: type.time, swatch: type.color })),
-        ]} />
-    </Section> : null}
-    {years ? <Section title="By Year" {...shared}>
-      <Card {...shared} label="years"
-        title={`${years.rows[0].values[0]} ${years.columns[0].toLowerCase()} in ${years.rows[0].label}`}
-        segments={[...years.rows].reverse().map((row, index) => ({ key: row.key,
-          value: Number(String(row.values[0]).replace(/\D/g, '')) || 0, color: SWATCHES[index % SWATCHES.length] }))}
-        caption={count(years.rows.length, 'year', 'years')}
-        rows={years.rows.map((row, index) => ({ key: row.key, label: row.label,
-          swatch: SWATCHES[(years.rows.length - 1 - index) % SWATCHES.length],
-          value: row.values.map((entry, column) => `${entry} ${years.columns[column].toLowerCase()}`).join(' · ') }))} />
-    </Section> : null}
-    {model.habits.length ? <Section title="Activity Habits" {...shared}>
-      <Card {...shared} label="habits"
-        title={model.activeDays ? count(model.activeDays, 'active day', 'active days') : model.habits[0].value}
-        meta={model.activeShare === null ? null : `${model.activeShare}%`}
-        segments={model.activeShare === null ? null : [{ key: 'active', value: 1, color: SWATCHES[2] }]}
-        fill={model.activeShare ?? 0}
-        caption={model.activeDay ? `${model.activeDay} on an active day` : model.habits[0].label}
-        rows={model.habits} />
-    </Section> : null}
-    {model.reading.length ? <Section title="Reading" {...shared}>
-      <Card {...shared} label="reading"
-        title={finished.length ? `${sum(finished.map(row => row.finished)).toLocaleString()} finished` : model.reading[0].value}
-        segments={finished.length ? finished.map(row => ({ key: row.key, value: row.finished, color: row.color })) : null}
-        caption={finished.length ? null : model.reading[0].label}
-        rows={model.reading.map(row => ({ key: row.key, label: row.label, value: row.value, swatch: row.color }))} />
-    </Section> : null}
-    {model.longest.length ? <Section title="Longest Podcast Episodes" {...shared}>
-      <Card {...shared} label="episodes" title={model.longest[0].duration} caption={model.longest[0].title}
-        segments={null}
-        rows={model.longest.map((row, index) => ({ key: `${index}:${row.title}`,
-          label: [row.title, row.show].filter(Boolean).join(' · '), value: row.duration }))} />
-    </Section> : null}
-  </>;
+  const kinds = (source.rankings?.available || []).filter(kind => !selected.length || selected.includes(kind));
+  const hasInterests = interestModeKeys(source.rankings, kinds, false).length > 0;
+  const metric = row => dailyActivityMetric(row, rangeDays, summary.totalMinutes, insights?.durationFormat);
+  const single = selected.length === 1;
+  if (detail) return <View testID="stats-activity-detail" style={styles.body}>
+    <Insight large testID="stats-insight-value" headline={`${metric(detail).metricLabel} a day`}
+      sentence={`${metric(detail).dailyShare} of your tracked time.`}
+      color={palette.light ? '#3546a3' : palette.link} palette={palette} />
+    <View>
+      <StatisticsSectionHeading title="Contributing Content" subtitle="Average daily contribution to this interest."
+        icon="layers" tint={palette.link} palette={palette} />
+      <RankedRows rows={detail.rows.map(metric)} palette={palette} narrow limit={false}
+        testID="stats-activity-contributors" canOpen={row => Boolean(row.href)} onSelect={onSelectHighlight}
+        supportingText={row => `${row.dailyShare} of tracked time`} />
+    </View>
+    {detail.count > detail.rows.length ? <Text style={[textRoles.meta, { color: palette.textMuted }]}>
+      Showing {detail.rows.length.toLocaleString()} of {detail.count.toLocaleString()} contributing titles.
+    </Text> : null}
+  </View>;
+  return <View style={styles.body}>
+    <ActivityComposition model={model} palette={palette} />
+    {hasInterests ? <InterestSection data={source.rankings} kinds={kinds} mode={mode} onMode={setMode}
+      palette={palette} Menu={Menu} narrow denominator={summary.totalMinutes} dailyDays={rangeDays || 0}
+      durationFormat={insights?.durationFormat} onSelect={onDetail} /> :
+      <Text style={[textRoles.secondary, { color: palette.textMuted }]}>No interest data in this period.</Text>}
+    <Figures figures={model.figures} palette={palette} variant={variant} />
+    {model.years ? <Years years={model.years} palette={palette} /> : null}
+    {single && selected[0] === 'podcast' && model.longest.length ? <View style={styles.section}>
+      <StatisticsSectionHeading title="Longest Episodes" subtitle="Your longest podcast listens."
+        icon="trophy" tint={palette.ratingStar} palette={palette} />
+      <RankedRows narrow limit={false} palette={palette} testID="stats-activity-longest" canOpen={() => false}
+        supportingText={() => ''} rows={model.longest.map((row, index) => ({
+          key: `${index}:${row.title}`, title: row.title, kind: 'podcast', typeLabel: row.show || 'Podcast',
+          metricLabel: row.duration, metricWide: true,
+        }))} />
+    </View> : null}
+  </View>;
 }
 
 function Rating({ model, palette, Menu, detail, onDetail, onSelectHighlight }) {
@@ -200,7 +256,7 @@ function prettyRange(start, end) {
 
 // One supporting fact (S-METRIC-DETAIL): a meta label above a tabular value, with an optional
 // meta line for the dates that belong to it. Label, value and detail never share a text run.
-function StreakFact({ label, value, detail, palette, testID }) {
+function Fact({ label, value, detail, palette, testID }) {
   return <View testID={testID} style={styles.fact}>
     <Text style={[textRoles.meta, { color: palette.textMuted }]}>{label}</Text>
     <Text style={[textRoles.cardTitle, styles.figures, { color: palette.text }]}>{value}</Text>
@@ -228,12 +284,12 @@ function StreakHeadline({ streak, palette }) {
       {currentDates ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>{currentDates}</Text> : null}
     </View>
     <View style={[styles.streakFacts, { borderTopColor: palette.border }]}>
-      <StreakFact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
+      <Fact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
         detail={longestDates} palette={palette} />
       {hasMeta ? <View testID="stats-insight-streak-meta" style={styles.streakFactRow}>
-        {streak.activeDays ? <StreakFact label="Active days" value={Number(streak.activeDays).toLocaleString()}
+        {streak.activeDays ? <Fact label="Active days" value={Number(streak.activeDays).toLocaleString()}
           palette={palette} /> : null}
-        {streak.latest ? <StreakFact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
+        {streak.latest ? <Fact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
       </View> : null}
     </View>
   </View>;
@@ -340,6 +396,7 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
     ? grouping : type.grouping;
   const groupingOption = type.groupings.find(group => group.id === activeGrouping);
   const rows = type.rankings?.[activeGrouping] || [];
+  const loading = type.rankingsDeferred && !rows.length;
   const sorted = [...rows].sort(streakSortKey(sort));
   const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
   const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue, { grouped: true }));
@@ -367,14 +424,14 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
         icon="flame" tint={palette.streak} palette={palette} menu={rankMenu}
         secondaryMenu={groupMenu} secondaryLabel="Group by" />
       <View testID="stats-streak-rankings">
-        <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
+        {loading ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>Loading…</Text> : <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
           onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
-          supportingText={row => streakRowSubtitle(row, sort)} />
+          supportingText={row => streakRowSubtitle(row, sort)} />}
       </View>
     </View>
     {sorted.length > visible ? <View testID="stats-streak-load-more">
       <Button label={`Show more (${sorted.length - visible})`} accessibilityLabel="Show more ranked titles"
-        size="sm" tone="surface" palette={palette} onPress={() => setVisible(value => value + 20)} />
+        size="sm" tone="surface" onPress={() => setVisible(value => value + 20)} />
     </View> : null}
   </>;
 }
@@ -383,6 +440,13 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
 function Streak({ insights, selected, summary, palette, variant, onSelectHighlight, Menu, kind, onKind }) {
   const insight = streakInsight(insights, selected, summary);
   const activeType = kind ? insight.types.find(type => type.kind === kind) : null;
+  // A type's ranked rows are read when its drill-down opens; Expo and the
+  // JSON model send them whole and have no loader.
+  const requestRankings = insights?.requestStreakRankings;
+  const waiting = Boolean(activeType?.rankingsDeferred);
+  useEffect(() => {
+    if (waiting) requestRankings?.(kind);
+  }, [waiting, kind, requestRankings]);
   return <View testID="stats-insight-streak" style={styles.body}>
     {activeType ? <StreakDrilldown key={activeType.kind} type={activeType} palette={palette}
       onSelectHighlight={onSelectHighlight} Menu={Menu} />
@@ -391,13 +455,19 @@ function Streak({ insights, selected, summary, palette, variant, onSelectHighlig
   </View>;
 }
 
-const BODIES = { activity: Activity, status: Status };
+const BODIES = { status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind, ratingDetail, onRatingDetail }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind, interestDetail, onInterestDetail }) {
+  if (kind === 'activity') {
+    return <View testID="stats-insight-activity" style={styles.body}>
+      <Activity model={model} palette={palette} variant={variant} Menu={Menu} detail={interestDetail}
+        onDetail={onInterestDetail} onSelectHighlight={onSelectHighlight} />
+    </View>;
+  }
   if (kind === 'rating') {
-    return <Rating model={model} palette={palette} Menu={Menu} detail={ratingDetail}
-      onDetail={onRatingDetail} onSelectHighlight={onSelectHighlight} />;
+    return <Rating model={model} palette={palette} Menu={Menu} detail={interestDetail}
+      onDetail={onInterestDetail} onSelectHighlight={onSelectHighlight} />;
   }
   if (kind === 'streak') {
     return <Streak insights={model.insights} selected={model.mediaTypes?.selected || []}

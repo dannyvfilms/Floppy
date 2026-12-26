@@ -1,7 +1,9 @@
 // Test-only stand-in for react-native: host components render plain elements so
 // shared components can be rendered with react-dom in node tests.
 import React from 'react';
-const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel, accessibilityLiveRegion }, ref) {
+const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel, accessibilityLiveRegion, onPressIn, onPressOut }, ref) {
+  // Named buttons expose their latest handlers so a test can press and hold them.
+  if (tag === 'button' && accessibilityLabel) (globalThis.__pressables ||= {})[accessibilityLabel] = { onPress, onPressIn, onPressOut };
   return React.createElement(tag, { ref, 'data-testid': testID, 'aria-label': accessibilityLabel, 'aria-live': accessibilityLiveRegion }, typeof children === 'function' ? children({ pressed: false }) : children);
 });
 export const View = host('div');
@@ -25,6 +27,7 @@ export const PanResponder = { create: () => ({ panHandlers: {} }) };
 export const AccessibilityInfo = { announceForAccessibility() {}, isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
 export const Animated = { View: host('div'), Value: class { constructor(v) { this.v = v; } setValue() {} }, timing: () => ({ start() {} }) };
 export function useWindowDimensions() { return { width: 1200, height: 800, scale: 2, fontScale: 1 }; }
+export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };
 export const PixelRatio = { get: () => 2 };
 export const Linking = { openURL() {} };
 export const I18nManager = { isRTL: false };

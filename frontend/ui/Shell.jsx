@@ -9,26 +9,19 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
 // The application and public shells share one top bar contract. Browser
 // adapters supply navigation values, theme colours and link attributes; this
 // file only lays out the bar and the mobile navigation overlay.
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  sidebar: '#212529',
-  surface: '#2a2f35',
-  surfaceMuted: '#343a40',
-  border: '#343a40',
-  accent: '#4a9eff',
-  accentStrong: '#4f46e5',
-  link: '#818cf8',
-  overlay: 'rgba(0, 0, 0, 0.5)',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'sidebar', 'surface', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'link', 'overlay',
+], {
   focusStyle: {},
   radius: 6,
-};
+});
 
 const defaultLabels = {
   menu: 'Toggle navigation menu',

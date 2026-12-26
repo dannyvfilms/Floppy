@@ -100,7 +100,7 @@ def _get_separate_media_list(
 
     if search:
         queryset = queryset.filter(
-            models.Q(item__title__icontains=search)
+            models.Q(item__title__folded__contains=search)
             | models.Q(item__media_id__icontains=search),
         )
 

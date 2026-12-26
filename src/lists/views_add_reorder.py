@@ -24,6 +24,7 @@ from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes
 from app.providers import services
 from integrations.imports.helpers import find_item_across_buckets
+from lists.editor import item_preview_props
 from lists.models import (
     CustomList,
     CustomListItem,
@@ -36,6 +37,7 @@ from lists.views_helpers import (
     _maybe_backfill_episode_title,
     add_list_item_once,
     list_metadata_language,
+    next_search_page,
 )
 
 logger = logging.getLogger(__name__)
@@ -185,6 +187,9 @@ def add_list_item_search(request, list_id):
             "already_in_list": already_in_list,
             "next_url": next_url,
         }
+        context["preview_props"] = item_preview_props(
+            request, media_metadata, context
+        )
         return render(request, "lists/components/add_item_preview_modal.html", context)
 
     query = request.GET.get("q", "").strip()
@@ -196,6 +201,7 @@ def add_list_item_search(request, list_id):
         page = int(request.GET.get("page", 1))
     except (TypeError, ValueError):
         page = 1
+    page = max(page, 1)
 
     if not query or len(query) < MIN_SEARCH_QUERY_LENGTH:
         return render(
@@ -230,8 +236,6 @@ def add_list_item_search(request, list_id):
             "custom_list": custom_list,
             "query": query,
             "media_type": media_type,
-            "page": page,
-            "total_pages": 1,
             "error": "Search is temporarily unavailable. Please try again.",
         }
         return render(
@@ -257,8 +261,7 @@ def add_list_item_search(request, list_id):
         "custom_list": custom_list,
         "query": query,
         "media_type": media_type,
-        "page": page,
-        "total_pages": total_pages,
+        **next_search_page(request, query, media_type, page, total_pages),
     }
 
     return render(request, "lists/components/add_item_search_results.html", context)

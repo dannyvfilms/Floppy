@@ -8,7 +8,7 @@
     {% icon 'music' is_active=False extra_classes="w-5 h-5 text-gray-600" %}
   </div>
 {% endif %}
-<button class="w-10 h-10 bg-indigo-600 hover:bg-indigo-500 text-white rounded-md transition-colors items-center justify-center hidden cursor-pointer parent-hover-tap:flex"
+<button class="w-10 h-10 bg-indigo-600 hover:bg-indigo-500 text-white ui-corner transition-colors items-center justify-center hidden cursor-pointer parent-hover-tap:flex"
         hx-get="{% url 'album_track_modal' media.album.id %}"
         hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"}'
         hx-target="#album-track-modal-{{ media.album.id }}"

@@ -1,25 +1,22 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
-import { Button } from './Button';
+import { Icon } from './Icon';
 
-// The leading action of a sheet that has been navigated into (C-SHEET-NAV): a quiet text button
-// with a chevron, named after the screen it returns to. Presenters render it in the header's
-// leading slot, never a sheet body, so Back and Close can never share a row or a meaning. Its
-// palette's ghost tokens make it borderless and link-coloured on every platform, and the wrapper
-// gives the small button the 44 pt row a header action needs (HIG: Toolbars, Layout).
-export function SheetBackButton({ label, onPress, palette }) {
-  const tint = palette.link || palette.text;
+// The leading action of a sheet that has been navigated into (C-SHEET-NAV): a chevron alone, so
+// a long parent title never crowds the header (HIG: Toolbars, "Prefer the standard symbols").
+// `Control` is the presenter's own Close control, so Back and Close look like a pair on every
+// platform. The parent's title stays in the accessible name. The slot keeps the 44 pt row.
+export function SheetBackButton({ label, onPress, color, Control }) {
   return <View style={styles.slot}>
-    <Button label={label} icon={actionIcons.chevronLeft} accessibilityLabel={`Back to ${label}`}
-      size="sm" tone="ghost" onPress={onPress}
-      palette={{ ...palette, ghost: {
-        background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-        text: tint, border: 'transparent',
-      } }} />
+    <Control accessibilityRole="button" accessibilityLabel={`Back to ${label}`} onPress={onPress} color={color}
+      style={styles.control}>
+      <Icon spec={actionIcons.chevronLeft} color={color} size={22} />
+    </Control>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  slot: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  slot: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  control: { padding: 4 },
 });

@@ -37,7 +37,6 @@ export function AuthView({
   footer = null,
   labels = {},
   palette = {},
-  buttonPalette = {},
   entrance = {},
   heading = true,
 }) {
@@ -48,8 +47,7 @@ export function AuthView({
       <Text style={[styles.copy, { color: palette.textMuted || '#a1a1aa' }]}>{copy || defaults.copy}</Text>
     </View> : null}
     {notice}
-    <AuthEntrance mode={mode} labels={labels} palette={palette}
-      buttonPalette={buttonPalette} {...entrance} />
+    <AuthEntrance mode={mode} labels={labels} palette={palette} {...entrance} />
     {footer}
   </View>;
 }
@@ -67,20 +65,19 @@ export function AccountSecurityView({
   notices = null,
   actions = null,
   palette = {},
-  buttonPalette = {},
 }) {
   return <View style={styles.cards}>
     {notices}
     {actions}
-    <ProfileCard {...profile} palette={palette} buttonPalette={buttonPalette} />
-    <AccountTypeCard {...accountType} palette={palette} buttonPalette={buttonPalette} />
-    <PasswordCard {...password} palette={palette} buttonPalette={buttonPalette} />
-    <AuthenticatorCard {...authenticator} palette={palette} buttonPalette={buttonPalette}>
-      {palette.pageCards ? <RecoveryCodesCard {...recovery} embedded palette={palette} buttonPalette={buttonPalette} /> : null}
+    <ProfileCard {...profile} palette={palette} />
+    <AccountTypeCard {...accountType} palette={palette} />
+    <PasswordCard {...password} palette={palette} />
+    <AuthenticatorCard {...authenticator} palette={palette}>
+      {palette.pageCards ? <RecoveryCodesCard {...recovery} embedded palette={palette} /> : null}
     </AuthenticatorCard>
-    {!palette.pageCards ? <RecoveryCodesCard {...recovery} palette={palette} buttonPalette={buttonPalette} /> : null}
-    {connections.visible !== false ? <ConnectionsCard {...connections} palette={palette} buttonPalette={buttonPalette} /> : null}
-    <DeleteAccountCard {...deletion} palette={palette} buttonPalette={buttonPalette} />
+    {!palette.pageCards ? <RecoveryCodesCard {...recovery} palette={palette} /> : null}
+    {connections.visible !== false ? <ConnectionsCard {...connections} palette={palette} /> : null}
+    <DeleteAccountCard {...deletion} palette={palette} />
   </View>;
 }
 

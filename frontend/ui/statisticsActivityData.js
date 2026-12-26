@@ -41,6 +41,40 @@ function mergeRhythm(models) {
   };
 }
 
+// The server sends a heat map as its first day, week count and the days that
+// had activity, as day-number and count pairs (_compact_heatmap_weeks); this rebuilds the weeks the charts
+// draw. A heat map that already has weeks, as Expo builds, passes through.
+const expandedHeatmaps = new WeakMap();
+export function expandHeatmap(heatmap) {
+  if (!heatmap || heatmap.weeks || !heatmap.firstDay) return heatmap;
+  if (expandedHeatmaps.has(heatmap)) return expandedHeatmaps.get(heatmap);
+  const [year, month, day] = heatmap.firstDay.split('-').map(Number);
+  const counts = new Map();
+  for (let at = 0; at + 1 < (heatmap.counts || []).length; at += 2) counts.set(heatmap.counts[at], heatmap.counts[at + 1]);
+  const last = heatmap.lastDay || '';
+  const weeks = Array.from({ length: heatmap.weekCount || 0 }, (_week, weekIndex) => ({
+    days: Array.from({ length: 7 }, (_day, dayIndex) => {
+      const offset = weekIndex * 7 + dayIndex;
+      const key = new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
+      const future = !last || key > last;
+      const count = future ? 0 : number(counts.get(offset));
+      const level = count <= 0 ? 0 : HEAT_THRESHOLDS.findIndex(limit => count <= limit);
+      return { key, count, level: level === -1 ? 4 : level, future };
+    }),
+  }));
+  const { firstDay, weekCount, lastDay, counts: _counts, ...labels } = heatmap;
+  const model = { ...labels, weeks };
+  expandedHeatmaps.set(heatmap, model);
+  return model;
+}
+
+const expandedCharts = new WeakMap();
+function withHeatmap(chart) {
+  if (!chart?.heatmap || chart.heatmap.weeks) return chart;
+  if (!expandedCharts.has(chart)) expandedCharts.set(chart, { ...chart, heatmap: expandHeatmap(chart.heatmap) });
+  return expandedCharts.get(chart);
+}
+
 function mergeHeatmap(models, fallback) {
   const base = fallback || models[0] || {};
   return {
@@ -60,13 +94,13 @@ function mergeHeatmap(models, fallback) {
 // them, one is that type's own, several are added together.
 export function selectActivityCharts(activity, selectedTypes = []) {
   const types = activity?.types || {};
-  const chosen = selectedTypes.map(type => types[type]).filter(Boolean);
-  if (!chosen.length) return activity?.all || {};
+  const chosen = selectedTypes.map(type => withHeatmap(types[type])).filter(Boolean);
+  if (!chosen.length) return withHeatmap(activity?.all) || {};
   if (chosen.length === 1) return chosen[0];
   const pick = key => chosen.map(model => model?.[key]);
   return {
     rhythm: mergeRhythm(pick('rhythm')),
-    heatmap: mergeHeatmap(pick('heatmap'), activity?.all?.heatmap),
+    heatmap: mergeHeatmap(pick('heatmap'), expandHeatmap(activity?.all?.heatmap)),
     hoursByMonth: mergeSeries(pick('hoursByMonth')),
     hoursByWeekday: mergeSeries(pick('hoursByWeekday')),
     hoursByTimeOfDay: mergeSeries(pick('hoursByTimeOfDay')),

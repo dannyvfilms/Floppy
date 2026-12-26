@@ -1,6 +1,7 @@
 import React, { useContext, useEffect } from 'react';
 import { ShellLayoutContext } from '../surfaces/shellContext';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ShellBackContext } from '../../../frontend/ui/PageBack';
 import { Title } from '../../../frontend/ui/Title';
 import { palette, spacing } from '../theme';
 
@@ -28,9 +29,11 @@ export function Screen({ title, subtitle, children, scroll = true, onBack, chrom
     keyboardShouldPersistTaps: 'handled',
     ...(report ? { onScroll: handleScroll, scrollEventThrottle: 48 } : null),
   };
+  // The Duo's rail already shows Back, so the header does not repeat it (L-NAV.2).
+  const showBack = Boolean(onBack && !useContext(ShellBackContext)?.shown);
   const headerInside = Boolean(topInset && scroll && !renderScroll);
-  const header = chrome && (title || subtitle || onBack) ? <View style={[styles.header, headerInside && styles.headerInside]}>
-    {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+  const header = chrome && (title || subtitle || showBack) ? <View style={[styles.header, headerInside && styles.headerInside]}>
+    {showBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
       <Text style={[styles.backText, { color: palette.accent }]}>Back</Text>
     </Pressable> : null}
     {title || subtitle ? <View style={styles.heading}>

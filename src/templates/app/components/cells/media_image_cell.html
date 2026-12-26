@@ -4,7 +4,7 @@
        class="min-w-10 w-10 h-10 object-cover rounded-md{% if not public_view|default:False %} parent-hover-tap:hidden{% endif %}"
        src="{{ media.item.image|default:IMG_NONE|image_url }}">
   {% if not public_view|default:False %}
-    <button class="w-10 h-10 bg-indigo-600 hover:bg-indigo-500 text-white rounded-md transition-colors items-center justify-center hidden cursor-pointer parent-hover-tap:flex"
+    <button class="w-10 h-10 bg-indigo-600 hover:bg-indigo-500 text-white ui-corner transition-colors items-center justify-center hidden cursor-pointer parent-hover-tap:flex"
             hx-get="{% media_view_url 'track_modal' media.item %}"
             hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}", "instance_id": "{{ track_id }}"}'
             hx-target="#{% component_id 'track' media.item track_id %}"

@@ -339,7 +339,7 @@
         <h2 class="text-lg font-semibold">{% translate "Anime with mapping issues" %}</h2>
         {% if mal_account and mal_account.is_connected and mal_account.sync_enabled %}
           <button type="button" @click="previewMalSync(false)" :disabled="malSyncPreviewLoading"
-                  class="px-3 py-2 text-sm border border-[var(--color-surface-border)] rounded-md cursor-pointer disabled:opacity-50">
+                  class="px-3 py-2 text-sm border border-[var(--color-surface-border)] ui-corner cursor-pointer disabled:opacity-50">
             {% translate "Refresh" %}
           </button>
         {% endif %}
@@ -358,7 +358,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <strong class="break-words" x-text="entry.title"></strong>
             <button type="button" @click="ignoreMapping(entry)"
-                    class="px-2 py-1 text-xs border border-[var(--color-surface-border)] rounded-md cursor-pointer text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]">
+                    class="px-2 py-1 text-xs border border-[var(--color-surface-border)] ui-corner cursor-pointer text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]">
               {% translate "Ignore" %}
             </button>
           </div>
@@ -370,14 +370,14 @@
                   <span class="text-xs font-medium" x-text="interpolate(gettext('Season %s'), [season.season])"></span>
                   <button x-show="season.all_unmapped" type="button"
                           @click="openMappingWizard(entry, season)"
-                          class="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md cursor-pointer">
+                          class="px-3 py-1.5 text-xs bg-indigo-600 text-white ui-corner cursor-pointer">
                     {% translate "Fix whole season" %}
                   </button>
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <template x-for="episode in season.episodes" :key="episode">
                     <button type="button" @click="openMappingWizard(entry, season, episode)"
-                            class="px-2 py-1 text-xs border border-[var(--color-surface-border)] rounded cursor-pointer">
+                            class="px-2 py-1 text-xs border border-[var(--color-surface-border)] ui-corner cursor-pointer">
                       <span x-text="`E${String(episode).padStart(2, '0')}`"></span>
                       <span class="sr-only">{% translate "Fix mapping" %}</span>
                     </button>
@@ -404,7 +404,7 @@
                   x-text="`S${entry.season} E${entry.episodes.join(', ')} → MAL ${entry.mal_id} E${entry.mal_episodes.join(', ')}`"></span>
           </div>
           <button type="button" @click="revertManualMapping(entry)"
-                  class="px-3 py-1.5 text-xs border border-[var(--color-surface-border)] rounded-md cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
+                  class="px-3 py-1.5 text-xs border border-[var(--color-surface-border)] ui-corner cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
             {% translate "Revert" %}
           </button>
         </div>
@@ -421,7 +421,7 @@
         <div class="border-b border-[var(--color-surface-border)] pb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
           <strong class="break-words" x-text="entry.title"></strong>
           <button type="button" @click="restoreMapping(entry)"
-                  class="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md cursor-pointer">
+                  class="px-3 py-1.5 text-xs bg-indigo-600 text-white ui-corner cursor-pointer">
             {% translate "Move back" %}
           </button>
         </div>
@@ -498,7 +498,7 @@
           <div class="flex-1">
             <button type="button"
                     @click="previewMalSync()"
-                    class="w-full px-3 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
+                    class="w-full px-3 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
               {% translate "Sync All Now" %}
             </button>
           </div>
@@ -549,7 +549,7 @@
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit"
-                    class="w-full px-3 py-2 text-sm rounded-md border border-[var(--color-surface-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                    class="w-full px-3 py-2 text-sm ui-corner border border-[var(--color-surface-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
               {% translate "Retry failed" %}
             </button>
           </form>
@@ -740,7 +740,7 @@
               </div>
               <form action="{% url 'mal_export_schedule_delete' %}" method="post">
                 {% csrf_token %}
-                <button class="text-red-400 hover:text-white p-2 rounded-md transition-all duration-200 hover:bg-red-500 cursor-pointer">
+                <button class="text-red-400 hover:text-white p-2 ui-corner transition-all duration-200 hover:bg-red-500 cursor-pointer">
                   {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                 </button>
               </form>
@@ -808,7 +808,7 @@
                    placeholder="{% translate 'Search anime title' %}"
                    class="min-w-0 flex-1 py-2 px-3 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text)]">
             <button type="submit" :disabled="mappingSearchLoading || mappingSearchQuery.trim().length < 3"
-                    class="px-4 py-2 bg-indigo-600 text-white rounded-md cursor-pointer disabled:opacity-50">
+                    class="px-4 py-2 bg-indigo-600 text-white ui-corner cursor-pointer disabled:opacity-50">
               {% translate "Search" %}
             </button>
           </form>
@@ -863,12 +863,12 @@
           </p>
           <div class="flex gap-2">
             <button type="button" @click="selectedMalTitle = null; selectedMalEpisode = ''"
-                    class="flex-1 px-3 py-2 text-sm border border-[var(--color-surface-border)] rounded-md cursor-pointer">
+                    class="flex-1 px-3 py-2 text-sm border border-[var(--color-surface-border)] ui-corner cursor-pointer">
               {% translate "Back" %}
             </button>
             <button type="button" @click="saveMappingWizard()"
                     :disabled="mappingSaving || !selectedMalEpisode"
-                    class="flex-1 px-3 py-2 text-sm bg-indigo-600 text-white rounded-md cursor-pointer disabled:opacity-50">
+                    class="flex-1 px-3 py-2 text-sm bg-indigo-600 text-white ui-corner cursor-pointer disabled:opacity-50">
               {% translate "Save mapping" %}
             </button>
           </div>
@@ -893,7 +893,7 @@
           <button type="button"
                   @click="activeModal = null"
                   title="{% translate 'Close' %}"
-                  class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)]">
+                  class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)]">
             {% include "app/icons/x.svg" with classes="w-4 h-4" %}
           </button>
         </div>
@@ -983,7 +983,7 @@
         <div class="flex gap-2 mt-4">
           <button type="button"
                   @click="activeModal = null"
-                  class="flex-1 px-3 py-2 text-sm rounded-md border border-[var(--color-surface-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                  class="flex-1 px-3 py-2 text-sm ui-corner border border-[var(--color-surface-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
             {% translate "Cancel" %}
           </button>
           <form method="post" action="{% url 'mal_full_sync' %}" class="flex-1">
@@ -999,7 +999,7 @@
             </template>
             <button type="submit"
                     :disabled="malSyncPreviewLoading || malSyncPreviewError || !malSelectedKeys().length"
-                    class="w-full px-3 py-2 text-sm rounded-md transition-colors bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    class="w-full px-3 py-2 text-sm ui-corner transition-colors bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
               {% translate "Confirm Sync" %}
             </button>
           </form>

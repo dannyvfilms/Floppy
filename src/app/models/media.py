@@ -395,6 +395,8 @@ class Media(models.Model):
 
                 if self.progress == max_progress:
                     self.status = Status.COMPLETED.value
+                    if getattr(self, "_drop_start_on_finish", False):
+                        self.start_date = None
 
                     # For podcasts, don't set end_date here - it's calculated from published date + duration in import
                     # For other media types, set end_date if not already set
@@ -402,7 +404,7 @@ class Media(models.Model):
                         self.item.media_type != MediaTypes.PODCAST.value
                         and not self.end_date
                     ):
-                        self.end_date = timezone.now()
+                        self.end_date = self.progress_time()
 
     def process_status(self):
         """Update fields depending on the status of the media."""
@@ -848,8 +850,28 @@ class Media(models.Model):
             return f"{hours}h"
         return f"{minutes}m"
 
+    def progress_time(self):
+        """Return the time a progress change happened, for tracking dates."""
+        return getattr(self, "quick_time", None) or timezone.now()
+
+    def record_missing_start(self):
+        """Date the start of a tracker that a quick increase is moving along.
+
+        Call before changing progress. If the save then finds that the press
+        finished something already under way, it drops the start again: that
+        did not begin today.
+        """
+        if (
+            self.status == Status.IN_PROGRESS.value
+            and self.start_date is None
+            and self.end_date is None
+        ):
+            self.start_date = self.progress_time()
+            self._drop_start_on_finish = bool(self.progress)
+
     def increase_progress(self):
         """Increase the progress of the media by one."""
+        self.record_missing_start()
         self.progress += 1
         self.save()
         logger.info("Incresed progress of %s to %s", self, self.progress)
@@ -887,6 +909,7 @@ def _percentage_increase_progress(media):
     """Increase progress by one percentage point, or fall back to the default +1 step."""
     max_progress = _percentage_tracking_max_progress(media)
     if max_progress:
+        media.record_missing_start()
         step = max(1, round(max_progress * 0.01))
         media.progress = min(media.progress + step, max_progress)
         media.save()
@@ -916,15 +939,40 @@ class Manga(Media):
         default=0,
         help_text="Minutes spent reading, added up from check-ins or entered by hand.",
     )
+    progress_volumes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Counted separately from chapters.",
+    )
 
     @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the manga instance, then queue a MyAnimeList sync if relevant."""
         should_sync = self._sync_relevant_fields_changed()
         clear_score = self._score_cleared()
+        # A volume-only edit is still reading activity, but the chapter
+        # MonitorField does not move for it. Stamp the activity time directly
+        # without creating a second consumption entry.
+        volume_only_change = (
+            self.tracker.has_changed("progress_volumes")
+            and not self.tracker.has_changed("progress")
+        )
+        if volume_only_change:
+            self.progressed_at = timezone.now()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = tuple(
+                    dict.fromkeys((*update_fields, "progressed_at")),
+                )
         super().save(*args, **kwargs)
         if should_sync:
             self._queue_mal_sync(MediaTypes.MANGA.value, clear_score=clear_score)
+
+    def _sync_relevant_fields_changed(self):
+        """Return whether a field MyAnimeList mirrors changed in this save."""
+        return super()._sync_relevant_fields_changed() or self.tracker.has_changed(
+            "progress_volumes",
+        )
 
     @property
     def formatted_progress(self):
@@ -1242,6 +1290,7 @@ class Game(Media):
 
     def increase_progress(self):
         """Increase the progress of the media by 30 minutes."""
+        self.record_missing_start()
         self.progress += 30
         self.save()
         logger.info("Changed playtime of %s to %s", self, self.formatted_progress)

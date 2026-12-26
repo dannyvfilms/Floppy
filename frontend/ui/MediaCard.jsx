@@ -10,24 +10,18 @@ import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMedi
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
+import { themePalette } from './themePalette';
 
 const ASPECT = { poster: 2 / 3, square: 1, landscape: 16 / 9 };
-const DEFAULT_PALETTE = {
-  card: '#27272a',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  link: '#818cf8',
-  star: '#facc15',
+const DEFAULT_PALETTE = themePalette([
+  'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder', 'overlay',
+], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   progressTrack: 'rgba(24, 24, 27, 0.6)',
   progressFill: '#6366f1',
   progressPaused: 'rgba(99, 102, 241, 0.4)',
   actionText: '#ffffff',
-  overlay: 'rgba(0, 0, 0, 0.5)',
   reorder: 'rgba(79, 70, 229, 0.95)',
   actionTones: {
     indigo: '#4f46e5',
@@ -48,7 +42,7 @@ const DEFAULT_PALETTE = {
     Dropped: '#ef4444',
   },
   rating: { lit: '#facc15', unlit: '#52525b', muted: '#a1a1aa', focusStyle: {} },
-};
+});
 
 export function resolvePalette(palette) {
   return {
@@ -397,6 +391,9 @@ const MediaCardBody = React.memo(function MediaCardBody({
     onOpenLink?.(href);
   }
 
+  // A read-only card with nowhere to go is a picture, not a button, so it can sit inside one.
+  const still = readOnly && !onOpen;
+
   if (model.layout === 'row') {
     // `rowSplit` (the search list) puts the title block and the actions on one
     // line, actions at the end, like the web's list rows.
@@ -445,8 +442,11 @@ const MediaCardBody = React.memo(function MediaCardBody({
   return <View ref={cardRef} style={[styles.card, {
     width,
     backgroundColor: colors.card,
-    borderColor: model.highlighted ? (colors.accent || colors.link) : colors.border,
-    borderWidth: model.highlighted ? 2 : 1,
+    // Border width is constant: widening it for the highlight would shrink
+    // the content box (and the poster with it) by a frame on every move of
+    // the highlight, which the web card avoids with an overlay ring.
+    borderColor: colors.border,
+    borderWidth: 1,
   }, style]}
     onPointerEnter={event => {
       if (event?.nativeEvent?.pointerType === 'mouse' && (shownActions || model.hoverMetadata) && !activeSelection?.active) setReveal(true);
@@ -456,7 +456,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
     }}>
     <View style={styles.artworkWrap}>
       <View style={styles.artworkStage}>
-        <Artwork model={model} palette={colors} selection={activeSelection} onPress={open}
+        <Artwork model={model} palette={colors} selection={activeSelection} onPress={still ? undefined : open}
           onLongPress={onLongPress ? longPress : undefined} />
         {cornerChips(false)}
         <ProgressBar bar={model.progressBar} palette={colors} />
@@ -472,7 +472,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
         <View style={styles.body}>
-          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={gatedOpen}
+          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={still ? undefined : gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
             altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>
@@ -486,6 +486,10 @@ const MediaCardBody = React.memo(function MediaCardBody({
           ? { top: 0, height: width / (Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster) }
           : { top: 0, aspectRatio: Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster }} /> : null}
     </View>
+    {/* Highlight ring, drawn over the card like the web card's: an outline
+        on the card itself would resize the artwork when it moves. */}
+    {model.highlighted ? <View pointerEvents="none" accessible={false}
+      style={[styles.highlightRing, { borderColor: colors.accent || colors.link }]} /> : null}
   </View>;
 });
 
@@ -527,6 +531,10 @@ export const MediaCard = React.memo(function MediaCard(props) {
 
 const styles = StyleSheet.create({
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  highlightRing: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    borderWidth: 2, borderRadius: 8, zIndex: 30,
+  },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },
   chipLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 12 },

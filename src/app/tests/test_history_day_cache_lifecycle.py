@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app import history_cache, history_cache_lifecycle
@@ -67,6 +67,7 @@ class HistoryDayCacheTestCase(TestCase):
         )
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class UndatedSavesKeepHistoryDaysTests(HistoryDayCacheTestCase):
     def test_setup_cached_every_indexed_day(self):
         self.assertEqual(len(self.day_keys()), 2)
@@ -111,6 +112,7 @@ class UndatedSavesKeepHistoryDaysTests(HistoryDayCacheTestCase):
         )
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class MissingDayReasonTests(HistoryDayCacheTestCase):
     def drop_payloads(self):
         cache.delete_many(

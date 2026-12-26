@@ -1,4 +1,5 @@
 import ipaddress
+import math
 import re
 from datetime import date, datetime
 from itertools import batched
@@ -287,7 +288,7 @@ def format_search_response(page, per_page, total_results, results):
     return {
         "page": page,
         "total_results": total_results,
-        "total_pages": total_results // per_page + 1,
+        "total_pages": max(1, math.ceil(total_results / per_page)),
         "results": results,
     }
 
@@ -1511,8 +1512,16 @@ def progress_activity(media):
     """Return when an entry last progressed, for the Last Watched fallback.
 
     A completed entry without a watch date has none: its progress time only
-    records when it was logged, so it must not rank as just watched.
+    records when it was logged, so it must not rank as just watched. A
+    planned entry with no progress recorded has none either (#1797): it was
+    never played, and its progress time is its creation time, so counting it
+    would push a just-added planned title above titles actually in progress.
+    Once progress is recorded, the progress time is a real last-played date
+    whatever the status.
     """
-    if getattr(media, "status", None) == Status.COMPLETED.value:
+    status = getattr(media, "status", None)
+    if status == Status.COMPLETED.value:
+        return None
+    if status == Status.PLANNING.value and not (getattr(media, "progress", 0) or 0):
         return None
     return getattr(media, "progressed_at", None)

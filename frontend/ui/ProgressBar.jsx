@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-export const progressFallbackPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceBorder: '#3f3f46',
-  surfaceMuted: '#52525b',
-  surfaceHover: '#3f3f46',
+export const progressFallbackPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceBorder', 'surfaceMuted',
+  'surfaceHover',
+], {
   fill: '#10b981',
   glow: '#a7f3d0',
   glowShadow: '#6ee7b7',
@@ -20,7 +16,7 @@ export const progressFallbackPalette = {
   droppedBackground: '#52525b',
   droppedText: '#a1a1aa',
   focusStyle: {},
-};
+});
 
 function clamp(percent) {
   return Math.max(0, Math.min(100, Number(percent) || 0));

@@ -11,23 +11,18 @@ import {
 import { Title } from './Title';
 import { StatisticsState } from './StatisticsSummary';
 import { StatisticsHoursChart } from './StatisticsCharts';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'danger',
+  'warning', 'success',
+], {
   background: '#181b2e',
   surface: 'rgba(23, 27, 49, 0.72)',
   surfaceStrong: '#252b49',
   surfaceMuted: '#292f4c',
   border: '#343c5e',
-  text: '#f8f9ff',
-  textSecondary: '#d7dcf2',
-  textMuted: '#aab3d1',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
   link: '#67e8f9',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
   radius: 18,
   radiusSmall: 6,
   // Role, era and menu colours: themes may override these palette keys.
@@ -40,7 +35,7 @@ const DEFAULT_PALETTE = {
   ratingStar: '#facc15',
   menuSurface: '#11162a',
   menuBorder: '#4b5563',
-};
+});
 
 const DEFAULT_LABELS = {
   comparisonTitle: 'Comparison',

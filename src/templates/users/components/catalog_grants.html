@@ -31,20 +31,20 @@
             <button type="button"
                     x-show="!confirming"
                     @click="confirming = true"
-                    class="px-2.5 py-1 border border-[var(--color-warning-text)] text-[var(--color-warning-text)] rounded-md hover:bg-[var(--color-surface-dim)] transition-colors text-xs cursor-pointer">
+                    class="px-2.5 py-1 border border-[var(--color-warning-text)] text-[var(--color-warning-text)] ui-corner hover:bg-[var(--color-surface-dim)] transition-colors text-xs cursor-pointer">
               Revoke
             </button>
             <div x-show="confirming" x-cloak class="flex items-center gap-2">
               <button type="button"
                       @click="confirming = false"
-                      class="px-2.5 py-1 border border-gray-600 text-[var(--color-text-secondary)] rounded-md text-xs cursor-pointer">
+                      class="px-2.5 py-1 border border-gray-600 text-[var(--color-text-secondary)] ui-corner text-xs cursor-pointer">
                 Cancel
               </button>
               <form method="post"
                     action="{% url 'revoke_catalog_grant' grant.id %}">
                 {% csrf_token %}
                 <button type="submit"
-                        class="px-2.5 py-1 bg-[var(--color-warning-text)] text-black rounded-md text-xs cursor-pointer">
+                        class="px-2.5 py-1 bg-[var(--color-warning-text)] text-black ui-corner text-xs cursor-pointer">
                   Revoke
                 </button>
               </form>

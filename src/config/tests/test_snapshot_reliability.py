@@ -360,7 +360,9 @@ class SnapshotUnderWritesTests(SimpleTestCase):
             snapshot = self.snapshot(database, outcome)
             time.sleep(0.2)
         self.assertFalse(outcome.get("pinned"))
-        self.assertLess(committer.slowest, 0.5)
+        # A held writer waits about the whole pass (~1 s). The margin below that
+        # covers a slow shared runner (0.61 s seen on CI).
+        self.assertLess(committer.slowest, 0.8)
         if snapshot is None:
             self.assertGreater(
                 outcome["restarts"], sqlite_integrity._SNAPSHOT_MAX_RESTARTS

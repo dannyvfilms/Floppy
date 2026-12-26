@@ -204,9 +204,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         # Create list
         self._open_lists_from_sidebar()
         self.page.get_by_role("button", name="New List").click()
-        expect(self.page.locator("h2", has_text="Create New List")).to_be_visible()
-        self.page.locator("#id_name").click()
-        self.page.locator("#id_name").fill("test")
+        expect(self.page.get_by_role("heading", name="Create New List")).to_be_visible()
+        self.page.get_by_role("textbox", name="Name").first.fill("test")
         self.page.get_by_role("button", name="Create List").click()
         expect(self.page.locator("#lists-grid")).to_contain_text("test")
 
@@ -233,12 +232,11 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         card.get_by_role("button", name="Settings", exact=True).click()
         # The edit form is an HTMX dialog the shared popup host opens, not a child of the grid.
         expect(self.page.get_by_role("heading", name="Edit List", exact=True)).to_be_visible()
-        # The id embeds the list's primary key, which depends on which tests ran
-        # before in the same database; find the field by what it holds instead.
-        name_field = self.page.locator('input[name="name"][value="test"]')
-        name_field.click()
+        name_field = self.page.get_by_role("textbox", name="Name").first
+        expect(name_field).to_have_value("test")
         name_field.fill("test rename")
         self.page.get_by_role("button", name="Save").click()
+        expect(self.page.locator("#lists-grid")).to_contain_text("test rename")
 
     def test_list_toggle_refreshes_header_count_once_desktop_and_mobile(self):
         """A successful toggle refreshes the grid and count exactly once."""

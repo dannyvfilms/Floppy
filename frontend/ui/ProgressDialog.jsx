@@ -38,7 +38,7 @@ export function ProgressDialog({
   const canCancel = Boolean(model?.runKey && onCancelRewatch);
   const cancel = canCancel
     ? <Button label={text.cancelRewatch} pendingLabel={text.cancelling} tone="ghost-danger"
-      busy={cancelling} disabled={cancelling} palette={colors}
+      busy={cancelling} disabled={cancelling}
       onPress={() => onCancelRewatch()} />
     : null;
   const breakdown = <ProgressBreakdown model={model}

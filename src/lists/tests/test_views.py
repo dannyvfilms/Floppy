@@ -100,7 +100,7 @@ class ListsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "lists/custom_lists.html")
         self.assertIn("custom_lists", response.context)
-        self.assertIn("form", response.context)
+        self.assertNotIn("open", response.context["editor"]["props"])
 
     def test_list_detail_prefills_release_year_for_known_dates(self):
         """List detail should render known release years without waiting for async fetches."""
@@ -125,7 +125,7 @@ class ListsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "lists/custom_lists.html")
         self.assertIn("custom_lists", response.context)
-        self.assertIn("form", response.context)
+        self.assertNotIn("open", response.context["editor"]["props"])
 
     def test_cards_do_not_materialize_memberships(self):
         """Card summaries stay in SQL, including watched sorting and completion."""
@@ -2154,11 +2154,16 @@ class ListDetailViewTests(TestCase):
         labels = [
             "Add Item",
             "Add Recommendation",
-            "Edit List",
+            "Change Cover",
+                "Edit List",
             "Export CSV",
             "List Activity",
             "Pin to Sidebar",
         ]
+        rows = json.loads(
+            menu.split('type="application/json">', 1)[1].split("</script>", 1)[0]
+        )["entries"]
+        self.assertEqual([row["label"] for row in rows], [*labels, "Sync Metadata"])
         positions = [menu.index(label) for label in labels]
         self.assertEqual(positions, sorted(positions))
         self.assertNotContains(response, "Add New Item")
@@ -3331,13 +3336,60 @@ class EditListViewTest(TestCase):
             [str(message) for message in response.context["messages"]],
         )
 
-    def test_edit_form_fragment_returns_to_lists_page(self):
-        """The lazily fetched modal must not redirect back to its own URL."""
+    def test_edit_form_fragment_opens_the_lists_settings(self):
+        """The fragment behind a card's Settings button describes that list."""
         self.client.login(**self.credentials)
         response = self.client.get(reverse("list_edit_form", args=[self.list.id]))
 
-        self.assertContains(response, f'{reverse("list_edit")}?next=/lists"')
-        self.assertNotContains(response, "?next=/list/")
+        props = response.context["editor"]["props"]
+        self.assertTrue(props["open"])
+        self.assertEqual(props["list"]["id"], self.list.id)
+        self.assertEqual(props["saveUrl"], reverse("list_edit"))
+
+    def test_the_settings_window_saves_people_by_username(self):
+        """The React form gets an answer, and people it names become members."""
+        self.client.login(**self.credentials)
+        get_user_model().objects.create_user("friend", password="12345")
+        response = self.client.post(
+            reverse("list_edit"),
+            {
+                "format": "json",
+                "list_id": self.list.id,
+                "name": "Renamed",
+                "visibility": "private",
+                "viewers": ["friend"],
+            },
+        )
+        self.list.refresh_from_db()
+        self.assertEqual(
+            response.json(),
+            {"success": True, "id": self.list.id, "url": self.list.get_absolute_url()},
+        )
+        self.assertEqual(self.list.name, "Renamed")
+        self.assertEqual([u.username for u in self.list.viewers.all()], ["friend"])
+        self.assertTrue(
+            self.list.activities.filter(activity_type="list_edited").exists()
+        )
+
+    def test_the_settings_window_explains_a_rejected_save(self):
+        """An unknown person or a taken address changes nothing and says why."""
+        self.client.login(**self.credentials)
+        CustomList.objects.create(
+            name="Other", owner=self.user, visibility="public", public_slug="taken",
+        )
+        base = {
+            "format": "json", "list_id": self.list.id, "name": "Renamed",
+            "visibility": "public",
+        }
+        unknown = self.client.post(
+            reverse("list_edit"), {**base, "collaborators": ["nobody"]},
+        )
+        taken = self.client.post(reverse("list_edit"), {**base, "public_slug": "taken"})
+        self.assertEqual((unknown.status_code, taken.status_code), (400, 400))
+        self.assertIn("nobody", unknown.json()["error"])
+        self.assertEqual(taken.json()["field"], "public_slug")
+        self.list.refresh_from_db()
+        self.assertEqual(self.list.name, "Test List")
 
 
 class DeleteListViewTest(TestCase):
@@ -5129,7 +5181,7 @@ class RecommendationRedirectTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Recommendation Track - Test Artist")
-        self.assertContains(response, "Showing page 1 of 2")
+        self.assertContains(response, "page=2&amp;more=1")
 
 
 class QuickAddListItemTests(TestCase):
@@ -5451,7 +5503,7 @@ class QuickAddListItemTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Test Track - Test Artist")
-        self.assertContains(response, "Showing page 1 of 3")
+        self.assertContains(response, "page=2&amp;more=1")
 
 
 class ListRecommendationsViewTests(TestCase):

@@ -119,10 +119,14 @@ def _visible_metadata_item(item, viewer, public_list):
 def _metadata_response(request, **lookup):
     """Project one catalog item, adding the viewer's region watch providers."""
     viewer = request.user if request.query_params.get("public_view") != "1" else None
+    library = request.query_params.get("library_media_type")
     rows = filter_item_bucket(
         Item.objects.filter(**lookup), lookup["media_type"],
-        library_media_type=request.query_params.get("library_media_type"),
+        library_media_type=library,
     )
+    # As filter_media does: a show stored only as grouped anime is still this show.
+    if not library and not rows.exists():
+        rows = Item.objects.filter(**lookup)
     item = rows.select_related("floppy_identity").order_by("pk").first()
     if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
@@ -380,7 +384,12 @@ class ItemImageView(drf_views.APIView):
 
         if item.image != image_url:
             item.image = image_url
-            item.save(update_fields=["image"])
+            item.save(
+                update_fields=[
+                    "image",
+                    *custom_metadata.follow_chosen_image(item, image_url),
+                ]
+            )
         return Response(
             {"id": item.id, "image": item.image},
             status=HTTP.OK,
@@ -404,7 +413,12 @@ class ItemMetadataView(drf_views.APIView):
         viewer = request.user if request.query_params.get("public_view") != "1" else None
         if not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-        return Response(_project_fields(request, item, viewer), status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
+        payload = _project_fields(request, item, viewer)
+        if viewer and custom_metadata.supports_custom_metadata(item):
+            # The editable specs and current values behind PATCH on this route,
+            # for clients (the apps' Metadata tab) that edit in place.
+            payload["editor"] = custom_metadata.editor_payload(item, viewer)
+        return Response(payload, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
     def patch(self, request, item_id):
         """Apply custom-metadata overrides (mirrors update_manual_item_metadata)."""
@@ -653,7 +667,7 @@ class ItemCoverView(drf_views.APIView):
         })
 
     @staticmethod
-    def _stored_cover(request, local_covers):
+    def stored_cover(request, local_covers):
         """Store the picked file, base64 image or link; CoverError says what is wrong."""
         upload = request.FILES.get("cover_file")
         link = str(request.data.get("cover_url") or "").strip()
@@ -693,7 +707,7 @@ class ItemCoverView(drf_views.APIView):
         if item is None:
             return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
         try:
-            value = self._stored_cover(request, local_covers)
+            value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
         if item.image != value:

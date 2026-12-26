@@ -14,7 +14,7 @@ from django.utils.translation import pgettext
 from app.icon_specs import ICON_DIR, file_icon, icon_spec, type_icon  # noqa: F401
 from app.templatetags import app_tags
 
-PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "statistics", "tags"]
+PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "ratings", "statistics", "tags"]
 SETTINGS_URLS = [
     "account",
     "notifications",
@@ -116,6 +116,7 @@ def sidebar_model(request, user, media_type):
             "type": "lists",
         },
         secondary_link("progress", _("Progress"), "progress", file_icon("clock")),
+        secondary_link("ratings", _("Ratings"), "ratings", file_icon("star")),
         secondary_link("statistics", _("Statistics"), "statistics", file_icon("bars-pyramid")),
         secondary_link("tags", _("Tags"), "tag_index", file_icon("tag")),
     ]
@@ -165,6 +166,7 @@ def sidebar_model(request, user, media_type):
             "done": _("Done"),
             "savedViews": _("Saved %(name)s views"),
             "viewOptions": _("Options for %(name)s"),
+            "resize": _("Resize sidebar"),
             "confirmDelete": _("Delete the saved view “%(name)s”?"),
         },
     }

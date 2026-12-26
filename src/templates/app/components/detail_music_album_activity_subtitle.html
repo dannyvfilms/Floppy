@@ -15,13 +15,11 @@
             hx-target="#session-history-modal-host"
             hx-swap="innerHTML"
             @click="$dispatch('open-session-history')">
-      <span>{{ music_album_activity_subtitle.title }}</span>
       {% if music_album_activity_subtitle.progress_text %}
-        <span class="mx-2 text-gray-600">•</span>
         <span>{{ music_album_activity_subtitle.progress_text }}</span>
       {% endif %}
       {% if music_album_activity_subtitle.date_start or music_album_activity_subtitle.date_end %}
-        <span class="mx-2 text-gray-600">•</span>
+        {% if music_album_activity_subtitle.progress_text %}<span class="mx-2 text-gray-600">•</span>{% endif %}
         <span>
           {% if music_album_activity_subtitle.date_start and music_album_activity_subtitle.date_end %}
             {% if music_album_activity_subtitle.collapse_same_day or music_album_activity_subtitle.date_start == music_album_activity_subtitle.date_end %}

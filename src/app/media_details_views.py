@@ -79,7 +79,10 @@ from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
 from app.services import media_associations as association_service
 from app.services import metadata_resolution, opencritic_scores
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import (
+    stored_metadata_fallback,
+    with_stored_book_details,
+)
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
@@ -152,6 +155,12 @@ def _enrich_comic_issues(issues, user, source):
         media_id = str(entry["media_id"])
         entry["history"] = history_by_media_id.get(media_id, [])
         entry["item"] = item_by_media_id.get(media_id)
+        if entry["item"] is not None:
+            # An issue title edited on top of the provider display wins over
+            # the provider's missing placeholder name in this list.
+            edited = custom_metadata.edited_title(entry["item"])
+            if edited:
+                entry["title"] = edited
         enriched.append(entry)
     return enriched
 
@@ -385,6 +394,51 @@ def _detail_skeleton_heights(
     desktop = max(sidebar(False), main(False)) + promoted
     mobile = sidebar(True) + 24 + main(True) + (promoted if media_type in ("movie", "tv", "anime") else 0)
     return {"desktop": desktop, "mobile": mobile}
+
+
+def resolve_current_instance(user, media_id, media_type, source, item_id=None):
+    """Resolve the tracked rows and the score-bearing instance for a detail page.
+
+    Rows are ordered like the media list, and the latest rating is aggregated
+    onto the first row so the displayed score matches the media list. Shared
+    with the detail score poller, which must compare and re-render exactly
+    what the page shows.
+    """
+    user_medias = list(
+        BasicMedia.objects.filter_media_prefetch(
+            user,
+            media_id,
+            media_type,
+            source,
+            item_id=item_id,
+        ),
+    )
+    if user_medias:
+        user_medias.sort(key=helpers.current_entry_key, reverse=True)
+    current_instance = user_medias[0] if user_medias else None
+
+    # Apply the same rating aggregation logic as in the media list
+    if current_instance is not None and len(user_medias) > 1:
+        latest_rating = None
+        latest_activity = None
+
+        for user_media in user_medias:
+            if user_media.score is not None:
+                if user_media.end_date:
+                    entry_activity = user_media.end_date
+                elif user_media.progressed_at:
+                    entry_activity = user_media.progressed_at
+                else:
+                    entry_activity = user_media.created_at
+
+                if latest_activity is None or entry_activity > latest_activity:
+                    latest_activity = entry_activity
+                    latest_rating = user_media.score
+
+        if latest_rating is not None:
+            current_instance.score = latest_rating
+
+    return user_medias, current_instance
 
 
 @login_not_required
@@ -1079,6 +1133,7 @@ def media_details(
         if isinstance(media_metadata, dict):
             media_metadata.update(Item.title_fields_from_metadata(media_metadata))
 
+    media_metadata = with_stored_book_details(media_metadata, detail_item)
     identity_media_metadata = media_metadata
     rt_metadata = media_metadata
 
@@ -1535,6 +1590,15 @@ def media_details(
     ):
         media_metadata["image"] = detail_item.image
 
+    # Locked fields show on every render, including the first one that
+    # never resolves providers. A viewer's private values still win below.
+    if detail_item and isinstance(media_metadata, dict) and (
+        custom_metadata.locked_fields(detail_item)
+        and not custom_metadata.uses_custom_display(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_provider_overlay_metadata(
+            media_metadata, detail_item
+        )
     media_metadata = apply_detail_selection(request, media_metadata, field_selection)
 
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
@@ -1606,18 +1670,13 @@ def media_details(
         user_medias = []
         current_instance = None
     else:
-        user_medias = list(
-            BasicMedia.objects.filter_media_prefetch(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                item_id=addressed_item.pk if addressed_item else None,
-            ),
+        user_medias, current_instance = resolve_current_instance(
+            request.user,
+            media_id,
+            media_type,
+            source,
+            item_id=addressed_item.pk if addressed_item else None,
         )
-        if user_medias:
-            user_medias.sort(key=helpers.current_entry_key, reverse=True)
-        current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
         _best_effort_detail_followup(
@@ -1664,27 +1723,6 @@ def media_details(
                     details.update(ordered_details)
                 else:
                     details["total_runtime"] = total_runtime_display
-
-    # Apply the same rating aggregation logic as in the media list
-    if user_medias and len(user_medias) > 1:
-        latest_rating = None
-        latest_activity = None
-
-        for user_media in user_medias:
-            if user_media.score is not None:
-                if user_media.end_date:
-                    entry_activity = user_media.end_date
-                elif user_media.progressed_at:
-                    entry_activity = user_media.progressed_at
-                else:
-                    entry_activity = user_media.created_at
-
-                if latest_activity is None or entry_activity > latest_activity:
-                    latest_activity = entry_activity
-                    latest_rating = user_media.score
-
-        if latest_rating is not None:
-            current_instance.score = latest_rating
 
     if (
         render_secondary_only

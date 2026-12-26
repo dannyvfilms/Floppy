@@ -319,6 +319,46 @@ class EpisodeOrderRevertTests(TestCase):
             revert_change(self.tv)
 
 
+    def test_revert_never_touches_another_users_viewings(self):
+        """A journal naming someone else's watches leaves them alone."""
+        other = get_user_model().objects.create_user(username="bystander")
+        show = Item.objects.create(
+            media_id="900", source=Sources.MANUAL.value,
+            media_type=MediaTypes.TV.value, title="Other show",
+        )
+        other_tv = TV.objects.create(
+            item=show, user=other, status=Status.IN_PROGRESS.value,
+        )
+        season = Season.objects.create(
+            item=Item.objects.create(
+                media_id="900", source=Sources.MANUAL.value,
+                media_type=MediaTypes.SEASON.value, season_number=1, title="Other show",
+            ),
+            user=other, related_tv=other_tv, status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="900", source=Sources.MANUAL.value,
+            media_type=MediaTypes.EPISODE.value, season_number=1,
+            episode_number=1, title="Other show",
+        )
+        Episode.objects.bulk_create(
+            [Episode(item=episode_item, related_season=season, notes="mine")],
+        )
+        watch = Episode.all_objects.get(related_season=season)
+        change = EpisodeOrderChange.objects.filter(tv=self.tv).latest("pk")
+        foreign = dict(change.before_state["watches"][0], id=watch.pk, notes="taken")
+        change.before_state["watches"].append(foreign)
+        change.before_state["created_watch_ids"] = [
+            *change.before_state.get("created_watch_ids", []), watch.pk,
+        ]
+        change.save(update_fields=["before_state"])
+
+        revert_change(self.tv)
+
+        watch.refresh_from_db()
+        self.assertEqual((watch.related_season_id, watch.notes), (season.pk, "mine"))
+
+
 class EpisodeOrderSyncTests(TestCase):
     """Verify a remap for a synchronizing account publishes once, in linear work."""
 

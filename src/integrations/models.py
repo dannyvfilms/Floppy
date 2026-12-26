@@ -95,6 +95,35 @@ class PlexAccount(models.Model):
             return None
         return f"{machine_identifier}::{section_id}"
 
+    def store_sections(self, sections):
+        """Persist freshly listed sections and follow any address change."""
+        previous = self.sections
+        self.sections = sections
+        self.sections_refreshed_at = timezone.now()
+        self.save(update_fields=["sections", "sections_refreshed_at"])
+        self.follow_server_addresses(previous)
+
+    def follow_server_addresses(self, previous):
+        """Point cached collection copies at each server's current address."""
+        from app.models import CollectionEntry
+
+        current = {
+            section.get("machine_identifier"): section.get("uri")
+            for section in self.sections or []
+            if isinstance(section, dict)
+        }
+        moves = {
+            section.get("uri"): current.get(section.get("machine_identifier"))
+            for section in previous or []
+            if isinstance(section, dict) and section.get("uri")
+        }
+        for old, new in moves.items():
+            if new and new != old:
+                CollectionEntry.objects.filter(
+                    user_id=self.user_id,
+                    plex_uri=old,
+                ).update(plex_uri=new)
+
     def content_kind(self, machine_identifier, section_id):
         """Return how a library should be imported: auto, music or audiobook."""
         from integrations.imports.plex_audiobooks import (
@@ -301,6 +330,10 @@ class PocketCastsAccount(models.Model):
     connection_broken = models.BooleanField(
         default=False,
         help_text="True if connection is broken (refresh failed) but credentials are preserved",
+    )
+    history_server_modified = models.BigIntegerField(
+        default=0,
+        help_text="Listening-history marker last received from Pocket Casts",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -599,6 +632,11 @@ class BookOrbitBookLink(models.Model):
         related_name="bookorbit_book_links",
     )
     remote_state = models.TextField(blank=True, default="")
+    details_state = models.TextField(
+        blank=True,
+        default="",
+        help_text="Which cover and series were last taken from BookOrbit",
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1880,6 +1918,107 @@ class ImportRun(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"ImportRun({self.source}, {self.user.username}, {self.status})"
+
+
+class NetflixPendingRow(models.Model):
+    """A Netflix viewing-history row the importer could not resolve.
+
+    Netflix's CSV carries only a title and a date, so rows whose title
+    search came up empty (or whose season/episode could not be parsed) are
+    parked here instead of dropped. The review page resolves them against a
+    TMDB search or dismisses them; each row keeps its parsed season/episode
+    hints so the play can still be recorded.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle states for a pending row."""
+
+        PENDING = "pending", "Pending"
+        RESOLVED = "resolved", "Resolved"
+        DISMISSED = "dismissed", "Dismissed"
+
+    class Reason(models.TextChoices):
+        """Why the importer could not record a row on its own."""
+
+        DATE = "date", "Unreadable date"
+        NO_MATCH = "no_match", "No matching title"
+        AMBIGUOUS = "ambiguous", "Several titles match"
+        NO_EPISODE = "no_episode", "No episode in the title"
+        EPISODE_NOT_FOUND = "episode_not_found", "Episode not found"
+        PROVIDER = "provider", "TMDB unavailable"
+        UNKNOWN = "unknown", "Not matched"
+
+    class MediaType(models.TextChoices):
+        """The media type the row was guessed as."""
+
+        MOVIE = "movie", "Movie"
+        TV = "tv", "TV show"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="netflix_pending_rows",
+    )
+    title = models.CharField(max_length=300)
+    watched_at = models.DateField(null=True, blank=True)
+    raw_date = models.CharField(max_length=32, blank=True, default="")
+    media_type = models.CharField(max_length=16, choices=MediaType)
+    season_number = models.PositiveIntegerField(null=True, blank=True)
+    episode_number = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status,
+        default=Status.PENDING,
+    )
+    resolved_item = models.ForeignKey(
+        "app.Item",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    import_run = models.ForeignKey(
+        "ImportRun",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        help_text="The import run that parked this row, if any.",
+    )
+    series_key = models.CharField(max_length=300, blank=True, default="")
+    reason = models.CharField(
+        max_length=24,
+        choices=Reason,
+        blank=True,
+        default="",
+    )
+    candidates = models.JSONField(blank=True, default=list)
+    suggestion = models.JSONField(
+        blank=True,
+        default=dict,
+        help_text="The likeliest title and episode, for a person to confirm.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Netflix pending row"
+        verbose_name_plural = "Netflix pending rows"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "title", "watched_at"],
+                condition=models.Q(status="pending"),
+                name="one_pending_netflix_row",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"NetflixPendingRow({self.title}, {self.watched_at}, {self.status})"
 
 
 class PreparedImportEntry(models.Model):

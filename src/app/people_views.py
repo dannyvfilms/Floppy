@@ -150,6 +150,8 @@ def _people_filters_contract(context):
     filter_data = context.get("filter_data") or {}
     return {
         "sort": context.get("current_sort"),
+        "adultMode": context.get("current_adult_mode", "default"),
+        "showAdultFilter": bool((context.get("filter_data") or {}).get("show_adult_filter")),
         "direction": context.get("current_direction"),
         "department": context.get("current_department") or "",
         "year": context.get("current_year") or "",
@@ -766,6 +768,13 @@ def person_detail(request, source, person_id, name):
     filter_genre = request.GET.get("genre", "")
     filter_implied_genre = request.GET.get("implied_genre", "")
     filter_source = request.GET.get("source", "")
+    filter_adult_mode = request.GET.get("adult_mode", "default")
+    if source != Sources.TMDB.value or is_author:
+        filter_adult_mode = "default"
+    elif not settings.TMDB_NSFW:
+        filter_adult_mode = "no_adult"
+    elif filter_adult_mode not in {"default", "no_adult", "only"}:
+        filter_adult_mode = "default"
     filter_rating = request.GET.get("rating", "all")
     filter_collection = request.GET.get("collection", "all")
     # Use the same sort key names as MediaSortChoices for consistency with the
@@ -795,6 +804,10 @@ def person_detail(request, source, person_id, name):
             ]
         if filter_year:
             result = [e for e in result if str(e.get("year") or "") == filter_year]
+        if filter_adult_mode == "no_adult":
+            result = [e for e in result if e.get("adult") is not True]
+        elif filter_adult_mode == "only":
+            result = [e for e in result if e.get("adult") is True]
         return result
 
     def _apply_watched_filters(entries):
@@ -938,6 +951,9 @@ def person_detail(request, source, person_id, name):
     filter_data["departments"] = all_departments if not is_author else []
     filter_data["tags"] = []
     filter_data["show_progress"] = False
+    filter_data["show_adult_filter"] = (
+        source == Sources.TMDB.value and not is_author and settings.TMDB_NSFW
+    )
 
     # Years: merge watched-item years with years from the full unfiltered filmography
     # so the year filter covers films not yet tracked by the user.
@@ -1000,6 +1016,7 @@ def person_detail(request, source, person_id, name):
         "current_source": filter_source,
         "current_rating": filter_rating,
         "current_collection": filter_collection,
+        "current_adult_mode": filter_adult_mode,
         "sort_choices": person_sort_choices,
         "status_choices": [],
         "filter_data": filter_data,

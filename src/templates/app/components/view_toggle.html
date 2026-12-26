@@ -1,0 +1,19 @@
+{{ props|json_script:props_id }}
+{# The shared layout switch. These links are the fallback until it mounts. #}
+<div data-filter-bar-root data-view-toggle data-props-id="{{ props_id }}">
+  <div class="flex rounded-md overflow-hidden bg-[var(--color-surface-strong)] layout-toggle">
+    {% for view in props.views %}
+      <a href="{{ props.endpoint }}?layout={{ view.value }}"
+         class="p-2 {% if view.value == props.value %}bg-indigo-600 text-white{% endif %}"
+         title="{{ view.label }}">
+        {% if view.icon == "fourSquare" %}
+          {% include "app/icons/four-square.svg" with classes="w-5 h-5" %}
+        {% elif view.icon == "table" %}
+          {% include "app/icons/table.svg" with classes="w-5 h-5" %}
+        {% else %}
+          {% include "app/icons/list.svg" with classes="w-5 h-5" %}
+        {% endif %}
+      </a>
+    {% endfor %}
+  </div>
+</div>

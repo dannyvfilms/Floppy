@@ -385,7 +385,10 @@ class TrackModalViewTests(TestCase):
         self.assertContains(response, 'name="action"', html=False)
         self.assertContains(response, "data-date-time-picker-root", html=False)
         self.assertContains(response, '"quickActions"', html=False)
-        self.assertNotContains(response, "Custom Metadata")
+        # Issue #1798: editing is offered in place on a provider display, not
+        # only after switching the display provider to Custom.
+        self.assertTrue(response.context["can_edit_custom_metadata"])
+        self.assertContains(response, "Custom Metadata")
 
     def test_track_modal_exposes_shared_general_form_presentation(self):
         """The General tab carries a serialized model for the shared TrackForm."""
@@ -1436,14 +1439,6 @@ class TrackModalViewTests(TestCase):
             response.context["form"]["status"].value(),
             Status.COMPLETED.value,
         )
-
-    def test_create_entry_form_defaults_to_planning(self):
-        """The manual add-entry form pre-selects Planning."""
-        response = self.client.get(reverse("create_entry"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '<option value="Planning" selected>', html=False)
-        self.assertNotContains(response, '<option value="Completed" selected>')
 
     def test_update_item_image(self):
         """Existing tracked items should allow image overrides from metadata."""

@@ -24,6 +24,8 @@ async function loadRenderer() {
       export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
       export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
       export { TrackingModal } from './expo/app/components/MusicParts';
+      export * as musicAdapters from './expo/app/components/MusicParts';
+      export * as musicPages from './frontend/ui/MusicParts';
       export { TrackForm } from './frontend/ui/TrackForm';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
@@ -59,7 +61,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
-  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
+  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm, musicAdapters, musicPages,
   MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
@@ -370,6 +372,13 @@ test('rating editors use the canonical sheet toolbar contract', () => {
   assert.equal(sheet.dismissGuarded, true, 'a pending save guards dismissal');
 });
 
+test('shared music details have no competing Expo page exports', () => {
+  for (const name of ['ArtistPage','AlbumPage','TrackPage','ShowPage']) {
+    assert.equal(typeof musicPages[name], 'function');
+    assert.equal(Object.hasOwn(musicAdapters, name), false);
+  }
+});
+
 test('a delayed album response cannot reopen or overwrite a release picker', async t => {
   const doc = installFakeDom();
   const root = createRoot(doc.createElement('div'));
@@ -387,7 +396,10 @@ test('a delayed album response cannot reopen or overwrite a release picker', asy
     const screen = MusicScreen({ params: { albumId: 5 }, transport });
     function inspect(element) {
       if (!React.isValidElement(element)) return;
-      if (element.props.onChooseRelease) album = element.props;
+      if (element.props.onChooseRelease) {
+        assert.equal(element.type, musicPages.AlbumPage);
+        album = element.props;
+      }
       if (element.props.state?.releases) picker = element.props;
       React.Children.forEach(element.props.children, inspect);
     }

@@ -3,7 +3,7 @@
 <div class="relative filter-control"
      x-data="{ open: false, label: '{{ translated_selected_label|escapejs }}' }"
      @keydown.escape.prevent.stop="open = false; $refs.trigger.focus()">
-  <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+  <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
           @click="open = !open"
           @keydown.arrow-down.prevent="open = true; $nextTick(() => $refs.options.querySelector('button').focus())"
           :aria-expanded="open"

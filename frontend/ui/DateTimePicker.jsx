@@ -33,6 +33,7 @@ import {
   weekdayLabels,
   yearPage,
 } from './dateTime';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   field: '',
@@ -74,23 +75,15 @@ const DEFAULT_LABELS = {
   entries: 'entries',
 };
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'link', 'danger',
+], {
   radius: 10,
   radiusSmall: 6,
   fontSize: 14,
   smallFontSize: 12,
-};
+});
 
 function useNow(now) {
   const [tick, setTick] = useState(0);
@@ -176,6 +169,9 @@ function CloseIcon({ color }) {
 export function DateTimePicker({
   value = '',
   onChange,
+  // A row that names the date and shows its own icon drops the field's calendar and chevron, so
+  // the value fits on the label's line.
+  compact = false,
   trackTime = false,
   use12Hour = false,
   weekStart = 'monday',
@@ -195,6 +191,8 @@ export function DateTimePicker({
   inline = false,
   timeOnly = false,
   presets = false,
+  // Inside a labelled row the row is the field: no border, fill or icon of its own.
+  plain = false,
   initialViewDate = '',
   selectableDays = null,
   onQuickAction,
@@ -354,12 +352,13 @@ export function DateTimePicker({
             backgroundColor: palette.surfaceStrong,
             borderRadius: palette.radius,
           },
+          plain && styles.plainField,
         ]}
       >
         {sheet && labels.mobileLabel ? (
           <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.mobileLabel}</Text>
         ) : null}
-        {labels.mobileLabel ? null : <View style={styles.fieldIcon}>
+        {labels.mobileLabel || plain || compact ? null : <View style={styles.fieldIcon}>
           <Icon spec={CALENDAR_ICON} color={palette.textMuted} size={16} />
         </View>}
         {hasValue ? (
@@ -368,15 +367,15 @@ export function DateTimePicker({
             accessibilityLabel={`${labels.picker}: ${displayText}`}
             accessibilityHint={labels.openPicker}
             onPress={() => setOpen(true)}
-            style={styles.fieldValue}
+            style={[styles.fieldValue, plain && styles.plainInset]}
           >
             <Text numberOfLines={1} style={[styles.fieldValueText, { color: palette.text }]}>
               {displayText}
             </Text>
           </Pressable>
         ) : (
-          <View style={styles.quickRow}>
-            <Text style={[styles.notSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
+          <View style={[styles.quickRow, plain && styles.plainInset]}>
+            <Text style={[styles.notSet, plain && styles.plainNotSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
             {quickActionButtons.map(action => (
               <Pressable
                 key={action.id}
@@ -396,17 +395,19 @@ export function DateTimePicker({
             ))}
           </View>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.openPicker}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            styles.iconButton,
-            { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
-          ]}
-        >
-          <ChevronIcon color={palette.textMuted} />
-        </Pressable>
+        {compact && hasValue ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={labels.openPicker}
+            onPress={() => setOpen(true)}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
+            ]}
+          >
+            <ChevronIcon color={palette.textMuted} />
+          </Pressable>
+        )}
         {hasValue ? (
           <Pressable
             accessibilityRole="button"
@@ -946,6 +947,10 @@ function PickerShell({ inline, open, close, children }) {
 
 const styles = StyleSheet.create({
   wrapper: { minWidth: 0 },
+  plainField: { borderWidth: 0, backgroundColor: 'transparent', minHeight: 32, flexGrow: 1 },
+  // The row owns the inset, so the value starts on the same line as its neighbours'.
+  plainInset: { paddingHorizontal: 0 },
+  plainNotSet: { fontSize: 14, paddingHorizontal: 0 },
   field: {
     flexDirection: 'row',
     alignItems: 'center',

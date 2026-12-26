@@ -1,0 +1,28 @@
+{% load i18n %}
+{% load user_tags %}
+<section class="mb-8" {% detail_section_attrs user "music_album" "content" "tracks" %}>
+  <h2 class="text-xl font-bold mb-4">{% translate "Tracks" %}</h2>
+  {% if tracks %}
+    <div id="album-tracks-list" class="space-y-4">
+      {% include "app/components/detail_music_album_track_rows.html" %}
+    </div>
+  {% else %}
+    <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
+      <p class="text-[var(--color-text-muted)]">
+        {% if tracks_pending %}
+          {% translate "Loading tracks from MusicBrainz." %}
+        {% elif has_mb_identity %}
+          {% translate "No tracks found for this album on MusicBrainz yet. Try syncing metadata or searching for tracks manually." %}
+        {% else %}
+          {% translate "This album doesn't have a MusicBrainz ID, so tracks can't be populated automatically." %}
+        {% endif %}
+      </p>
+      {% if not tracks_pending %}
+      <a href="{% url 'search' %}?q={{ album.title|urlencode }}&media_type=music"
+         class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white ui-corner hover:bg-rose-700 transition-colors">
+        {% translate "Search for tracks" %}
+      </a>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>

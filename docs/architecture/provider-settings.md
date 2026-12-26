@@ -122,6 +122,22 @@ signed-in viewer's permanent title address. Explicitly editing Custom or a
 manual Item retains the shared editing behavior. A partial edit changes only
 the fields supplied.
 
+An owned title on any display provider can also be edited in place from its
+Metadata tab (issue #1798). Only fields whose values actually changed are
+saved: supported display fields go to the viewer's private overrides on video
+titles, and the remaining shared fields are locked in the manual payload
+(`_locked_fields`), which also stops metadata refreshes overwriting them.
+A field can be locked without editing it, and unlocking hands it back to the
+provider. Provider displays overlay exactly the locked
+fields — including a cleared field, which hides the provider value — while
+untouched fields keep following the provider. The Custom snapshot carries no
+lock, so it never leaks into a provider display. Non-video titles have no
+permanent address, so all of their edits are shared and marked the same way;
+a comic issue's edited title also replaces the placeholder name in its
+series' issue list. The apps read the editable specs and values from the
+`editor` block of `GET /api/v1/metadata/items/{id}/` and save through the
+matching PATCH.
+
 ## Shared destinations and compatibility
 
 Activity uses the existing import runs, schedules, sync results and matching

@@ -179,6 +179,21 @@ SUPPRESS = "<suppress_media_change_side_effects>"
 UNKNOWN = "?"
 
 BULK_WRITE_SITES = {
+    # --- Developer sample library (DEBUG only) ----------------------------
+    ("users/local_library.py", "_upsert_row", UNKNOWN): Refresh(
+        changes="The sample accounts' tracking rows, written by "
+        "seed_local_library.",
+        view_caches="seed_local_library calls clear_library_view_caches per account.",
+        statistics="seed_local_library calls publish_everything per account.",
+        history="Same publish_everything call.",
+        watch_state=_WS_SCOPED,
+    ),
+    ("users/local_library.py", "_seed_music", UNKNOWN): _not_tracking(
+        "the sample artist, album and track"
+    ),
+    ("users/local_library.py", "_seed_cast", UNKNOWN): _not_tracking(
+        "the sample person and credits"
+    ),
     # --- Check-in ---------------------------------------------------------
     ("app/checkin.py", "_restore_parents", SEASON): Refresh(
         changes="Puts back the season and show status a cancelled check-in changed.",
@@ -467,7 +482,7 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/item_merge.py", "_absorb_season_rows", EPISODE): CATALOGUE_RELINK,
     ("app/services/item_merge.py", "_rehome_season", EPISODE): CATALOGUE_RELINK,
-    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb", SUPPRESS): Refresh(
+    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb.move", SUPPRESS): Refresh(
         changes="Tracking moves to a verified TVDB listing for all affected viewers.",
         view_caches="On commit, _refresh_shared_switch clears each owner's library views.",
         statistics="The same callback invalidates all statistics days for each owner.",
@@ -523,16 +538,20 @@ BULK_WRITE_SITES = {
         "inside state_transaction and invalidates the user's sync contexts.",
     ),
     # --- Music --------------------------------------------------------------
-    ("app/services/music.py", "merge_album_records", "Music"): CATALOGUE_RELINK,
+    # Every album merge path (canonicalisation, scrobble dedupe, enrichment,
+    # artist merges, the manual artist-page action) repoints plays through
+    # the shared service, which clears each affected user's library caches
+    # and remembers the merge on commit.
+    ("app/services/album_merge.py", "merge_albums", "Music"): Refresh(
+        changes=CATALOGUE_RELINK.changes,
+        view_caches="On commit, album_merge clears each affected user's "
+        "library caches (clear_library_view_caches) and remembers the "
+        "merge pointer.",
+        statistics=CATALOGUE_RELINK.statistics,
+        history=CATALOGUE_RELINK.history,
+        watch_state=_WS_SCOPED,
+    ),
     ("app/services/music.py", "merge_artist_records", "Music"): CATALOGUE_RELINK,
-    (
-        "app/services/music.py",
-        "merge_artist_records._merge_album_into_target",
-        "Music",
-    ): (CATALOGUE_RELINK),
-    ("app/services/music.py", "sync_album_metadata", "Music"): CATALOGUE_RELINK,
-    ("app/services/music_scrobble.py", "_dedupe_albums", "Music"): CATALOGUE_RELINK,
-    ("app/tasks_music.py", "enrich_albums_task", "Music"): CATALOGUE_RELINK,
     ("app/tasks_music.py", "enrich_music_library_task", "Music"): Refresh(
         changes="Relinks tracks to their album, artist and track records.",
         view_caches=CATALOGUE_RELINK.view_caches,
@@ -628,8 +647,25 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_backup_dates",
+        UNKNOWN,
+    ): IMPORTER,
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_tracker_date_added",
+        UNKNOWN,
+    ): IMPORTER,
     ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
         changes="Persist YouTube play duration estimates and evidence.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
+        watch_state="Video estimates do not change watched state.",
+    ),
+    ("app/services/youtube_game.py", "_reopen_recent_estimates", "VideoPlay"): Refresh(
+        changes="Reopen recent estimates made before the video's length or format was known.",
         view_caches="Cleared by the batched media change handler.",
         statistics="The batched media change handler dirties the affected days.",
         history="The batched media change handler invalidates the affected days.",

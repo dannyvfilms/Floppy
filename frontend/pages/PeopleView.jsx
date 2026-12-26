@@ -49,7 +49,6 @@ export const peopleLabels = {
   showMore: 'Show more',
 };
 
-
 // A person is a media detail page without tracking: the same header (portrait
 // beside name and facts), quick actions and synopsis the media page uses, fed
 // from the person. Favorite, Tags, Lists and History are the only actions.
@@ -132,7 +131,7 @@ function CreditGrid({ items, title, summary, emptyLabel, renderItem, renderGrid,
       <Text style={[styles.creditEmptyText, { color: palette.textMuted || '#a1a1aa' }]}>{emptyLabel}</Text>
     </View>}
     {items.length && onLoadMore ? <View style={styles.creditMore}>
-      <Button label={moreLabel} tone="surface" palette={palette} busy={loadingMore}
+      <Button label={moreLabel} tone="surface" busy={loadingMore}
         disabled={loadingMore} onPress={onLoadMore} />
     </View> : null}
   </View>;
@@ -256,7 +255,7 @@ export function PeopleView({
   return <View style={styles.root}>
     {error ? <View style={[styles.notice, { borderColor: colors.danger || '#ef4444' }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: colors.danger || '#ef4444' }]}>{error || copy.error}</Text>
-      {onRetry ? <Button label={copy.retry} tone="surface" palette={colors} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={colors.accent || '#6366f1'} />

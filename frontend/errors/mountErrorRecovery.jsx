@@ -4,21 +4,14 @@ import { mountRoot } from '../settings/root';
 import { ErrorsView } from '../pages/ErrorsView';
 import { Icon } from '../ui/Icon';
 import { copyText } from '../ui/clipboard.web';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-link)',
-  accentStrong: 'var(--color-accent)',
-  danger: 'var(--color-error-text)',
+const palette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'danger', 'accent:link', 'accentStrong:accent',
+], {
   focusStyle: {},
-};
+});
 
 const iconRoot = {
   fill: 'none',

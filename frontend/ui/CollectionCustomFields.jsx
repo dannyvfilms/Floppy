@@ -2,25 +2,17 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
 import { FormError, FormField, FormSelect, FormTextField } from './MediaCardFormControls';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
-  success: '#34d399',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'danger', 'success',
+], {
   radius: 10,
   radiusSmall: 6,
   overlay: 'rgba(9, 9, 11, 0.72)',
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   title: 'Custom Fields',
@@ -330,15 +322,15 @@ export function CollectionFieldManager({
           .map(([value, label]) => ({ value, label }))}
         mediaTypes={mediaTypes} palette={palette} labels={labels} onChange={changeField} />)}
 
-      <Button label={labels.addField} tone="surface" palette={palette}
+      <Button label={labels.addField} tone="surface"
         onPress={() => addField(groupIndex)} />
     </View>)}
 
-    <Button label={labels.addGroup} tone="surface" palette={palette} onPress={addGroup} />
+    <Button label={labels.addGroup} tone="surface" onPress={addGroup} />
     <FormError message={error} palette={palette} />
     <View style={styles.managerFooter}>
-      {dirty ? <Button label={labels.discard} tone="surface" palette={palette} onPress={onReset} /> : null}
-      <Button label={saving ? labels.saving : labels.save} palette={palette}
+      {dirty ? <Button label={labels.discard} tone="surface" onPress={onReset} /> : null}
+      <Button label={saving ? labels.saving : labels.save}
         busy={saving} disabled={saving} onPress={onSave} />
     </View>
   </View>;

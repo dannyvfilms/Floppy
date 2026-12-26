@@ -22,29 +22,29 @@ name: Migration Order
 on:
   pull_request:
   push:
+    # No paths filter: a merge train group needs the result whatever it changes.
     branches:
       - latest
-    paths:
-      - "src/*/migrations/**"
+      - merge-train/group
 
 permissions:
   contents: read
 
 jobs:
   migration-order:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/merge-train/group'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout pull request head
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
       - name: Check migrations against the base branch
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'latest' }}
         run: |
           # Only latest has this problem; release PRs are not checked.
           if [ "$BASE_REF" != "latest" ]; then
@@ -59,7 +59,7 @@ jobs:
       - name: Find out whether the pull request changes migrations
         id: migrations
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'latest' }}
         run: |
           changed=false
           if [ "$BASE_REF" = "latest" ] && [ -n "$(git diff --name-only \
@@ -99,9 +99,10 @@ jobs:
           uv run --no-sync python src/manage.py check_migration_hygiene --no-strict
 
   recheck-open-pull-requests:
-    if: github.event_name == 'push'
+    if: github.ref == 'refs/heads/latest'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: write
       pull-requests: read
     steps:
@@ -109,7 +110,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
+          # GitHub lists at most 300 files; a longer list counts as a migration.
+          if ! changed=$(gh api "repos/$GH_REPO/compare/$BEFORE...$AFTER" --jq \
+              '(.files | length >= 300) or any(.files[] | .filename, (.previous_filename // empty); test("^src/[^/]+/migrations/"))'); then
+            changed=true
+          fi
+          if [ "$changed" = false ]; then
+            echo "No migration landed; nothing to re-check."
+            exit 0
+          fi
           gh pr list --base latest --state open --json number,headRefOid \
             --jq '.[] | "\(.number) \(.headRefOid)"' |
           while read -r number sha; do

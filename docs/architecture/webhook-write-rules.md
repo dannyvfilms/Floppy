@@ -174,3 +174,11 @@ in #1250. While `UserDataSaved` events arrive without `SaveReason`, the
 Integrations page shows "Webhook template needs updating" on the official
 Jellyfin card (a 30-day cache flag, `JELLYFIN_TEMPLATE_OUTDATED_KEY`). When
 the template changes again, key the notice to the new field the same way.
+
+A template change needs no notice when the receiver still reads what the old
+template sends. The season and episode numbers of a deleted episode are such a
+case. Jellyfin 12 reports the episodes of a deleted season or show after the
+season is gone, and the older template then printed nothing for the season
+number, which is not valid JSON. The template now sends null (`if_exist`), and
+`jellyfin_webhook` reads an empty number in an old `ItemDeleted` episode body
+as null. Any other invalid body still gets 400.

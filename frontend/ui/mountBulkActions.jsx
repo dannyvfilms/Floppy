@@ -9,6 +9,7 @@ import { BulkActionDialog, BulkActionRow, BulkFieldRow, BulkGameDialog, BulkJobC
 import { BulkJobDock } from './BulkJobDock';
 import { TagBulkDialog } from './TagManagement';
 import { rootStyle } from './rootStyle.web';
+import { usePoller } from './usePoller';
 
 // Mounted once in the base layout. The toolbar (mountBulkToolbar.jsx) opens a
 // short dialog with `bulk-actions-open`. Anything slow then runs as a "job" in a
@@ -134,30 +135,23 @@ function resultNotes(totals) {
 // ---- docked job card -------------------------------------------------------
 function JobCard({ config, job, palette }) {
   const polling = job.kind === 'plays' && ['previewing', 'running'].includes(job.phase) && job.operation;
-  useEffect(() => {
-    if (!polling) return undefined;
-    let stopped = false;
-    let timer;
-    const url = config.playsStatusUrl.replace('OPERATION', job.operation);
-    const tick = async () => {
-      try {
-        const response = await fetch(url);
-        const data = await response.json();
-        if (stopped) return;
-        if (!response.ok) throw new Error(data.error || 'Progress is unavailable.');
-        if (data.state === 'running') { patchJob(job.id, { progress: data }); timer = setTimeout(tick, 1500); return; }
-        if (data.state === 'error') { patchJob(job.id, { phase: 'error', error: 'The job stopped unexpectedly.' }); return; }
-        if (job.phase === 'previewing') { patchJob(job.id, { phase: 'review', result: data, progress: null }); return; }
-        patchJob(job.id, { phase: 'done', result: data, progress: null });
-        notify(`${plural(data.totals.plays, 'play')} added.`);
-        finished();
-      } catch (error) {
-        if (!stopped) patchJob(job.id, { phase: 'error', error: error.message });
-      }
-    };
-    timer = setTimeout(tick, 400);
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [polling, job.operation, job.phase]);
+  usePoller(async ({ isCurrent }) => {
+    try {
+      const response = await fetch(config.playsStatusUrl.replace('OPERATION', job.operation));
+      const data = await response.json();
+      if (!isCurrent()) return false;
+      if (!response.ok) throw new Error(data.error || 'Progress is unavailable.');
+      if (data.state === 'running') { patchJob(job.id, { progress: data }); return true; }
+      if (data.state === 'error') { patchJob(job.id, { phase: 'error', error: 'The job stopped unexpectedly.' }); return false; }
+      if (job.phase === 'previewing') { patchJob(job.id, { phase: 'review', result: data, progress: null }); return false; }
+      patchJob(job.id, { phase: 'done', result: data, progress: null });
+      notify(`${plural(data.totals.plays, 'play')} added.`);
+      finished();
+    } catch (error) {
+      if (isCurrent()) patchJob(job.id, { phase: 'error', error: error.message });
+    }
+    return false;
+  }, { enabled: !!polling, restartKey: `${job.operation}|${job.phase}`, intervalMs: 1500, firstDelayMs: 400 });
 
   const title = job.kind === 'status' ? 'Update Status' : 'Add Plays to History';
   const result = job.result;

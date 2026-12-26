@@ -62,6 +62,50 @@ class KodiVerifiedShowIdentityTests(SimpleTestCase):
         self.assertIsNone(result)
         save.assert_not_called()
 
+    def _track(self, payload, metadata):
+        ids = self.processor._extract_external_ids(payload)
+        with (
+            patch("integrations.webhooks.kodi.tmdb.tv", return_value=metadata),
+            patch.object(
+                BaseWebhookProcessor, "_process_tv", return_value="persisted"
+            ),
+        ):
+            return self.processor._process_tv(payload, object(), ids)
+
+    def test_fraction_and_year_spellings_are_the_same_title(self):
+        payload = {**self.payload, "tvShowTitle": "Ranma \u00bd (2024)"}
+        self.assertEqual(self._track(payload, {"title": "Ranma1/2"}), "persisted")
+
+    def test_matching_tvdb_show_id_outweighs_a_different_title(self):
+        payload = {
+            **self.payload,
+            "tvShowTitle": "Freunde",
+            "tvShowUniqueIds": {"tmdb": "1668", "tvdb": "79168"},
+        }
+        metadata = {"title": "Friends", "tvdb_id": 79168}
+        self.assertEqual(self._track(payload, metadata), "persisted")
+
+    def test_matching_imdb_show_id_outweighs_a_different_title(self):
+        payload = {
+            **self.payload,
+            "tvShowTitle": "Freunde",
+            "tvShowUniqueIds": {"tmdb": "1668", "imdb": "tt0108778"},
+        }
+        metadata = {
+            "title": "Friends",
+            "provider_external_ids": {"imdb_id": "tt0108778"},
+        }
+        self.assertEqual(self._track(payload, metadata), "persisted")
+
+    def test_different_show_ids_do_not_excuse_a_different_title(self):
+        payload = {
+            **self.payload,
+            "tvShowTitle": "Freunde",
+            "tvShowUniqueIds": {"tmdb": "1668", "tvdb": "1"},
+        }
+        metadata = {"title": "Friends", "tvdb_id": 79168}
+        self.assertIsNone(self._track(payload, metadata))
+
     def test_legacy_episode_id_uses_unique_title_instead(self):
         payload = {**self.payload, "tvShowUniqueIds": {}}
         ids = self.processor._extract_external_ids(payload)

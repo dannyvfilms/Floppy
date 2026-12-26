@@ -9,37 +9,16 @@ import { Spinner } from '../ui/Spinner';
 import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
 import { SettingsCard } from './SettingsCard';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultLabels = {
   title: 'Notifications',
@@ -116,13 +95,11 @@ export function NotificationPreferencesCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onChange,
   onSave,
   onTest,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const values = model.values || {};
   const stored = model.stored || {};
@@ -205,8 +182,8 @@ export function NotificationPreferencesCard({
     {error && colors.pageCards ? <Text accessibilityRole="alert" style={[styles.status, { color: colors.danger }]}>{error}</Text> : null}
     <View style={[styles.actions, colors.pageCards && { justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }]}>
       <Button label={testing ? labels.testing : labels.test} tone="surface" busy={testing} icon={testIcon}
-        disabled={testing || busy} onPress={test} palette={buttons} />
-      {colors.pageCards ? <Button label={labels.save} busy={busy && !testing} disabled={busy} onPress={onSave} palette={buttons} /> : null}
+        disabled={testing || busy} onPress={test} />
+      {colors.pageCards ? <Button label={labels.save} busy={busy && !testing} disabled={busy} onPress={onSave} /> : null}
     </View>
     {!colors.pageCards ? <FormSaveBar dirty={dirty} saving={busy && !testing} error={error} onSave={onSave} saveLabel={labels.save}
       labels={{
@@ -218,7 +195,7 @@ export function NotificationPreferencesCard({
         save: labels.save,
         saving: 'Saving…',
       }}
-      palette={colors} buttonPalette={buttons} /> : null}
+      palette={colors} /> : null}
   </SettingsCard>;
 }
 
@@ -229,13 +206,11 @@ export function ExcludedMediaCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onSearchChange,
   onExclude,
   onInclude,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const results = model.results || [];
   const excluded = model.excluded || [];
@@ -256,7 +231,7 @@ export function ExcludedMediaCard({
             <Text style={[styles.copy, { color: colors.textMuted }]}>{item.mediaType}</Text>
           </View>
           <Button label={labels.exclude} tone="surface" busy={busyId === item.id}
-            disabled={Boolean(busyId)} onPress={() => onExclude?.(item)} palette={buttons} />
+            disabled={Boolean(busyId)} onPress={() => onExclude?.(item)} />
         </View>) : <Text style={[styles.copy, { color: colors.textMuted }]}>{query ? labels.noResults : labels.emptySearch}</Text>}
     </View> : null}
     <Text style={[styles.sectionTitle, { color: colors.text }]}>{colors.pageCards ? 'Currently Excluded:' : 'Currently excluded'}</Text>
@@ -270,7 +245,7 @@ export function ExcludedMediaCard({
         disabled={Boolean(busyId)} onPress={() => onInclude?.(item)} hitSlop={8} style={{ marginRight: 8 }}>
         <Icon spec={actionIcons.close} color={colors.dangerText || colors.danger} size={16} />
       </Pressable> : <Button label={labels.remove} tone="ghost-danger" busy={busyId === item.id}
-        disabled={Boolean(busyId)} onPress={() => onInclude?.(item)} palette={buttons} />}
+        disabled={Boolean(busyId)} onPress={() => onInclude?.(item)} />}
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 8, backgroundColor: colors.surfaceStrong, borderRadius: 6 }]}>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.noExcluded}</Text>
     </View>}

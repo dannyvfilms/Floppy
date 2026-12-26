@@ -24,7 +24,7 @@
           </p>
         </div>
         <a href="{% url 'onboarding_integration_setup' %}"
-           class="px-3 py-1.5 text-xs rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transition-colors whitespace-nowrap">
+           class="px-3 py-1.5 text-xs ui-corner bg-indigo-600 text-white hover:bg-indigo-700 transition-colors whitespace-nowrap">
           {% translate "Continue Guided Setup" %}
         </a>
       </div>
@@ -44,63 +44,63 @@
         <button type="button"
                 @click="activeIntegration = 'all'"
                 :aria-pressed="activeIntegration === 'all'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "All" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'jellyfin'"
                 :aria-pressed="activeIntegration === 'jellyfin'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'jellyfin' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Jellyfin" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'plex'"
                 :aria-pressed="activeIntegration === 'plex'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'plex' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Plex" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'emby'"
                 :aria-pressed="activeIntegration === 'emby'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'emby' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Emby" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'kodi'"
                 :aria-pressed="activeIntegration === 'kodi'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'kodi' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Kodi" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'stremio'"
                 :aria-pressed="activeIntegration === 'stremio'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'stremio' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Stremio" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'seerr'"
                 :aria-pressed="activeIntegration === 'seerr'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'seerr' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Seerr" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'nuvio'"
                 :aria-pressed="activeIntegration === 'nuvio'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'nuvio' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Nuvio" %}
         </button>
         <button type="button"
                 @click="activeIntegration = 'navidrome'"
                 :aria-pressed="activeIntegration === 'navidrome'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeIntegration === 'navidrome' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {% translate "Navidrome" %}
         </button>
