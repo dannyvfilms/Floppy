@@ -23,6 +23,15 @@ reaches `latest` appears on the open page within a few seconds. Use Python 3, No
 
 The script is `scripts/expo_dashboard.py` with its page in `scripts/expo_dashboard.template.html`.
 
+## Native shell
+
+On **Pages**, expand **Native shell, drawer and search** to compare the iOS and Android owners.
+The scan follows direct imports from `expo/App.js` through `ShellSlot` and `SearchSlot`.
+The frame follows the normal `ShellSlot` branch, `NativeShell` on iOS and `Shell` on Android.
+Update this mapping when the branch changes. The wizard and standalone screens bypass the frame.
+An unresolved owner is marked **import not found**. The shell list contributes no files to
+page totals. A page that imports a listed file directly still counts it.
+
 ## Components
 
 The **Components** tab shows one shared component family at a time:
@@ -53,8 +62,11 @@ EXPO_PUBLIC_INTERACTION_PREVIEW=action npx expo start
 ## What the bars mean
 
 Each page has three stacked bars, weighted by lines of code (switchable to file count). The files
-on a page are everything reachable from its Expo screen and shared view, following `.native` and
-`.ios` variants the way Metro does. Logic and data files are hidden unless you tick the box.
+on a page are everything reachable from its Expo screen and shared view, traced separately for iOS and
+Android. Extensionless imports prefer the platform variant, then `.native`, then the base file.
+Explicit extensions select the named file. Each path counts once per page, even when both
+platforms use it. The fourth field of each page file entry in the JSON lists its platforms.
+Logic and data files are hidden unless you tick the box.
 
 - **Native conversion**: *React Native* imports `react-native` and has no DOM markup. *Neutral*
   composes other components. *Mixed / DOM* still has HTML tags, `className` or browser globals.
@@ -83,7 +95,9 @@ family entry:
 - Give per-platform evidence as `Web:`, `iOS:` and `Android:` followed by a short phrase and a period.
 - Delete the line to revoke the sign-off.
 - If a covered file is changed on a later day than the date, the dashboard shows it as *Re-review*
-  and stops counting it until a new line is added.
+  and stops counting it until a new line is added. In worktree mode the same check uses
+  `HEAD`. Uncommitted edits to covered files also require re-review. If the checkout
+  has no Git history, the dashboard leaves the records visible but excludes them from the total.
 - A path that is on no page tree (a typo, or a file Expo does not render) appears in a banner at the top.
 
 Only the owner's own statement creates a sign-off. An agent records what it ran under

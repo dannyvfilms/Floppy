@@ -62,7 +62,7 @@ details.how{border:1px solid var(--line);border-radius:10px;background:var(--sur
 details.how summary{cursor:pointer;font-weight:600}
 details.how .defs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 24px;margin-top:10px;color:var(--muted);font-size:13px}
 details.how dt{color:var(--fg);font-weight:600;margin-top:6px}
-details.how dd{margin:0}
+details.how dd{margin:0;overflow-wrap:anywhere}
 .group{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .ghead,.row{display:grid;grid-template-columns:minmax(190px,1.15fr) repeat(3,minmax(0,1fr)) 20px;gap:10px 18px;align-items:center;padding:10px 16px}
 .ghead{background:var(--line2);border-bottom:1px solid var(--line)}
@@ -186,8 +186,13 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
       <div><dt>Native conversion</dt><dd>Read from each file's imports and JSX. <b>React Native</b> imports <span class="mono">react-native</span> and has no DOM markup. <b>Neutral</b> composes other components without its own primitives. <b>Mixed / DOM</b> still contains HTML tags, <span class="mono">className</span> or browser globals.</dd></div>
       <div><dt>Code ownership</dt><dd><b>Shared</b>: a <span class="mono">frontend/</span> file the web build also imports (including <span class="mono">.native</span>/<span class="mono">.web</span> pairs). <b>Frontend, native only</b>: lives in <span class="mono">frontend/</span> but no web page uses it yet. <b>Reused native</b>: native-app code used by 2+ pages. <b>Unique native</b>: native-app code used by one page only, the first place to look for duplicated solutions.</dd></div>
       <div><dt>Sign-off</dt><dd><b>Signed off</b> means the file is listed on a <span class="mono">- Sign-off:</span> line in <span class="mono">docs/ui/component-register.md</span> (the owner's review). <b>Registry verified</b> means <span class="mono">docs/ui/architecture-registry.json</span> records iOS and Android as verified (agent evidence, not yours); <b>partial</b> means one platform.</dd></div>
-      <div><dt>Page tree</dt><dd>Each page lists every file reachable from its native screen (and shared view), following <span class="mono">.native</span>/<span class="mono">.ios</span> variants as Metro does. Other pages' screens are not followed. Sign-offs apply to the file, so one sign-off counts on every page that uses it.</dd></div>
+      <div><dt>Page tree</dt><dd>Each page lists every file reachable from its native screen (and shared view), counting each path once across the iOS and Android import trees. Other pages' screens are not followed. Sign-offs apply to the file, so one sign-off counts on every page that uses it.</dd></div>
     </dl>
+  </details>
+  <details class="how" id="shell">
+    <summary>Native shell, drawer and search</summary>
+    <p>These owners wrap ordinary screens and do not add to page totals. Standalone screens and the setup wizard skip the shell.</p>
+    <div class="defs"></div>
   </details>
   <div id="groups"></div>
   </div>
@@ -286,6 +291,16 @@ function bars(list){
    '<div class="bcell"><span class="tl">Code ownership</span>'+bar(OWNS,t.o,t.total,'')+'<div class="pct">'+pctLine(OWNS,t.o,t.total,['shared','native-unique'])+'</div></div>'+
    '<div class="bcell"><span class="tl">Sign-off</span>'+bar(VERS,t.v,t.total,'')+'<div class="pct">'+pctLine(VERS,t.v,t.total,['s','rv'])+'</div></div>';
 }
+function renderShell(){
+  const shell=DATA.shell;
+  $('#shell').hidden=!Object.keys(shell).length;
+  $('#shell .defs').innerHTML=Object.entries(shell).map(([platform,groups])=>
+    '<div><strong>'+esc(platform)+'</strong><dl>'+
+    Object.entries(groups).map(([label,paths])=>
+      '<dt>'+label+'</dt>'+paths.map(path=>'<dd class="mono">'+esc(path)+'</dd>').join('')
+    ).join('')+'</dl></div>'
+  ).join('');
+}
 function renderGroups(){
   $('#groups').innerHTML='<div style="display:flex;flex-direction:column;gap:18px">'+DATA.groups.map(g=>{
     const list=allUnique(g.pages);
@@ -343,7 +358,7 @@ function fileRow(f){
 }
 function renderAll(){
   const a=document.activeElement, aid=a&&a.id, sel=a&&a.selectionStart;
-  renderSummary(); renderGroups();
+  renderSummary(); renderShell(); renderGroups();
   if(aid){const n=document.getElementById(aid); if(n){n.focus(); try{n.setSelectionRange(sel,sel)}catch(e){}}}
   $('#foot').textContent='Scanned from the Expo project on '+DATA.generated+'. Sizes count non-comment lines. Re-run the scan to refresh after the code changes.';
 }
@@ -422,7 +437,7 @@ renderAll(); renderLib(); drawExample();
 {const id=location.hash.slice(1); if(id==='unruled'||lib().entries.some(e=>e.id===id)){family=id;renderLib();view('components')}}
 const live=/*LIVE*/false;
 async function refresh(){
-  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.interactions)!==JSON.stringify(DATA.interactions)||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); renderLib(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
+  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.shell)!==JSON.stringify(DATA.shell)||JSON.stringify(d.interactions)!==JSON.stringify(DATA.interactions)||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); renderLib(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
   catch(e){$('#banner').hidden=false; $('#banner').textContent='Live rescan stopped. Restart with python3 scripts/expo_dashboard.py --serve.'; $('#banner').classList.add('warn')}
 }
 if(live){const tick=()=>refresh().finally(()=>setTimeout(tick,4000)); tick()} else {$('#banner').hidden=false; $('#banner').textContent='Snapshot of '+DATA.source+', generated '+DATA.generated+'. Re-run scripts/expo_dashboard.py to refresh, or use --serve for a live view.'}
