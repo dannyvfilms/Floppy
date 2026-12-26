@@ -226,7 +226,7 @@ function buildGroups(items, limits, colors) {
   });
 }
 
-export default function CollectionScreen({ navigate }) {
+export default function CollectionScreen({ navigate, params }) {
   const mobileGridLayout = useMobileGridLayout();
   const [transport] = useState(() => createCollectionTransport());
   const signedOut = transport.mode !== 'server';
@@ -235,7 +235,7 @@ export default function CollectionScreen({ navigate }) {
   const [paging, setPaging] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, ...params?.filters }));
   const [selectedId, setSelectedId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [formValues, setFormValues] = useState({});
