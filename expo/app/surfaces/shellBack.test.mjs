@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { compileFunction } from 'node:vm';
 import test from 'node:test';
 import { transformSync } from 'esbuild';
+import * as incomingLinks from '../data/incomingLinks.js';
+import * as playbackTransport from '../data/playbackTransport.js';
+import { redirectSystemPath } from '../routes/+native-intent.js';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installFakeDom } from '../../../scripts/test-support/fakeDom.mjs';
@@ -10,7 +13,7 @@ import * as context from './shellContext.js';
 
 // Mount the real App and dispatch its registered Android listener. Substitute the
 // native hosts and leaf screens so the test only exercises navigation state.
-async function mount(t) {
+async function mount(t, playbackSession) {
   const root = createRoot(installFakeDom().body);
   const app = {};
   const childrenOnly = ({ children }) => children;
@@ -29,7 +32,9 @@ async function mount(t) {
     './app/surfaces/NativeRoot': childrenOnly,
     './app/data/authSession': { getActiveAuthSession: () => ({}), subscribeAuthSession: () => {} },
     './app/data/authTransport': { restoreAuthSession: async () => {} },
-    './app/data/useNowPlayingSurface': { useNowPlayingSurface: () => null },
+    './app/data/incomingLinks': incomingLinks,
+    './app/data/playbackTransport': playbackTransport,
+    './app/data/useNowPlayingSurface': { useNowPlayingSurface: () => app.surface },
     './app/iconRenderer': { installNativeIconRenderer() {} },
     './app/surfaces/cardMenuInstall': { installNativeCardMenu() {} },
     '../frontend/ui/FilterBar': { SystemMenuContext: React.createContext(null) },
@@ -42,10 +47,31 @@ async function mount(t) {
     if (path.includes('/screens/')) app.page = { name: path.split('/').pop(), ...props };
     return null;
   }));
-  await act(async () => root.render(React.createElement(entry.exports.default, {})));
+  app.render = id => act(async () => root.render(React.createElement(entry.exports.default, { playbackSession: id })));
+  await app.render(playbackSession);
   t.after(() => act(() => root.unmount()));
   return app;
 }
+
+test('cold and warm Now Playing taps each push one matching detail over Home', async t => {
+  const route = (id, initial) => {
+    const path = 'floppy-expo://now-playing?session=' + id;
+    return new URLSearchParams(redirectSystemPath({ path, initial }).slice(2)).get('playbackSession');
+  };
+  const first = 'a'.repeat(64);
+  const app = await mount(t, route(first, true));
+  assert.equal(app.page.name, 'HomeScreen');
+  for (const id of [first, 'b'.repeat(64)]) {
+    app.surface = { sessionId: id, title: 'Arrival', mediaType: 'movie', source: 'tmdb', mediaId: '329865' };
+    await app.render(route(id, false));
+    assert.equal(app.page.name, 'DetailScreen');
+    assert.equal(app.page.params.item.identity.mediaId, '329865');
+    app.surface = { ...app.surface };
+    await app.render(id);
+    act(() => { assert.equal(app.press(), true); });
+    assert.equal(app.page.name, 'HomeScreen');
+  }
+});
 
 test('a claimed Home step consumes Back before Android can leave the app', async t => {
   const app = await mount(t);

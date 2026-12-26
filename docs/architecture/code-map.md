@@ -47,6 +47,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
+| Native incoming links | `expo/app/routes/+native-intent.js` (Expo Router launch and resume), `expo/app/data/incomingLinks.js` (playback and provider handoff), `expo/App.js`, `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/screens/OnboardingScreen.jsx` | `docs/ui/source-map.md` |
 | Now Playing system surfaces | `src/app/services/playback_surface.py`, `src/app/services/playback_push.py`, `src/api/fork_views_playback_surface.py`, `src/app/tasks_playback_surface.py`, `src/app/checkin_session.py` (timed game pause and resume), `expo/modules/now-playing/`, `expo/app/data/useNowPlayingSurface.native.js`, `expo/plugins/iosSigning.js` and `scripts/build-ios-personal.sh` | `docs/architecture/now-playing-surfaces.md` |
 | Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/item.py` scopes catalog rows to a series, library and episode order for detail and Collection; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry; `src/app/backdrops.py` supplies the opt-in list `backdrop` field | `docs/architecture/library-query.md` |
