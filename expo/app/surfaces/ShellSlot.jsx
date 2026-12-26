@@ -23,7 +23,7 @@ import { claimBack, getShellPageType, subscribeShellPageType, FloatingSearchCont
 const androidBack = { shown: false, claim: claimBack };
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
-import { palette, radius } from '../theme';
+import { palette, radius, shellPalette } from '../theme';
 import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
 import { useEdgeColor } from '../data/useEdgeColor';
 
@@ -41,27 +41,6 @@ const labels = {
   navigation: 'Navigation',
   toggleTheme: 'Toggle theme',
   logo: 'Floppy',
-};
-
-const shellPalette = {
-  text: palette.text,
-  textSecondary: palette.textSecondary,
-  textMuted: palette.textMuted,
-  background: palette.background,
-  sidebar: palette.sidebar,
-  surface: palette.surface,
-  surfaceStrong: palette.surfaceStrong,
-  surfaceMuted: palette.surfaceStrong,
-  surfaceHover: palette.surfaceStrong,
-  hoverDim: 'rgba(255, 255, 255, 0.05)',
-  border: palette.border,
-  accent: palette.accent,
-  accentStrong: palette.accentStrong,
-  link: '#818cf8',
-  danger: palette.danger,
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  radius: radius.sm,
-  focusStyle: {},
 };
 
 const SIDEBAR_LABELS = {
@@ -278,12 +257,12 @@ export default function ShellSlot({
   // Keep Sidebar directly in the drawer so its flex layout fills the reviewed canvas.
   const sidebar = <>
     {navStatus === 'loading' ? (
-      <Text accessibilityLiveRegion="polite" style={styles.navStatus}>Loading navigation…</Text>
+      <Text accessibilityLiveRegion="polite" style={[styles.navStatus, { color: palette.textMuted }]}>Loading navigation…</Text>
     ) : null}
     {navStatus === 'error' ? (
       <View style={styles.navError} accessibilityRole="alert">
         <Text style={styles.navErrorTitle}>{navPage.heading}</Text>
-        <Text style={styles.navErrorText}>{navPage.message}</Text>
+        <Text style={[styles.navErrorText, { color: palette.textSecondary }]}>{navPage.message}</Text>
         <Button label="Retry" tone="surface" onPress={() => setNavAttempt(value => value + 1)} />
       </View>
     ) : null}
@@ -305,7 +284,7 @@ export default function ShellSlot({
         });
       }}
       showLogo={false} />
-    {signOutError ? <Text accessibilityRole="alert" style={styles.navErrorText}>{signOutError}</Text> : null}
+    {signOutError ? <Text accessibilityRole="alert" style={[styles.navErrorText, { color: palette.textSecondary }]}>{signOutError}</Text> : null}
   </>;
   const content = wizardOpen
     ? <OnboardingScreen onFinish={closeWizard} onBack={closeWizard} />
@@ -364,7 +343,7 @@ export default function ShellSlot({
 }
 
 const styles = StyleSheet.create({
-  navStatus: { color: palette.textMuted, fontSize: 13, lineHeight: 19 },
+  navStatus: { fontSize: 13, lineHeight: 19 },
   navError: {
     borderWidth: 1,
     borderRadius: radius.md,
@@ -373,5 +352,5 @@ const styles = StyleSheet.create({
     borderColor: palette.danger,
   },
   navErrorTitle: { color: palette.danger, fontSize: 13, fontWeight: '700' },
-  navErrorText: { color: palette.textSecondary, fontSize: 12, lineHeight: 17 },
+  navErrorText: { fontSize: 12, lineHeight: 17 },
 });

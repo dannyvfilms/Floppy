@@ -167,6 +167,8 @@ can inform a focused completion pass.
 
 ### SHELL — Application and public shells
 
+- The signed-in Expo root, ShellSlot and SearchSlot use live theme colors for the top bar, drawer, selected links and search. Shell, Sidebar and GlobalSearch remain fully React-owned. Web retains its existing browser adapters and server fallback until all navigation works without them. Chromium, iOS Simulator and Android emulator each showed the mounted transition from Gruvbox through Custom to System on Home. The fixed logo and backdrop treatment stay independent of the palette.
+
 - Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the one Back button for a step inside a page (L-NAV.2). Consumer: `RatingSession`; the Expo `Screen` header reads the same `ShellBackContext`. The native shell says whether it already shows Back and hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, the edge swipe and Android's Back all end the step before the page. Carve-out: the iPhone Duo's rail shows Back, so nothing is drawn in the page there; phones, the Duo's top row pose, Android and the web have no Back on screen and keep it. Browser: Chromium desktop and phone width. iOS: Expo Go on the iPhone Duo simulator. Android: not run.
 
 - On the iOS rail, Statistics opts into the History grid branch's shared `ScrollEdgeBlur` and `FrostedSurface`. The screen reserves the measured inset at rest, and the progressive blur appears after scrolling. The ordinary iOS phone, Android and PWA shells keep their in-flow search bars.
