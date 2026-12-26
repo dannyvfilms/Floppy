@@ -49,6 +49,7 @@ BOOKKEEPING_TABLES = frozenset(
         "integrations_kavitaaccount",
         "integrations_komgaaccount",
         "integrations_bookorbitaccount",
+        "integrations_vestigoaccount",
         "integrations_pocketcastsaccount",
         "integrations_gpodderaccount",
         "integrations_plexaccount",

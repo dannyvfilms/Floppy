@@ -373,13 +373,13 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
     youtube = context.get("youtube_account")
     if slug == "youtube" and youtube:
         fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga", "bookorbit"}:
+        if slug in {"kavita", "komga", "bookorbit", "vestigo"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
@@ -395,10 +395,12 @@ def import_preferences(request, slug, context=None):
         else:
             frequency = _("Every 2 hours")
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
-            _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else _("Only sync new items")
+            _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else
+            _("Sync games and played hours") if slug == "vestigo" else _("Only sync new items")
         )
         explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
+            _("The interval is chosen in Connection. A game updates only when it changes in Vestigo.") if slug == "vestigo" else
             _("This integration manages its own schedule and import behavior.")
         )
         fixed_values = {"mode": mode, "frequency": frequency, "explanation": explanation}

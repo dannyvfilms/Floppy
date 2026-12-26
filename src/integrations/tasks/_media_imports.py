@@ -57,6 +57,7 @@ from integrations.imports import (
     trakt_collection,
     trakt_export,
     tvtime,
+    vestigo,
     wetrakr,
     xbox,
     yamtrack,
@@ -121,6 +122,7 @@ DAY_SCOPED_IMPORTERS = (
     mangabaka.importer,
     komga.importer,
     bookorbit.importer,
+    vestigo.importer,
     kavita.importer,
     storyteller.importer,
     koreader.importer,
@@ -1296,6 +1298,18 @@ def import_bookorbit(user_id, mode="new"):
 def import_bookorbit_recurring(user_id):
     """Recurring import task for BookOrbit."""
     return import_media(bookorbit.importer, None, user_id, "new")
+
+
+@shared_task(name="Import from Vestigo")
+def import_vestigo(user_id, mode="new"):
+    """Celery task for importing games from Vestigo."""
+    return import_media(vestigo.importer, None, user_id, mode)
+
+
+@shared_task(name="Import from Vestigo (Recurring)")
+def import_vestigo_recurring(user_id):
+    """Recurring import task for Vestigo."""
+    return import_media(vestigo.importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Komga")
