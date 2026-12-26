@@ -3947,15 +3947,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "SettingsView, SettingsNav and SettingsPage observed in Django and Expo at 375x812. Chromium also verified English, French and English through one Django worker after the navigation adapter deferred translation to request time. Native SettingsScreen supplies the shared chevron and top spacing; Data opts into pageCards spacing and title sizing. Other settings pages retain their own parity verification requirements."
+          "evidence": "SettingsView, SettingsNav and SettingsPage observed in Django and Expo at 375x812. Chromium also verified English, French and English through one Django worker after the navigation adapter deferred translation to request time. Native SettingsScreen supplies the shared chevron and top spacing; Data opts into pageCards spacing and title sizing. Chromium verified Account on entry and reselect, Appearance, Data Management and RSS. Other settings pages retain their own parity verification requirements."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Shared settings navigation and page shell added for SettingsView, SettingsNav and SettingsPage; browser adapter and native runtime not exercised in this change."
+          "evidence": "iOS Simulator ran the connected Expo settings shell with timed navigation callbacks. Account opened on entry and reselect, Appearance opened directly and Back from RSS returned to Data Management. Other pages and manual gesture input remain outside this check."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Shared settings navigation and page shell added for SettingsView, SettingsNav and SettingsPage; browser adapter and native runtime not exercised in this change."
+          "evidence": "Android emulator ran the connected Expo settings shell with timed navigation callbacks. Account opened on entry and reselect, Appearance opened directly and Back from RSS returned to Data Management. Other pages and manual gesture input remain outside this check."
         }
       }
     },
