@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Reveal } from './Reveal';
+import { Spinner } from './Spinner';
 import { themePalette } from './themePalette';
 
 // The signed-in sidebar as shared React Native presentation. The browser
@@ -139,7 +140,7 @@ function PinMenu({ pinKey, pins, palette, labels, icons, renderIcon }) {
   </View>;
 }
 
-function HoverRow({ active, palette, rowActions = 'always', children, actions, style, ...rest }) {
+function HoverRow({ active, pending, palette, rowActions = 'always', children, actions, style, ...rest }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const reveal = rowActions !== 'always';
@@ -152,21 +153,30 @@ function HoverRow({ active, palette, rowActions = 'always', children, actions, s
     onFocus: () => setFocused(true),
     onBlur: () => setFocused(false),
   } : {};
-  return <View {...rest} {...hoverProps}
+  return <View {...rest} {...hoverProps} aria-busy={pending || undefined}
     style={[styles.row, style, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
         borderBottomLeftRadius: palette.radius, borderBottomRightRadius: palette.radius, minHeight: palette.navRowHeight, overflow: 'hidden' },
       hovered && !active && { backgroundColor: palette.hoverDim },
       active && { backgroundColor: palette.border }]}>
     {children}
+    <Pending show={pending} palette={palette} style={styles.pendingInRow} />
+    {/* The row's options sit where the spinner does, so they step aside while it shows. */}
     {actions ? <View {...focusProps}
-      style={[styles.rowActions, { opacity: visible ? 1 : 0 }]}>{actions}</View> : null}
+      style={[styles.rowActions, { opacity: visible && !pending ? 1 : 0 }]}>{actions}</View> : null}
   </View>;
+}
+
+// Spinner for the row whose page is still loading after a click. Screen readers
+// skip it: the row reports the wait through aria-busy. It sits at the row's end
+// so it is in the same place whatever the label's length.
+function Pending({ show, palette, style }) {
+  return show ? <View style={[styles.pending, style]}><Spinner size={12} color={palette.textMuted} /></View> : null;
 }
 
 function LinkRow({ item, palette, labels, renderIcon, onNavigate, rowActions, action }) {
   const link = item.platformProps || {};
   const webLink = Boolean(link.href);
-  return <HoverRow active={item.active} palette={palette} rowActions={rowActions} actions={action}>
+  return <HoverRow active={item.active} pending={item.pending} palette={palette} rowActions={rowActions} actions={action}>
     <Pressable {...link} accessibilityRole="link"
       accessibilityLabel={item.label} accessibilityState={{ selected: item.active }}
       onPress={webLink ? undefined : () => onNavigate?.(item)}
@@ -235,7 +245,7 @@ function SavedViewGroup({
   </React.Fragment>;
 
   return <View>
-    <HoverRow active={item.active} palette={palette} rowActions={rowActions} actions={actions}>
+    <HoverRow active={item.active} pending={item.pending} palette={palette} rowActions={rowActions} actions={actions}>
       <Pressable {...(item.platformProps || {})} accessibilityRole="link"
         accessibilityLabel={item.label} accessibilityState={{ selected: item.active }}
         onPress={item.platformProps?.href ? undefined : () => onNavigate?.(item)}
@@ -277,7 +287,7 @@ function SavedViewGroup({
 function SavedViewRow({ view, reordering, palette, labels, rowActions, icons, renderIcon, onNavigate, onMenu }) {
   const actions = reordering ? null : <EllipsisButton label={format(labels.viewOptions, view.name)}
     palette={palette} icons={icons} renderIcon={renderIcon} onOpen={onMenu} />;
-  return <HoverRow testID={`saved-view-row-${view.id}`} active={view.current} palette={palette}
+  return <HoverRow testID={`saved-view-row-${view.id}`} active={view.current} pending={view.pending} palette={palette}
     rowActions={rowActions} actions={actions}
     style={[styles.savedViewRow, { minHeight: palette.navRowHeight }]}>
     {reordering ? <View testID="saved-view-handle" style={styles.dragHandle}>
@@ -335,7 +345,7 @@ function ListsItem({
   </React.Fragment>;
 
   return <View>
-    <HoverRow active={item.active} palette={palette} rowActions={rowActions} actions={actions}>
+    <HoverRow active={item.active} pending={item.pending} palette={palette} rowActions={rowActions} actions={actions}>
       <Pressable {...(item.platformProps || {})} accessibilityRole="link"
         accessibilityLabel={item.label} accessibilityState={{ selected: item.active }}
         onPress={item.platformProps?.href ? undefined : () => onNavigate?.(item)}
@@ -356,6 +366,7 @@ function ListsItem({
           <Bullet palette={palette} color={palette.textMuted} />
           <Text numberOfLines={1} style={[styles.savedViewText,
             { color: palette.textMuted, fontSize: palette.navFontSize }]}>{entry.name}</Text>
+          <Pending show={entry.pending} palette={palette} />
         </Pressable>
         <EllipsisButton label={labels.listOptions} palette={palette} icons={icons} renderIcon={renderIcon}
           onOpen={rect => { setMenuAnchor(rect); setMenuFor(entry.id); }} />
@@ -382,6 +393,7 @@ function BottomLink({ item, palette, renderIcon, onNavigate }) {
     <Text style={[styles.linkText, { color: item.active ? palette.text : palette.textMuted, fontSize: palette.navFontSize }]}>
       {item.label}
     </Text>
+    <Pending show={item.pending} palette={palette} />
   </Pressable>;
 }
 
@@ -544,6 +556,8 @@ const styles = StyleSheet.create({
   secondaryContent: { width: '100%' },
   row: { minHeight: 36, flexDirection: 'row', alignItems: 'center',
     backgroundColor: 'transparent' },
+  pending: { marginLeft: 'auto' },
+  pendingInRow: { marginRight: 16 },
   rowActions: { position: 'absolute', right: 8, top: 0, bottom: 0,
     flexDirection: 'row', alignItems: 'center' },
   link: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center',
