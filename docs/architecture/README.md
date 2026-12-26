@@ -75,8 +75,13 @@ flowchart LR
 
 ## What happens after a change
 
-A play, a status change or an import is one write, followed by several
-follow-ups. Each follow-up has its own page.
+A **play** is one recorded time a person watched, listened to, read or played
+something: one episode watched on a date, one listen of a song, one session of a
+game. Watching the same film twice is two plays. Plays are what History lists
+and what Statistics counts.
+
+Saving a play, changing a status or running an import is one write to the
+database, followed by several follow-ups. Each follow-up has its own page.
 
 ```mermaid
 flowchart TD
