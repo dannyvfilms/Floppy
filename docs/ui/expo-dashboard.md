@@ -53,8 +53,11 @@ EXPO_PUBLIC_INTERACTION_PREVIEW=action npx expo start
 ## What the bars mean
 
 Each page has three stacked bars, weighted by lines of code (switchable to file count). The files
-on a page are everything reachable from its Expo screen and shared view, following `.native` and
-`.ios` variants the way Metro does. Logic and data files are hidden unless you tick the box.
+on a page are everything reachable from its Expo screen and shared view, traced separately for iOS and
+Android. Extensionless imports prefer the platform variant, then `.native`, then the base file.
+Explicit extensions select the named file. Each path counts once per page, even when both
+platforms use it. The fourth field of each page file entry in the JSON lists its platforms.
+Logic and data files are hidden unless you tick the box.
 
 - **Native conversion**: *React Native* imports `react-native` and has no DOM markup. *Neutral*
   composes other components. *Mixed / DOM* still has HTML tags, `className` or browser globals.

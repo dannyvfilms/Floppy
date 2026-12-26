@@ -21,10 +21,9 @@ OUT = os.path.join(ROOT, '.floppy', 'expo-dashboard.html')
 
 LABELS = dict(home='Home', discover='Discover', library='Library', search='Search', detail='Detail', people='People', music='Music', collection='Collection', lists='Lists', listDetail='List detail', tags='Tags', history='History', statistics='Statistics', calendar='Release calendar', settings='Settings shell', settingsAccount='Account', settingsPreferences='Preferences', settingsNotifications='Notifications', settingsAppearance='Appearance', settingsCards='Media cards', settingsHome='Home screen', settingsData='Data management', settingsAccess='Access & tokens', settingsUsers='Users', settingsSidebar='Sidebar', settingsAbout='About', settingsAdvanced='Advanced', providers='Providers', providerDetail='Provider detail', auth='Sign in', onboarding='Onboarding', errors='Errors & API docs', connections='Connections', metadataReview='Metadata review', utilities='Utilities')
 GROUPS = [('Browse', ['home', 'discover', 'library', 'search', 'detail', 'people', 'music']), ('Collections', ['collection', 'lists', 'listDetail', 'tags']), ('Activity', ['history', 'statistics', 'calendar']), ('Settings', ['settings', 'settingsAccount', 'settingsPreferences', 'settingsNotifications', 'settingsAppearance', 'settingsCards', 'settingsHome', 'settingsData', 'settingsAccess', 'settingsUsers', 'settingsSidebar', 'settingsAbout', 'settingsAdvanced']), ('Account & setup', ['auth', 'onboarding', 'providers', 'providerDetail', 'connections', 'metadataReview', 'utilities', 'errors'])]
-EXTS_N = ['.native.jsx', '.ios.jsx', '.native.js', '.ios.js', '.jsx', '.js', '.mjs', '.tsx', '.ts']
 EXTS_W = ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs', '.tsx', '.ts']
 SRC_EXT = re.compile(r'\.(jsx?|mjs|tsx?)$')
-VARIANT = re.compile(r'\.(native|ios|web)(?=\.\w+$)')
+VARIANT = re.compile(r'\.(native|ios|android|web)(?=\.\w+$)')
 IMPORT = re.compile(r"(?:import|export)\s[^'\"]*?from\s*['\"]([^'\"]+)['\"]|import\s*['\"]([^'\"]+)['\"]|require\(\s*['\"]([^'\"]+)['\"]\s*\)|import\(\s*['\"]([^'\"]+)['\"]\s*\)", re.S)
 
 
@@ -141,18 +140,17 @@ class Scan:
         base = os.path.normpath(os.path.join(os.path.dirname(frm), spec))
         if SRC_EXT.search(base) and self.src.isfile(base):  # an explicit extension names that exact file (how .native wrappers import their shared base)
             return base
-        stem = SRC_EXT.sub('', base) if SRC_EXT.search(base) and self.src.isfile(base) else base
         if plat in ('ios', 'android'):
             exts = ['.' + platform + ext for platform in (plat, 'native') for ext in ('.tsx', '.ts', '.jsx', '.js')]
             exts += ['.tsx', '.ts', '.jsx', '.js', '.mjs']
         else:
-            exts = EXTS_N if plat == 'n' else EXTS_W
+            exts = EXTS_W
         for e in exts:
-            if self.src.isfile(stem + e):
-                return stem + e
+            if self.src.isfile(base + e):
+                return base + e
         for e in exts:
-            if self.src.isfile(os.path.join(stem, 'index' + e)):
-                return os.path.join(stem, 'index' + e)
+            if self.src.isfile(os.path.join(base, 'index' + e)):
+                return os.path.join(base, 'index' + e)
         return None
 
     def info(self, f):
@@ -231,12 +229,13 @@ class Scan:
         records = report['files']
         reach = collections.defaultdict(lambda: collections.defaultdict(set))
         for page in self.pages:
-            for platform, resolver, roots in (
-                ('iOS', 'ios', page['roots']), ('Android', 'android', page['roots']),
-                ('Web', 'w', [page.get('webAdapter')]),
-            ):
-                for path in self.closure([r for r in roots if r and self.src.isfile(r)], resolver):
+            for platform, paths in page['native'].items():
+                for path in paths:
                     reach[path][platform].add(page['key'])
+            adapter = page.get('webAdapter')
+            if adapter and self.src.isfile(adapter):
+                for path in self.closure([adapter], 'w'):
+                    reach[path]['Web'].add(page['key'])
 
         mapped = {}
         register = None
@@ -309,8 +308,14 @@ class Scan:
                 roots = [p['nativeScreen']] if p['nativeScreen'] != settings_screen else []
             if p.get('view') and self.src.isfile(p['view']) and p['status'] == 'shared':
                 roots.append(p['view'])
-            p['roots'] = [r for r in roots if r]
-            p['closure'] = self.closure(p['roots'], 'n')
+            p['roots'] = [r for r in roots if r and self.src.isfile(r)]
+            p['native'] = {platform: self.closure(p['roots'], platform.lower())
+                           for platform in ('iOS', 'Android')}
+            # Keep one representative parent per path, even when the two platforms diverge.
+            p['closure'] = {}
+            for paths in p['native'].values():
+                for path, edge in paths.items():
+                    p['closure'].setdefault(path, edge)
         signoffs = self.signoffs()
         if self.src.ref:  # a file changed on a later day than its sign-off needs a new review
             for f, so in signoffs.items():
@@ -329,7 +334,7 @@ class Scan:
                     continue
                 i = self.info(f)
                 stem = stem_of(f)
-                variants = sorted(s for s in (stem + e for e in ['.web.jsx', '.native.jsx', '.ios.jsx', '.jsx']) if self.src.isfile(s) and s != f)
+                variants = sorted(s for s in _VARIANTS(stem) if self.src.isfile(s) and s != f)
                 layer = 'frontend' if f.startswith('frontend/') else next((n for k, n in [('/surfaces/', 'native-surface'), ('/screens/', 'native-screen'), ('/data/', 'native-data'), ('/components/', 'native-component')] if k in f), 'native-app')
                 on_web = f in web or stem in web_stems
                 if layer == 'frontend':
@@ -346,7 +351,9 @@ class Scan:
         pages = {}
         for p in self.pages:
             pages[p['key']] = dict(label=LABELS.get(p['key'], p['key']), route=p['webRoute'], status=p['status'], serverOwned=not p.get('webAdapter'), screen=p['nativeScreen'], adapter=p.get('nativeAdapter'), view=p.get('view'), webAdapter=p.get('webAdapter'),
-                                   f=[[idx[f], d, idx.get(par, -1) if par else -1] for f, (par, d) in p['closure'].items() if f in idx])
+                                   f=[[idx[f], d, idx.get(par, -1) if par else -1,
+                                       [name for name, paths in p['native'].items() if f in paths]]
+                                      for f, (par, d) in p['closure'].items() if f in idx])
         known = {k for _, ks in GROUPS for k in ks}
         groups = [dict(name=n, pages=[k for k in ks if k in pages]) for n, ks in GROUPS]
         extra = [k for k in pages if k not in known]
@@ -480,7 +487,7 @@ def print_catalog(data, report, only):
         print(f"  reference: {report.get('references', {}).get(fam, 'unknown')}")
         for path, names in p['owners'].items():
             claimed.add(path)
-            stem = re.sub(r'\.(web|native|ios|android)?\.?jsx?$', '', path)
+            stem = stem_of(path)
             variants = sorted(v for v in _VARIANTS(stem) if v != path and os.path.isfile(os.path.join(ROOT, v)))
             claimed.update(variants)
             row = byfile.get(path)
@@ -506,7 +513,8 @@ def print_catalog(data, report, only):
 
 
 def _VARIANTS(stem):
-    return [stem + e for e in ('.jsx', '.web.jsx', '.native.jsx', '.ios.jsx', '.android.jsx', '.js', '.web.js', '.native.js')]
+    return [stem + suffix + ext for suffix in ('', '.web', '.native', '.ios', '.android')
+            for ext in ('.jsx', '.js', '.tsx', '.ts')]
 
 
 
