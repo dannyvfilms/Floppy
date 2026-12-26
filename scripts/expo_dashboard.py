@@ -59,7 +59,8 @@ class Source:
 
     def read(self, path):
         if not self.ref:
-            return open(os.path.join(ROOT, path), errors='ignore').read()
+            with open(os.path.join(ROOT, path), errors='ignore') as stream:
+                return stream.read()
         sha = self.index[path]
         if sha not in Source.blobs:
             Source.blobs[sha] = Source.cat(sha)
@@ -218,6 +219,37 @@ class Scan:
     def entry(self, f):
         return self.reg.get(f) or self.reg.get(stem_of(f) + '.jsx') or self.reg.get(stem_of(f) + '.js')
 
+    def shell(self):
+        """Trace the app frame independently of the screens mounted inside it."""
+        app = 'expo/App.js'
+        if not self.src.isfile(app):
+            return {}
+        owners = {}
+        for platform in ('iOS', 'Android'):
+            # ShellSlot imports both frames but renders only one for ordinary screens.
+            frame = 'NativeShell' if platform == 'iOS' else 'Shell'
+            paths = {'App': app}
+            for parent, children in (
+                ('App', ('NativeRoot', 'ShellSlot')),
+                ('ShellSlot', (frame, 'Sidebar', 'SearchSlot')),
+                ('SearchSlot', ('GlobalSearch',)),
+            ):
+                if parent not in paths:
+                    continue
+                for spec in self.info(paths[parent])['specs']:
+                    path = self.resolve(paths[parent], spec, platform.lower())
+                    if path and (name := os.path.basename(stem_of(path))) in children:
+                        paths[name] = path
+            owners[platform] = {
+                label: [paths.get(name, name + ' (import not found)') for name in names]
+                for label, names in (
+                    ('App frame', ('App', 'NativeRoot', 'ShellSlot', frame)),
+                    ('Drawer', ('Sidebar',)),
+                    ('Search', ('SearchSlot', 'GlobalSearch')),
+                )
+            }
+        return owners
+
     def inventory(self):
         """Count source occurrences once even when a file serves several screens."""
         from ui_template_controls import Controls
@@ -372,7 +404,7 @@ class Scan:
         extra = [k for k in pages if k not in known]
         if extra:
             groups.append(dict(name='Other', pages=extra))
-        return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
+        return dict(shell=self.shell(), interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
 def gallery_document():

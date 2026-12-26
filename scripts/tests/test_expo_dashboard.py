@@ -80,3 +80,24 @@ import './Common';""",
         self.assertEqual(siblings["expo/SheetHost.android.jsx"], ["expo/SheetHost.ios.jsx"])
         self.assertEqual(siblings["expo/SheetHost.ios.jsx"], ["expo/SheetHost.android.jsx"])
         self.assertTrue(all(row[6] == 1 and row[12] == ["home"] for row in data["files"]))
+
+    def test_native_shell_is_separate_from_tab_and_stack(self):
+        scan = Scan(Source(None))
+        scan.inventory = Mock(return_value={})
+        data = scan.build()
+        self.assertNotIn("shell", data["pages"])
+        for platform, root, frame in (
+            ("iOS", "NativeRoot.ios.jsx", "expo/app/surfaces/NativeShell.ios.jsx"),
+            ("Android", "NativeRoot.jsx", "frontend/ui/Shell.jsx"),
+        ):
+            owners = data["shell"][platform]
+            self.assertEqual(owners["App frame"], [
+                "expo/App.js", "expo/app/surfaces/" + root, "expo/app/surfaces/ShellSlot.jsx", frame,
+            ])
+            self.assertEqual(owners["Drawer"], ["frontend/ui/Sidebar.jsx"])
+            self.assertEqual(owners["Search"], ["expo/app/surfaces/SearchSlot.jsx", "frontend/ui/GlobalSearch.jsx"])
+            for key in ("home", "detail"):
+                page = data["pages"][key]
+                paths = {data["files"][i][0] for i, _, _, platforms in page["f"] if platform in platforms}
+                self.assertIn(page["screen"], paths)
+                self.assertTrue(paths.isdisjoint(owners["App frame"][:3]))
