@@ -5,7 +5,7 @@ import { useKeyboardOverlap } from '../data/useKeyboardOverlap';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { createSearchTransport, suggestionsFromPayload } from '../data/searchTransport';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
-import { palette, radius } from '../theme';
+import { searchPalette } from '../theme';
 import { useFloatingBarColor } from '../data/useEdgeColor';
 import { FloatingSearchContext } from './shellContext';
 import { FrostedSurface } from '../../../frontend/ui/FrostedSurface';
@@ -68,23 +68,6 @@ const labels = {
   barcodeNotIsbn: 'That barcode is not an ISBN. Try a book barcode.',
   barcodePhotoUnreadable: 'Could not read a barcode from that photo. Try again or type the ISBN.',
   barcodeCameraError: 'The camera could not start. Choose a photo or type the ISBN.',
-};
-
-const searchPalette = {
-  text: palette.text,
-  textSecondary: palette.textSecondary,
-  textMuted: palette.textMuted,
-  panel: palette.surface,
-  surface: palette.surface,
-  surfaceMuted: palette.surfaceStrong,
-  surfaceAlt: palette.surfaceStrong,
-  border: palette.border,
-  accent: palette.accent,
-  errorSurface: palette.surface,
-  errorBorder: palette.surfaceMuted,
-  radius: radius.sm,
-  focusStyle: Platform.OS === 'ios' ? { outlineColor: 'transparent' } : {},
-  ...(Platform.OS === 'ios' ? { inputHeight: 44, searchTouchWidth: 44 } : {}),
 };
 
 export default function SearchSlot({
@@ -160,7 +143,11 @@ export default function SearchSlot({
       mediaTypes={mediaTypes}
       barcodeTypes={['all', 'book', 'manga', 'comic', 'comicissue']}
       labels={labels}
-      palette={floating ? { ...searchPalette, panel: barColor } : searchPalette}
+      palette={{
+        ...searchPalette,
+        ...(floating ? { panel: barColor } : {}),
+        ...(Platform.OS === 'ios' ? { focusStyle: { outlineColor: 'transparent' }, inputHeight: 44, searchTouchWidth: 44 } : {}),
+      }}
       backdrop={floating ? <FrostedSurface style={{ flex: 1 }} /> : null}
       onLoadSuggestions={loadSuggestions}
       onSubmit={onSubmit || onOpenSearch}

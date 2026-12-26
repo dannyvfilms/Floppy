@@ -6,7 +6,7 @@ import { setTheme } from '../../frontend/ui/theme';
 // Semantic colours. Every token is a getter that reads the active theme
 // (docs/architecture/theming.md) through the platform's colour strategy:
 // CSS variables on the web, dynamic colours on iOS for system/light/dark, and
-// literals elsewhere (ThemeRoot remounts the tree when those change). Importing
+// literals elsewhere (the app re-renders when those change). Importing
 // `palette` keeps working: `palette.text` always answers for the current theme.
 const TOKEN_KEYS = [
   'background', 'sidebar', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'surfaceBorder', 'surfaceDim', 'panel',
@@ -166,6 +166,26 @@ const componentTheme = liveObject(() => ({
   accentSoft: translucent(getTheme().tokens.accent, 0.15),
 }));
 setTheme(() => componentTheme);
+
+// Native shell surfaces use the stronger fill for pressed rows and search controls.
+// The shared Shell, Sidebar and GlobalSearch read other colours from componentTheme.
+export const shellPalette = liveObject(() => ({
+  background: palette.background,
+  sidebar: palette.sidebar,
+  text: palette.text,
+  surfaceMuted: palette.surfaceStrong,
+  surfaceHover: palette.surfaceStrong,
+  radius: radius.sm,
+}));
+
+export const searchPalette = liveObject(() => ({
+  panel: palette.surface,
+  surfaceMuted: palette.surfaceStrong,
+  surfaceAlt: palette.surfaceStrong,
+  errorSurface: palette.surface,
+  errorBorder: palette.surfaceMuted,
+  radius: radius.sm,
+}));
 
 const makeProgressPalette = () => ({
   text: palette.textSecondary,
