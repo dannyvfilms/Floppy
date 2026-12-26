@@ -1179,8 +1179,6 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 
 Lists imports coexist. On iOS and Android, ListsScreen → ListImportDialog → renderBrowseSheet uses the platform sheet hosts and shared grouped fields, including MdblistConnect with server-provided choices. Native presentation is React-owned. Chromium uses mountListsPage → ListsPageView → the lists-dialogs slot. The React adapter guards navigation while Django owns forms until multipart, OAuth and sync parity. Chromium verified a delayed CSV POST. Expo fixtures showed the CSV, MDBList and Trakt editors on iOS Simulator and Android emulator and guarded Back on Android.
 
-- `frontend/ui/mountListsPage.jsx`
-- `src/templates/lists/custom_lists.html`
 - `frontend/ui/MdblistConnect.jsx`
 - `expo/app/components/ListImportDialog.jsx`
 - `expo/app/data/sidebarListPins.js`
