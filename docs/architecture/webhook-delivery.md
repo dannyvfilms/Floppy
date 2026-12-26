@@ -4,6 +4,24 @@ What happens between a media server sending a webhook and Floppy saving the
 result, what delay is normal, and how to tell queue wait from processing time.
 The acceptance criteria for this contract come from issue #1708.
 
+```mermaid
+sequenceDiagram
+    participant S as Media server
+    participant W as Web worker
+    participant B as Redis broker
+    participant T as Interactive worker
+    participant D as Database and Now Playing cache
+    S->>W: webhook
+    W->>W: check the token, parse the body
+    W->>B: queue process_webhook with receipt time and event_id
+    W-->>S: 200 queued, or 503 if the broker refused
+    B->>T: deliver at priority 0
+    T->>T: resolve the title, apply the write rules
+    T->>D: update the card, save the play or progress
+    T-->>B: acknowledge after finishing
+    Note over B,T: A lost worker hands the message back. A provider error retries up to 3 times.
+```
+
 ## Synchronous: the HTTP request
 
 The receiver does only work that must be bounded by the request timeout:

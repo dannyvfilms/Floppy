@@ -116,6 +116,21 @@ because a specific failure has to be impossible.
    so nothing local moved and the remote change applies.
 6. **Diverged** — both sides moved off the same ancestor.
 
+```mermaid
+flowchart TD
+    O[Something a provider reported] --> R1{Same event seen before?}
+    R1 -->|yes| N1["Replay: not a new play"]
+    R1 -->|no| R2{Both sides already agree?}
+    R2 -->|yes| N2["Convergent: nothing to write"]
+    R2 -->|no| R3{Is it what we just told them?}
+    R3 -->|yes| N3["Echo: not a new event"]
+    R3 -->|no| R4{Provider unchanged since we last agreed?}
+    R4 -->|yes| N4["Stale remote: we owe them a delivery"]
+    R4 -->|no| R5{Local state unchanged since we last agreed?}
+    R5 -->|yes| N5["Fast-forward: the remote change applies"]
+    R5 -->|no| N6["Diverged: a watch on either side wins, a remote unwatch opens a conflict"]
+```
+
 Divergence resolution is deliberately non-destructive:
 
 - A watch on either side wins — union, not last-write.
