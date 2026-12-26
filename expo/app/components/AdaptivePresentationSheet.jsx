@@ -108,7 +108,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
           </View>
           {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
         </View>
-        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16, ...(subtitle ? { top: 16, height: 40, justifyContent: 'center' } : null) }}><SheetCloseButton onPress={onClose} color={titleColor} /></View> : null}
+        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16, ...(subtitle ? { top: 16, height: 40, justifyContent: 'center' } : null) }}><SheetCloseButton onPress={requestClose} color={titleColor} /></View> : null}
       </View> : null}
       <View style={{ flex: 1, paddingLeft: nativeClose ? 0 : insets.left, paddingRight: nativeClose ? 0 : insets.right,
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.
