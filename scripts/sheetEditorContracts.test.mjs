@@ -28,10 +28,21 @@ async function loadRenderer() {
       export { SelectField } from './frontend/ui/SelectField.jsx';
       export { renderSelectRowPicker } from './expo/app/surfaces/SelectRowPicker.jsx';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet.jsx';
+      export { AdaptivePresentationSheet } from './expo/app/components/AdaptivePresentationSheet.jsx';
+      export { ImageCacheCard } from './frontend/settings/AdvancedSettings.jsx';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor.jsx';
     ` },
     outfile, bundle: true, platform: 'node', format: 'cjs', logLevel: 'error',
     resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs', '.ts', '.tsx'],
+    plugins: [{
+      name: 'sheet-host-primitives',
+      setup(builder) {
+        builder.onResolve({ filter: /^@expo\/ui(\/community\/bottom-sheet)?$/ }, ({ path }) => ({ path, namespace: 'expo' }));
+        builder.onLoad({ filter: /.*/, namespace: 'expo' }, () => ({
+          contents: 'export const RNHostView = ({ children }) => children, BottomSheet = RNHostView;',
+        }));
+      },
+    }],
     alias: {
       react: join(root, 'node_modules/react'),
       'react-native': join(root, 'node_modules/react-native-web'),
@@ -45,7 +56,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListForm, CollectionCopyDialog,
-  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
+  AdaptivePresentationSheet, ImageCacheCard, ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
 } = await loadRenderer();
 
 const RATING_PALETTE = {
@@ -99,6 +110,23 @@ const clickNode = node => {
   else assert.fail('node has no click/press handler');
 };
 
+test('the plain sheet close button respects a close request and falls back to onClose', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const calls = [];
+  const render = onRequestClose => act(async () => rootEl.render(React.createElement(AdaptivePresentationSheet, {
+    title: 'Notes', isPresented: true, dismissGuarded: Boolean(onRequestClose),
+    onClose: () => calls.push('closed'), onRequestClose,
+  })));
+  await render(() => calls.push('requested'));
+  await act(async () => clickNode(findByLabel(host, 'Close sheet')));
+  assert.deepEqual(calls, ['requested']);
+  await render();
+  await act(async () => clickNode(findByLabel(host, 'Close sheet')));
+  assert.deepEqual(calls, ['requested', 'closed']);
+});
+
 test('Button pending shows a spinner beside the label on both adapters and keeps the resting name', () => {
   const onPress = () => {};
   const nativeOuter = Button({ label: 'Save', busy: true, pendingLabel: 'Saving…', onPress, palette: {} });
@@ -125,11 +153,14 @@ test('Button pending shows a spinner beside the label on both adapters and keeps
   assert.ok(textsOf(web).includes('Saving…'));
 });
 
-test('a confirmation inside the web rail host renders in the host overlay', async t => {
+test('a hosted confirmation restores its connected opener only when focus falls to the body', async t => {
   const doc = installFakeDom();
   const host = doc.createElement('div');
   const rootEl = createRoot(host);
   t.after(async () => { await act(() => rootEl.unmount()); });
+  let restored;
+  const opener = { isConnected: true, focus: options => { restored = options; } };
+  doc.activeElement = opener;
   const tree = React.createElement(WebRailModalProvider, { enabled: true },
     React.createElement(React.Fragment, null,
       React.createElement(ConfirmDialog, {
@@ -141,6 +172,23 @@ test('a confirmation inside the web rail host renders in the host overlay', asyn
   const text = doc.body.textContent || host.textContent;
   assert.match(text, /Delete this list\? This cannot be undone\./);
   assert.match(text, /Delete list/);
+  doc.activeElement = doc.body;
+  await act(async () => rootEl.render(null));
+  assert.deepEqual(restored, { preventScroll: true });
+
+  restored = null;
+  doc.activeElement = opener;
+  await act(async () => rootEl.render(tree));
+  doc.activeElement = doc.createElement('button');
+  await act(async () => rootEl.render(null));
+  assert.equal(restored, null, 'a chosen focus target wins');
+
+  doc.activeElement = opener;
+  await act(async () => rootEl.render(tree));
+  opener.isConnected = false;
+  doc.activeElement = doc.body;
+  await act(async () => rootEl.render(null));
+  assert.equal(restored, null, 'a removed opener cannot take focus');
 });
 
 test('list editor guards dirty dismissal and restores cleanliness when reverted', async t => {
@@ -368,6 +416,61 @@ test('rating scale editor guards dirty dismissal, confirms delete, and keeps pen
   }));
   assert.equal(pending.primaryAction.busy, true, 'save pending shows in the toolbar primary');
   assert.equal(pending.dismissGuarded, true, 'dismissal is guarded while save runs');
+});
+
+test('a rating draft survives validation and failed save, and pending blocks repeat save and close', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let sheet;
+  const saves = [];
+  const draft = { name: 'Film', tiers: 1, criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
+  const render = (name, state = {}) => act(async () => rootEl.render(React.createElement(RatingScaleEditor, {
+    open: true, draft: { ...draft, name }, palette: RATING_PALETTE, ...state,
+    onSave: value => saves.push(value.name), onClose: () => assert.fail('unexpected close'),
+    renderSheet: props => { sheet = props; return props.children; },
+  })));
+  await render('Film');
+  await render(' ');
+  await act(async () => sheet.primaryAction.onPress());
+  assert.match(host.textContent, /Give the rating scale a name/);
+  assert.deepEqual(saves, []);
+  await render('Movies');
+  await act(async () => sheet.primaryAction.onPress());
+  await render('Movies', { pendingAction: 'save' });
+  await act(async () => { sheet.onRequestClose(); sheet.primaryAction.onPress(); });
+  assert.deepEqual(saves, ['Movies']);
+  await render('Movies', { error: 'Try again' });
+  assert.match(host.textContent, /Try again/);
+  assert.equal(sheet.dismissGuarded, true);
+  await act(async () => sheet.primaryAction.onPress());
+  assert.deepEqual(saves, ['Movies', 'Movies']);
+});
+
+test('image cache preferences retain edits through failure and block saves when pending or saved', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const saves = [];
+  const render = state => act(async () => rootEl.render(React.createElement(ImageCacheCard, {
+    isSuperuser: true, onSave: value => saves.push(value), ...state,
+  })));
+  const save = () => domNodes(host).find(node => node.nodeName === 'BUTTON' && /Sav/.test(node.textContent));
+  await render();
+  assert.equal(reactProps(save()).disabled, true);
+  const toggle = findByLabel(host, 'Enable external image caching');
+  await act(async () => reactProps(toggle).onChange({ nativeEvent: { target: { checked: true } } }));
+  assert.match(host.textContent, /Unsaved changes/);
+  await act(async () => clickNode(save()));
+  await render({ busy: true });
+  assert.equal(reactProps(save()).onClick, undefined);
+  await render({ error: 'Try again' });
+  assert.match(host.textContent, /Try again/);
+  await act(async () => clickNode(save()));
+  assert.deepEqual(saves, [true, true]);
+  await render({ configured: true });
+  assert.match(host.textContent, /All changes saved/);
+  assert.equal(reactProps(save()).disabled, true);
 });
 
 test('the Android row picker names a choice that only the long list holds', () => {

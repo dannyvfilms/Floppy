@@ -65,7 +65,7 @@ function SignedOutEntrance() {
   const paddingVertical = keyboard.interpolate({
     inputRange: [0, 160], outputRange: [24, 8], extrapolate: 'clamp',
   });
-  return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset }]}>
+  return <SafeAreaView style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset }]}>
     <NativeStatusBar backgroundColor={palette.background} />
     <Animated.View style={[styles.body, { paddingBottom }]}>
       <ScrollView contentContainerStyle={styles.entranceScroll} keyboardShouldPersistTaps="handled">
@@ -126,9 +126,13 @@ export default function App({ playbackSession }) {
     setLibraryType(mediaType);
     setTab(next);
   };
+  const active = stack[stack.length - 1];
+  const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
+
   const back = () => {
-    if (runClaimedBack()) return;
-    if (stack.length) { setStack(current => current.slice(0, -1)); return; }
+    if (runClaimedBack()) return true;
+    if (!canGoBack) return false;
+    if (stack.length) { setStack(current => current.slice(0, -1)); return true; }
     const previous = tabHistory[tabHistory.length - 1];
     setTabHistory(current => current.slice(0, -1));
     setStack(previous?.stack || []);
@@ -138,22 +142,17 @@ export default function App({ playbackSession }) {
       setLibraryQuery(previous.libraryQuery || '');
       setLibraryNonce(previous.libraryNonce || 0);
     }
+    return true;
   };
-  const active = stack[stack.length - 1];
-  const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
 
   // Android's back button and back gesture walk the same in-app history as the
   // header's back arrow; only on Home with nothing behind it does the system
   // take over and leave the app. Open modals (drawer, pickers) close first
   // through their own onRequestClose.
-  const backState = useRef({ canGoBack, back });
-  backState.current = { canGoBack, back };
+  const latestBack = useRef(back);
+  latestBack.current = back;
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!backState.current.canGoBack) return false;
-      backState.current.back();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => latestBack.current());
     return () => subscription.remove();
   }, []);
 
@@ -176,7 +175,7 @@ export default function App({ playbackSession }) {
   }, []);
 
   if (restoring) {
-    return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset, alignItems: 'center', justifyContent: 'center' }]}>
+    return <SafeAreaView style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset, alignItems: 'center', justifyContent: 'center' }]}>
       <NativeStatusBar backgroundColor={palette.background} />
       <ActivityIndicator color={palette.accentStrong} />
     </SafeAreaView>;
@@ -216,7 +215,7 @@ export default function App({ playbackSession }) {
 // respond to the device pose exactly as they do on an authenticated page.
 export function AppFrame({ children, ...shell }) {
   return <SystemMenuContext.Provider value={SystemToolbarMenu}>
-    <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
+    <NativeRoot style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset }]}>
       <NativeStatusBar backgroundColor={palette.background} />
       <ShellSlot {...shell}>
         <View style={styles.body}>{children}</View>
@@ -226,7 +225,7 @@ export function AppFrame({ children, ...shell }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: palette.background },
+  root: { flex: 1 },
   body: { flex: 1, minHeight: 0 },
   entranceScroll: { flexGrow: 1 },
   entrance: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },

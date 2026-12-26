@@ -4,6 +4,11 @@ import { createTheme } from './themeTokens';
 // The Expo web app registers its own theme over them, as the native apps do (theme.js).
 const color = name => `var(--color-${name})`;
 
+export const navigationButton = {
+  hoverDim: color('hover-dim'), radius: 'var(--theme-radius, 6px)',
+  focus: { outlineStyle: 'solid', outlineWidth: 2, outlineColor: color('accent'), outlineOffset: 2 },
+};
+
 const source = createTheme({
   background: color('page-bg'), sidebar: color('sidebar'), panel: color('panel'),
   surface: color('surface'), surfaceStrong: color('surface-strong'), surfaceMuted: color('surface-muted'),
