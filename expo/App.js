@@ -2,7 +2,7 @@ import NativeStatusBar from './app/components/NativeStatusBar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
-import { openDrawerHref } from './app/data/drawerHref';
+import { openDrawerHref, settingsHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
@@ -186,20 +186,20 @@ export default function App({ playbackSession }) {
     serverUrl: session.serverUrl, openTab, navigate,
   });
 
+  const tabParams = tab === 'library'
+    ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
+    : tab === 'settings' ? { page: 'settingsAccount' } : undefined;
   const activeHref = active
-    ? ''
+    ? settingsHref(active.screen, active.params)
     : tab === 'home' ? '/'
       : tab === 'discover' ? '/discover'
         : tab === 'calendar' ? '/calendar'
-          : tab === 'settings' ? '/settings/account'
+          : tab === 'settings' ? settingsHref('Settings', tabParams)
             : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
   // Filtered links initialize their own search. Reopening the ordinary drawer
   // entry keeps the user's current Collection state.
   const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
-  const tabParams = tab === 'library'
-    ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
-    : undefined;
 
   return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
       softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
