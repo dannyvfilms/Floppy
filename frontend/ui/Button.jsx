@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { navigationButton } from './theme';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 import { TOUCH_TARGET, buttonSize } from './buttonSize';
@@ -25,7 +26,6 @@ export function Button({
   paddingX,
   navigation = false,
   diameter,
-  palette,
 }) {
   // Navigation commands occupy the same row as adjacent destinations.
   if (navigation) {
@@ -34,11 +34,11 @@ export function Button({
       accessibilityState={{ disabled: unavailable, expanded }} aria-expanded={expanded}
       disabled={unavailable} onPress={onPress}
       style={({ pressed, hovered, focused }) => [
-        styles.navigation, { borderRadius: palette.radius },
-        compact ? styles.compact : { minHeight: palette.navRowHeight },
+        styles.navigation, { borderRadius: navigationButton.radius ?? buttonRadius() },
+        compact ? styles.compact : { minHeight: buttonSize(size === 'base' ? undefined : size).height },
         unavailable && styles.reserved,
-        (pressed || hovered) && { backgroundColor: palette.hoverDim },
-        focused && palette.focusStyle,
+        (pressed || hovered) && { backgroundColor: navigationButton.hoverDim },
+        focused && navigationButton.focus,
       ]}>{children}</Pressable>;
   }
   // Busy is a pending command, even when the caller has no other validation.

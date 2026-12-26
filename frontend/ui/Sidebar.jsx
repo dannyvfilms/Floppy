@@ -280,7 +280,7 @@ function SavedViewGroup({
         palette={palette} labels={labels} rowActions={rowActions} icons={icons}
         renderIcon={renderIcon} onNavigate={onNavigate}
         onMenu={(rect, node) => { trigger.current = node; setMenuAnchor(rect); setMenuFor(view.id); }} />)}
-      {reordering ? <Button tone="ghost" navigation label={labels.done} palette={palette} size="sm" onPress={finish}>
+      {reordering ? <Button tone="ghost" navigation label={labels.done} size="sm" onPress={finish}>
         <IconSlot spec={icons?.check} glyph={controlGlyphs.check} renderIcon={renderIcon}
           size={16} color={palette.link} />
         <Text style={[styles.doneText, { color: palette.link }]}>{labels.done}</Text>
@@ -522,7 +522,8 @@ export function Sidebar({
     </View></> : <View style={styles.primary} />}
     <View onLayout={event => setBottomHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.bottom, { borderTopColor: palette.border }]}>
-        {model ? <><Button tone="ghost" navigation label={labels.explore} palette={palette} size="base"
+        {model ? <><Button tone="ghost" navigation label={labels.explore}
+          size={palette.navRowHeight === 44 ? 'md' : 'base'}
           expanded={navOpen} disabled={!hasUnpinned} onPress={toggleNav}>
           <IconSlot spec={model.icons?.chevron} glyph={controlGlyphs.chevron} renderIcon={renderIcon}
             size={palette.navIconSize} color={palette.textMuted} rotate={navOpen ? '0deg' : '180deg'} />
