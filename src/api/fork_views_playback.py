@@ -258,16 +258,20 @@ class EpisodeAddress:
             if self.native_id and result.created and not item.provider_episode_id:
                 item.provider_episode_id = self.native_id
                 item.save(update_fields=["provider_episode_id"])
-        if (
-            item
-            and self.native_id
-            and (
-                item.provider_episode_id != self.native_id
-                or item.library_media_type
-                not in (MediaTypes.TV.value, MediaTypes.EPISODE.value)
-            )
-        ):
-            raise AmbiguousEpisode
+        if item and self.native_id:
+            if item.library_media_type not in (
+                MediaTypes.TV.value,
+                MediaTypes.EPISODE.value,
+            ):
+                raise AmbiguousEpisode
+            if item.provider_episode_id and item.provider_episode_id != self.native_id:
+                raise AmbiguousEpisode
+            if create and not item.provider_episode_id:
+                # Ungebundenes Item (provider_episode_id='' Default): verifizierte
+                # native ID nachtragen statt 409; nur eine abweichende nicht-leere
+                # ID ist ein echter Konflikt.
+                item.provider_episode_id = self.native_id
+                item.save(update_fields=["provider_episode_id"])
         return item
 
     def _check_revisions(self):
@@ -295,7 +299,7 @@ class EpisodeAddress:
             .order_by("pk")
             .values_list("provider_episode_id", flat=True)
         )
-        if any(native_id != self.native_id for native_id in items):
+        if any(native_id and native_id != self.native_id for native_id in items):
             raise AmbiguousEpisode
 
     @contextmanager
@@ -510,6 +514,10 @@ def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_i
             listed, conflict = catalogue.identity((season, episode), native_id)
             if conflict or listed != native_id:
                 return None
+        else:
+            # Katalog kennt die Folge bereits; ohne native_id faellt der Scrobble
+            # auf den unverified TMDB-Pfad zurueck und scheitert mit 409.
+            native_id = listed
 
     return EpisodeAddress(
         series_id,
@@ -659,9 +667,9 @@ def resolve_video_item(user, media_type, ids, season_number, episode_number, *, 
         str(tmdb_id),
         Sources.TMDB.value,
         season_number=season_number if media_type == MediaTypes.EPISODE.value else None,
-        episode_number=episode_number
-        if media_type == MediaTypes.EPISODE.value
-        else None,
+        episode_number=(
+            episode_number if media_type == MediaTypes.EPISODE.value else None
+        ),
     ).item
 
 
@@ -719,9 +727,11 @@ def write_with_resume_item(user, data, *, create, write):
             int(episode),
             data.get("coordinate_source"),
             user,
-            address.series
-            if address.source == "tmdb"
-            else getattr(address, "tmdb_series", None),
+            (
+                address.series
+                if address.source == "tmdb"
+                else getattr(address, "tmdb_series", None)
+            ),
         )
         if fallback is None:
             raise
@@ -1777,10 +1787,12 @@ class HomePlaybackCardsView(drf_views.APIView):
                         ["pause", "finish"]
                         if card["checkin_control"]
                         and card["checkin_control"]["action"] == "pause"
-                        else ["stop", "cancel"]
-                        if card["checkin_control"]
-                        and card["checkin_control"]["action"] == "stop"
-                        else []
+                        else (
+                            ["stop", "cancel"]
+                            if card["checkin_control"]
+                            and card["checkin_control"]["action"] == "stop"
+                            else []
+                        )
                     ),
                 }
             )

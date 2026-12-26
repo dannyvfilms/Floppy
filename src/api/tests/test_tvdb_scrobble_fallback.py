@@ -75,6 +75,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         direct_origin=None,
         find_response=None,
         catalogue_conflict=False,
+        catalogue_listed=False,
         method="post",
         endpoint="api_scrobble",
     ):
@@ -89,6 +90,14 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
                 )
             )
         )
+        if catalogue_listed:
+            catalogue.identity.side_effect = lambda _coord, native_id=None, **_kwargs: (
+                native_id or "10862517",
+                False,
+            )
+            catalogue.foreign_id.return_value = (None, False)
+            catalogue.claimants = {}
+            catalogue.addresses = {}
         metadata = {
             "tvdb_id": "451479",
             "season/2": {
@@ -155,6 +164,18 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
                 "tv_results": [{"id": 259140}],
                 "tv_episode_results": [],
             },
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)
+
+    def test_tvdb_series_id_already_catalogued_keeps_native_id(self):
+        response = self.request(
+            self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [],
+            },
+            catalogue_listed=True,
         )
 
         self.assert_recorded_on_tvdb_episode(response)
@@ -513,3 +534,19 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, 409, response.data)
         self.assertEqual(response.data["code"], "ambiguous_episode")
         self.assertFalse(Episode.objects.filter(related_season=self.season).exists())
+
+    def test_tvdb_series_id_binds_existing_unbound_episode_item(self):
+        self.episode_item.provider_episode_id = ""
+        self.episode_item.save(update_fields=["provider_episode_id"])
+        response = self.request(
+            self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [],
+            },
+            catalogue_listed=True,
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)
+        self.episode_item.refresh_from_db()
+        self.assertEqual(self.episode_item.provider_episode_id, "10862517")
