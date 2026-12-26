@@ -74,6 +74,10 @@ Sidebar retains the accepted text metrics and anchored menu presentation while p
 
 The saved-view/sidebar fallback adapter loads before Alpine and also registers immediately when Alpine is already running, preserving its once guard. Browser regression coverage checks script order, late real-fallback insertion and Explore toggling without page errors. Shared Sidebar remains React-owned with the same coexisting server fallback and retirement conditions; actual iOS/Android runtime was not reverified by this browser bootstrap fix.
 
+Saved views use `frontend/ui/Sidebar.jsx` → `IconButton`, `DropdownMenu`, `Button` and `frontend/settings/ConfirmDialog.jsx`. Both the web session (`mountSidebar.jsx` with `webRequest.web.js`) and Expo (`ShellSlot.jsx` with `libraryTransport.js`) delete through `expo/app/data/libraryTransportCore.js`. Only web reloads the current URL to update server markup. Mobile web uses `mountShell.jsx` with `RailModalProvider` and `RailModalHost` so the backdrop leaves the server aside keyboard accessible. Native uses the existing drawer. These React controls coexist with the Django fallback until the remaining server layout and no-JavaScript navigation retire.
+
+Web runtime verified keyboard cancellation, return focus and retry. iOS Simulator displayed the confirmation via a fixture. Android emulator exercised Back and offline retry.
+
 Sidebar account destinations are supplied by the web adapter as links; unmodified Logout submits a CSRF-protected POST, and the server fallback links to confirmation. Native uses its navigation and session adapters instead of browser links. The shared Sidebar remains React-owned with the same fallback retirement conditions. Web interaction was tested in Chromium; iOS and Android exports passed, but sidebar runtime was not verified on either platform.
 
 `frontend/ui/Sidebar.jsx` renders the local Logout row without a model for

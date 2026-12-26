@@ -1,4 +1,5 @@
 import React from 'react';
+import { Button as SharedButton } from './Button.jsx';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 
@@ -45,8 +46,13 @@ export function Button({
   iconOnly = false,
   chip = false,
   paddingX,
+  navigation = false,
   ...props
 }) {
+  if (navigation) {
+    return <SharedButton navigation {...props} label={label} tone={tone} size={size} disabled={disabled}
+      expanded={expanded} onPress={onPress}>{children}</SharedButton>;
+  }
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
   const className = buttonClasses({
     tone,

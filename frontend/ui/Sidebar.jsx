@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -7,6 +7,9 @@ import {
   Text,
   View,
 } from 'react-native';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Reveal } from './Reveal';
 import { themePalette } from './themePalette';
@@ -38,6 +41,9 @@ const defaultLabels = {
   listOptions: 'List options',
   reorder: 'Reorder',
   delete: 'Delete',
+  cancel: 'Cancel',
+  deleteCopy: 'Your library and history will stay unchanged.',
+  deleteError: 'Could not delete this view. Try again.',
   done: 'Done',
   closeMenu: 'Close menu',
   navigation: 'Navigation',
@@ -70,7 +76,7 @@ function Bullet({ palette, color }) {
   </View>;
 }
 
-const format = (template, name) => template.replace('%(name)s', name);
+const format = (template, name) => template.replace('%(name)s', () => name);
 
 function IconSlot({ spec, glyph, renderIcon, size = 20, color, rotate }) {
   const transform = rotate ? [{ rotate }] : undefined;
@@ -90,13 +96,10 @@ function IconSlot({ spec, glyph, renderIcon, size = 20, color, rotate }) {
 // The row's options open as a dropdown under their button, like the preference
 // dropdowns: no scrim, and a tap outside closes it. Without a measured button
 // (no window position available) it falls back to a centred, dimmed menu.
-// Props the platform adapter adds to the menu layer (the web marker for sidebar.css).
-const MenuLayerContext = createContext(null);
 
 function MenuModal({ open, onClose, children, palette, labels, anchor }) {
-  const webMarker = useContext(MenuLayerContext);
   return <DropdownMenu open={open} onClose={onClose} anchor={anchor} palette={palette}
-    closeLabel={labels.closeMenu} layerProps={webMarker}>{children}</DropdownMenu>;
+    closeLabel={labels.closeMenu}>{children}</DropdownMenu>;
 }
 
 // The ellipsis button of a row. It reports its window rectangle so the menu can open under it.
@@ -105,18 +108,16 @@ function EllipsisButton({ label, expanded, onOpen, palette, icons, renderIcon })
   const press = () => {
     const node = ref.current;
     if (node && typeof node.measureInWindow === 'function') {
-      node.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
+      node.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }, node));
     } else {
-      onOpen(null);
+      onOpen(null, node);
     }
   };
-  return <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ expanded: Boolean(expanded) }} onPress={press}
-    style={({ pressed }) => [styles.iconButton, { borderRadius: palette.radius },
-      pressed && { backgroundColor: palette.hoverDim }]}>
+  return <IconButton ref={ref} label={label} expanded={Boolean(expanded)} onPress={press}
+    palette={{ surfaceHover: palette.hoverDim, focusStyle: palette.focusStyle }} style={{ borderRadius: palette.radius }}>
     <IconSlot spec={icons?.ellipsis} glyph={controlGlyphs.ellipsis} renderIcon={renderIcon}
       size={16} color={palette.textMuted} />
-  </Pressable>;
+  </IconButton>;
 }
 
 function MenuButton({ label, onPress, palette, danger = false, icon, glyph, renderIcon }) {
@@ -191,6 +192,36 @@ function SavedViewGroup({
   const [menuFor, setMenuFor] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
   const list = useRef(null);
+  const [pending, setPending] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const deleting = useRef(false);
+  const trigger = useRef(null);
+
+  // The Delete menu item unmounts before the dialog opens. Return to its row instead.
+  useEffect(() => {
+    if (!pending && !menuFor) {
+      trigger.current?.focus?.();
+      trigger.current = null;
+    }
+  }, [pending, menuFor]);
+
+  const confirmDelete = async () => {
+    if (!pending || deleting.current) return;
+    deleting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onDeleteView(pending);
+      setViews(current => current.filter(view => view.id !== pending.id));
+      setPending(null);
+    } catch {
+      setError(labels.deleteError);
+    } finally {
+      deleting.current = false;
+      setBusy(false);
+    }
+  };
 
   // The sidebar survives in-place navigation and refreshes its model when the
   // menu opens, so the current view's filters arrive after mount. The rows keep
@@ -222,14 +253,11 @@ function SavedViewGroup({
   };
 
   const actions = <React.Fragment>
-    <Pressable accessibilityRole="button"
-      accessibilityLabel={format(labels.savedViews, item.label)}
-      accessibilityState={{ expanded: open }} onPress={toggle}
-      style={({ pressed }) => [styles.iconButton, { borderRadius: palette.radius },
-        pressed && { backgroundColor: palette.hoverDim }]}>
+    <IconButton label={format(labels.savedViews, item.label)} expanded={open} onPress={toggle}
+      palette={{ surfaceHover: palette.hoverDim, focusStyle: palette.focusStyle }} style={{ borderRadius: palette.radius }}>
       <IconSlot spec={icons?.chevron} glyph={controlGlyphs.chevron} renderIcon={renderIcon}
         size={16} color={palette.textMuted} rotate={open ? '0deg' : '-90deg'} />
-    </Pressable>
+    </IconButton>
     {item.pinKey ? <PinMenu pinKey={item.pinKey} pins={pins} palette={palette} labels={labels}
       icons={icons} renderIcon={renderIcon} /> : null}
   </React.Fragment>;
@@ -248,17 +276,15 @@ function SavedViewGroup({
     </HoverRow>
     {open ? <View ref={list} style={styles.savedViewList}>
       {views.map(view => <SavedViewRow key={view.id} view={{ ...view, current: view.id === currentViewId }}
-        reordering={reordering}
+        reordering={reordering} expanded={menuFor === view.id}
         palette={palette} labels={labels} rowActions={rowActions} icons={icons}
         renderIcon={renderIcon} onNavigate={onNavigate}
-        onMenu={rect => { setMenuAnchor(rect); setMenuFor(view.id); }} />)}
-      {reordering ? <Pressable accessibilityRole="button" accessibilityLabel={labels.done}
-        onPress={finish} style={({ pressed }) => [styles.doneButton,
-          { borderRadius: palette.radius }, pressed && { backgroundColor: palette.hoverDim }]}>
+        onMenu={(rect, node) => { trigger.current = node; setMenuAnchor(rect); setMenuFor(view.id); }} />)}
+      {reordering ? <Button tone="ghost" navigation label={labels.done} palette={palette} size="sm" onPress={finish}>
         <IconSlot spec={icons?.check} glyph={controlGlyphs.check} renderIcon={renderIcon}
           size={16} color={palette.link} />
         <Text style={[styles.doneText, { color: palette.link }]}>{labels.done}</Text>
-      </Pressable> : null}
+      </Button> : null}
     </View> : null}
     <MenuModal open={Boolean(menuView)} onClose={() => setMenuFor(null)} anchor={menuAnchor}
       palette={palette} labels={labels}>
@@ -266,16 +292,20 @@ function SavedViewGroup({
         <MenuButton label={labels.reorder} palette={palette} icon={icons?.reorder}
           glyph={controlGlyphs.reorder} renderIcon={renderIcon}
           onPress={() => { setMenuFor(null); setOpen(true); setReordering(true); }} />
-        <MenuButton label={labels.delete} palette={palette} danger icon={icons?.trash}
+        {onDeleteView ? <MenuButton label={labels.delete} palette={palette} danger icon={icons?.trash}
           glyph={controlGlyphs.trash} renderIcon={renderIcon}
-          onPress={() => { setMenuFor(null); onDeleteView?.(menuView); }} />
+          onPress={() => { setMenuFor(null); setError(''); setPending(menuView); }} /> : null}
       </React.Fragment> : null}
     </MenuModal>
+    <ConfirmDialog visible={Boolean(pending)} palette={palette}
+      title={pending ? format(labels.confirmDelete, pending.name) : ''} message={labels.deleteCopy}
+      confirmLabel={labels.delete} cancelLabel={labels.cancel} busy={busy} error={error}
+      onCancel={() => setPending(null)} onConfirm={confirmDelete} />
   </View>;
 }
 
-function SavedViewRow({ view, reordering, palette, labels, rowActions, icons, renderIcon, onNavigate, onMenu }) {
-  const actions = reordering ? null : <EllipsisButton label={format(labels.viewOptions, view.name)}
+function SavedViewRow({ view, expanded, reordering, palette, labels, rowActions, icons, renderIcon, onNavigate, onMenu }) {
+  const actions = reordering ? null : <EllipsisButton expanded={expanded} label={format(labels.viewOptions, view.name)}
     palette={palette} icons={icons} renderIcon={renderIcon} onOpen={onMenu} />;
   return <HoverRow testID={`saved-view-row-${view.id}`} active={view.current} palette={palette}
     rowActions={rowActions} actions={actions}
@@ -323,13 +353,11 @@ function ListsItem({
   const menuEntry = menuFor == null ? null : pins.pinnedLists.find(entry => entry.id === menuFor);
 
   const actions = <React.Fragment>
-    {pins.pinnedLists.length > 0 ? <Pressable accessibilityRole="button"
-      accessibilityLabel={labels.pinnedLists} accessibilityState={{ expanded }}
-      onPress={toggle} style={({ pressed }) => [styles.iconButton, { borderRadius: palette.radius },
-        pressed && { backgroundColor: palette.hoverDim }]}>
+    {pins.pinnedLists.length > 0 ? <IconButton label={labels.pinnedLists} expanded={expanded} onPress={toggle}
+      palette={{ surfaceHover: palette.hoverDim, focusStyle: palette.focusStyle }} style={{ borderRadius: palette.radius }}>
       <IconSlot spec={icons?.chevron} glyph={controlGlyphs.chevron} renderIcon={renderIcon}
         size={16} color={palette.textMuted} rotate={expanded ? '0deg' : '-90deg'} />
-    </Pressable> : null}
+    </IconButton> : null}
     <PinMenu pinKey="lists" pins={pins} palette={palette} labels={labels}
       icons={icons} renderIcon={renderIcon} />
   </React.Fragment>;
@@ -397,7 +425,6 @@ export function Sidebar({
   onFinishReorder,
   enableSortable,
   onLogout,
-  menuLayerProps = null,
   rowActions = 'always',
   showLogo = true,
   edge = null,
@@ -446,7 +473,7 @@ export function Sidebar({
   const overlayTop = showLogo ? 64 : 0;
   const overlayHeight = Math.max(rootHeight - bottomHeight - overlayTop, 0);
 
-  return <MenuLayerContext.Provider value={menuLayerProps}><View onLayout={event => setRootHeight(event.nativeEvent.layout.height)}
+  return <View onLayout={event => setRootHeight(event.nativeEvent.layout.height)}
     style={[styles.root, { backgroundColor: palette.sidebar }, style]}>
     {/* A draggable edge that sets the width. Web only: native apps have no edge to drag, so they pass none.
         Its place and accent line are in sidebar.css. */}
@@ -495,19 +522,12 @@ export function Sidebar({
     </View></> : <View style={styles.primary} />}
     <View onLayout={event => setBottomHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.bottom, { borderTopColor: palette.border }]}>
-        {model ? <><Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
-          aria-expanded={navOpen}
-          accessibilityState={{ expanded: navOpen, disabled: !hasUnpinned }}
-          onPress={hasUnpinned ? toggleNav : undefined}
-          style={({ pressed, hovered, focused }) => [styles.explore, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
-          borderBottomLeftRadius: palette.radius, borderBottomRightRadius: palette.radius, minHeight: palette.navRowHeight },
-            !hasUnpinned && styles.exploreReserved,
-            (pressed || hovered) && hasUnpinned && { backgroundColor: palette.hoverDim },
-            focused && hasUnpinned && palette.focusStyle]}>
+        {model ? <><Button tone="ghost" navigation label={labels.explore} palette={palette} size="base"
+          expanded={navOpen} disabled={!hasUnpinned} onPress={toggleNav}>
           <IconSlot spec={model.icons?.chevron} glyph={controlGlyphs.chevron} renderIcon={renderIcon}
             size={palette.navIconSize} color={palette.textMuted} rotate={navOpen ? '0deg' : '180deg'} />
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.explore}</Text>
-        </Pressable>
+        </Button>
         <BottomLink item={model.bottom.settings} palette={palette}
           renderIcon={renderIcon} onNavigate={onNavigate} /></> : null}
         <Pressable {...(model?.bottom?.logoutPlatformProps || {})}
@@ -523,7 +543,7 @@ export function Sidebar({
         </Pressable>
       </View>
     </View>
-  </View></MenuLayerContext.Provider>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -550,20 +570,14 @@ const styles = StyleSheet.create({
     gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   linkText: { flexShrink: 1, fontSize: 14 },
   action: { flexShrink: 0, marginRight: 8 },
-  iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   savedViewList: { marginTop: 4, gap: 4 },
   savedViewRow: { minHeight: 32, flexDirection: 'row', alignItems: 'center',
     paddingLeft: LINK_PADDING, paddingRight: 4 },
   savedViewLink: { flex: 1, minWidth: 0, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: LINK_GAP },
   savedViewText: { flexShrink: 1, fontSize: 14 },
   dragHandle: { width: 24, alignItems: 'center', justifyContent: 'center' },
-  doneButton: { flexDirection: 'row', alignItems: 'center', gap: 8,
-    paddingLeft: LINK_PADDING, paddingRight: 4, paddingVertical: 6 },
   doneText: { fontSize: 14 },
   bottom: { padding: 16, borderTopWidth: 1, gap: 8 },
-  explore: { flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 6, minHeight: 36 },
-  exploreReserved: { opacity: 0, pointerEvents: 'none' },
   bottomLink: { flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 8, borderRadius: 6 },
 });

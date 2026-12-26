@@ -23,8 +23,24 @@ export function Button({
   iconOnly = false,
   chip = false,
   paddingX,
+  navigation = false,
   diameter,
+  palette,
 }) {
+  // Navigation commands occupy the same row as adjacent destinations.
+  if (navigation) {
+    const compact = size === 'sm';
+    return <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled: unavailable, expanded }} aria-expanded={expanded}
+      disabled={unavailable} onPress={onPress}
+      style={({ pressed, hovered, focused }) => [
+        styles.navigation, { borderRadius: palette.radius },
+        compact ? styles.compact : { minHeight: palette.navRowHeight },
+        unavailable && styles.reserved,
+        (pressed || hovered) && { backgroundColor: palette.hoverDim },
+        focused && palette.focusStyle,
+      ]}>{children}</Pressable>;
+  }
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
   const content = children ?? label;
@@ -84,6 +100,9 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
+  navigation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  compact: { gap: 8, paddingRight: 4, paddingVertical: 6 },
+  reserved: { opacity: 0, pointerEvents: 'none' },
   button: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   iconOnly: { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

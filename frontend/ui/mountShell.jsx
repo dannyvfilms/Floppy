@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
+import { RailModalHost, RailModalProvider } from './Modal';
 import { MobileNav, TopBar } from './Shell';
 import { rootStyle } from './rootStyle.web';
 
@@ -92,13 +94,17 @@ function ShellIsland({ host, props }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const close = event => { if (event.key === 'Escape') setOpen(false); };
+    const trigger = document.activeElement;
+    const aside = document.querySelector('[data-sidebar-root]')?.closest('aside');
+    const background = Array.from(aside?.parentElement?.children || []).filter(node => node !== aside && !node.inert);
+    background.forEach(node => { node.inert = true; });
+    aside?.querySelector('a[href]')?.focus();
     const desktop = window.matchMedia('(min-width: 1024px)');
     const closeDesktop = () => { if (desktop.matches) setOpen(false); };
-    document.addEventListener('keydown', close);
     desktop.addEventListener('change', closeDesktop);
     return () => {
-      document.removeEventListener('keydown', close);
+      background.forEach(node => { node.inert = false; });
+      if (trigger?.isConnected) trigger.focus();
       desktop.removeEventListener('change', closeDesktop);
     };
   }, [open]);
@@ -124,8 +130,12 @@ function ShellIsland({ host, props }) {
       labels={props.labels}
       palette={theme.palette}
     />
-    <MobileNav open={open} onClose={() => setOpen(false)}
-      labels={props.labels} palette={theme.palette} />
+    {/* The drawer lives in a separate Django aside. Host only the backdrop outside it,
+        so the shared Modal owns Escape order without trapping focus on the backdrop. */}
+    <RailModalProvider>
+      <MobileNav open={open} onClose={() => setOpen(false)} labels={props.labels} palette={theme.palette} />
+      {open ? createPortal(<View dataSet={{ sidebarBackdrop: '1' }}><RailModalHost /></View>, document.body) : null}
+    </RailModalProvider>
   </React.Fragment>;
 }
 

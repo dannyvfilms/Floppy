@@ -176,6 +176,10 @@ The Expo adapter mounts the shared `Sidebar` directly in the drawer, preserving 
 
 Sidebar retains the accepted text metrics and anchored menu presentation while platform keyboard/menu-layer behavior stays in adapters. Account-backed pins and the legacy local-storage adoption path remain. Ownership and fallback retirement conditions are unchanged; the integration does not establish new iOS or Android runtime acceptance.
 
+Saved view removal is React-owned in the mounted sidebar. The row remains a link. Its options use `IconButton` and `DropdownMenu`, followed by `ConfirmDialog` with a safe Cancel, pending guard and retry. `IconButton` forwards a measurable trigger and accepts the shell’s icon. `Button` supplies the navigation row layout for Explore and Done. The unmounted Django fallback coexists until drawer navigation, storage, drag and no-JavaScript recovery can retire together.
+
+Web runtime verified keyboard activation, Escape, Cancel, return focus, double activation, error and retry at desktop and phone widths. iOS Simulator rendered the connected confirmation via a fixture invoking the drawer callbacks. Android emulator verified Back and retry after a network failure. VoiceOver and TalkBack remain unverified.
+
 Sidebar account links: web Settings and Logout expose their destinations; ordinary Logout still submits a CSRF-protected POST, while the server fallback and separately opened Logout link show confirmation. Native Settings uses app navigation and Logout remains a session action because native has no browser link. The shared Sidebar remains React-owned with the coexisting server fallback and its existing retirement conditions. Web: Chromium interaction tests passed. iOS: structural export passed; sidebar runtime unverified. Android: structural export passed; sidebar runtime unverified because the app could not reach its server.
 
 The shared `Sidebar` also renders the existing Logout row without a navigation

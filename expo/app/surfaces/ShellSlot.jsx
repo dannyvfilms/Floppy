@@ -6,6 +6,7 @@ import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { configureSidebarListPins, getSidebarListPins, removeSidebarListPin, subscribeSidebarListPins } from '../data/sidebarListPins';
 import { getAuthState, signOut } from '../data/authTransport';
+import { createLibraryTransport } from '../data/libraryTransport';
 import { createOnboardingTransport, onboardingOffer } from '../data/onboardingTransport';
 import { errorPageFor } from '../data/errorPages';
 import { Button } from '../../../frontend/ui/Button';
@@ -292,6 +293,10 @@ export default function ShellSlot({
       labels={SIDEBAR_LABELS}
       renderIcon={renderNativeIcon}
       onNavigate={openItem}
+      onDeleteView={async view => {
+        await createLibraryTransport({ auth: session }).deleteSavedView(view);
+        setNavAttempt(value => value + 1);
+      }}
       // Carve-out: web reveals the saved-views arrow on hover or on the current library; touch has no
       // hover, so native always shows it.
       rowActions="always"
