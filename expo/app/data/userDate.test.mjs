@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatUserDate, setDatePreferences } from './userDate.js';
+import { formatUserDate, setDatePreferences, uses12HourClock } from './userDate.js';
 import { activityLine, detailRows } from './detailTransportCore.js';
 
 test('system default prints the web format in the server time zone', () => {
@@ -89,4 +89,15 @@ test('a partial preference fetch failure retries instead of caching the default 
   await dates.loadDatePreferences(async path => path === '/api/v1/info/' ? { timezone: 'UTC' }
     : { preferences: { date_format: 'iso_8601' } });
   assert.equal(dates.formatUserDate('2026-11-11'), '2026-11-11');
+});
+
+test('the picker follows the interface clock unless a format was selected', () => {
+  assert.equal(uses12HourClock(), true);
+  assert.equal(uses12HourClock({ ui_language: 'auto', time_format: 'system_default' }),
+    new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12);
+  for (const [ui_language, expected] of [['en', true], ['es', false]]) {
+    assert.equal(uses12HourClock({ ui_language, time_format: 'system_default' }), expected);
+    assert.equal(uses12HourClock({ ui_language, time_format: 'hh_mm_ampm' }), true);
+    assert.equal(uses12HourClock({ ui_language, time_format: 'hh_mm_ss' }), false);
+  }
 });

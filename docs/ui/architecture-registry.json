@@ -1510,7 +1510,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
           "status": "unverified",
@@ -1518,7 +1518,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -2038,15 +2038,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at 375 px phone width inside the Track modal's General tab through TrackForm groupedContent; throwaway database and test login. Calendar opens and the date picks."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the Tracking sheets; not yet seen on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Pro fixture inspected for 12-hour and 24-hour time pills and SwiftUI wheels."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the Tracking sheets; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -4948,7 +4948,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
           "status": "unverified",
@@ -4956,7 +4956,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -5781,9 +5781,6 @@
         "displayHour",
         "meridiem",
         "hour24FromDisplay",
-        "stepHour",
-        "stepMinute",
-        "stepSecond",
         "nowParts",
         "isMarkedDay",
         "isSelectableDay"

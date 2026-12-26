@@ -52,7 +52,7 @@ from app.services import reviews as review_service
 from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
-from users.templatetags.user_tags import user_datetime_format
+from users.templatetags.user_tags import user_datetime_format, user_uses_12_hour_format
 
 RUNTIME_UNKNOWN_AIRED = 999998  # aired but runtime unknown
 logger = logging.getLogger(__name__)
@@ -331,6 +331,7 @@ def _bulk_episode_presentation(
         "action": action,
         "csrfToken": get_token(request),
         "trackTime": track_time,
+        "use12Hour": user_uses_12_hour_format(request.user),
         "hidden": hidden,
         "values": values,
         "domain": episode_domain_template_payload(domain) or {},
@@ -405,8 +406,9 @@ def track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=N
 def _track_form_date_value(value, track_time):
     """Return a date or datetime value the shared picker can parse."""
     if isinstance(value, datetime):
-        pattern = "%Y-%m-%dT%H:%M" if track_time else "%Y-%m-%d"
-        return value.strftime(pattern)
+        if not track_time:
+            return value.date().isoformat()
+        return value.strftime("%Y-%m-%dT%H:%M:%S" if value.second else "%Y-%m-%dT%H:%M")
     if isinstance(value, date):
         return value.isoformat()
     text = str(value or "").strip()
@@ -414,10 +416,9 @@ def _track_form_date_value(value, track_time):
         return ""
     if not track_time:
         return text.split("T")[0][:10]
-    if "T" in text:
-        return text[:16]
-    if " " in text:
-        return text.replace(" ", "T")[:16]
+    if "T" in text or " " in text:
+        local = text.replace(" ", "T")
+        return local[:19] if local[16:17] == ":" and local[17:19] != "00" else local[:16]
     return text[:10]
 
 
@@ -819,6 +820,7 @@ def track_form_presentation(
             ),
             "deleteLabel": str(gettext("Delete")),
             "trackTime": track_time,
+            "use12Hour": user_uses_12_hour_format(request.user),
             "labels": _track_form_labels(),
             "repeatIdentity": repeat_identity,
         },
