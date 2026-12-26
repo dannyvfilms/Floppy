@@ -64,7 +64,7 @@ function SignedOutEntrance() {
   const paddingVertical = keyboard.interpolate({
     inputRange: [0, 160], outputRange: [24, 8], extrapolate: 'clamp',
   });
-  return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset }]}>
+  return <SafeAreaView style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset }]}>
     <NativeStatusBar backgroundColor={palette.background} />
     <Animated.View style={[styles.body, { paddingBottom }]}>
       <ScrollView contentContainerStyle={styles.entranceScroll} keyboardShouldPersistTaps="handled">
@@ -174,7 +174,7 @@ export default function App({ playbackSession }) {
   }, []);
 
   if (restoring) {
-    return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset, alignItems: 'center', justifyContent: 'center' }]}>
+    return <SafeAreaView style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset, alignItems: 'center', justifyContent: 'center' }]}>
       <NativeStatusBar backgroundColor={palette.background} />
       <ActivityIndicator color={palette.accentStrong} />
     </SafeAreaView>;
@@ -266,7 +266,7 @@ export default function App({ playbackSession }) {
 // respond to the device pose exactly as they do on an authenticated page.
 export function AppFrame({ children, ...shell }) {
   return <SystemMenuContext.Provider value={SystemToolbarMenu}>
-    <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
+    <NativeRoot style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset }]}>
       <NativeStatusBar backgroundColor={palette.background} />
       <ShellSlot {...shell}>
         <View style={styles.body}>{children}</View>
@@ -276,7 +276,7 @@ export function AppFrame({ children, ...shell }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: palette.background },
+  root: { flex: 1 },
   body: { flex: 1, minHeight: 0 },
   entranceScroll: { flexGrow: 1 },
   entrance: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },
