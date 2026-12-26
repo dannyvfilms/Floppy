@@ -110,7 +110,18 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
     if (!enabled || !visible) return undefined;
     register(id, { children, onRequestClose: stableClose });
   }, [enabled, visible, children, stableClose, id, register]);
-  useLayoutEffect(() => () => { if (enabled && visible) unregister(id); }, [enabled, visible, id, unregister]);
+  useLayoutEffect(() => {
+    if (!enabled || !visible) return undefined;
+    // Rail overlays bypass NativeModal and its focus restoration. Wait for the
+    // overlay to unmount, then restore the opener only if focus fell to body.
+    const opener = document.activeElement;
+    return () => {
+      unregister(id);
+      queueMicrotask(() => {
+        if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
+      });
+    };
+  }, [enabled, visible, id, unregister]);
   useEffect(() => { if (enabled && visible) onShow?.(); }, [enabled, visible, onShow]);
   // React Native Web closes every modal on Escape's keyup, the one below included. The handlers above decide
   // instead, so onRequestClose is not passed on.
