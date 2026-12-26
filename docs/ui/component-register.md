@@ -167,8 +167,6 @@ can inform a focused completion pass.
 
 ### SHELL — Application and public shells
 
-- The signed-in Expo root, ShellSlot and SearchSlot use live theme colors for the top bar, drawer, selected links and search. Shell, Sidebar and GlobalSearch remain fully React-owned. Web retains its existing browser adapters and server fallback until all navigation works without them. Chromium, iOS Simulator and Android emulator each showed the mounted transition from Gruvbox through Custom to System on Home. The fixed logo and backdrop treatment stay independent of the palette.
-
 - Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the one Back button for a step inside a page (L-NAV.2). Consumer: `RatingSession`; the Expo `Screen` header reads the same `ShellBackContext`. The native shell says whether it already shows Back and hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, the edge swipe and Android's Back all end the step before the page. Carve-out: the iPhone Duo's rail shows Back, so nothing is drawn in the page there; phones, the Duo's top row pose, Android and the web have no Back on screen and keep it. Browser: Chromium desktop and phone width. iOS: Expo Go on the iPhone Duo simulator. Android: not run.
 
 - On the iOS rail, Statistics opts into the History grid branch's shared `ScrollEdgeBlur` and `FrostedSurface`. The screen reserves the measured inset at rest, and the progressive blur appears after scrolling. The ordinary iOS phone, Android and PWA shells keep their in-flow search bars.
@@ -191,6 +189,8 @@ Web rendering was not rechecked. iOS and Android runtime checks each showed
 the offline drawer without Logout on the baseline, then with Logout on the
 updated build. Logout returned to the saved address screen on both platforms.
 Transport tests cover the logout and outage behavior.
+
+- The signed-in Expo root, ShellSlot and SearchSlot use live theme colors for the top bar, drawer, selected links and search. Shell, Sidebar and GlobalSearch remain fully React-owned. Web retains its existing browser adapters and server fallback until all navigation works without them. Chromium, iOS Simulator and Android emulator each showed the mounted transition from Gruvbox through Custom to System on Home. The fixed logo and backdrop treatment stay independent of the palette.
 
 - The saved-view group keeps its rows in sync after an in-place navigation or model refresh, so the open view's highlight follows the address instead of freezing at mount; a reorder in progress keeps its own order until saved. Shared `Sidebar` presentation and the coexisting server fallback are unchanged; fallback retirement conditions are unchanged. Web: Chromium ran the saved-view open, reload and parent-clear flow with the highlight following each step. iOS: iPhone 16 simulator, iOS 18.0, Expo Go — the drawer marked the open Finished view after applying it from the same drawer. Android: Not verified.
 - The saved-view/sidebar fallback adapter loads before Alpine and also registers against an already-running Alpine instance; its global guard prevents duplicate registration. This preserves the shared React-owned Sidebar and its existing coexisting server fallback. Browser regressions verify script order, late fallback insertion and Explore toggling without JavaScript errors. Fallback retirement remains dependent on complete parity and the no-JavaScript policy; iOS/Android runtime is not established by this browser bootstrap check.
