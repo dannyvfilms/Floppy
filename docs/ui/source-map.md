@@ -1175,8 +1175,12 @@ Status: `Legacy`
 
 - `expo/app/screens/ListDetailScreen.jsx` and `expo/app/data/listTransportCore.js` use the linked tracker's optional rating address. The shared rating control keeps the saved list entry's display and navigation.
 
-Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDetailScreen offers desktop selection and its existing bulk bar in tier mode. The native import dialog consumes MdblistConnect with server-provided scheduling choices; Sidebar consumes per-server/user pins. Server list, import and tier consumers remain until shared adoption. Browser recheck pending; iOS and Android not verified.
+Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDetailScreen offers desktop selection and its existing bulk bar in tier mode. Sidebar consumes per-server/user pins. Server list, import and tier consumers remain until shared adoption. Browser recheck pending; iOS and Android not verified.
 
+Lists imports coexist. On iOS and Android, ListsScreen → ListImportDialog → renderBrowseSheet uses the platform sheet hosts and shared grouped fields, including MdblistConnect with server-provided choices. Native presentation is React-owned. Chromium uses mountListsPage → ListsPageView → the lists-dialogs slot. The React adapter guards navigation while Django owns forms until multipart, OAuth and sync parity. Chromium verified a delayed CSV POST. Expo fixtures showed the CSV, MDBList and Trakt editors on iOS Simulator and Android emulator and guarded Back on Android.
+
+- `frontend/ui/mountListsPage.jsx`
+- `src/templates/lists/custom_lists.html`
 - `frontend/ui/MdblistConnect.jsx`
 - `expo/app/components/ListImportDialog.jsx`
 - `expo/app/data/sidebarListPins.js`
