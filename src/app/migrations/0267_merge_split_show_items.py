@@ -39,10 +39,15 @@ BATCH = 500
 
 
 def _protected_references(apps):
-    """References 0230 predates, which a copy may not be deleted under."""
+    """References 0230 does not move, which a copy may not be deleted under.
+
+    ``SharedWatch.library_item`` has no reverse accessor, so ``related_objects``
+    leaves it out and deleting the copy would delete the shared watch.
+    """
     return (
         (apps.get_model("integrations", "SourcePlaybackEvent"), "source_item"),
         (apps.get_model("integrations", "PlaybackReferenceDecision"), "target_item"),
+        (apps.get_model("app", "SharedWatch"), "library_item"),
     )
 
 

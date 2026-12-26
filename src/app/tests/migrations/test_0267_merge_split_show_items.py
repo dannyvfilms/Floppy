@@ -238,3 +238,26 @@ class MergeSplitShowItemsMigrationTests(TransactionTestCase):
         self.assertEqual(
             list(after("app", "Item").objects.values_list("pk", flat=True)), [linked.pk]
         )
+
+    def test_a_shared_watch_follows_its_show(self):
+        app = self.before.get_model
+        users = app("users", "User").objects
+        original = self._item("tv", "tv")
+        copy = self._item("tv", "season")
+        episode = self._item("episode", "episode", season_number=1, episode_number=1)
+        share = app("app", "SharedWatch").objects.create(
+            sender=users.create(username="alice"),
+            recipient=users.create(username="bob"),
+            item=episode,
+            library_item=copy,
+            entry_type="episode",
+            entry_id=1,
+            status="Completed",
+        )
+
+        after = self._forward().get_model
+
+        self.assertEqual(
+            after("app", "SharedWatch").objects.get(pk=share.pk).library_item_id,
+            original.pk,
+        )
