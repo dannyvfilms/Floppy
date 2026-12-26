@@ -15,24 +15,24 @@ function Wheel({ value, onChange, items, width }) {
   </Picker>;
 }
 
-export function renderTimeWheels({ date, onChange }) {
+export function renderTimeWheels({ date, onChange, use12Hour = true }) {
   const pm = date.getHours() >= 12;
-  const hour = date.getHours() % 12 || 12;
+  const hour = use12Hour ? (date.getHours() % 12 || 12) : date.getHours();
   const set = (nextHour, minute, second, nextPm) => {
     const next = new Date(date);
-    next.setHours((nextHour % 12) + (nextPm ? 12 : 0), minute, second, 0);
+    next.setHours(use12Hour ? (nextHour % 12) + (nextPm ? 12 : 0) : nextHour, minute, second, 0);
     onChange(next);
   };
   return <Host style={{ width: 320, height: 170 }}>
     <HStack spacing={0}>
-      <Wheel width={80} value={hour} items={range(12, 1).map(value => ({ value, label: String(value) }))}
+      <Wheel width={80} value={hour} items={(use12Hour ? range(12, 1) : range(24)).map(value => ({ value, label: use12Hour ? String(value) : pad(value) }))}
         onChange={next => set(Number(next), date.getMinutes(), date.getSeconds(), pm)} />
       <Wheel width={80} value={date.getMinutes()} items={range(60).map(value => ({ value, label: pad(value) }))}
         onChange={next => set(hour, Number(next), date.getSeconds(), pm)} />
       <Wheel width={80} value={date.getSeconds()} items={range(60).map(value => ({ value, label: pad(value) }))}
         onChange={next => set(hour, date.getMinutes(), Number(next), pm)} />
-      <Wheel width={80} value={pm ? 'PM' : 'AM'} items={[{ value: 'AM', label: 'AM' }, { value: 'PM', label: 'PM' }]}
-        onChange={next => set(hour, date.getMinutes(), date.getSeconds(), next === 'PM')} />
+      {use12Hour ? <Wheel width={80} value={pm ? 'PM' : 'AM'} items={[{ value: 'AM', label: 'AM' }, { value: 'PM', label: 'PM' }]}
+        onChange={next => set(hour, date.getMinutes(), date.getSeconds(), next === 'PM')} /> : null}
     </HStack>
   </Host>;
 }
