@@ -56,21 +56,24 @@ flowchart LR
 - The cache can be lost at any time. State that must survive is in the database
   ([statistics sync](statistics-sync.md), [watched-state sync](watched-state-sync.md)).
 
-## What each technology does
+## Why each piece is there
 
-| Technology | Used for |
-|---|---|
-| Django | The application: pages, the REST API (Django REST Framework), the data model, migrations and sign-in |
-| SQLite or PostgreSQL | All lasting data. SQLite is the default and needs no service. PostgreSQL is used when `DB_HOST` is set, or with the bundled deployment ([deployment-bundled.md](../deployment-bundled.md)) |
-| Redis | Two jobs: the queue Celery tasks wait in, and the cache. Nothing in it has to survive a restart |
-| Celery | Work that does not fit in a request: webhooks, imports, scheduled syncs, Statistics, metadata refreshes. Its beat process runs the schedules |
-| gunicorn | Runs Django and answers web requests |
-| nginx | The front door: serves static files and passes everything else to gunicorn |
-| supervisord | Starts and restarts every process in the container |
-| htmx and Alpine | Behaviour on server-rendered pages: partial page updates and small interactions |
-| React (React Native Web) | Shared interface components, mounted inside server pages on the web |
-| Expo (React Native) | The iOS and Android app, built from the same shared components |
-| Tailwind CSS | Styling for server-rendered pages. The built stylesheet is committed |
+Each row says what the piece does in Floppy and what that means for a change you make.
+
+| Piece | What it does here | What follows from it |
+|---|---|---|
+| Django | Renders pages on the server and owns the data model, permissions, sign-in and the REST API | A page is usable before any script loads. Permissions and the colour theme are decided on the server, never in the browser ([theming.md](theming.md)) |
+| SQLite (default) | Holds all lasting data in one file. No database service to run | Only one write runs at a time, so a long write blocks every other write. Bulk work is done in bounded chunks ([calendar-reload.md](calendar-reload.md)), and startup checks the file before migrating ([sqlite-startup.md](sqlite-startup.md)) |
+| PostgreSQL | Replaces SQLite when `DB_HOST` is set, or with the bundled deployment ([deployment-bundled.md](../deployment-bundled.md)) | Every query and migration must work on both databases. CI replays upgrades on both |
+| Redis as cache | Keeps rebuilt results: rendered lists, Home rows, Statistics days, provider replies | Redis may drop any entry when memory is short. Anything that must not be lost goes in the database, which is why Statistics keeps its dirty days there ([statistics-sync.md](statistics-sync.md)) |
+| Redis as task queue | Holds Celery tasks until a worker takes them | After a webhook is answered, the queued message is the only copy of the event, so its task must be safe to run twice ([webhook-delivery.md](webhook-delivery.md)) |
+| Celery | Runs what a request cannot wait for: webhooks, imports, scheduled syncs, Statistics | There are three queues. `interactive` is only for work a person is waiting on; anything else put there delays webhooks. Background tasks give way to live requests ([request-priority.md](request-priority.md)) |
+| gunicorn | Runs Django on a few threads: two to four requests at a time by default | A connection that stays open takes one of those places. This is why open pages poll and do not hold a stream ([live-updates.md](live-updates.md)), and why slow reads wait in lanes |
+| nginx | Serves static files and passes the rest to gunicorn, adding the client address | Running gunicorn alone gives unstyled pages and a refused sign-in. Use Django's `runserver` for local work |
+| supervisord | Starts the processes above. How many workers run depends on the host's memory and CPU | On the smallest hosts one worker reads every queue, so task priority, not a separate process, keeps webhooks first |
+| htmx and Alpine | Drive the pages that are still server-rendered: partial updates and small interactions | These pages are being moved to shared components. A page swapped in place must clean up its own timers and listeners ([in-place-navigation.md](in-place-navigation.md)) |
+| React Native Web and Expo | One set of components in `frontend/ui/`, shown on the web inside server pages and in the iOS and Android app | A shared component uses `react-native` primitives and no browser API, and a change must land on all three platforms ([ui-modernization.md](ui-modernization.md)). The built bundles are not committed: run `npm run build:ui` |
+| Tailwind CSS | Styles the server-rendered pages. The built stylesheet is committed | Running Floppy needs no CSS build. A class that is not yet in the stylesheet does nothing until Tailwind is run again |
 
 ## What happens after a change
 
