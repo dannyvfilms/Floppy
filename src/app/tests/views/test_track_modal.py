@@ -390,6 +390,23 @@ class TrackModalViewTests(TestCase):
         self.assertTrue(response.context["can_edit_custom_metadata"])
         self.assertContains(response, "Custom Metadata")
 
+    @override_settings(TRACK_TIME=True)
+    def test_track_modal_keeps_seconds_and_clock_preference(self):
+        """A saved second survives reopening the shared picker."""
+        self.movie.end_date = datetime(2024, 1, 1, 12, 34, 56, tzinfo=UTC)
+        self.movie.save()
+        for preference, expected in (("hh_mm_ampm", True), ("hh_mm_ss", False)):
+            self.user.time_format = preference
+            self.user.save(update_fields=["time_format"])
+            response = self.client.get(reverse(
+                "track_modal",
+                kwargs={"source": Sources.TMDB.value, "media_type": MediaTypes.MOVIE.value, "media_id": "238"},
+            ))
+            model = response.context["track_form_presentation"]["model"]
+            self.assertIs(model["use12Hour"], expected)
+            end = next(field for field in model["fields"] if field["name"] == "end_date")
+            self.assertTrue(end["value"].endswith(":34:56"), end["value"])
+
     def test_track_modal_exposes_shared_general_form_presentation(self):
         """The General tab carries a serialized model for the shared TrackForm."""
         response = self.client.get(

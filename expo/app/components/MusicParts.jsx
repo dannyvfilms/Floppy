@@ -10,6 +10,7 @@ import {
 import { Badge } from '../../../frontend/ui/Badge';
 import { Button } from '../../../frontend/ui/Button';
 import { GroupedRow, RowGroup } from '../../../frontend/ui/GroupedRows';
+import { useAccountDisplay } from '../data/accountDisplay';
 import { TrackDateRow } from '../../../frontend/ui/TrackDateRow';
 import { DropdownItem } from '../../../frontend/ui/DropdownMenu';
 import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
@@ -314,7 +315,8 @@ export function ReleasePickerModal({ open, title, state, onSelect, onClose }) {
 }
 
 export function ManageEpisodesModal({ open, showTitle, state, onSave, onDelete, onClose, onRetry }) {
-  return <PodcastEpisodeManager open={open} episodes={state.episodes} palette={palette}
+  const { use12Hour } = useAccountDisplay();
+  return <PodcastEpisodeManager use12Hour={use12Hour} open={open} episodes={state.episodes} palette={palette}
     status={state.loading ? 'loading' : state.error ? 'error' : 'ready'} loadError={state.error}
     onSave={onSave} onDelete={onDelete} onClose={onClose} onRetry={onRetry}
     renderMonthYearWheels={renderMonthYearWheels} renderTimeWheels={renderTimeWheels}
@@ -332,6 +334,7 @@ export function MusicConfirmation({ open, title, message, onClose, onConfirm, la
 }
 
 export function DateEntryModal({ open, title, subtitle, value, onChange, onClose, onConfirm, confirmLabel = 'Save', suggestionDate = '', initialMode = null }) {
+  const { use12Hour } = useAccountDisplay();
   const [mode, setMode] = useState(initialMode);
   useEffect(() => { if (!open) setMode(null); }, [open]);
   function choose(next) {
@@ -341,7 +344,7 @@ export function DateEntryModal({ open, title, subtitle, value, onChange, onClose
   return <RatingSheet renderSheet={renderBrowseSheet} open={open} title={title} subtitle={subtitle}
     palette={palette} primaryLabel={confirmLabel} primaryDisabled={!value} onPrimary={onConfirm} onClose={onClose}>
     <RowGroup palette={palette}>
-      <TrackDateRow label="End" value={value && !value.includes('T') ? `${value}T12:00` : value} trackTime mode={mode} onModeChange={setMode}
+      <TrackDateRow use12Hour={use12Hour} label="End" value={value && !value.includes('T') ? `${value}T12:00` : value} trackTime mode={mode} onModeChange={setMode}
         onChange={onChange} palette={palette} labels={dateTimeLabels}
         renderMonthYear={renderMonthYearWheels} renderTime={renderTimeWheels} />
     </RowGroup>
