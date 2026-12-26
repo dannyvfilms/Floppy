@@ -125,9 +125,13 @@ export default function App({ playbackSession }) {
     setLibraryType(mediaType);
     setTab(next);
   };
+  const active = stack[stack.length - 1];
+  const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
+
   const back = () => {
-    if (runClaimedBack()) return;
-    if (stack.length) { setStack(current => current.slice(0, -1)); return; }
+    if (runClaimedBack()) return true;
+    if (!canGoBack) return false;
+    if (stack.length) { setStack(current => current.slice(0, -1)); return true; }
     const previous = tabHistory[tabHistory.length - 1];
     setTabHistory(current => current.slice(0, -1));
     setStack(previous?.stack || []);
@@ -137,22 +141,17 @@ export default function App({ playbackSession }) {
       setLibraryQuery(previous.libraryQuery || '');
       setLibraryNonce(previous.libraryNonce || 0);
     }
+    return true;
   };
-  const active = stack[stack.length - 1];
-  const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
 
   // Android's back button and back gesture walk the same in-app history as the
   // header's back arrow; only on Home with nothing behind it does the system
   // take over and leave the app. Open modals (drawer, pickers) close first
   // through their own onRequestClose.
-  const backState = useRef({ canGoBack, back });
-  backState.current = { canGoBack, back };
+  const latestBack = useRef(back);
+  latestBack.current = back;
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!backState.current.canGoBack) return false;
-      backState.current.back();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => latestBack.current());
     return () => subscription.remove();
   }, []);
 

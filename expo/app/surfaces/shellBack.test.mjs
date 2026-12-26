@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { compileFunction } from 'node:vm';
+import test from 'node:test';
+import { transformSync } from 'esbuild';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { installFakeDom } from '../../../scripts/test-support/fakeDom.mjs';
+import * as context from './shellContext.js';
+
+// Mount the real App and dispatch its registered Android listener. Substitute the
+// native hosts and leaf screens so the test only exercises navigation state.
+async function mount(t) {
+  const root = createRoot(installFakeDom().body);
+  const app = {};
+  const childrenOnly = ({ children }) => children;
+  const BackHandler = {
+    addEventListener(event, handler) {
+      assert.equal(event, 'hardwareBackPress');
+      app.press = handler;
+      return { remove() { delete app.press; } };
+    },
+  };
+  const modules = {
+    react: React,
+    'react-native': { BackHandler, StyleSheet: { create: styles => styles }, SafeAreaView: childrenOnly, View: childrenOnly, ActivityIndicator: () => null },
+    './app/surfaces/shellContext': context,
+    './app/surfaces/ShellSlot': props => { app.shell = props; return props.children; },
+    './app/surfaces/NativeRoot': childrenOnly,
+    './app/data/authSession': { getActiveAuthSession: () => ({}), subscribeAuthSession: () => {} },
+    './app/data/authTransport': { restoreAuthSession: async () => {} },
+    './app/data/useNowPlayingSurface': { useNowPlayingSurface: () => null },
+    './app/iconRenderer': { installNativeIconRenderer() {} },
+    './app/surfaces/cardMenuInstall': { installNativeCardMenu() {} },
+    '../frontend/ui/FilterBar': { SystemMenuContext: React.createContext(null) },
+    './app/theme': { palette: {} },
+  };
+  const source = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+  const { code } = transformSync(source, { loader: 'jsx', format: 'cjs' });
+  const entry = {};
+  compileFunction(code, ['module', 'require'])(entry, path => modules[path] ?? (props => {
+    if (path.includes('/screens/')) app.page = { name: path.split('/').pop(), ...props };
+    return null;
+  }));
+  await act(async () => root.render(React.createElement(entry.exports.default, {})));
+  t.after(() => act(() => root.unmount()));
+  return app;
+}
+
+test('a claimed Home step consumes Back before Android can leave the app', async t => {
+  const app = await mount(t);
+  assert.equal(app.shell.canGoBack, false);
+  assert.equal(app.press(), false);
+  // Home has no step today. Register one as PageBack does, after App rendered.
+  let calls = 0;
+  const release = context.claimBack(() => { calls++; });
+  try {
+    assert.equal(app.press(), true);
+    assert.equal(calls, 1);
+  } finally {
+    release();
+  }
+  assert.equal(app.press(), false);
+});
+
+test('Back ends a step, then pops one screen or tab and preserves search filters', async t => {
+  const app = await mount(t);
+  const back = () => act(() => { assert.equal(app.press(), true); });
+  act(() => app.shell.onNavigate('library', 'movie', 'sort=title'));
+  const nonce = app.page.params.nonce;
+  act(() => app.shell.onNavigate('library', 'movie'));
+  assert.deepEqual(app.page.params, { mediaType: 'movie', nonce: nonce + 1 });
+  act(() => app.shell.onOpenSearch({ query: 'Arrival' }));
+  const filters = { year: '2016' };
+  act(() => app.page.replaceParams({ filters }));
+  act(() => app.page.navigate('Detail', { item: { title: 'Arrival' } }));
+  back();
+  assert.equal(app.page.name, 'SearchScreen');
+  assert.deepEqual(app.page.params, { query: 'Arrival', filters });
+  act(() => app.page.navigate('Ratings'));
+  let calls = 0;
+  const release = context.claimBack(() => { calls++; });
+  try {
+    back();
+    assert.equal(calls, 1);
+    assert.equal(app.page.name, 'RatingsScreen');
+  } finally {
+    release();
+  }
+  back();
+  assert.equal(app.page.name, 'SearchScreen');
+  back();
+  assert.equal(app.page.name, 'LibraryScreen');
+  back();
+  assert.equal(app.page.name, 'HomeScreen');
+  assert.equal(app.press(), false);
+});
