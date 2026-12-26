@@ -118,7 +118,7 @@ function ManagerAdapter({ props }) {
     status={status}
     episodes={episodes}
     loadError={loadError}
-    labels={props.labels}
+    labels={props.labels} use12Hour={props.use12Hour}
     palette={palette}
     onOpen={openManager}
     onClose={() => setOpen(false)}

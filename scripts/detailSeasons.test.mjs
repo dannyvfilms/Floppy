@@ -461,12 +461,26 @@ test('management keeps primary editing and the visible menu separate from deleti
   assert.equal(busy.match(/aria-disabled="true"/g)?.length, 2);
 });
 
-test('the shared time stepper does not repeat the calendar below the date row', () => {
+test('the shared time wheel does not repeat the calendar below the date row', () => {
   const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
     date: new Date(2026, 10, 30, 15, 20, 12), trackTime: true, onValue() {},
   }));
-  assert.match(body, /Later minute/i);
+  for (const [label, value] of [['Hour', '15'], ['Minute', '20'], ['Second', '12']]) {
+    assert.match(body, new RegExp(`<input[^>]*aria-label="${label}"[^>]*value="${value}"`));
+  }
   assert.doesNotMatch(body, /November|Previous month/i);
+});
+
+test('midnight and noon both select 12 with the correct period and retain two-digit units', () => {
+  for (const [hour, period] of [[0, 'AM'], [12, 'PM']]) {
+    const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
+      date: new Date(2026, 10, 30, hour, 0, 5), trackTime: true, use12Hour: true, onValue() {},
+    }));
+    assert.match(body, /aria-label="Hour"[^>]*value="12"/);
+    assert.match(body, /aria-label="Minute"[^>]*value="00"/);
+    assert.match(body, /aria-label="Second"[^>]*value="05"/);
+    assert.match(body, new RegExp(`>${period}<`));
+  }
 });
 
 test('a visible release choice exposes selection, its description and the disabled state', () => {

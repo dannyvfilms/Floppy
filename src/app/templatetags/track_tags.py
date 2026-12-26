@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils.translation import gettext, pgettext
 
 from app.track_modal_views import _track_form_date_value, _track_form_labels
+from users.templatetags.user_tags import user_uses_12_hour_format
 
 register = template.Library()
 
@@ -142,6 +143,7 @@ def song_track_form(context, album, track, music):
         "submitLabel": submit_label,
         "deleteLabel": str(gettext("Delete")),
         "trackTime": track_time,
+        "use12Hour": user_uses_12_hour_format(context.get("user")),
         "labels": _track_form_labels(),
         "repeatIdentity": None,
         "secondaryActions": [],
@@ -201,6 +203,7 @@ def episode_track_form(context, media, episode):
         "submitLabel": str(gettext("Add watch")),
         "deleteLabel": str(gettext("Delete")),
         "trackTime": track_time,
+        "use12Hour": user_uses_12_hour_format(context.get("user")),
         "labels": _track_form_labels(),
         "repeatIdentity": None,
         "secondaryActions": [
