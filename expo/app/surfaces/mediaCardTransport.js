@@ -1,3 +1,4 @@
+import { uses12HourClock } from '../data/userDate.js';
 import { libraryTrackingPath } from '../data/libraryTransportCore.js';
 import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
@@ -451,7 +452,7 @@ function needsVariant(identity) {
 export async function loadTrack(identity, { trackTime = false, fresh = false } = {}) {
   if (needsVariant(identity)) {
     const prefs = trackTime ? await request('/api/v1/user/preferences/').catch(() => null) : null;
-    const use12Hour = ['h_mm_ampm', 'hh_mm_ampm'].includes(prefs?.preferences?.time_format);
+    const use12Hour = uses12HourClock(prefs?.preferences);
     if (mediaCardVariant(identity) === 'episode') {
       const state = await request(`${mediaPath(identity)}/state/`);
       return {
@@ -505,7 +506,7 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
       submitLabel: tracked ? 'Update' : 'Add',
       deleteLabel: 'Delete',
       trackTime,
-      use12Hour: ['h_mm_ampm', 'hh_mm_ampm'].includes(prefs?.preferences?.time_format),
+      use12Hour: uses12HourClock(prefs?.preferences),
     },
     tabs: loaded,
   };

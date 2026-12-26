@@ -436,7 +436,13 @@ def time_format_display(format_value):
 @register.filter
 def user_uses_12_hour_format(user):
     """Return whether the user's time format preference is 12-hour."""
-    return getattr(user, "time_format", None) in (
+    preference = getattr(user, "time_format", None)
+    if preference == TimeFormatChoices.SYSTEM_DEFAULT:
+        # Match user_time_format in the active language. H and G are Django's
+        # 24-hour directives, while P (the English default) uses a 12-hour clock.
+        pattern = formats.get_format("TIME_FORMAT")
+        return "H" not in pattern and "G" not in pattern
+    return preference in (
         TimeFormatChoices.H_MM_AMPM,
         TimeFormatChoices.HH_MM_AMPM,
     )

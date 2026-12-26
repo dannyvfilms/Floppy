@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getActiveAuthSession } from './authSession';
-import { setDatePreferences } from './userDate';
+import { setDatePreferences, uses12HourClock } from './userDate';
 
 // The account preferences that change how a page prints: the web reads them in
 // the template (mobile grid layout, quick season buttons, date format) and the
@@ -20,7 +20,7 @@ function load(session) {
       dateFormat: source.date_format,
     });
     cache.value = {
-      use12Hour: ['h_mm_ampm', 'hh_mm_ampm'].includes(source.time_format),
+      use12Hour: uses12HourClock(source),
       quick: ['season_update', 'both'].includes(source.quick_season_update_mobile),
       libraryQuick: Boolean(source.show_library_progress_controls),
       compact: source.mobile_grid_layout !== 'comfortable',
