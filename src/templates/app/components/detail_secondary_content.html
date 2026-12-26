@@ -53,7 +53,7 @@
                     {% if not public_view|default:False %}
                     <div x-data="{ trackOpen: false }">
                       <button class="p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                              hx-get="{% media_view_url 'track_modal' media %}?instance_id={{ user_media.id }}&return_url={{ detail_return_url|urlencode }}"
+                              hx-get="{% media_view_url 'track_modal' media user_media %}?instance_id={{ user_media.id }}&return_url={{ detail_return_url|urlencode }}"
                               hx-target="#{% component_id 'track' media user_media.id %}"
                               hx-trigger="click"
                               @click="trackOpen = true">
