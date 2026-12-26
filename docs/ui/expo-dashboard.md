@@ -23,6 +23,15 @@ reaches `latest` appears on the open page within a few seconds. Use Python 3, No
 
 The script is `scripts/expo_dashboard.py` with its page in `scripts/expo_dashboard.template.html`.
 
+## Native shell
+
+On **Pages**, expand **Native shell, drawer and search** to compare the iOS and Android owners.
+The scan follows direct imports from `expo/App.js` through `ShellSlot` and `SearchSlot`.
+The frame follows the normal `ShellSlot` branch, `NativeShell` on iOS and `Shell` on Android.
+Update this mapping when the branch changes. The wizard and standalone screens bypass the frame.
+An unresolved owner is marked **import not found**. The shell list contributes no files to
+page totals. A page that imports a listed file directly still counts it.
+
 ## Components
 
 The **Components** tab shows one shared component family at a time:
