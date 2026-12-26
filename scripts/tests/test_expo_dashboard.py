@@ -1,12 +1,39 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from scripts.expo_dashboard import Scan, Source
 
 
 class DashboardTest(unittest.TestCase):
+    @patch("scripts.expo_dashboard.git")
+    def test_signoffs(self, git):
+        source = Mock(spec=Source, ref=None)
+        source.read.side_effect = ["export const pages = {\n};", "{}"]
+        scan = Scan(source)
+        source.read.side_effect = None
+        source.read.return_value = (
+            "- Sign-off: 2026-11-19, Owner. `ui/A.jsx` `ui/B.jsx` `ui/C.jsx`"
+        )
+        git.side_effect = [" M ui/C.jsx\0", "2026-11-20", "2026-11-19"]
+        records = scan.signoffs()
+        self.assertTrue(records["ui/A.jsx"]["stale"])
+        self.assertFalse(records["ui/B.jsx"]["stale"])
+        self.assertTrue(records["ui/C.jsx"]["stale"])
+        self.assertEqual(git.call_args.args[3], "HEAD")
+
+        git.side_effect = RuntimeError("no repository")
+        self.assertTrue(all(item["stale"] for item in scan.signoffs().values()))
+
+        source.ref = "latest"
+        source.commit = "abc"
+        git.side_effect = ["2026-11-20", "2026-11-19", "2026-11-18"]
+        committed = scan.signoffs()
+        self.assertEqual(records["ui/A.jsx"], committed["ui/A.jsx"])
+        self.assertFalse(committed["ui/C.jsx"]["stale"])
+        self.assertEqual(git.call_args.args[3], "abc")
+
     def test_page_variants(self):
         files = {
             "frontend/pages/registry.js": """export const pages = {
