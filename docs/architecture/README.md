@@ -56,6 +56,22 @@ flowchart LR
 - The cache can be lost at any time. State that must survive is in the database
   ([statistics sync](statistics-sync.md), [watched-state sync](watched-state-sync.md)).
 
+## What each technology does
+
+| Technology | Used for |
+|---|---|
+| Django | The application: pages, the REST API (Django REST Framework), the data model, migrations and sign-in |
+| SQLite or PostgreSQL | All lasting data. SQLite is the default and needs no service. PostgreSQL is used when `DB_HOST` is set, or with the bundled deployment ([deployment-bundled.md](../deployment-bundled.md)) |
+| Redis | Two jobs: the queue Celery tasks wait in, and the cache. Nothing in it has to survive a restart |
+| Celery | Work that does not fit in a request: webhooks, imports, scheduled syncs, Statistics, metadata refreshes. Its beat process runs the schedules |
+| gunicorn | Runs Django and answers web requests |
+| nginx | The front door: serves static files and passes everything else to gunicorn |
+| supervisord | Starts and restarts every process in the container |
+| htmx and Alpine | Behaviour on server-rendered pages: partial page updates and small interactions |
+| React (React Native Web) | Shared interface components, mounted inside server pages on the web |
+| Expo (React Native) | The iOS and Android app, built from the same shared components |
+| Tailwind CSS | Styling for server-rendered pages. The built stylesheet is committed |
+
 ## What happens after a change
 
 A play, a status change or an import is one write, followed by several
