@@ -90,7 +90,10 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({});
   const [gameGroupFilterState, setGameGroupFilterState] = useState({ key: '', filters: null });
-  const fallbackGameGroupFilters = useMemo(() => defaultGameGroupFilters(), []);
+  const fallbackGameGroupFilters = useMemo(
+    () => params?.gameGroupFilters || defaultGameGroupFilters(),
+    [params?.gameGroupFilters],
+  );
   const gameGroupFilters = gameGroupFilterState.key === gameGroupKey && gameGroupFilterState.filters
     ? gameGroupFilterState.filters : fallbackGameGroupFilters;
   const [attempt, setAttempt] = useState(0);

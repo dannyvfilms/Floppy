@@ -2,6 +2,7 @@ import NativeStatusBar from './app/components/NativeStatusBar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
+import { openDrawerHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
@@ -182,64 +183,9 @@ export default function App({ playbackSession }) {
   }
   if (!session) return <SignedOutEntrance />;
 
-  // The drawer speaks in web hrefs, the same values the server navigation
-  // model carries. Map them onto the native surfaces here, once. The server
-  // may sit behind a base path (FORCE_SCRIPT_NAME deployments, and local
-  // prefixed dev servers), so strip that prefix before matching routes.
-  const openHref = (href, item) => {
-    let path = String(href || '');
-    let search = '';
-    try {
-      const parsed = new URL(path, 'http://floppy.local');
-      path = parsed.pathname;
-      search = parsed.search;
-    } catch {
-      // Keep the raw string when it is not a URL.
-    }
-    const base = (() => {
-      try { return new URL(session.serverUrl || '', 'http://floppy.local').pathname.replace(/\/+$/, ''); }
-      catch { return ''; }
-    })();
-    if (base && base !== '/' && path.startsWith(`${base}/`)) path = path.slice(base.length);
-    if (path === '/') { openTab('home'); return; }
-    if (path === '/discover') { openTab('discover'); return; }
-    if (path === '/discover/anime-seasons' || path === '/discover/anime-seasons/') { navigate('AnimeSeasons', { query: Object.fromEntries(new URLSearchParams(search)) }); return; }
-    if (path === '/calendar') { openTab('calendar'); return; }
-    if (path.startsWith('/settings') || path === '/appearance') { openTab('settings'); return; }
-    if (path === '/create') { navigate('Search', { createEntry: true }); return; }
-    const media = path.match(/^\/medialist\/([^/?#]+)/);
-    if (media) { openTab('library', media[1], search.replace(/^\?/, '')); return; }
-    if (path.startsWith('/collection')) { navigate('Collection'); return; }
-    if (path.startsWith('/import/netflix')) { navigate('NetflixReview'); return; }
-    if (path.startsWith('/history')) { navigate('History', { savedQuery: search }); return; }
-    if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
-    if (path.startsWith('/lists')) { navigate('Lists'); return; }
-    if (path === '/progress' || path === '/progress/') { navigate('Progress'); return; }
-    if (path === '/ratings' || path === '/ratings/') { navigate('Ratings', { query: search }); return; }
-    if (path.startsWith('/statistics')) { navigate('Statistics'); return; }
-    if (path.startsWith('/tags')) { navigate('Tags'); return; }
-    // Music artist/album detail pages map onto the Music screen; the album
-    // segment preselects the release. Other detail hrefs stay on Detail.
-    const musicArtist = path.match(/^\/details\/music\/artist\/(\d+)/);
-    if (musicArtist) {
-      const musicAlbum = path.match(/\/album\/(\d+)/);
-      navigate('Music', {
-        artistId: Number(musicArtist[1]),
-        ...(musicAlbum ? { albumId: Number(musicAlbum[1]) } : {}),
-      });
-      return;
-    }
-    const person = path.match(/^\/person\/([^/]+)\/([^/?#]+)/);
-    if (person) { navigate('People', { identity: { kind: 'person', source: person[1], personId: person[2] } }); return; }
-    const studio = path.match(/^\/studio\/([^/]+)\/([^/?#]+)/);
-    if (studio) { navigate('People', { identity: { kind: 'studio', source: studio[1], studioId: studio[2] } }); return; }
-    const franchise = path.match(/^\/franchise\/([^/]+)\/([^/?#]+)/);
-    if (franchise) { navigate('People', { identity: { kind: 'franchise', source: franchise[1], groupId: franchise[2] } }); return; }
-    const collection = path.match(/^\/collection\/([^/]+)\/([^/?#]+)/);
-    if (collection) { navigate('People', { identity: { kind: 'collection', source: collection[1], groupId: collection[2] } }); return; }
-    if (path.startsWith('/podcast/show/')) { navigate('Detail', { href: path }); return; }
-    if (path.includes('/details/')) { navigate('Detail', { href: path }); }
-  };
+  const openHref = (href, item) => openDrawerHref(href, item, {
+    serverUrl: session.serverUrl, openTab, navigate,
+  });
 
   const activeHref = active
     ? ''
@@ -249,6 +195,9 @@ export default function App({ playbackSession }) {
           : tab === 'settings' ? '/settings/account'
             : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
+  // Filtered links initialize their own search. Reopening the ordinary drawer
+  // entry keeps the user's current Collection state.
+  const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
   const tabParams = tab === 'library'
     ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
     : undefined;
@@ -258,7 +207,7 @@ export default function App({ playbackSession }) {
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
     {active
-      ? <ActiveScreen params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
+      ? <ActiveScreen key={collectionKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
       : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
   </AppFrame>;
 }
