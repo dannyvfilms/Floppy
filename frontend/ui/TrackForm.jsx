@@ -298,7 +298,7 @@ export function TrackForm({
       // A desktop calendar opens over the form, so an open picker never makes one column taller than the other.
       if (!groupedRows) return <View key={field.name}>
         <GroupedRow label={dateLabel} palette={palette}>
-          <DateTimePicker plain value={value} trackTime={Boolean(model.trackTime)}
+          <DateTimePicker plain value={value} trackTime={Boolean(model.trackTime)} use12Hour={model.use12Hour}
             labels={{ ...(labels.dateTime || {}), picker: `${dateLabel} date` }} palette={palette.dateTime || {}}
             onChange={(next, detail) => changeDate(field, next, detail)}
             suggestionDate={field.suggestionDate || ''} suggestionLabel={field.suggestionLabel || ''}
@@ -311,7 +311,7 @@ export function TrackForm({
       return <TrackDateRow key={field.name} label={dateLabel} icon={datesOpen ? undefined : icon}
         mode={openPicker?.name === field.name ? openPicker.mode : null}
         onModeChange={mode => setOpenPicker(mode ? { name: field.name, mode } : null)} value={value} error={error}
-        trackTime={Boolean(model.trackTime)} palette={palette} labels={labels.dateTime || {}}
+        trackTime={Boolean(model.trackTime)} use12Hour={model.use12Hour} palette={palette} labels={labels.dateTime || {}}
         onChange={(next, detail) => changeDate(field, next, detail)}
         renderMonthYear={renderMonthYearWheels} renderTime={renderTimeWheels} />;
     }

@@ -183,30 +183,6 @@ export function hour24FromDisplay(hour, pm) {
   return value;
 }
 
-export function stepHour(hour24, amount, use12Hour) {
-  if (!use12Hour) return (hour24 + amount + 24) % 24;
-  const pm = hour24 >= 12;
-  const current = displayHour(hour24, true);
-  let next = current + amount;
-  let nextPm = pm;
-  if (next > 12) {
-    next = 1;
-    nextPm = !pm;
-  } else if (next < 1) {
-    next = 12;
-    nextPm = !pm;
-  }
-  return hour24FromDisplay(next, nextPm);
-}
-
-export function stepMinute(minute, amount) {
-  return (minute + amount + 60) % 60;
-}
-
-export function stepSecond(second, amount) {
-  return (second + amount + 60) % 60;
-}
-
 export function nowParts(now) {
   return {
     year: now.getFullYear(),
