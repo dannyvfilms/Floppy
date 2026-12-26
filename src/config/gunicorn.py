@@ -1,6 +1,7 @@
 import gc
 import importlib
 import logging.handlers
+import os
 import time
 
 from config.runtime_profile import (
@@ -16,6 +17,7 @@ from config.runtime_profile import (
 
 bind = "localhost:8001"
 preload_app = True
+loglevel = os.getenv("LOG_LEVEL", "info").lower()
 
 # Threaded workers so one slow request can't stall the whole UI.  The
 # container also runs nginx, up to three celery workers, and beat, so keep the
