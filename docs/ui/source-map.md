@@ -2206,3 +2206,11 @@ sections. Verified on web at desktop and phone width.
 `mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
 renders nothing takes no gap, and with the carousel Studios starts level with the
 right column, as the server-rendered headings did.
+
+## Mobile navigation window
+
+Android `ShellSlot.jsx` mounts `Shell.jsx` → `MobileNav` → `Modal.jsx`.
+The native modal reserves the status bar. Web `mountShell.jsx` uses the same
+drawer through `Modal.web.jsx`, which has no Android window flags. iOS
+`ShellSlot.jsx` uses `NativeShell.ios.jsx` for its navigation rail and drawer.
+The shared drawer remains React-owned with the existing web fallback.

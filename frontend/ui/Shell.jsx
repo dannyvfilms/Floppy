@@ -154,8 +154,9 @@ export function MobileNav({
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
   const labels = { ...defaultLabels, ...labelOverrides };
+  // Android's modal window reserves the status bar when translucency is disabled.
   return <Modal visible={open} transparent animationType="fade"
-    onRequestClose={onClose} statusBarTranslucent>
+    onRequestClose={onClose}>
     <View style={styles.modalRoot}>
       <Pressable accessibilityRole="button" accessibilityLabel={labels.closeMenu}
         onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: palette.overlay }]} />
