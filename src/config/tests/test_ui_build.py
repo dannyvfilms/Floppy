@@ -1,12 +1,15 @@
 """The React bundles are built, not committed. Everything that needs them builds them."""
 
+import os
 import re
 import tempfile
 from pathlib import Path
 
+from django.core.management import get_commands
 from django.test import SimpleTestCase, override_settings
 
 from app.checks import UI_LOADER, ui_bundles_built
+from app.management.commands.collectstatic import ui_needs_build
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTSIDE = re.compile(r"""(?:from|import)\s*\(?\s*['"]((?:\.\./)+[^'"]+)['"]""")
@@ -46,6 +49,31 @@ class UiBuildTests(SimpleTestCase):
         script = (ROOT / "scripts/install/source_common.sh").read_text()
         steps = script[script.index("install_source() {") :]
         self.assertLess(steps.index("_source_build_ui"), steps.index("_source_prepare_django"))
+
+    def test_collectstatic_is_the_command_that_builds_the_bundles(self):
+        self.assertEqual(get_commands()["collectstatic"], "app")
+
+    def test_source_checkout_builds_when_bundles_are_missing_or_old(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(ui_needs_build(root), "the image has nothing to build")
+
+            (root / "scripts").mkdir()
+            (root / "scripts/build_ui.sh").write_text("")
+            (root / "frontend").mkdir()
+            source = root / "frontend/page.jsx"
+            source.write_text("")
+            self.assertTrue(ui_needs_build(root))
+
+            loader = root / "src/static" / UI_LOADER
+            loader.parent.mkdir(parents=True)
+            loader.write_text("")
+            os.utime(source, (1000, 1000))
+            os.utime(loader, (2000, 2000))
+            self.assertFalse(ui_needs_build(root))
+
+            os.utime(source, (3000, 3000))
+            self.assertTrue(ui_needs_build(root), "a git pull changed the source")
 
     def test_missing_bundles_are_reported_with_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:

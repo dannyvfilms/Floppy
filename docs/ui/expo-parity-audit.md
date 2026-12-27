@@ -266,11 +266,10 @@ evidence, "migrated" does not mean "works on a phone".
 
 ### Server-owned page regions
 
-195+ templates still compose page structure in Django templates, Alpine and htmx, and
-13 provider integration families (Plex, Jellyfin, Emby, Kodi, Navidrome, Nuvio,
-Seerr, Stremio, MAL, Trakt, WeTrakr, Last.fm, PSN) are server-rendered
-(`providers/content_legacy.html`). They need serializable view models and action
-descriptors before they can share a native composition.
+195+ templates still compose page structure in Django templates, Alpine and htmx. They
+need serializable view models and action descriptors before they can share a native
+composition. Provider pages no longer belong to this group: every provider and tab is
+drawn from one model (`docs/ui/provider-pages.md`).
 
 ## What it takes to finish the audit
 
