@@ -1232,12 +1232,12 @@ def _get_fork_repository():
 
     try:
         git_remote = subprocess.run(
-            [
+            [  # noqa: S607
                 "git",
                 "config",
                 "--get",
                 "remote.origin.url",
-            ],
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
