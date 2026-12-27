@@ -310,8 +310,9 @@ else:
         "django.contrib.contenttypes",
         "django.contrib.sessions",
         "django.contrib.messages",
-        "django.contrib.staticfiles",
         "app",
+        # After "app", so its collectstatic command replaces this one.
+        "django.contrib.staticfiles",
         "events",
         "integrations",
         "lists",
