@@ -480,22 +480,9 @@ def _resume_episode_address_via_tmdb(
 
 
 def _tvdb_series_matches_tmdb(series_id, tmdb_id):
-    tvdb_tmdb = tvdb.series_tmdb_id(series_id)
-    logger.debug(
-        "_tvdb_series_matches_tmdb: series_id=%s tmdb_id=%s tvdb.series_tmdb_id=%s",
-        series_id,
-        tmdb_id,
-        tvdb_tmdb,
-    )
-    if str(tvdb_tmdb or "") != str(tmdb_id):
+    if str(tvdb.series_tmdb_id(series_id) or "") != str(tmdb_id):
         return False
-    result = tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
-    logger.debug(
-        "_tvdb_series_matches_tmdb: series_accepts_tmdb_id=%s result=%s",
-        series_id,
-        result,
-    )
-    return result
+    return tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
 
 
 def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):

@@ -496,12 +496,7 @@ def _scrobble_episode_address(data, user):
     for key in ("tvdb", "imdb"):
         if not ids.get(key):
             continue
-        try:
-            found = app.providers.tmdb.find(ids[key], f"{key}_id")
-        except ProviderAPIError as exc:
-            if exc.status_code == HTTP.NOT_FOUND:
-                continue
-            raise
+        found = app.providers.tmdb.find(ids[key], f"{key}_id")
         episodes = found.get("tv_episode_results") or []
         shows = found.get("tv_results") or []
         series_coordinate = (
@@ -819,14 +814,6 @@ class ScrobbleView(drf_views.APIView):
                                 ids,
                                 data,
                                 require_anime=True,
-                            )
-                        else:
-                            self._update_live_playback(
-                                request.user,
-                                action,
-                                media_type,
-                                ids,
-                                data,
                             )
                         return Response({"detail": "accepted"}, status=HTTP.OK)
                     if isinstance(exc, fork_views_playback.AmbiguousEpisode):
