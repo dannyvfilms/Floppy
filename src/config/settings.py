@@ -64,6 +64,7 @@ def prefix_base_url(url, base):
         return f"{prefix}{url}"
     return urljoin(f"{prefix}/", url)
 
+
 if BASE_URL:
     FORCE_SCRIPT_NAME = BASE_URL
 
@@ -341,9 +342,13 @@ NOW_PLAYING_APNS_TEAM_ID = config("NOW_PLAYING_APNS_TEAM_ID", default="")
 NOW_PLAYING_APNS_KEY_ID = config("NOW_PLAYING_APNS_KEY_ID", default="")
 NOW_PLAYING_APNS_KEY_FILE = config("NOW_PLAYING_APNS_KEY_FILE", default="")
 NOW_PLAYING_APNS_BUNDLE_ID = config("NOW_PLAYING_APNS_BUNDLE_ID", default="")
-NOW_PLAYING_APNS_ENVIRONMENT = config("NOW_PLAYING_APNS_ENVIRONMENT", default="production")
+NOW_PLAYING_APNS_ENVIRONMENT = config(
+    "NOW_PLAYING_APNS_ENVIRONMENT", default="production"
+)
 NOW_PLAYING_FCM_PROJECT_ID = config("NOW_PLAYING_FCM_PROJECT_ID", default="")
-NOW_PLAYING_FCM_CREDENTIALS_FILE = config("NOW_PLAYING_FCM_CREDENTIALS_FILE", default="")
+NOW_PLAYING_FCM_CREDENTIALS_FILE = config(
+    "NOW_PLAYING_FCM_CREDENTIALS_FILE", default=""
+)
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
@@ -841,6 +846,11 @@ LOG_FILE = str(Path(LOG_DIR) / "floppy.log")
 # download in Settings > Advanced is complete without asking anyone to change a
 # setting before reporting a problem (#1831).
 
+_default_log_level = "DEBUG" if DEBUG else "INFO"
+LOG_LEVEL = os.getenv("LOG_LEVEL", _default_log_level).upper()
+if LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+    LOG_LEVEL = _default_log_level
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -874,7 +884,7 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
             "filters": [] if DEBUG else ["console_noise"],
         },
         "file": {
@@ -883,10 +893,10 @@ LOGGING = {
             "maxBytes": 10 * 1024 * 1024,
             "backupCount": 5,
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
         },
     },
-    "root": {"handlers": ["console", "file"], "level": "DEBUG" if DEBUG else "INFO"},
+    "root": {"handlers": ["console", "file"], "level": LOG_LEVEL},
 }
 
 # Internationalization
@@ -1062,13 +1072,15 @@ def _get_local_version(base_dir=BASE_DIR, commit_sha=None):
     """Return a version string from the local git checkout if available."""
     git_describe_command = ["git", "describe", "--tags", "--always", "--dirty"]
     try:
-        git_describe = subprocess.run(  # noqa: S603  # static argv, no shell, no user input
-            git_describe_command,
-            cwd=base_dir,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        git_describe = (
+            subprocess.run(  # noqa: S603  # static argv, no shell, no user input
+                git_describe_command,
+                cwd=base_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        )
         if git_describe:
             return git_describe
     except (OSError, subprocess.SubprocessError):
@@ -1190,7 +1202,12 @@ def _get_fork_owner():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1217,7 +1234,12 @@ def _get_fork_repository():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1275,7 +1297,9 @@ BACKGROUND_TASK_MAX_YIELD_SECONDS = config(
     "BACKGROUND_TASK_MAX_YIELD_SECONDS", default=30, cast=int
 )
 # Below this sequential read speed the warm logs a "slow_disk" warning.
-DB_SLOW_DISK_MIB_PER_SECOND = config("DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int)
+DB_SLOW_DISK_MIB_PER_SECOND = config(
+    "DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int
+)
 DB_OPTIMIZE_ANALYSIS_LIMIT = config(
     "DB_OPTIMIZE_ANALYSIS_LIMIT",
     default=1000,
@@ -1971,7 +1995,9 @@ CELERY_TASK_ROUTES = {
     # behind metadata backfills on the background worker.
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # The game detail is visible while the viewer waits for these lookups.
-    "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    "Backfill opened game's YouTube history": {
+        "priority": CELERY_TASK_PRIORITY_INTERACTIVE
+    },
     # A detail page does not wait on either of these, but the viewer is looking
     # at the page while they run: the collection card polls for the fetch, and
     # the genre counts appear on the next view once refreshed. Follow-up
