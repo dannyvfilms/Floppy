@@ -861,6 +861,8 @@ class VestigoViewTests(TestCase):
             api_key=helpers.encrypt("vg_token"),
         )
         imports = self.client.get(f"{url}?tab=import")
-        self.assertContains(imports, reverse("import_vestigo"))
+        model = imports.context["provider_detail"]
+        self.assertTrue(model["connection"]["canSync"])
+        self.assertEqual(model["accountImport"]["syncLabel"], "Sync now")
         self.assertContains(imports, "Every 15 minutes")
         self.assertContains(imports, "A game updates only when it changes in Vestigo")
