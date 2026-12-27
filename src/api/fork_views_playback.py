@@ -635,6 +635,17 @@ def resume_episode_address(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve an episode, retaining a verified native TVDB fallback."""
+    if coordinate_source == "tvdb" and ids.get("tvdb"):
+        address = tvdb_fallback_address(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series,
+        )
+        if address is not None:
+            return address
     try:
         return _resume_episode_address_via_tmdb(
             ids,
