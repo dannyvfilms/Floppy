@@ -380,6 +380,8 @@ def _resume_episode_address_via_tmdb(
     if not tmdb_id:
         raise AmbiguousEpisode
     tmdb_id = str(tmdb_id)
+    if coordinate_source == "tvdb" and not tvdb_id:
+        coordinate_source = "tmdb"
     source_is_tmdb = coordinate_source == "tmdb" or (
         not coordinate_source
         and not tvdb_id
