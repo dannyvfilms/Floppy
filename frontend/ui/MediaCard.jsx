@@ -5,7 +5,7 @@ import { ArtworkImage } from './ArtworkImage';
 import { CardScrim } from './CardScrim';
 import { Icon } from './Icon';
 import { STATUS_ICON_SPECS } from './statusChipIcons';
-import { MediaCardActionRow, MediaCardActions } from './MediaCardActions';
+import { MediaCardActionRow, MediaCardActions, MediaCardSelection } from './MediaCardActions';
 import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMediaCardLine } from './mediaCardBehavior';
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
@@ -71,20 +71,12 @@ function Artwork({ model, palette, selection, onPress, onLongPress }) {
       fallbackOnSmall={Boolean(model.video)} stale={Boolean(image.stale)}
       resizeMode={squareFill ? 'contain' : 'cover'}
       missingFit={model.video ? 'contain' : 'cover'}
-      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette}>
-      {selection?.active ? <Pressable accessibilityRole="checkbox"
-        accessibilityLabel={selection.label || model.title}
-        accessibilityState={{ checked: !!selection.selected }}
-        onPress={event => { event.stopPropagation?.(); selection.toggle?.(); }}
-        style={[styles.selection, {
-          backgroundColor: selection.selected ? palette.link : 'rgba(0, 0, 0, 0.55)',
-          borderColor: palette.chipText,
-        }]}>
-        {selection.selected ? <Text style={[styles.selectionCheck, { color: palette.chipText }]}>✓</Text> : null}
-      </Pressable> : null}
-    </ArtworkImage>
+      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette} />
   </View>;
 
+  if (selection?.active) {
+    return <MediaCardSelection selection={selection} title={model.title} palette={palette}>{frame}</MediaCardSelection>;
+  }
   if (!onPress) return frame;
   return <Pressable accessibilityRole="button" accessibilityLabel={model.title} onPress={onPress} onLongPress={onLongPress}>
     {frame}
@@ -284,7 +276,7 @@ function AltTitle({ label, open, onPress, palette }) {
   </Pressable>;
 }
 
-function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true, dialogPalette }) {
+function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, selecting, altOpen, setAltOpen, revealed = true, dialogPalette }) {
   const lines = model.lines?.map((line, index) => shouldShowMediaCardLine(model, line, revealed)
     ? <Line key={index} line={line} palette={palette} /> : null);
   // Artwork-only cards (a calendar cell) carry the title as an accessible label instead.
@@ -292,16 +284,18 @@ function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress,
   return <>
     {model.subtitleAbove ? lines : null}
     <View style={styles.titleRow}>
-      <Title model={model} palette={palette} onOpen={onOpen} onOpenLink={onOpenLink} onLongPress={onLongPress} />
-      {model.altTitle ? <AltTitle label={labels.altTitle} open={altOpen}
+      <Title model={model} palette={palette} onOpen={selecting ? undefined : onOpen}
+        onOpenLink={selecting ? undefined : onOpenLink} onLongPress={selecting ? undefined : onLongPress} />
+      {!selecting && model.altTitle ? <AltTitle label={labels.altTitle} open={altOpen}
         onPress={() => setAltOpen(current => !current)} palette={palette} /> : null}
       {model.scoreText != null ? <View style={styles.score}>
         <Star color={palette.star} />
         <Text style={[styles.ratingValue, { color: palette.star }]}>{model.scoreText}</Text>
       </View> : null}
-      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
+      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels}
+        renderRating={renderRating} onRate={onRate} readOnly={readOnly || selecting} />
     </View>
-    {altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
+    {!selecting && altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
     {model.subtitleAbove ? null : lines}
   </>;
 }
@@ -401,7 +395,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
     const metadata = <>
       <CardMetadata model={model} palette={colors} labels={copy} onOpen={onOpen}
         onOpenLink={onOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
-        altOpen={altOpen} setAltOpen={setAltOpen} />
+        selecting={activeSelection?.active} altOpen={altOpen} setAltOpen={setAltOpen} />
       {model.matched ? <Text numberOfLines={1} accessibilityLabel={model.matched.title}
         style={[styles.matched, { color: colors.textMuted }]}>{model.matched.text}</Text> : null}
     </>;
@@ -432,7 +426,8 @@ const MediaCardBody = React.memo(function MediaCardBody({
     textSecondary: DEFAULT_PALETTE.textSecondary, textMuted: DEFAULT_PALETTE.textMuted };
 
   function cornerChips(top) {
-    return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
+    return model.cornerChips?.filter(chip => (!activeSelection?.active || (!chip.href && !chip.action))
+      && shouldShowMediaCardCorner(model, chip, isRevealed)
       && [styles.topLeft, styles.topRight].includes(cornerPosition(chip)) === top)
       .map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
         chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
@@ -471,10 +466,10 @@ const MediaCardBody = React.memo(function MediaCardBody({
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
-        <View style={styles.body}>
+        <View pointerEvents={activeSelection?.active ? 'none' : undefined} style={styles.body}>
           <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={still ? undefined : gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
-            altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
+            selecting={activeSelection?.active} altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>
       </View>}
       {shownActions && !activeSelection?.active ? <MediaCardActions actions={shownActions}
@@ -579,9 +574,6 @@ const styles = StyleSheet.create({
   bottomLeft: { bottom: 9, left: 6 },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, zIndex: 20 },
   progressFill: { height: '100%' },
-  selection: { position: 'absolute', top: 6, left: 6, zIndex: 20, width: 24, height: 24,
-    borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  selectionCheck: { fontSize: 14, fontWeight: '700' },
   ratingWrap: { flexShrink: 0 },
   ratingButton: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 20, paddingHorizontal: 2 },
   ratingReadOnly: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },

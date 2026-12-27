@@ -67,6 +67,22 @@ export function MediaCardActionRow({ actions, palette, onAction, renderIcon }) {
   </View>;
 }
 
+// In bulk mode the artwork itself is the checkbox. The mark is decorative,
+// so the picture and its mark invoke the same selection action.
+export function MediaCardSelection({ selection, title, palette, onKeyDown, children }) {
+  const { selected, label, toggle } = selection;
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label || title}
+    aria-checked={!!selected} accessibilityState={{ checked: !!selected }} onPress={toggle} onKeyDown={onKeyDown}>
+    {children}
+    <View pointerEvents="none" style={[styles.selection, {
+      backgroundColor: selected ? palette.link : 'rgba(0, 0, 0, 0.55)',
+      borderColor: palette.chipText,
+    }]}>
+      {selected ? <Text accessible={false} style={[styles.selectionCheck, { color: palette.chipText }]}>✓</Text> : null}
+    </View>
+  </Pressable>;
+}
+
 const REORDER_STEPS = [
   ['first', '<<'],
   ['back', '<'],
@@ -172,6 +188,9 @@ export function MediaCardActions({
 }
 
 const styles = StyleSheet.create({
+  selection: { position: 'absolute', top: 6, left: 6, zIndex: 20, width: 24, height: 24,
+    borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  selectionCheck: { fontSize: 14, fontWeight: '700' },
   overlay: {
     position: 'absolute',
     left: 0,
