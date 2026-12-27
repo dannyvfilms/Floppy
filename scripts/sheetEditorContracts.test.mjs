@@ -26,6 +26,7 @@ async function loadRenderer() {
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';
       export { RailModalProvider as WebRailModalProvider, RailModalHost as WebRailModalHost, Modal as WebModal } from './frontend/ui/Modal.web.jsx';
       export { SelectField } from './frontend/ui/SelectField.jsx';
+      export { FilterBar, SystemMenuContext } from './frontend/ui/FilterBar.jsx';
       export { renderSelectRowPicker } from './expo/app/surfaces/SelectRowPicker.jsx';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet.jsx';
       export { AdaptivePresentationSheet } from './expo/app/components/AdaptivePresentationSheet.jsx';
@@ -57,6 +58,7 @@ async function loadRenderer() {
 const {
   React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListForm, CollectionCopyDialog,
   AdaptivePresentationSheet, ImageCacheCard, ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
+  FilterBar, SystemMenuContext,
 } = await loadRenderer();
 
 const RATING_PALETTE = {
@@ -479,4 +481,64 @@ test('the Android row picker names a choice that only the long list holds', () =
     customOptions: ['Dreamcast'], palette: RATING_PALETTE, onChange() {},
   }));
   assert.match(html, /aria-label="Platform: Dreamcast"/);
+});
+
+test('the system filter menu exposes search for long lists and hides the previous lookup results', async t => {
+  const doc = installFakeDom();
+  const createElement = doc.createElement;
+  doc.createElement = name => {
+    const element = createElement(name);
+    element.focus = () => { doc.activeElement = element; };
+    return element;
+  };
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let entries = [];
+  let sheet;
+  const Menu = ({ label, items }) => {
+    if (label.startsWith('Filters')) entries = items;
+    return null;
+  };
+  Menu.Sheet = props => {
+    sheet = props;
+    return props.open ? props.children : null;
+  };
+  const choices = Array.from({ length: 9 }, (_, index) => ({ value: String(index), label: `Tag ${index + 1}` }));
+  const section = { type: 'multi', searchable: true };
+  const sections = [
+    { ...section, key: 'short', label: 'Short list', options: choices.slice(0, 8) },
+    { ...section, key: 'long', label: 'Long list', options: choices },
+    { ...section, key: 'people', label: 'People', lookup: true },
+  ];
+  const onLookup = (_section, query) => Promise.resolve([{ value: query, label: query }]);
+  await act(() => {
+    rootEl.render(React.createElement(SystemMenuContext.Provider, { value: Menu },
+      React.createElement(FilterBar, {
+        variant: 'toolbar',
+        filters: { fields: { long: ['8'] } },
+        options: { sections },
+        palette: RATING_PALETTE,
+        onLookup,
+      })));
+  });
+  assert.equal(entries.find(item => item.key === 'short').items.length, 9);
+  const long = entries.find(item => item.key === 'long');
+  assert.equal(long.detail, 'Tag 9');
+  await act(() => long.onPress());
+  assert.equal(findByLabel(host, 'Tag 9').attributes['aria-checked'], 'true');
+  await act(() => setInputValue(host, 'Search options', 'Tag 1'));
+  assert.equal(findByLabel(host, 'Tag 9'), undefined);
+  await act(() => setInputValue(host, 'Search options', ''));
+  assert.equal(findByLabel(host, 'Tag 9').attributes['aria-checked'], 'true');
+  await act(() => sheet.onClose());
+  await act(() => entries.find(item => item.key === 'people').onPress());
+  await act(() => setInputValue(host, 'Search people', 'Ada'));
+  await act(() => new Promise(resolve => setTimeout(resolve, 280)));
+  assert.ok(findByLabel(host, 'Ada'));
+  await act(() => setInputValue(host, 'Search people', 'Grace'));
+  assert.equal(findByLabel(host, 'Ada'), undefined);
+  assert.match(host.textContent, /Searching…/);
+  await act(() => new Promise(resolve => setTimeout(resolve, 280)));
+  assert.ok(findByLabel(host, 'Grace'));
 });
