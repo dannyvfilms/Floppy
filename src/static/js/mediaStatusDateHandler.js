@@ -410,6 +410,18 @@ function trackModalHandleToast(event) {
   window.showTrackToast(event.detail || {});
 }
 
+// A request that never reached the server otherwise fails with no message.
+function trackModalHandleConnectionLost() {
+  const message = gettext("Connection to the server lost. Check your connection and try again.");
+  const outlet = trackModalToastOutlet();
+  // Pages that poll fail again every few seconds: show one toast at a time.
+  const shown = Array.from(outlet ? outlet.querySelectorAll("p") : [])
+    .some((text) => text.textContent === message);
+  if (!shown) {
+    window.showTrackToast({ message, type: "error" });
+  }
+}
+
 // Bind once: this script is re-evaluated on boosted (hx-boost) navigation.
 if (!window.__floppyMediaStatusDateHandlerBound) {
   window.__floppyMediaStatusDateHandlerBound = true;
@@ -417,6 +429,8 @@ if (!window.__floppyMediaStatusDateHandlerBound) {
   document.addEventListener("openModal", trackModalHandleOpen);
   document.addEventListener("showToast", trackModalHandleToast);
   document.addEventListener("htmx:beforeSend", trackModalDropStaleForm);
+  document.addEventListener("htmx:sendError", trackModalHandleConnectionLost);
+  document.addEventListener("htmx:timeout", trackModalHandleConnectionLost);
 }
 
 document.addEventListener("alpine:init", () => {
