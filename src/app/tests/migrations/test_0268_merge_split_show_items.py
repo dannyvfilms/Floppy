@@ -1,4 +1,4 @@
-"""0267 and 0268: a show item stored in two buckets becomes one, without loss."""
+"""0268 and 0269: a show item stored in two buckets becomes one, without loss."""
 
 import os
 from unittest import skipIf
@@ -8,7 +8,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-BEFORE = [("app", "0266_episode_import_run"), ("integrations", "0075_plex_watched_push")]
+BEFORE = [("app", "0267_person_profile_dates_checked_at"), ("integrations", "0075_plex_watched_push")]
 
 
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
@@ -23,7 +23,7 @@ class MergeSplitShowItemsMigrationTests(TransactionTestCase):
 
     def _forward(self):
         executor = MigrationExecutor(connection)
-        return executor.migrate([("app", "0268_item_one_copy_per_show")]).apps
+        return executor.migrate([("app", "0269_item_one_copy_per_show")]).apps
 
     def _item(self, media_type, bucket, media_id="100", **extra):
         return self.before.get_model("app", "Item").objects.create(

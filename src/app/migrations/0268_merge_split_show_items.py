@@ -15,7 +15,7 @@ media type as its bucket, so the exact-bucket lookups find it. Grouped anime
 
 Frozen models send no signals, so ``app.tasks_watch_state.REPAIR_VERSION`` is
 bumped with this migration. Each merge commits on its own, so an interrupted run
-resumes where it stopped. 0268 then makes the database refuse a second copy; it
+resumes where it stopped. 0269 then makes the database refuse a second copy; it
 is separate so PostgreSQL never builds the index in a transaction that deleted
 rows.
 """
@@ -216,7 +216,7 @@ class Migration(migrations.Migration):
     atomic = False
 
     dependencies = [
-        ("app", "0266_episode_import_run"),
+        ("app", "0267_person_profile_dates_checked_at"),
         ("integrations", "0075_plex_watched_push"),
     ]
 

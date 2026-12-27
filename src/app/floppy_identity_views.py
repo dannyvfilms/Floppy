@@ -77,7 +77,7 @@ def _one_stored_record(identities):
     """Open the one stored copy when the other addresses are its merged copies.
 
     A show, season or episode used to be storable under two library buckets.
-    Merging the pair (0260) leaves the merged copy's address detached, and both
+    Merging the pair (0268) leaves the merged copy's address detached, and both
     addresses name the same catalog record. Genuinely different records, such as
     a switched provider or an episode order, still get the picker.
     """

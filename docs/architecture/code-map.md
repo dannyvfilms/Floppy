@@ -20,7 +20,10 @@ technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`.
+to page reach and source-map IDs for `npm run ui:inventory`. The dashboard uses the same
+iOS and Android import trees, counting each path once per page. Its separate shell inventory
+resolves app frame, drawer and search imports from `expo/App.js` for each platform.
+`scripts/tests/test_expo_dashboard.py` covers platform resolution and page totals.
 `scripts/ui_library.mjs` counts the uses that still set a shared component's look, for the dashboard's Components tab; `frontend/ui/InteractionGallery.jsx` is its live examples. See `docs/architecture/ui-modernization.md`.
 Design contracts are defined once in `docs/architecture/ui-design-components.md`
 and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
@@ -45,11 +48,13 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
+| Native incoming links | `expo/app/routes/+native-intent.js` (Expo Router launch and resume), `expo/app/data/incomingLinks.js` (playback and provider handoff), `expo/App.js`, `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/screens/OnboardingScreen.jsx` | `docs/ui/source-map.md` |
 | Now Playing system surfaces | `src/app/services/playback_surface.py`, `src/app/services/playback_push.py`, `src/api/fork_views_playback_surface.py`, `src/app/tasks_playback_surface.py`, `src/app/checkin_session.py` (timed game pause and resume), `expo/modules/now-playing/`, `expo/app/data/useNowPlayingSurface.native.js`, `expo/plugins/iosSigning.js` and `scripts/build-ios-personal.sh` | `docs/architecture/now-playing-surfaces.md` |
 | Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/item.py` scopes catalog rows to a series, library and episode order for detail and Collection; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry; `src/app/backdrops.py` supplies the opt-in list `backdrop` field | `docs/architecture/library-query.md` |
 | Search page filters and people | `src/app/search_filters.py` reads the filters, applies them to the library and TMDB rows and finds people by name; `src/app/search_views.py` builds the page; `frontend/ui/searchFilters.js` holds the state for web and Expo | `docs/ui/source-map.md` |
 | Detail pages | `src/app/floppy_identity_views.py` (permanent bookmarks, legacy redirects and signed forms), `src/app/identity_track_forms.py` (explicit edition and addressed play creation in the ordinary tracker dialog), `src/app/metadata_panel.py` (props for the Track window's Metadata tab sections, drawn by `frontend/ui/MetadataPanel.jsx` over the server forms), `src/app/services/floppy_identity.py` (viewer and public-list access shared with the API), `src/app/media_details_views.py`, `src/app/podcast_views.py` (show page and the episode/show/history adapters the track modal shares), `src/app/detail_secondary_props.py` (sidebar fact formatting shared with the API, and the cached genre tallies behind it), `src/app/season_details_views.py`, `src/app/detail_builders.py`, `src/app/detail_related.py` (also the stable Related Titles categories served to `frontend/ui/DetailRelated.jsx` through `frontend/ui/relatedTitleModel.js`, persisted per media type by `DetailRelatedTheme.web` and `expo/app/data/relatedTitlePreferences.js`); music pages in `src/app/music_views.py`, with the artist page's albums and totals (shared with the artist API) in `src/app/music_artist_page.py` | `docs/architecture/media-card.md` |
+| Person pages and credit ages | `src/app/people_views.py` (person and studio pages), `src/app/credit_ages.py` (age at a credit and its wording, used by the pages, cast cards and `/api/v1/people/.../credit-age/`), `src/app/credits.py` (stored people and credits) | `docs/architecture/media-card.md` |
 | Published reviews | `src/app/review_views.py` (durable review links and the per-profile review board), `src/app/services/reviews.py` (every note-bearing tracker, visibility enforced server-side); the note text itself stays on the tracker row and its existing editor | `docs/agents/view_authentication.md` |
 | History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py`, `src/app/history_artwork.py` (wide art for the list layout), `frontend/ui/HistoryRow.jsx` (shared list presentation), `frontend/ui/HistoryFeed.jsx` with `frontend/ui/historyRecycling.js` (which entries stay mounted in the app, in blocks), `frontend/ui/MediaCard.jsx` (runtime badge), `expo/app/routes/history-preview.jsx` (native row review) | `docs/architecture/history-memory.md` |
 | Expo sheet dismissal and nested pickers | `expo/app/components/AdaptivePresentationSheet.jsx` owns presentation lifecycle and overlay placement; `expo/app/surfaces/SelectRowPicker.ios.jsx` supplies Liquid Glass single and multiple selections | `docs/ui/react-components.md` |
@@ -319,6 +324,10 @@ Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows 
 See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.
 
 ### Expo preview layout
+
+`expo/app/data/drawerHref.js` dispatches the server sidebar hrefs consumed by `expo/App.js` on iOS and Android. Browser destinations resolve in `src/app/urls.py`.
+
+Settings URLs resolve in `src/users/urls.py` and `src/integrations/oauth_urls.py`. The Expo Settings tab opens Account. SettingsScreen pushes child pages onto the app stack, and `settingsHref` maps the current entry back to its drawer location.
 
 `expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
 

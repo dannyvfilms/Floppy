@@ -17,7 +17,8 @@ import { formatDisplayText, pad2, parseDateValue, valueFromDate } from './dateTi
 // controls a platform supplies (`renderTime`, `renderMonthYear`).
 // There is no Clear text: while a picker is open an X button left of the date bubbles clears the date.
 
-function timeText(parts) {
+function timeText(parts, use12Hour) {
+  if (!use12Hour) return { clock: `${pad2(parts.hour)}:${pad2(parts.minute)}`, meridiem: '' };
   const hour = parts.hour % 12 || 12;
   // Hours and minutes only, as iOS Calendar shows; the seconds are on the wheels.
   return { clock: `${hour}:${pad2(parts.minute)}`, meridiem: parts.hour >= 12 ? 'PM' : 'AM' };
@@ -28,7 +29,7 @@ function partsToDate(parts) {
 }
 
 export function TrackDateRow({
-  label, icon, value, trackTime, error, palette, labels = {}, onChange,
+  label, icon, value, trackTime, use12Hour = true, error, palette, labels = {}, onChange,
   renderMonthYear, renderTime, mode, onModeChange,
 }) {
   const parts = parseDateValue(value);
@@ -41,18 +42,18 @@ export function TrackDateRow({
   const layout = dateRowLayout({
     width, label, icon: Boolean(icon), dateText,
     numericText: parts ? numericDateText(parts) : dateText,
-    time: parts && trackTime ? timeText(parts) : null,
+    time: parts && trackTime ? timeText(parts, use12Hour) : null,
     clearable: Boolean(mode && parts),
   });
   // The time button sets AM or PM smaller than the clock, as iOS Calendar does.
   const fill = systemFillColor() || palette.surfaceStrong;
   const pill = (which, text, muted, spoken) => <Button tone="surface" chip paddingX={layout.padding - 1} expanded={mode === which}
-    accessibilityLabel={`${label}: ${spoken || (typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`)}`}
+    accessibilityLabel={`${label}: ${spoken || (typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`.trim())}`}
     onPress={() => toggle(which)}>
     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: layout.fontSize, color: muted ? palette.textMuted : palette.text }}>{typeof text === 'string' ? text
-      : <>{text.clock}<Text style={{ fontSize: layout.meridiemSize }}> {text.meridiem}</Text></>}</Text>
+      : <>{text.clock}{text.meridiem ? <Text style={{ fontSize: layout.meridiemSize }}> {text.meridiem}</Text> : null}</>}</Text>
   </Button>;
-  const args = { date, onChange: emit, onValue: onChange, trackTime, palette };
+  const args = { date, onChange: emit, onValue: onChange, trackTime, use12Hour, palette };
   let panel = null;
   if (mode === 'date') panel = <TrackCalendar date={date} onSelect={emit} palette={palette} renderMonthYear={renderMonthYear} />;
   else if (mode === 'time') panel = renderTime?.(args) ?? null;
@@ -66,7 +67,7 @@ export function TrackDateRow({
       <View style={[styles.pills, { gap: layout.gap }]}>
         {layout.clearInPanel ? null : clear}
         {pill('date', parts && layout.numeric ? numericDateText(parts) : dateText, !parts, dateText)}
-        {parts && trackTime ? pill('time', timeText(parts)) : null}
+        {parts && trackTime ? pill('time', timeText(parts, use12Hour)) : null}
       </View>
     </GroupedRow>
     {mode ? <View style={styles.panel}>

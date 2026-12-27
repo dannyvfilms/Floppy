@@ -1,6 +1,6 @@
 """Refuse a second copy of a show, season or episode under another bucket.
 
-0267 merged the copies. This index keeps them merged. Grouped anime and custom
+0268 merged the copies. This index keeps them merged. Grouped anime and custom
 episode orders are not covered: they are separate records of their own.
 """
 
@@ -12,7 +12,7 @@ from app.migration_operations import AddConstraintIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0267_merge_split_show_items"),
+        ("app", "0268_merge_split_show_items"),
     ]
 
     operations = [
