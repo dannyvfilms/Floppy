@@ -2005,3 +2005,39 @@ class HomePlaybackCardsView(drf_views.APIView):
                 {"detail": "Playback action failed."}, status=HTTP.BAD_GATEWAY
             )
         return Response(status=HTTP.NO_CONTENT)
+
+
+class ProviderPreferenceView(drf_views.APIView):
+    """Return the user's preferred provider for a given TMDB show ID.
+
+    Used by third-party clients (e.g. Kodi plugin) to determine which
+    coordinate_source to send when both TMDB and TVDB IDs are available.
+    """
+
+    def get(self, request):
+        """Return the preferred provider for a TMDB show ID."""
+        tmdb_id = request.query_params.get("tmdb")
+        if not tmdb_id:
+            return Response(
+                {"detail": "'tmdb' query parameter is required."},
+                status=HTTP.BAD_REQUEST,
+            )
+        tmdb_id = str(tmdb_id)
+
+        tvdb_tracked = TV.objects.filter(
+            user=request.user,
+            item__source="tvdb",
+            item__provider_external_ids__tmdb_id=tmdb_id,
+        ).exists()
+        if tvdb_tracked:
+            return Response({"preferred_provider": "tvdb"})
+
+        tmdb_tracked = TV.objects.filter(
+            user=request.user,
+            item__source="tmdb",
+            item__media_id=tmdb_id,
+        ).exists()
+        if tmdb_tracked:
+            return Response({"preferred_provider": "tmdb"})
+
+        return Response({"preferred_provider": "tmdb"})
