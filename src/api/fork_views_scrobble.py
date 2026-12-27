@@ -820,6 +820,14 @@ class ScrobbleView(drf_views.APIView):
                                 data,
                                 require_anime=True,
                             )
+                        else:
+                            self._update_live_playback(
+                                request.user,
+                                action,
+                                media_type,
+                                ids,
+                                data,
+                            )
                         return Response({"detail": "accepted"}, status=HTTP.OK)
                     if isinstance(exc, fork_views_playback.AmbiguousEpisode):
                         raise
