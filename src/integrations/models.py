@@ -510,7 +510,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by the self-hosted readers."""
+    """Connection settings and sync state shared by the self-hosted servers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -654,6 +654,63 @@ class BookOrbitBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
+
+
+class VestigoAccount(ReadingServerAccount):
+    """Store Vestigo connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo account"
+        verbose_name_plural = "Vestigo accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoAccount({self.user.username})"
+
+
+class VestigoGameLink(models.Model):
+    """Remember a Vestigo game's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    vestigo_game_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the game's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo game link"
+        verbose_name_plural = "Vestigo game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "vestigo_game_id"],
+                name="integrations_vestigogamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
 
 
 class KavitaAccount(ReadingServerAccount):

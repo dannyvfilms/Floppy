@@ -44,6 +44,7 @@ IMPORTS = {
     "steam": ("Steam", "games"),
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
+    "vestigo": ("Vestigo", "games"),
     "imdb": ("IMDb", "screen"),
     "letterboxd": ("Letterboxd", "screen"),
     "netflix": ("Netflix", "screen"),
@@ -87,6 +88,7 @@ ACCOUNT_IMPORTS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "vestigo",
         "storyteller",
         "koreader",
         "mylar",
@@ -168,6 +170,7 @@ IMPORT_MEDIA = {
     "steam": "game",
     "xbox": "game",
     "psn": "game",
+    "vestigo": "game",
     "imdb": "movie tv",
     "letterboxd": "movie",
     "netflix": "movie tv",
@@ -234,6 +237,7 @@ IMPORT_DESCRIPTIONS = {
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
     "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
+    "vestigo": "Sync game status, time played, ratings and dates from Vestigo.",
 }
 
 DESCRIPTIONS = {
@@ -280,6 +284,7 @@ CARD_DESCRIPTIONS = {
     "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
     "bookorbit": "Import your reading progress.",
+    "vestigo": "Import your games and played hours.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -452,6 +457,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "vestigo",
         "storyteller",
         "koreader",
         "pocketcasts",
