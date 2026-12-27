@@ -607,8 +607,9 @@
       </div>
     {% endif %}
 
+    {# max-lg z matches the phone drawer: a failed drawer tap must show its error above the open drawer. #}
     <div id="htmx-toast-outlet"
-         class="fixed top-24 right-0 left-0 lg:left-[var(--sidebar-width,16rem)] z-50 flex justify-center pointer-events-none"
+         class="fixed top-24 right-0 left-0 lg:left-[var(--sidebar-width,16rem)] z-50 max-lg:z-[10000] flex justify-center pointer-events-none"
          aria-live="polite"
          aria-atomic="true">
       <div class="w-full max-w-xl px-4 space-y-2 pointer-events-auto"></div>
