@@ -68,6 +68,7 @@ _W = "watchlist:write"
 
 # module.ClassName -> {HTTP method: scope}
 VIEW_SCOPES: dict[str, dict[str, str]] = {
+    "api.fork_views_playback.ProviderPreferenceView": {"GET": ANY_SCOPE},
     "api.episode_order_views.EpisodeOrderView": {"GET": _R, "POST": _W},
     "api.fork_views.CollectionView": {"GET": _R, "POST": _W},
     "api.fork_views_collection.CollectionFieldsView": {"GET": _R, "PUT": "user:write"},
@@ -124,7 +125,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_netflix.NetflixRematchView": {"POST": "imports:write"},
     "api.fork_views_netflix.NetflixRestoreView": {"POST": "imports:write"},
     "api.fork_views_netflix.NetflixSearchView": {"GET": "imports:read"},
-    "api.fork_views_integrations.ImportActivityView": {"GET": "imports:read", "POST": NEVER},
+    "api.fork_views_integrations.ImportActivityView": {
+        "GET": "imports:read",
+        "POST": NEVER,
+    },
     "api.fork_views_integrations.ExportCsvView": {"GET": "exports:read"},
     "api.fork_views_integrations.ExportPortableView": {"GET": "exports:read"},
     "api.fork_views_integrations.ExportTemplateView": {"GET": "exports:read"},
@@ -177,8 +181,14 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_list_imports.ListImportTraktView": {"POST": NEVER},
     "api.fork_views_list_imports.ListExportCsvView": {"GET": "lists:read"},
     "api.fork_views_metadata.ItemImageView": {"PATCH": "metadata:write"},
-    "api.fork_views_metadata.ItemCoverView": {"GET": "metadata:read", "POST": "metadata:write"},
-    "api.fork_views_metadata.ItemHardcoverEditionsView": {"GET": "metadata:read", "POST": "metadata:write"},
+    "api.fork_views_metadata.ItemCoverView": {
+        "GET": "metadata:read",
+        "POST": "metadata:write",
+    },
+    "api.fork_views_metadata.ItemHardcoverEditionsView": {
+        "GET": "metadata:read",
+        "POST": "metadata:write",
+    },
     "api.fork_views_metadata.ItemMetadataView": {
         "GET": "metadata:read",
         "PATCH": "metadata:write",
@@ -246,7 +256,12 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
         "POST": NEVER,
     },
     "api.fork_views_playback_surface.SurfaceRegistrationView": {"POST": NEVER},
-    "api.fork_views_playback_surface.SurfaceDeviceView": {"GET": NEVER, "POST": NEVER, "PATCH": NEVER, "DELETE": NEVER},
+    "api.fork_views_playback_surface.SurfaceDeviceView": {
+        "GET": NEVER,
+        "POST": NEVER,
+        "PATCH": NEVER,
+        "DELETE": NEVER,
+    },
     "api.fork_views_playback_surface.SurfaceActionView": {"POST": NEVER},
     "api.fork_views_playback_surface.SurfaceArtworkView": {"GET": NEVER},
     "api.fork_views_podcast.PodcastShowsView": {
@@ -284,19 +299,31 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_statistics.StatisticsOverviewView": {"GET": "statistics:read"},
     "api.fork_views_statistics.StatisticsExportView": {"GET": "statistics:read"},
-    "api.fork_views_statistics.StatisticsStreakRankingsView": {"GET": "statistics:read"},
-    "api.fork_views_statistics.StatisticsRefreshView": {"GET": "statistics:read", "POST": "statistics:write"},
+    "api.fork_views_statistics.StatisticsStreakRankingsView": {
+        "GET": "statistics:read"
+    },
+    "api.fork_views_statistics.StatisticsRefreshView": {
+        "GET": "statistics:read",
+        "POST": "statistics:write",
+    },
     "api.fork_views_statistics.StatisticsPreferencesView": {
         "GET": "statistics:read",
         "PATCH": "statistics:write",
     },
     "api.fork_views_statistics.StatisticsTalentView": {"GET": "statistics:read"},
-    "api.fork_views_statistics.StatisticsFeaturedPersonView": {"POST": "statistics:write"},
+    "api.fork_views_statistics.StatisticsFeaturedPersonView": {
+        "POST": "statistics:write"
+    },
     "api.fork_views_tracking.MediaEpisodeWatchView": {"POST": _W, "DELETE": _W},
     "api.fork_views_tracking.MediaMovieWatchView": {"POST": _W, "DELETE": _W},
     "api.fork_views_video.VideoPlayView": {"GET": _R, "POST": _W},
     "api.fork_views_video.VideoPlayDetailView": {"DELETE": _W},
-    "api.fork_views_video.VideoGameView": {"GET": _R, "PUT": _W, "DELETE": _W, "PATCH": _W},
+    "api.fork_views_video.VideoGameView": {
+        "GET": _R,
+        "PUT": _W,
+        "DELETE": _W,
+        "PATCH": _W,
+    },
     "api.fork_views_media_associations.VideoAssociationsView": {"GET": _R, "POST": _W},
     "api.fork_views_media_associations.VideoAssociationDetailView": {"DELETE": _W},
     "api.fork_views_media_associations.VideoAssociationCandidatesView": {"GET": _R},
@@ -312,7 +339,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_ratings.RatingReferencesView": {"GET": _R},
     "api.fork_views_ratings.RatingAgreementView": {"GET": _R},
     "api.fork_views_progress_page.ProgressPageView": {"GET": _R},
-    "api.fork_views_library.LibraryPreferencesView": {"GET": "user:read", "PATCH": "user:write"},
+    "api.fork_views_library.LibraryPreferencesView": {
+        "GET": "user:read",
+        "PATCH": "user:write",
+    },
     "api.fork_views_library.LibraryShareView": {"POST": "lists:write"},
     "api.fork_views_library.LibraryBulkStatusView": {"POST": _W},
     "api.fork_views_library.LibraryBulkVideoGameView": {"GET": _R, "POST": _W},
@@ -351,8 +381,14 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_watched_state.SyncConflictsView": {"GET": "sync:read"},
     "api.fork_views_watched_state.SyncConflictResolveView": {"POST": "sync:write"},
     "api.fork_views_metadata.MediaMetadataView": {"GET": "metadata:read"},
-    "api.fork_views_metadata.MetadataPreferencesView": {"GET": "user:read", "PATCH": "user:write"},
-    "api.fork_views_metadata.FloppyMetadataFieldView": {"PUT": "metadata:write", "DELETE": "metadata:write"},
+    "api.fork_views_metadata.MetadataPreferencesView": {
+        "GET": "user:read",
+        "PATCH": "user:write",
+    },
+    "api.fork_views_metadata.FloppyMetadataFieldView": {
+        "PUT": "metadata:write",
+        "DELETE": "metadata:write",
+    },
     "api.fork_views_metadata.MediaSeasonMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaEpisodeMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaEpisodeRuntimeView": {"POST": _W},
@@ -384,7 +420,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_identity.FloppyIdentityView": {"GET": "watchlist:read"},
     "api.fork_views_identity.FloppyRelationshipView": {"POST": "metadata:write"},
-    "api.fork_views_identity.FloppyPlayView": {"PATCH": "watchlist:write", "DELETE": "watchlist:write"},
+    "api.fork_views_identity.FloppyPlayView": {
+        "PATCH": "watchlist:write",
+        "DELETE": "watchlist:write",
+    },
     "api.fork_views_identity.FloppyWatchView": {"POST": "watchlist:write"},
     "api.fork_views_detail.DetailPageView": {"GET": "watchlist:read"},
     "api.fork_views_detail.DetailGalleryView": {"GET": "metadata:read"},
@@ -422,23 +461,38 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     # Rotating the account token would let a scoped token mint an unscoped one.
     "api.fork_views_users.UserTokenRegenerateView": {"POST": SESSION_ONLY},
     "api.fork_views_settings.UserPreferencesChoicesView": {"GET": "user:read"},
-    "api.fork_views_settings.UserAppearanceView": {"GET": "user:read", "PUT": "user:write"},
+    "api.fork_views_settings.UserAppearanceView": {
+        "GET": "user:read",
+        "PUT": "user:write",
+    },
     "api.fork_views_settings.UserCardsView": {"GET": "user:read", "PUT": "user:write"},
     "api.fork_views_settings.UserCardPreviewView": {"POST": "user:read"},
-    "api.fork_views_settings.UserHomeScreenView": {"GET": "user:read", "PUT": "user:write"},
+    "api.fork_views_settings.UserHomeScreenView": {
+        "GET": "user:read",
+        "PUT": "user:write",
+    },
     "api.fork_views_settings.UserHomeScreenListsView": {"GET": "user:read"},
     "api.fork_views_settings.UserHomeScreenFilterFieldsView": {"GET": "user:read"},
     "api.fork_views_settings.UserTokenView": {"GET": SESSION_ONLY},
     # Password, authenticator and account deletion: session or the Floppy app only.
     "api.fork_views_settings.UserAccountView": {"GET": NEVER, "POST": NEVER},
-    "api.fork_views_settings.UserIntegrationTokensView": {"GET": NEVER, "POST": SESSION_ONLY},
+    "api.fork_views_settings.UserIntegrationTokensView": {
+        "GET": NEVER,
+        "POST": SESSION_ONLY,
+    },
     "api.fork_views_settings.UserIntegrationTokenDetailView": {"DELETE": NEVER},
-    "api.fork_views_settings.UserCatalogGrantsView": {"GET": NEVER, "POST": SESSION_ONLY},
+    "api.fork_views_settings.UserCatalogGrantsView": {
+        "GET": NEVER,
+        "POST": SESSION_ONLY,
+    },
     "api.fork_views_settings.UserCatalogGrantDetailView": {"DELETE": NEVER},
     "api.fork_views_settings.UserOAuthApplicationsView": {"GET": NEVER},
     "api.fork_views_settings.UserOAuthApplicationDetailView": {"DELETE": NEVER},
     "api.fork_views_settings.ManagedUsersView": {"GET": NEVER, "POST": SESSION_ONLY},
-    "api.fork_views_settings.ManagedUserDetailView": {"PATCH": SESSION_ONLY, "DELETE": NEVER},
+    "api.fork_views_settings.ManagedUserDetailView": {
+        "PATCH": SESSION_ONLY,
+        "DELETE": NEVER,
+    },
     "api.fork_views_settings.ManagedUserPasswordView": {"POST": SESSION_ONLY},
     "api.fork_views_settings.AdvancedSettingsView": {"GET": NEVER},
     "api.fork_views_settings.ImageCacheView": {"PUT": NEVER, "DELETE": NEVER},
@@ -449,11 +503,18 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_settings.DiagnosticsExportView": {"GET": NEVER},
     "api.fork_views_settings.AboutSettingsView": {"GET": "user:read"},
     "api.fork_views_settings.WhatsNewView": {"GET": "user:read"},
-    "api.fork_views_settings.ExportSchedulesView": {"GET": "exports:read", "POST": NEVER, "DELETE": NEVER},
+    "api.fork_views_settings.ExportSchedulesView": {
+        "GET": "exports:read",
+        "POST": NEVER,
+        "DELETE": NEVER,
+    },
     "api.fork_views_settings.ExportHistoryView": {"GET": "exports:read"},
     "api.fork_views_settings.ExportBackupStatusView": {"GET": NEVER},
     "api.fork_views_settings.LetterboxdExportView": {"GET": "exports:read"},
-    "api.fork_views_settings.UserImportSettingsView": {"GET": "user:read", "PUT": "user:write"},
+    "api.fork_views_settings.UserImportSettingsView": {
+        "GET": "user:read",
+        "PUT": "user:write",
+    },
     "api.fork_views_settings.RestoreBackupView": {"POST": NEVER},
     "api.fork_views_settings.UserRssView": {"GET": SESSION_ONLY},
     "api.fork_views_settings.UserRssPreviewView": {"GET": NEVER},
@@ -484,7 +545,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_providers.MetadataMatchCandidatesView": {"GET": NEVER},
     "api.fork_views_providers.MetadataMatchPreviewView": {"POST": NEVER},
     "api.fork_views_providers.MetadataMatchApplyView": {"POST": NEVER},
-    "api.fork_views_settings.LibraryMaintenanceView": {"GET": "user:read", "POST": NEVER},
+    "api.fork_views_settings.LibraryMaintenanceView": {
+        "GET": "user:read",
+        "POST": NEVER,
+    },
     "api.listenbrainz_views.SubmitListensView": {"POST": "scrobble:write"},
     "api.listenbrainz_views.UserListensView": {"GET": "music:read"},
     "api.listenbrainz_views.UserArtistsView": {"GET": "music:read"},
@@ -506,8 +570,14 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_live.LiveStampView": {"GET": _R},
     "api.fork_views_library_changes.LibraryActivityView": {"GET": _R},
     "api.fork_views_library_changes.LibraryDeletedView": {"GET": _R},
-    "api.fork_views_library.LibrarySavedViewsView": {"GET": "user:read", "POST": "user:write"},
-    "api.fork_views_library.LibrarySavedViewDetailView": {"GET": "user:read", "DELETE": "user:write"},
+    "api.fork_views_library.LibrarySavedViewsView": {
+        "GET": "user:read",
+        "POST": "user:write",
+    },
+    "api.fork_views_library.LibrarySavedViewDetailView": {
+        "GET": "user:read",
+        "DELETE": "user:write",
+    },
     "api.fork_views_library.LibrarySavedViewsReorderView": {"POST": "user:write"},
     "api.fork_views_library.LibraryBulkCollectionView": {"POST": _W},
     "api.fork_views_library.LibraryBulkPlaysView": {"POST": _W},
