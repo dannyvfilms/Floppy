@@ -167,6 +167,26 @@ test('Button pending shows a spinner beside the label on both adapters and keeps
   assert.ok(textsOf(web).includes('Saving…'));
 });
 
+test('Button reserves alternate async copy without exposing it or changing legacy submit classes', () => {
+  const native = Button({ label: 'Save', pendingLabel: 'Saving settings…', busy: false });
+  const nativeSizing = findAll(native.type(native.props), node => node.props?.['aria-hidden']);
+  assert.deepEqual(nativeSizing.flatMap(textsOf), ['Saving settings…']);
+
+  const ready = WebButton({ label: 'Save', pendingLabel: 'Saving settings…', busy: false, width: 'auto' });
+  const webSizing = findAll(ready, node => node.props?.['aria-hidden'] === 'true');
+  assert.deepEqual(webSizing.flatMap(textsOf), ['Saving settings…']);
+  assert.equal(findAll(ready, node => node.type === Spinner).length, 0);
+
+  const formProps = { label: 'Save', type: 'submit', small: true, attrs: { form: 'preferences' } };
+  const legacyReady = WebButton({ ...formProps, busy: false });
+  const legacyPending = WebButton({ ...formProps, busy: true });
+  assert.equal(legacyReady.props.className, 'ui-button ui-button-small');
+  assert.equal(legacyPending.props.className, legacyReady.props.className);
+  assert.equal(legacyPending.props.type, 'submit');
+  assert.equal(legacyPending.props.form, 'preferences');
+  assert.equal(legacyPending.props.disabled, true);
+});
+
 test('a hosted confirmation restores its connected opener only when focus falls to the body', async t => {
   const doc = installFakeDom();
   const host = doc.createElement('div');
