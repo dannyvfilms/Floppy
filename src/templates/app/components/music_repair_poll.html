@@ -5,7 +5,8 @@
 {% endcomment %}
 <div id="music-repair-poll"
      hx-get="{{ poll.url }}?attempt={{ poll.next_attempt }}"
-     hx-trigger="load delay:2s"
+     hx-trigger="live-poll"
+     data-live-poll="2"
      hx-swap="outerHTML"
      aria-hidden="true"
      hidden></div>

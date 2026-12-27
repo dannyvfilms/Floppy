@@ -27,6 +27,7 @@ export const PanResponder = { create: () => ({ panHandlers: {} }) };
 export const AccessibilityInfo = { announceForAccessibility() {}, isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
 export const Animated = { View: host('div'), Value: class { constructor(v) { this.v = v; } setValue() {} }, timing: () => ({ start() {} }) };
 export function useWindowDimensions() { return { width: 1200, height: 800, scale: 2, fontScale: 1 }; }
+export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };
 export const PixelRatio = { get: () => 2 };
 export const Linking = { openURL() {} };
 export const I18nManager = { isRTL: false };

@@ -3,6 +3,7 @@ import { ScrollView, useWindowDimensions } from 'react-native';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
 import { mergeStreaks, streakKey } from '../../../frontend/ui/statisticsDeferred.mjs';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
+import { usePoller } from '../../../frontend/ui/usePoller';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { SheetBodyScrollView } from '../components/SheetHost';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
@@ -166,29 +167,25 @@ export default function StatisticsScreen({ navigate, onBack }) {
     [payload, selectedTypes],
   );
 
-  useEffect(() => {
-    if (!server || !(remote?.refreshing || remote?.rangeStale || remote?.building)) return undefined;
-    let cancelled = false;
-    let timer;
-    const poll = () => {
-      transport.loadRefreshStatus({ rangeName: remote?.rangeName }).then(async status => {
-        if (cancelled) return;
-        const rangeReady = remote.rangeStale && !status?.range_stale;
-        const customFinished = !remote.rangeName && remote.refreshing && !status?.refreshing;
-        if (rangeReady || customFinished) {
-          const data = await transport.loadModel({ ...rangeRequest, compare });
-          if (cancelled) return;
-          setPayload(data || null);
-          setTalentKey(value => value + 1);
-        } else {
-          setPayload(current => current && { ...current, refreshing: status?.refreshing, range_stale: status?.range_stale });
-        }
-      }).catch(failure => console.warn('Statistics refresh status could not load', failure))
-        .finally(() => { if (!cancelled) timer = setTimeout(poll, 15000); });
-    };
-    timer = setTimeout(poll, 15000);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [server, transport, rangeKey, compare, remote?.refreshing, remote?.rangeStale, remote?.building, payload]);
+  usePoller(async ({ isCurrent }) => {
+    const status = await transport.loadRefreshStatus({ rangeName: remote?.rangeName });
+    if (!isCurrent()) return false;
+    const rangeReady = remote.rangeStale && !status?.range_stale;
+    const customFinished = !remote.rangeName && remote.refreshing && !status?.refreshing;
+    if (rangeReady || customFinished) {
+      const data = await transport.loadModel({ ...rangeRequest, compare });
+      if (!isCurrent()) return false;
+      setPayload(data || null);
+      setTalentKey(value => value + 1);
+    } else {
+      setPayload(current => current && { ...current, refreshing: status?.refreshing, range_stale: status?.range_stale });
+    }
+    return true;
+  }, {
+    enabled: Boolean(server && (remote?.refreshing || remote?.rangeStale || remote?.building)),
+    restartKey: `${rangeKey}|${compare}`,
+    intervalMs: 15000,
+  });
   const types = selectedTypes || remote?.selectedMediaTypes || [];
 
   const loading = modelState === 'loading';

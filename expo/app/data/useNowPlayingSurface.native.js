@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { createPoller } from '../../../frontend/ui/poller.mjs';
+import { pollEnvironment } from '../../../frontend/ui/pollEnvironment';
 import { clearSurface, prepareSurface, surfaceBridge, surfaceIsSigningOut } from './surfaceBridge';
 import { notifyPlaybackChanged, subscribePlaybackChanges } from './playbackTransport';
 
@@ -13,6 +15,9 @@ export function useNowPlayingSurface(session, restoring) {
   sessionRef.current = session;
   const user = session?.user?.id ?? session?.user?.username ?? session?.user?.email;
   const identity = session ? `${session.serverUrl}|${user ?? 'unknown'}` : '';
+
+  // A token without a user ID cannot share a snapshot across logins.
+  const owner = user == null ? session : identity;
 
   useEffect(() => {
     if (restoring || !surfaceBridge) return undefined;
@@ -35,7 +40,7 @@ export function useNowPlayingSurface(session, restoring) {
     async function accept(snapshot) {
       if (cancelled || surfaceIsSigningOut()) return;
       const next = snapshot?.state || null;
-      setState(next);
+      setState({ owner, surface: next });
       if (Platform.OS === 'android' && next && !permissionAsked && Number(Platform.Version) >= 33) {
         permissionAsked = true;
         if (await surfaceBridge.mayRequestPermission()) {
@@ -102,7 +107,7 @@ export function useNowPlayingSurface(session, restoring) {
         if (error?.status === 404 || error?.status === 409) {
           await clearSurface();
           registered = false;
-          setState(null);
+          if (!cancelled) setState({ owner, surface: null });
         }
         // A disconnected server leaves the last surface to become stale.
       } finally {
@@ -116,21 +121,21 @@ export function useNowPlayingSurface(session, restoring) {
 
     setState(null);
     refresh();
-    const listener = AppState.addEventListener('change', value => { if (value === 'active') refresh(); });
     const unsubscribe = subscribePlaybackChanges(refresh);
     const nativeChanges = surfaceBridge.addListener('onCheckInChanged', notifyPlaybackChanged);
-    const timer = setInterval(refresh, 30000);
+    const poller = createPoller({ run: refresh, intervalMs: 30000, environment: pollEnvironment });
     return () => {
       cancelled = true;
-      listener.remove();
       unsubscribe();
       nativeChanges.remove();
-      clearInterval(timer);
+      poller.stop();
       // Account replacement is handled by prepare, and sign-out waits for clear.
     };
     // A refreshed auth facade for the same account keeps the installation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity, restoring]);
+  }, [identity, owner, restoring]);
 
-  return state;
+  // Distinguish a pending first fetch from a confirmed empty surface.
+  // Never expose the previous server's snapshot during an account change.
+  return state?.owner === owner ? state.surface : undefined;
 }

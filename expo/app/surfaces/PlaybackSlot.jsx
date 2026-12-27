@@ -4,6 +4,7 @@ import { PlaybackCard } from '../../../frontend/ui/PlaybackCard';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { createPlaybackTransport, subscribePlaybackChanges } from '../data/playbackTransport';
 import { palette, playbackPalette, spacing } from '../theme';
+import { usePoller } from '../../../frontend/ui/usePoller';
 import { playbackCardWidth } from '../../../frontend/ui/mediaCardSizing';
 import { createSettingsTransport } from '../data/settingsTransport';
 
@@ -73,30 +74,30 @@ export default function PlaybackSlot({ onOpenDetail }) {
       setCards([]);
       return () => { mounted.current = false; };
     }
-    let cancelled = false;
-    const load = () => {
-      transport.load().then(next => {
-        if (!cancelled && mounted.current) {
-          setCards(next);
-          setMessage('');
-        }
-      }).catch(cause => {
-        if (!cancelled && mounted.current) {
-          setCards([]);
-          setMessage(cause?.message || 'Now Playing could not be loaded from the server.');
-        }
-      });
-    };
-    load();
-    const unsubscribe = subscribePlaybackChanges(load);
-    const timer = setInterval(load, POLL_MS);
+    const unsubscribe = subscribePlaybackChanges(() => poller.current?.checkNow());
     return () => {
-      cancelled = true;
       mounted.current = false;
-      clearInterval(timer);
       unsubscribe();
     };
   }, [session]);
+
+  const poller = usePoller(async ({ isCurrent }) => {
+    const transport = createPlaybackTransport({ auth: session });
+    if (!transport) return false;
+    try {
+      const next = await transport.load();
+      if (!isCurrent()) return false;
+      setCards(next);
+      setMessage('');
+    } catch (cause) {
+      if (isCurrent()) {
+        setCards([]);
+        setMessage(cause?.message || 'Now Playing could not be loaded from the server.');
+      }
+      throw cause;
+    }
+    return true;
+  }, { enabled: !!session, restartKey: session, intervalMs: POLL_MS, firstDelayMs: 0 });
 
   if (!cards.length) {
     return message ? <Text style={styles.copy}>{message}</Text> : null;

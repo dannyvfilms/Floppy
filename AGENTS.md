@@ -553,6 +553,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/agents/psn_integration.md`: how a PSN sync turns lifetime playtime into dated game entries (remembered totals, Sessions vs Repeats, the setup choice).
 - `docs/agents/pocketcasts_workflow.md`: Pocket Casts import/schedule workflow details.
 - `docs/agents/clz_import.md`: the CLZ importer's header-mapped contract and the shared custom-field resolution layer it sits on.
+- `docs/agents/netflix_import.md`: the Netflix viewing-history importer — locale-tolerant CSV decoding, date-layout detection, title-encoded S/E, and the interactive review page for unresolvable rows.
 - `docs/agents/migration_sync_playbook.md`: hard-gate flow for adapting accepted upstream migration outcomes to Floppy's current graph.
 - `docs/agents/view_authentication.md`: guide for view authentication and declaring public route exemptions.
 - `docs/agents/pr_screenshots.md`: `scripts/pr_screenshots.py` captures before/after screenshots of a PR and posts them to its description.
@@ -576,6 +577,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/history-memory.md`: what a History request costs a web worker — the item columns history must not load, which paths are bounded by the response and which are still bounded by the history.
 - `docs/architecture/in-place-navigation.md`: how to make a link swap the page in place with `hx-boost` instead of a full reload — what the app guarantees, what a page must clean up, when not to use it, and how to check it.
 - `docs/architecture/view-caches.md`: the media list, Home and time-left caches — the one function that clears them, what each kind of change clears, and which write paths must call it.
+- `docs/architecture/live-updates.md`: how an open page checks for changes or waits for a job, on web and native — the one poller, the change stamp that makes an unchanged check cheap, and the test that catches a page with its own timer.
 - `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.

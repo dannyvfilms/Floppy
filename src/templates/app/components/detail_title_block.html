@@ -109,14 +109,15 @@
         </div>
 
         {% if not public_view|default:False and current_instance %}
-          {# Picks up plays recorded by webhooks/scrobblers (Plex, generic scrobble API), #}
+          {# Picks up plays and ratings recorded by webhooks/scrobblers (Plex, generic scrobble API), #}
           {# which write history directly with no open response to OOB-swap into. #}
           {# Skipped while the tab is hidden; `gap` (seconds since the last poll) widens the #}
           {# server lookback so a poll on return still catches plays missed meanwhile. #}
           <div id="episode-history-poll"
                hx-get="{% url 'episode_history_poll' current_instance.id %}"
-               hx-trigger="every 15s [!document.hidden], visibilitychange[!document.hidden] from:document"
-               hx-vals='js:{gap: Math.round((Date.now() - Number(document.getElementById("episode-history-poll").dataset.last || Date.now())) / 1000)}'
+               hx-trigger="live-poll"
+               data-live-poll="15"
+               hx-vals='js:{gap: Math.round((Date.now() - Number(document.getElementById("episode-history-poll").dataset.last || performance.timeOrigin)) / 1000), current: document.querySelector("[data-detail-score-slot]")?.dataset.score ?? "", derived: document.querySelector("[data-detail-score-slot]")?.dataset.derived ?? ""}'
                hx-on::after-request="if (event.detail.successful) this.dataset.last = Date.now()"
                hx-swap="none"></div>
         {% endif %}

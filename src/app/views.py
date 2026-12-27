@@ -332,6 +332,7 @@ from app.save_views import (
 from app.score_views import (
     _collect_music_history_day_keys_for_album_ids,
     _collect_music_history_day_keys_for_artist,
+    detail_score_poll,
     update_album_score,
     update_artist_score,
     update_episode_score,
@@ -2280,6 +2281,7 @@ __all__ = [
     "defaultdict",
     "delete_all_album_plays_view",
     "delete_all_artist_plays_view",
+    "detail_score_poll",
     "discover",
     "discover_action",
     "discover_page",

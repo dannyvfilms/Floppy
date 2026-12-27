@@ -871,7 +871,7 @@ export function HistoryActivityDialog({
 
 const EDIT_STATUSES = ['Completed', 'In progress', 'Paused', 'Planning', 'Dropped'];
 
-export function HistoryEditDialog({ entry, labels, palette, onClose, onSave, onDelete }) {
+export function HistoryEditDialog({ entry, use12Hour, labels, palette, onClose, onSave, onDelete }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const [value, setValue] = useState('');
@@ -892,7 +892,7 @@ export function HistoryEditDialog({ entry, labels, palette, onClose, onSave, onD
       </View>
       <View>
         <Text style={[styles.dialogLabel, { color: colors.textMuted }]}>{copy.editDate}</Text>
-        <DateTimePicker value={value} trackTime labels={{ field: copy.editDate }}
+        <DateTimePicker value={value} trackTime use12Hour={use12Hour} labels={{ field: copy.editDate }}
           palette={dateTimePalette(colors)} onChange={next => setValue(next)} />
       </View>
       {hasField('score') ? <ScoreStars entry={{ ...entry, score }} copy={copy} colors={colors} onSelect={setScore} /> : null}

@@ -31,10 +31,17 @@ def sha(number):
 
 def green(number, **kwargs):
     """Build an approved PR whose own checks passed."""
+    head = kwargs.pop("head", sha(number))
     made = base.pr(number, checks=kwargs.pop("checks", base.passed()), **kwargs)
-    made["headRefOid"] = kwargs.get("head", sha(number))
+    made["headRefOid"] = head
     made["title"] = f"Title {number}"
     return made
+
+
+def red():
+    """Return one failed required check next to two that passed."""
+    lint, *others = base.passed()
+    return [(lint[0], "COMPLETED", "FAILURE", *lint[3:]), *others]
 
 
 class FakeGitHub:
@@ -264,7 +271,7 @@ class StartTests(GroupCase):
     def test_prs_that_must_go_alone(self):
         alone = {
             "fork": (green(2, fork=True), {}),
-            "red or running": (green(2, checks=base.running(), enabled="2026-10-05T11:57:00Z"), {}),
+            "red": (green(2, checks=red()), {}),
             "workflow": (green(2), {sha(2): [".github/workflows/lint.yml"]}),
             "train": (green(2), {sha(2): ["scripts/merge_train.py"]}),
             "long diff": (green(2), {sha(2): ["x.py"] * 300}),
@@ -276,6 +283,15 @@ class StartTests(GroupCase):
                 github = FakeGitHub([green(1), made, green(3)], files=files)
                 self.run_train(github)
                 self.assertEqual(self.members(github), [1, 3])
+
+    def test_unfinished_checks_do_not_keep_a_pr_out(self):
+        """On 2026-12-24 healthy PRs waited together five times and none was green."""
+        half = [*base.passed()[:1], *base.running()[1:]]
+        for name, checks in {"running": base.running(), "half": half, "none": []}.items():
+            with self.subTest(name):
+                github = FakeGitHub([green(n, checks=checks) for n in (1, 2, 3)])
+                self.run_train(github)
+                self.assertEqual(self.members(github), [1, 2, 3])
 
     def test_first_in_the_queue_is_never_passed_over(self):
         prs = [green(1, enabled="2026-10-04T01:00:00Z"), green(2), green(3)]
@@ -331,6 +347,18 @@ class LandTests(GroupCase):
         self.run_train(github)
         self.run_train(github)
         self.assertEqual(set(github.refs), {"latest", FAILED})
+
+    def test_after_a_failed_group_a_pr_has_to_pass_alone_first(self):
+        github = self.started(1, 2)
+        github.report(test="failure")
+        self.run_train(github)
+        for checks, grouped in ((base.running(), False), (base.passed(), True)):
+            with self.subTest(grouped=grouped):
+                github.prs = [
+                    green(n, head=sha(n + 10), checks=checks) for n in (1, 2)
+                ]
+                self.run_train(github)
+                self.assertEqual(GROUP in github.refs, grouped)
 
     def test_a_second_failure_replaces_the_first(self):
         github = self.started(1, 2)

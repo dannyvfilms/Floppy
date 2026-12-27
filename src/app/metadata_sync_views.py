@@ -528,6 +528,7 @@ def switch_tv_provider(request, item_id):
                     request.user, item, prepared=switch,
                 ),
                 operation_name="TV provider switch",
+                retry_postgres_contention=True,
             ).value
         except OperationalError as error:
             if not (is_contention_error(error) or is_retryable_error(error)):

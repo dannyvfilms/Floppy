@@ -149,12 +149,15 @@ How a group runs:
    head is now on `latest`, so GitHub marks each PR merged, with its own merge
    commit and its original commits and authors.
 4. When one is red, the group is dropped and its PRs go one at a time. They are
-   not grouped again until they have a new commit or another group has failed.
+   not grouped again until they pass their own checks on a new commit, or another
+   group has failed.
    The branch `merge-train/failed` remembers them. A group is also dropped when
    `latest` moves, or a member gets a new commit or loses its approval.
 
-A PR can be in a group when it is approved, not a draft, not from a fork, and its
-own required checks passed. These go alone: PRs that still have built UI bundles,
+A PR can be in a group when it is approved, not a draft, not from a fork, and none
+of its own required checks failed. They need not have finished: whenever `latest`
+moves, the waiting PRs are behind again with half-finished runs, so waiting for
+green meant that no group ever formed. The group's own run decides what lands. These go alone: PRs that still have built UI bundles,
 PRs that change `.github/`, the train or the UI design rules, and PRs whose file
 list GitHub cuts short. A group holds at most one migration PR. A PR that conflicts with the group is left out. The first PR
 in the queue is always in the group; if it has to go alone, no group starts, so

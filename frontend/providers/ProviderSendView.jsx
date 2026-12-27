@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { Spinner } from '../ui/Spinner';
 import { ToggleChip } from '../ui/ToggleChip';
+import { usePoller } from '../ui/usePoller';
 
 // The review-then-send flow on any provider's Sync tab: choose who to send to,
 // review what would change, confirm, follow progress. The server describes it
@@ -86,25 +87,18 @@ export function ProviderSendView({ send, request, palette }) {
     return () => { active = false; };
   }, [ask, round]);
 
-  useEffect(() => {
-    if (stage !== 'sending') return undefined;
-    const timer = setTimeout(async () => {
-      try {
-        const reply = await call.current('status');
-        if (!alive.current) return;
-        if (reply?.error && reply.done === undefined) {
-          setError(reply.error);
-          setStage('setup');
-          return;
-        }
-        setStatus(reply);
-        if (reply?.done) setStage('done');
-      } catch {
-        if (alive.current) setStatus(current => ({ ...current }));
-      }
-    }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [stage, status]);
+  usePoller(async ({ isCurrent }) => {
+    const reply = await call.current('status');
+    if (!isCurrent()) return false;
+    if (reply?.error && reply.done === undefined) {
+      setError(reply.error);
+      setStage('setup');
+      return false;
+    }
+    setStatus(reply);
+    if (reply?.done) setStage('done');
+    return !reply?.done;
+  }, { enabled: stage === 'sending', intervalMs: POLL_MS });
 
   const user = targets.users.find(item => item.value === form.user);
   const posted = () => ({ user_uuid: form.user, machine_identifier: form.server, ...(form.pin ? { pin: form.pin } : {}) });

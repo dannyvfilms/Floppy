@@ -3,7 +3,7 @@
 latest is strict, so without this at most one pull request can merge per full CI
 run. With MERGE_TRAIN_GROUP=true, merge_train.py calls ``step`` on every run:
 
-1. Nothing in flight: merge two or three approved, green pull requests on top of
+1. Nothing in flight: merge two or three approved pull requests on top of
    latest, on a branch nobody opens a pull request for (GROUP_BRANCH). Pushing it
    starts the required checks once, for all of them.
 2. Checks running: hold every other refresh, so nothing moves latest meanwhile.
@@ -197,10 +197,15 @@ class Groups:
             return "it comes from a fork"
         if pr.get("_route") == self.train.UI:
             return "it still has built UI bundles to take out"
-        if not self.train._all_required_passed(pr):
-            return "its own checks have not passed"
-        if (pr["number"], pr["headRefOid"]) in failed:
-            return "its last group failed"
+        # Unfinished checks are fine: the group is tested as a whole before it lands,
+        # and a queued pull request rarely has a green run on its newest commit.
+        checks = self.train._checks(pr, self.train.REQUIRED_CHECKS)
+        if any(c["conclusion"] in self.train.FAILED for c in checks):
+            return "one of its own checks failed"
+        if pr["number"] in {number for number, _ in failed} and (
+            (pr["number"], pr["headRefOid"]) in failed or not self.train._all_required_passed(pr)
+        ):
+            return "its last group failed; it has to pass alone on a new commit first"
         if files is None:
             return "its changed files could not be listed"
         if any(ALONE.match(path) for path in files):

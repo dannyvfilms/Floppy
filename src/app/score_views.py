@@ -10,10 +10,12 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from app import history_cache
 from app.card_events import add_card_update
+from app.live_updates import live_poll
+from app.media_details_views import resolve_current_instance
 from app.models import (
     Album,
     BasicMedia,
@@ -24,6 +26,7 @@ from app.models import (
     Season,
 )
 from app.services.episode_scores import rate_episode
+from app.templatetags.derived_tv_ratings import derived_tv_rating
 from integrations.state.ratings import rating_edit
 from users import rating_scales
 
@@ -135,14 +138,7 @@ def update_media_score(request, media_type, instance_id):
         score,
     )
 
-    # The slot id on the posting page carries the library/route type, while the
-    # score URL now carries the concrete tracking type. For a grouped anime
-    # show (a TV row in the anime bucket) those differ ("tv" vs "anime"), so
-    # render the slot with the library type or its OOB swap target won't match.
-    slot_media_type = media_type
-    if media.item.media_type == MediaTypes.TV.value and media.item.library_media_type:
-        slot_media_type = media.item.library_media_type
-
+    slot_media_type = _slot_media_type(media, media_type)
     chip_html = render_to_string(
         "app/components/detail_score_chip_slot.html",
         {
@@ -177,6 +173,87 @@ def update_media_score(request, media_type, instance_id):
         media,
         request.user,
     )
+
+
+def _slot_media_type(media, media_type):
+    """Return the type the page put in the score slot's id.
+
+    The slot carries the library type while score URLs carry the tracking type.
+    They differ for a grouped anime show (a TV row in the anime library), and an
+    out-of-band swap only lands when the ids match.
+    """
+    if media.item.media_type == MediaTypes.TV.value and media.item.library_media_type:
+        return media.item.library_media_type
+    return media_type
+
+
+def changed_score_chip(request, media, media_type):
+    """Return the score chip as an OOB swap, or "" when the page is up to date.
+
+    The page sends the score it shows (``current``) and, for shows and seasons,
+    the rating derived from episode scores (``derived``).
+    """
+    if not request.user.ratings_enabled:
+        return ""
+    slot_media_type = _slot_media_type(media, media_type)
+    current_raw = (request.GET.get("current") or "").strip()
+    try:
+        shown_score = None if current_raw in {"", "null"} else Decimal(current_raw)
+    except InvalidOperation:
+        # Never comparable; stay silent instead of swapping on every poll.
+        return ""
+
+    item = media.item
+    user_medias, current_instance = resolve_current_instance(
+        request.user,
+        item.media_id,
+        slot_media_type,
+        item.source,
+        item_id=item.pk,
+    )
+    stored_score = current_instance.score if current_instance is not None else None
+    stored_derived = ""
+    if slot_media_type in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
+        derived = derived_tv_rating(request.user, slot_media_type, item)
+        if derived:
+            stored_derived = (
+                f"{derived['score'] or ''}|{derived['rated']}|{derived['total']}"
+            )
+    shown_derived = (request.GET.get("derived") or "").strip()
+    if stored_score == shown_score and stored_derived == shown_derived:
+        return ""
+
+    return render_to_string(
+        "app/components/detail_score_chip_slot.html",
+        {
+            "media": item,
+            "current_instance": current_instance,
+            "media_type": slot_media_type,
+            "user": request.user,
+            "user_medias": user_medias,
+            "public_view": False,
+            "csrf_token": request.META.get("CSRF_COOKIE", ""),
+            "score_chip_slot_oob": True,
+        },
+        request=request,
+    )
+
+
+@login_required
+@require_GET
+@live_poll
+def detail_score_poll(request, media_type, instance_id):
+    """Redraw the score chip when the rating changed outside this page.
+
+    Ratings from the API or a webhook have no open page to answer, so the page
+    asks. Season pages ask through ``episode_history_poll`` instead, which also
+    covers their episodes.
+    """
+    try:
+        media = BasicMedia.objects.get_media(request.user, media_type, instance_id)
+    except ObjectDoesNotExist as error:
+        raise Http404 from error
+    return HttpResponse(changed_score_chip(request, media, media_type))
 
 
 @require_POST
