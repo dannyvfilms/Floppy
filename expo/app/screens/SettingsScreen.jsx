@@ -109,7 +109,8 @@ export default function SettingsScreen({ navigate, params }) {
   const pageKind = DATA_PAGE_KIND[active];
   const content = Page
     ? active === 'settingsAccount' ? <Page embedded />
-      : pageKind ? <Page key={active} page={pageKind} onNavigate={navigate} onOpenRss={() => openPage('settingsRss')} onOpenApplications={() => openPage('settingsApplications')} /> : <Page onNavigate={navigate} onOpenCards={() => openPage('settingsCards')} />
+      : pageKind ? <Page key={active} page={pageKind} onNavigate={navigate} onOpenRss={() => openPage('settingsRss')} onOpenApplications={() => openPage('settingsApplications')} /> : <Page onNavigate={navigate} onOpenCards={() => openPage('settingsCards')}
+        onOpenPreferences={() => openPage('settingsPreferences')} />
     : null;
 
   return <SettingsSurface navigate={navigate} active={active} onNavigate={selectPage}>{content}</SettingsSurface>;
