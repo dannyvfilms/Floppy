@@ -72,7 +72,8 @@ def _group(key, label, href, icon, views, *, active, request, pin_key=None):
 def sidebar_model(request, user, media_type):
     """Return the sidebar's links, groups, labels and the current user's ids."""
     path = request.path
-    primary = [_link(_("Home"), reverse("home"), file_icon("house"), active=path == "/")]
+    home = reverse("home")
+    primary = [_link(_("Home"), home, file_icon("house"), active=path == home)]
     if user.show_discover:
         discover = reverse("discover")
         primary.append(

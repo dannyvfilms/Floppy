@@ -169,6 +169,7 @@ function LinkRow({ item, palette, labels, renderIcon, onNavigate, rowActions, ac
   const webLink = Boolean(link.href);
   return <HoverRow active={item.active} palette={palette} rowActions={rowActions} actions={action}>
     <Pressable {...link} accessibilityRole="link"
+      {...(webLink ? { 'aria-current': item.active ? 'page' : undefined } : {})}
       accessibilityLabel={item.label} accessibilityState={{ selected: item.active }}
       onPress={webLink ? undefined : () => onNavigate?.(item)}
       style={({ pressed, focused }) => [styles.link, { minHeight: palette.navRowHeight },
@@ -228,6 +229,9 @@ function SavedViewGroup({
   // their local order (a reorder is saved asynchronously) and take the
   // highlight from the latest model (#2294).
   const currentViewId = item.views?.find(view => view.current)?.id;
+  useEffect(() => {
+    if (currentViewId != null) setOpen(true);
+  }, [currentViewId]);
 
   const toggle = () => {
     const next = !open;

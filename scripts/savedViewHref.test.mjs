@@ -4,6 +4,18 @@ import {
   markCurrentSavedViews, normalizedSavedViewPairs, sameViewPath, savedViewHrefMatches,
 } from '../frontend/ui/savedViewHref.mjs';
 
+import { activeDrawerHref, openDrawerHref } from '../expo/app/data/drawerHref.js';
+
+function dispatch(href, serverUrl) {
+  const calls = [];
+  openDrawerHref(href, null, {
+    serverUrl,
+    openTab: (...args) => calls.push(['tab', ...args]),
+    navigate: (...args) => calls.push(['stack', ...args]),
+  });
+  return calls;
+}
+
 test('normalizedSavedViewPairs ignores ordering, paging, marker and defaults', () => {
   const a = normalizedSavedViewPairs('sort=score&page=2&status=Completed&saved_view=7&rating=all');
   const b = normalizedSavedViewPairs('status=Completed&sort=score');
@@ -30,4 +42,47 @@ test('markCurrentSavedViews marks only the first identical view', () => {
   ];
   const marked = markCurrentSavedViews(views, '/medialist/movie/?status=Completed');
   assert.deepEqual(marked.map(view => view.current), [true, false]);
+});
+
+test('a drawer view stays selected after navigating to its saved query with or without a mount path', () => {
+  for (const prefix of ['', '/apps/floppy']) {
+    const server = `https://example.test${prefix}/`;
+    const library = `${prefix}/medialist/movie/`;
+    const views = [
+      { href: `${library}?status=Completed&tag=2&tag=1&q=A%2BB&saved_view=7` },
+      { href: `${library}?status=Completed&tag=2&q=A%2BB` },
+      { href: `${prefix}2/medialist/movie/?status=Completed&tag=2&tag=1&q=A%2BB` },
+    ];
+    const link = `${library}?q=A%2BB&tag=1&tag=2&status=Completed&page=3`;
+    const [[, tab, type, query]] = dispatch(link, server);
+    assert.equal(tab, 'library');
+    const current = activeDrawerHref(`/medialist/${type}?${query}`, server);
+    assert.ok(sameViewPath(`${library}?status=All`, current));
+    assert.deepEqual(markCurrentSavedViews(views, current).map(view => view.current), [true, false, false]);
+    const unfiltered = activeDrawerHref('/medialist/movie?status=All', server);
+    assert.deepEqual(markCurrentSavedViews(views, unfiltered).map(view => view.current), [false, false, false]);
+    assert.equal(activeDrawerHref('', server), '');
+  }
+});
+
+test('the prefixed Home link opens and highlights Home with or without the final slash', () => {
+  const server = 'https://example.test/floppy/';
+  const current = activeDrawerHref('/', server);
+  for (const href of ['/floppy', '/floppy/']) {
+    assert.deepEqual(dispatch(href, server), [['tab', 'home']]);
+    assert.ok(sameViewPath(href, current));
+  }
+  assert.deepEqual(dispatch('/floppy2/', server), []);
+  assert.equal(sameViewPath('/floppy2/', current), false);
+});
+
+test('prefixed History links carry the saved filters into the native route', () => {
+  const server = 'https://example.test/floppy';
+  const href = '/floppy/history?end-date=2026-12-31&start-date=2026-01-01';
+  const [[, screen, { savedQuery }]] = dispatch(href, server);
+  assert.equal(screen, 'History');
+  const current = activeDrawerHref(`/history${savedQuery}`, server);
+  assert.ok(sameViewPath('/floppy/history', current));
+  assert.equal(savedViewHrefMatches(href, current), true);
+  assert.equal(savedViewHrefMatches('/floppy/history', current), false);
 });
