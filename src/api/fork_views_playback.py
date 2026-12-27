@@ -270,8 +270,11 @@ class EpisodeAddress:
                 MediaTypes.EPISODE.value,
             ):
                 raise AmbiguousEpisode
-            if item.provider_episode_id != self.native_id:
+            if item.provider_episode_id and item.provider_episode_id != self.native_id:
                 raise AmbiguousEpisode
+            if not item.provider_episode_id:
+                item.provider_episode_id = self.native_id
+                item.save(update_fields=["provider_episode_id"])
         return item
 
     def _check_revisions(self):
@@ -299,9 +302,7 @@ class EpisodeAddress:
             .order_by("pk")
             .values_list("provider_episode_id", flat=True)
         )
-        if any(
-            native_id is not None and native_id != self.native_id for native_id in items
-        ):
+        if any(native_id and native_id != self.native_id for native_id in items):
             raise AmbiguousEpisode
 
     @contextmanager
