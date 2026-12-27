@@ -21,8 +21,6 @@ const FIXED = {
   accentStrongPressed: '#4338ca',
   onAccentStrong: '#ffffff',
   success: '#10b981',
-  importRunCompletedText: '#4ade80',
-  importRunCompletedBackground: 'rgba(74, 222, 128, 0.1)',
   warning: '#f59e0b',
   danger: '#ef4444',
   favorite: '#fb7185',

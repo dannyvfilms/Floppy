@@ -639,8 +639,9 @@ class ConnectViewTests(TestCase):
 
         self._approve()
         response = self.client.get(f"{url}?tab=sync")
-        self.assertContains(response, "Send plays with no date")
-        self.assertNotContains(response, "Send Planning")
+        fields = [field["name"] for field in response.context["provider_detail"]["forms"]["simkl_sync"]["fields"]]
+        self.assertIn("send_undated", fields)
+        self.assertNotIn("statuses", fields)
 
     def test_wetrakr_still_renders_its_own_options(self):
         url = reverse("provider_detail", args=["wetrakr"])

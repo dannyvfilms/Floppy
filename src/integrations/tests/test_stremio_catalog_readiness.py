@@ -84,6 +84,9 @@ class CatalogReadinessTests(TestCase):
         self.assertEqual(row["unresolved"], unresolved_count)
 
 
+CATALOGS = "/api/v1/providers/stremio/catalogs/"
+
+
 class CatalogStatusLoadingTests(TestCase):
     """The scan runs after the settings page paints, not while it renders."""
 
@@ -116,7 +119,6 @@ class CatalogStatusLoadingTests(TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse("stremio_catalog_status"))
 
     def test_settings_page_queries_do_not_grow_with_the_library(self):
         # Provider settings resolve shared credentials on first use. Compare
@@ -137,29 +139,28 @@ class CatalogStatusLoadingTests(TestCase):
 
         self.assertEqual(len(large), len(small))
 
-    def test_status_fragment_reports_the_counts(self):
+    def test_catalogs_report_the_counts(self):
         self.add_movie(550, {"imdb_id": "tt0137523"})
         self.add_movie(551)
 
-        response = self.client.get(reverse("stremio_catalog_status"))
+        rows = self.client.get(CATALOGS).json()["rows"]
 
-        self.assertContains(response, "Catalog Status")
-        self.assertContains(response, "1 of 2")
+        self.assertEqual([row["value"] for row in rows], ["1 of 2"])
+        self.assertIn("1 title has no IMDb ID yet", rows[0]["detail"])
 
-    def test_status_fragment_is_empty_without_catalogs(self):
-        response = self.client.get(reverse("stremio_catalog_status"))
+    def test_catalogs_are_empty_without_titles(self):
+        self.assertEqual(self.client.get(CATALOGS).json(), {"rows": []})
+        other = self.client.get(reverse("api_provider_catalogs", args=["plex"]))
+        self.assertEqual(other.status_code, 404)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, "Catalog Status")
-
-    def test_status_fragment_is_cached_briefly(self):
+    def test_catalogs_are_cached_briefly(self):
         self.add_movie(550, {"imdb_id": "tt0137523"})
 
         with patch(
             "integrations.stremio_catalog.catalog_readiness",
             wraps=stremio_catalog.catalog_readiness,
         ) as scan:
-            self.client.get(reverse("stremio_catalog_status"))
-            self.client.get(reverse("stremio_catalog_status"))
+            self.client.get(CATALOGS)
+            self.client.get(CATALOGS)
 
         self.assertEqual(scan.call_count, 1)
