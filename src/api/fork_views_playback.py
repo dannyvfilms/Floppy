@@ -488,54 +488,111 @@ def _tvdb_series_matches_tmdb(series_id, tmdb_id):
 def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):
     """Resolve one TVDB coordinate without requiring a TMDB episode mapping."""
     if not tvdb.enabled(user):
+        logger.debug(
+            "_native_tvdb_address: TVDB not enabled for user %s",
+            user.pk if user else None,
+        )
         return None
     if direct:
         try:
             origin = tvdb.episode_by_id(tvdb_id)
         except ProviderAPIError as exc:
             if exc.status_code == HTTP.NOT_FOUND:
+                logger.debug(
+                    "_native_tvdb_address: episode_by_id %s not found", tvdb_id
+                )
                 return None
             raise
         if not isinstance(origin, dict) or (
             str(origin.get("season_number")) != str(season)
             or str(origin.get("episode_number")) != str(episode)
         ):
+            logger.debug(
+                "_native_tvdb_address: episode_by_id %s season/episode mismatch",
+                tvdb_id,
+            )
             return None
         series_id = str(origin.get("series_id") or "")
         native_id = str(origin.get("episode_id") or "")
         if not series_id or not native_id:
+            logger.debug(
+                "_native_tvdb_address: episode_by_id %s missing series_id/native_id",
+                tvdb_id,
+            )
             return None
     else:
         series_id = str(tvdb_id)
         native_id = None
 
     if not series_id or (tmdb_id and not _tvdb_series_matches_tmdb(series_id, tmdb_id)):
+        logger.debug(
+            "_native_tvdb_address: series_id %s does not match tmdb_id %s",
+            series_id,
+            tmdb_id,
+        )
         return None
 
     catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
     if direct:
         listed, conflict = catalogue.identity((season, episode), native_id)
         if conflict or listed != native_id:
+            logger.debug(
+                "_native_tvdb_address: direct identity conflict for %s S%sE%s",
+                series_id,
+                season,
+                episode,
+            )
             return None
     else:
         listed, conflict = catalogue.identity((season, episode))
         if conflict:
+            logger.debug(
+                "_native_tvdb_address: catalogue identity conflict for %s S%sE%s",
+                series_id,
+                season,
+                episode,
+            )
             return None
         if not listed:
+            logger.debug(
+                "_native_tvdb_address: catalogue has no listing for %s S%sE%s, trying TVDB API",
+                series_id,
+                season,
+                episode,
+            )
             try:
                 with read_only_provider_counts():
                     metadata = tvdb.tv_with_seasons(series_id, [season])
             except ProviderAPIError as exc:
                 if exc.status_code == HTTP.NOT_FOUND:
+                    logger.debug(
+                        "_native_tvdb_address: tv_with_seasons %s S%s not found",
+                        series_id,
+                        season,
+                    )
                     return None
                 raise
             if not isinstance(metadata, dict):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s returned non-dict",
+                    series_id,
+                )
                 return None
             season_metadata = metadata.get(f"season/{season}") or {}
             if not isinstance(season_metadata, dict):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%s metadata not dict",
+                    series_id,
+                    season,
+                )
                 return None
             rows = season_metadata.get("episodes") or []
             if not isinstance(rows, list):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%s episodes not list",
+                    series_id,
+                    season,
+                )
                 return None
             matches = [
                 row
@@ -544,13 +601,33 @@ def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_i
                 and str(row.get("episode_number")) == str(episode)
             ]
             if len(matches) != 1:
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%sE%s found %d matches (expected 1)",
+                    series_id,
+                    season,
+                    episode,
+                    len(matches),
+                )
                 return None
             native_id = str(matches[0].get("provider_episode_id") or "")
             if not native_id:
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%sE%s match has no provider_episode_id",
+                    series_id,
+                    season,
+                    episode,
+                )
                 return None
             catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
             listed, conflict = catalogue.identity((season, episode), native_id)
             if conflict or listed != native_id:
+                logger.debug(
+                    "_native_tvdb_address: post-fetch identity conflict for %s S%sE%s native_id=%s",
+                    series_id,
+                    season,
+                    episode,
+                    native_id,
+                )
                 return None
         else:
             # Katalog kennt die Folge bereits; ohne native_id faellt der Scrobble
