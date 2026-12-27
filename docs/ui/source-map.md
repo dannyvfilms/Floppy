@@ -1812,9 +1812,9 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ListSearchView.jsx`
 - `frontend/ui/ListsForm.native.jsx`
 - `frontend/ui/ListsForm.web.jsx`
-- `frontend/ui/MarkdownNotes.jsx`
-- `frontend/ui/MarkdownPreview.native.jsx`
-- `frontend/ui/MarkdownPreview.jsx`
+- `frontend/ui/MarkdownNotes.jsx` (shared editor, including the Expo detail notes sheet and tracking forms)
+- `frontend/ui/MarkdownPreview.native.jsx` (native link opening and failure feedback)
+- `frontend/ui/MarkdownPreview.jsx` (native preview rendering and accessible links)
 - `frontend/ui/MarkdownPreview.web.jsx`
 - `frontend/ui/MediaCard.native.jsx`
 - `frontend/ui/MediaCardActionHost.jsx`

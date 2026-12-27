@@ -6,6 +6,7 @@ import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
 import { themePalette } from './themePalette';
+import { MarkdownPreview } from './MarkdownPreview';
 
 const DEFAULT_PALETTE = themePalette([
   'background', 'surface', 'surfaceStrong', 'border', 'text', 'textSecondary', 'textMuted', 'accent', 'link',
@@ -61,7 +62,7 @@ export function MarkdownNotes({
   accessibilityLabel,
   labels: suppliedLabels,
   palette: suppliedPalette,
-  Preview,
+  Preview = MarkdownPreview,
   minHeight = 150,
   testID,
   // Grouped-list design (the Tracking sheet and Collection modal): a titled card holding a

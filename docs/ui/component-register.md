@@ -1018,6 +1018,8 @@ pending. These checks do not establish complete page parity.
 
 ### TRACKING — Add/edit/repeat/bulk logging
 
+`MarkdownNotes` supplies the platform `MarkdownPreview` by default, including in the Expo detail notes sheet. The native preview opens absolute HTTP, HTTPS and mail links and renders unsupported destinations as text. Web retains its existing link renderer. Native runtime verification remains separate from browser verification.
+
 On a canonical movie or episode page, the ordinary Track dialog adds an edition choice when the viewer has more than one. Django and Expo use the shared TrackForm fields. Adding a completed watch retains the originating Floppy ID and chosen edition, and editing an existing entry still targets that viewer’s original tracker. For a movie marked Completed, clearing the end date saves the tracker without a dated play. Chromium verified both date choices. Both the iOS Simulator and Android Emulator saved a Completed movie with no end date and zero plays.
 
 TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts retain runtime pairing, and mountTrackForm submits the normalized payload and watches episode popup state. SelectField retains its original filter chevron with additive style props for other consumers. Existing ownership and retirement conditions remain; browser interaction coverage and native runtime are distinct checks.
