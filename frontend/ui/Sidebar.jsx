@@ -169,7 +169,6 @@ function LinkRow({ item, palette, labels, renderIcon, onNavigate, rowActions, ac
   const webLink = Boolean(link.href);
   return <HoverRow active={item.active} palette={palette} rowActions={rowActions} actions={action}>
     <Pressable {...link} accessibilityRole="link"
-      {...(webLink ? { 'aria-current': item.active ? 'page' : undefined } : {})}
       accessibilityLabel={item.label} accessibilityState={{ selected: item.active }}
       onPress={webLink ? undefined : () => onNavigate?.(item)}
       style={({ pressed, focused }) => [styles.link, { minHeight: palette.navRowHeight },

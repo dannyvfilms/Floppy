@@ -201,6 +201,7 @@ export default function App({ playbackSession }) {
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
   // Filtered links initialize their own search. Reopening the ordinary drawer
   // entry keeps the user's current Collection state.
+  const searchKey = active?.screen === 'Search' ? stack.length : undefined;
   const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
 
   return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
@@ -208,7 +209,7 @@ export default function App({ playbackSession }) {
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
     {active
-      ? <ActiveScreen key={collectionKey ?? historyViewKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
+      ? <ActiveScreen key={collectionKey ?? historyViewKey ?? searchKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
       : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
   </AppFrame>;
 }
