@@ -64,6 +64,8 @@ whether a status is true; the register header says how to check that, and
 
 ## SHELL
 
+For the Settings destination and its active state in Sidebar and ShellSlot, see SET-NAV.
+
 The Expo index subscription updates AppFrame in place. `expo/App.js` reads the page and status bar background at render. ShellSlot supplies the live shell palette to NativeShell on iOS and Shell on Android, and SearchSlot supplies GlobalSearch. Both use the shared Sidebar. These React owners have no legacy native color path. Web retains mountSidebar and GlobalSearch.web with CSS tokens and the server fallback described below. The Home theme transition was inspected separately in Chromium, iOS Simulator and Android emulator.
 
 The development route `expo/app/routes/interaction-preview.jsx` enters the application AppFrame through `expo/app/components/PreviewFrame.jsx`. The index route can select it at startup.
@@ -252,6 +254,8 @@ Shared React Button owns disabled and busy semantics in the universal implementa
 2026-12-22: `Button` owns its height and touch target (`Button.jsx`, `Button.web.jsx`, `IconButton.jsx`, `buttonSize.web.js`, `buttonSize.native.js`, `controls.css`), checked by `scripts/buttonSize.test.mjs`.
 
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
+
+Async text geometry (C-ACTION.3) lives in `Button.jsx` for Expo iOS and Android and `Button.web.jsx` for browser islands. The sizing row measures the other state with the current label scale. Interaction Gallery, tracking and confirmation editors, onboarding, and settings reach these owners directly; legacy Django wrappers retain their owned form attributes and classes.
 
 - `frontend/ui/Button.jsx`
 - `frontend/ui/themeTokens.js`, `frontend/ui/theme.js`, `frontend/ui/theme.native.js`, `frontend/ui/theme.web.js`, `frontend/ui/themePalette.js` (the one source of shared component colours)
@@ -444,6 +448,7 @@ Status: `Partial / coexisting`
 - Activity & Releases sort (#1261): `frontend/ui/FilterBar.jsx` groups the `activity_or_release` sort under the Date level (`isDateSort`) for web and Expo; `expo/app/screens/LibraryScreen.jsx` supplies the label in its `SORTS` list. The web entry comes from `MediaSortChoices` via the server-rendered sort choices. Consumers: web media lists and the native Library. `Partial / coexisting`; browser verified, iOS/Android rendering of the menu not verified (see the component register entry).
 - Videos' Format section (canonical `video_format`: Short-form, Regular video, Livestream, Livestream replay, Unknown) is data-driven on both consumers: the native `FilterBar` section comes from `libraryFilterSections`/`show_video_formats` in `libraryTransportCore.js`, and the web Alpine menu (`filter_menu.html`, `libraryFilterState.js`) renders the same server options. The web menu remains `Partial / coexisting` legacy (its full migration is the existing page-migration condition, not this change); no new legacy component was created.
 - `frontend/ui/FilterBar.jsx` (one-line toolbar, no Clear button; `src/app/anime_seasons.py` sends `summaryShort` for phones; menus placed by `frontend/ui/dropdownMetrics.js` inside `frontend/ui/Modal.native.jsx`'s `RailModalHost`, which fills the page in `expo/app/surfaces/NativeShell.ios.jsx`; also used by `SeasonPicker`, `SettingsMenu`, `PeopleRow` and `DropdownMenu`)
+- `FilterBar.jsx` → `DropdownMenu.jsx` owns measured toolbar placement, checked rows, detail wrapping and the stacked `DropdownField` used in the filter sheet. `App.js` supplies `SystemToolbarMenu.ios.js` on iOS, where lists that need search open `AdaptivePresentationSheet`. Discover's web `mountFilterChips.jsx` and native `DiscoverView` use `DiscoverScreen`'s media category chips. See the component register for the Library fallback and platform verification.
 - `frontend/ui/mountFilterBar.jsx` — its `sortDefault` intent posts list-page saved-sort saves (**#1761**) to `list_sort_default` and refreshes the menu state in place; `expo/app/screens/ListDetailScreen.jsx` does the same through `listTransportCore`'s `loadSortDefault`/`saveSortDefault` (`GET`/`PUT`/`DELETE /api/v1/lists/{id}/sort-default/`), hydrating the effective sort before items load. Server state comes from `lists.sort_preferences` via `app.filter_bar` props.
 - `frontend/ui/SettingsMenu.jsx`
 - `frontend/ui/keyboardOverlapContext.js`
@@ -1243,6 +1248,8 @@ Status: `Legacy`
 - `src/templates/lists/components/tier_tile.html`
 
 ## SET-NAV
+
+`src/app/sidebar_model.py` supplies the Settings account link to Sidebar. Web follows Django URLs through `frontend/settings/mountSettingsView.jsx`. On iOS and Android, `expo/app/data/drawerHref.js` dispatches to `expo/App.js`, which passes the current page to `SettingsScreen.jsx` and the matching href to `ShellSlot.jsx`. SettingsView and Sidebar are React-owned. The web fallback coexists until no settings page needs server markup. Chromium verified the account link and nested highlight. Both native runtimes verified the Account tab and stacked destinations.
 
 - `src/users/settings_nav.py` resolves label translations when serving each Django request. The web mount passes those labels into shared `frontend/pages/SettingsView.jsx`. Expo `SettingsScreen` uses the component's native navigation defaults on iOS and Android. Chromium verified both web languages in a single worker.
 

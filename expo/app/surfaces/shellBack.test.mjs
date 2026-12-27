@@ -157,3 +157,29 @@ test('Back ends a step, then pops one screen or tab and preserves search filters
   assert.equal(app.page.name, 'HomeScreen');
   assert.equal(app.press(), false);
 });
+
+test('Settings opens Account, restores parent href on Back and resets on reselect', async t => {
+  const app = await mount(t);
+  const open = href => act(() => app.shell.onOpenHref(href));
+  const expectPage = (page, href) => {
+    assert.equal(app.page.name, 'SettingsScreen');
+    assert.deepEqual(app.page.params, { page });
+    assert.equal(app.shell.activeHref, href);
+  };
+
+  open('/settings/account/');
+  expectPage('settingsAccount', '/settings/account');
+  open('/settings/appearance');
+  expectPage('settingsAppearance', '/settings/appearance');
+  act(() => app.page.navigate('Settings', { page: 'settingsData' }));
+  act(() => app.page.navigate('Settings', { page: 'settingsRss' }));
+  expectPage('settingsRss', '/settings/rss');
+  act(() => { assert.equal(app.press(), true); });
+  expectPage('settingsData', '/settings/data');
+  open('/settings/missing');
+  expectPage('settingsData', '/settings/data');
+  open('/settings/account');
+  expectPage('settingsAccount', '/settings/account');
+  act(() => { assert.equal(app.press(), true); });
+  assert.equal(app.page.name, 'HomeScreen');
+});

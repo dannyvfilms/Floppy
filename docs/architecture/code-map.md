@@ -326,6 +326,8 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 
 `expo/app/data/drawerHref.js` dispatches the server sidebar hrefs consumed by `expo/App.js` on iOS and Android. Browser destinations resolve in `src/app/urls.py`.
 
+Settings URLs resolve in `src/users/urls.py` and `src/integrations/oauth_urls.py`. The Expo Settings tab opens Account. SettingsScreen pushes child pages onto the app stack, and `settingsHref` maps the current entry back to its drawer location.
+
 `expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
 
 ### Browse sheets

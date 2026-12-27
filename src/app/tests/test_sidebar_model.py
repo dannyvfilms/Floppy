@@ -29,6 +29,15 @@ class SidebarModelTest(TestCase):
         )
         return json.loads(match.group(2))
 
+    def test_settings_destination_and_nested_pages(self):
+        """Settings always opens Account and stays selected on its child pages."""
+        for name in ("account", "appearance", "data_management", "rss_settings", "oauth_applications"):
+            with self.subTest(name=name):
+                bottom = self.props(reverse(name))["bottom"]
+                self.assertEqual(bottom["settings"]["href"], reverse("account"))
+                self.assertTrue(bottom["settings"]["active"])
+                self.assertEqual(bottom["appearance"]["active"], name == "appearance")
+
     def test_links_and_active_page(self):
         """The movie list is active on its own page, and settings stays inactive."""
         props = self.props(reverse("medialist", kwargs={"media_type": "movie"}))
