@@ -1,9 +1,8 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArtworkImage } from './ArtworkImage';
-import { Button } from './Button';
+import { IconButton } from './IconButton';
 import { Icon } from './Icon';
-import { MediaCardSelection } from './MediaCardActions';
 import { openModal } from './ModalHost';
 import { watchAlpine } from './alpineScope.web';
 import { toggleListPin, useListPinned } from './sidebarPins.web';
@@ -22,8 +21,9 @@ const quickPalette = themePalette(['surface', 'text', 'overlay', 'surfaceStrong:
 const artworkPalette = { placeholder: 'var(--color-surface-alt)' };
 const clearArtworkPalette = { placeholder: 'transparent' };
 const artworkFill = { position: 'absolute', inset: 0 };
-const selectionPalette = { link: 'var(--color-accent-strong)', chipText: '#fff' };
 const focusClass = 'media-card-control';
+const clearControl = { surface: 'transparent', surfaceHover: 'transparent', text: 'inherit' };
+const whiteControl = { ...clearControl, text: '#fff' };
 const cardControl = 'button, [role="button"], [role="checkbox"], input, select, textarea';
 
 function openCardLink(event, onOpen) {
@@ -226,16 +226,17 @@ function AltTitle({ text, label, inline }) {
     };
   }, [open]);
   return <span className={inline ? 'inline-flex items-center ml-1 align-middle relative' : 'relative shrink-0'}>
-    <Button ref={trigger} accessibilityLabel={label} aria-describedby={open ? tooltipId : undefined}
-      className={`${focusClass} media-card-alt-trigger text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center justify-center`}
+    <span ref={trigger} className={`${focusClass} media-card-alt-trigger text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center justify-center`}
       onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-      onPress={() => setOpen(true)}>
+      >
+      <IconButton label={label} size={24} palette={clearControl} hitSlop={0} onPress={() => setOpen(true)}>
       <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />
       </svg>
-    </Button>
+      </IconButton>
+    </span>
     {open && createPortal(
       <div id={tooltipId} ref={panel} role="tooltip" className="fixed z-50 pointer-events-none rounded-lg p-3 text-xs text-white"
         style={{ background: 'rgba(0, 0, 0, 0.85)', boxShadow: '0 4px 10px rgba(0, 0, 0, 0.3)', ...style }}>
@@ -326,14 +327,15 @@ const tones = {
   amber: 'bg-amber-600 hover:bg-amber-500 hover:shadow-[0_0_15px_rgba(245,158,11,0.5)]',
   rose: 'bg-rose-600 hover:bg-rose-500 hover:shadow-[0_0_15px_rgba(244,63,94,0.45)]',
 };
-const actionClass = (tone) => `${focusClass} p-2.5 ${tones[tone]} text-white rounded-full hover:scale-110 transition-all duration-200 cursor-pointer`;
-const orderClass = `${focusClass} min-w-9 h-9 px-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors cursor-pointer text-sm font-semibold`;
+const actionClass = (tone) => `${focusClass} inline-flex ${tones[tone]} text-white rounded-full hover:scale-110 transition-all duration-200 cursor-pointer`;
+const orderClass = `${focusClass} inline-flex min-w-9 h-9 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors cursor-pointer text-sm font-semibold`;
 
 function CardAction({ action, onPress, pressed }) {
-  return <Button title={action.title} accessibilityLabel={action.title} aria-pressed={pressed}
-    className={actionClass(action.tone)} onPress={onPress}>
-    <Icon spec={action.icon} className={`w-4 h-4${pressed ? ' fill-current' : ''}`} />
-  </Button>;
+  return <span title={action.title} className={actionClass(action.tone)}>
+    <IconButton label={action.title} toggled={pressed} size={36} palette={whiteControl} hitSlop={0} onPress={onPress}>
+      <Icon spec={action.icon} className={`w-4 h-4${pressed ? ' fill-current' : ''}`} />
+    </IconButton>
+  </span>;
 }
 
 // Read one value from the page's Alpine scope (list order editing, bulk select) and keep it live.
@@ -387,8 +389,10 @@ function CardOverlay({ actions, host, revealed, onAction }) {
     {editing && actions.ordering && <div className="relative z-10 flex flex-col items-center gap-2 w-full">
       <div className="flex flex-wrap items-center justify-center gap-2">
         {[['first', '<<'], ['back', '<'], ['next', '>'], ['last', '>>']].map(([step, text]) =>
-          <Button key={step} title={actions.ordering.labels[step]} accessibilityLabel={actions.ordering.labels[step]}
-            className={orderClass} onPress={() => reorder(step)}>{text}</Button>)}
+          <span key={step} title={actions.ordering.labels[step]} className={orderClass}>
+            <IconButton label={actions.ordering.labels[step]} size={36} shape="square" palette={whiteControl}
+              hitSlop={0} onPress={() => reorder(step)}>{text}</IconButton>
+          </span>)}
       </div>
       <div className="drag-handle cursor-grab px-4 py-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)] w-full flex justify-center"
         title={actions.ordering.labels.drag}><Icon spec={actions.ordering.dragIcon} className="w-5 h-5" /></div>
@@ -591,7 +595,7 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
     const key = (event) => {
       if (event.key === 'Escape') {
         setOpen(false);
-        trigger.current?.focus();
+        trigger.current?.querySelector('[role="button"], button')?.focus();
       }
     };
     document.addEventListener('click', away);
@@ -609,7 +613,7 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
     setValue(score);
     setLabel(score === null ? null : String(score));
     setOpen(false);
-    trigger.current?.focus();
+    trigger.current?.querySelector('[role="button"], button')?.focus();
     if (onRate) onRate(score);
     else window.htmx?.ajax('POST', rating.rateUrl, {
       swap: 'none', headers: { 'X-CSRFToken': csrfToken }, values: { score: score ?? value, toggle: true },
@@ -620,12 +624,14 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
       {smallStar('w-3 h-3 text-yellow-400 fill-current')}<span className="font-medium">{label}</span></span>;
   }
   return <span className="flex shrink-0">
-    <Button ref={trigger} title={rating.rateLabel} accessibilityLabel={rating.rateLabel} aria-haspopup="dialog"
-      expanded={open} aria-controls={open ? popupId : undefined} onPress={() => setOpen((current) => !current)}
+    <span ref={trigger} title={rating.rateLabel}
       className={`${focusClass} media-card-rate-button -mx-1 flex h-5 items-center gap-1 px-1 text-xs text-yellow-300 cursor-pointer${value === null || value === undefined ? ' media-card-rate-empty' : ''}`}>
+      <IconButton label={rating.rateLabel} expanded={open} size={20} palette={clearControl} hitSlop={0}
+        style={{ width: 'auto', height: 20, flexDirection: 'row' }} onPress={() => setOpen((current) => !current)}>
       <span className="media-card-rate-star">{smallStar('w-3 h-3 text-yellow-400')}</span>
       {value !== null && value !== undefined && <span className="font-medium">{label ?? value}</span>}
-    </Button>
+      </IconButton>
+    </span>
     {open && createPortal(<div id={popupId} ref={popup} style={pos} role="dialog" aria-label={rating.rateLabel}
       className="fixed z-50 rounded-lg border border-gray-700 bg-[var(--color-surface)] p-3 shadow-lg">
       <div className="mb-1"><RatingStars scaleMax={rating.scaleMax} value={value} label={rating.rateLabel}
@@ -723,22 +729,24 @@ export const MediaCard = React.memo(function MediaCard({
     .map((line, index) => <Line key={index} line={line} />);
   const card = <>
     <div ref={visualRef} className={`media-card-visual relative${quickActive || quickOpen ? ' media-quick-status-active' : ''}`}>
-      {selecting ? <MediaCardSelection selection={selection} title={model.title} palette={selectionPalette}
-        onKeyDown={event => {
-          // React Native Web handles Enter on Pressable, and reserves Space for buttons.
-          if (event.key !== ' ') return;
-          event.preventDefault();
-          if (!event.repeat) selection.toggle();
-        }}>{artwork}</MediaCardSelection>
+      {selecting ? <div className="media-card-selection" onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); if (!event.repeat) selection.toggle(); }
+      }}>
+        {artwork}
+        <div className="absolute top-2 left-2 z-10" onClick={(event) => event.stopPropagation()}>
+          <input type="checkbox" className="cursor-pointer w-5 h-5" checked={selection.selected}
+            aria-label={model.title} onChange={selection.toggle} />
+        </div>
+      </div>
         : model.recommend ? <div className="cursor-pointer">{artwork}</div>
           : <a href={model.href} className="media-card-art-link" onClick={open} {...(model.boost ? { 'hx-boost': 'true' } : {})}
             {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{artwork}</a>}
       {quickAvailable && <div className="media-quick-status"
         onMouseEnter={() => setQuickActive(true)} onMouseLeave={() => setQuickActive(false)}
         onFocus={() => setQuickActive(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQuickActive(false); }}>
-        <Button className={`${focusClass} media-quick-status-button cursor-pointer`}
-          accessibilityLabel={`Change status: ${quick.status || 'Not tracked'}`} expanded={quickOpen}
-          aria-describedby={quickError ? quickErrorId : undefined} aria-disabled={quickBusy || undefined}
+        <span className={`${focusClass} media-quick-status-button cursor-pointer`}>
+        <IconButton label={`Change status: ${quick.status || 'Not tracked'}`} expanded={quickOpen}
+          size={24} palette={clearControl} hitSlop={0} disabled={quickBusy} style={{ width: 'auto', height: 24, flexDirection: 'row' }}
           onPress={event => {
             if (quickBusy) return;
             const rect = event.currentTarget.getBoundingClientRect();
@@ -748,7 +756,8 @@ export const MediaCard = React.memo(function MediaCard({
           <span className={`media-quick-status-icon ${quickStatusColors[quick.status] || ''}`} aria-hidden="true">{quick.status && statusIcons[quick.status]
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{statusIcons[quick.status]}</svg> : '+'}</span>
           <span className="media-quick-status-label">{quick.status || 'Add to tracker'}</span>
-        </Button>
+        </IconButton>
+        </span>
         <DropdownMenu open={quickOpen} onClose={() => setQuickOpen(false)} anchor={quickAnchor} align="start"
           closeLabel="Close status menu" palette={quickPalette} estimatedHeight={208}>
           {quickStatuses.map(status => <DropdownItem key={status} label={status} palette={quickPalette}

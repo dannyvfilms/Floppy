@@ -327,6 +327,12 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ### ARTWORK-LOADING — Image loading and fallback
 
+The browser card and row use ArtworkImage for loaded, fallback and unavailable
+states. Image frames preserve their dimensions, and the web adapter forwards
+the frame class. Native uses its existing expo-image adapter. Home, Library,
+credits and search consume these cards. The legacy image fallback remains for
+server-rendered images until those surfaces mount ArtworkImage.
+
 - 2026-12-22: `ArtworkImage` on the web handles its own failed images; `image-fallback.js` skips any image with `data-artwork-state`. Both answered the same failure before, so Statistics and list rows showed a picture or a title at random. Every platform now draws `missingArtwork` (`missingArtwork.js`) and prints no words in the frame. C-ARTWORK asks for the media-type icon instead; that change belongs in `missingArtwork.js` once callers pass the type. Checked by `scripts/artworkImage.test.mjs`.
 - Purpose/usage: cards, rails, posters/backdrops and detail images.
 - Status: `Legacy`. Image loading is plain JavaScript (`artwork-loading.js`, lazySizes); no React component.
@@ -428,6 +434,16 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 - History music activity: the React-owned cards group listens by album and day, with a play count in the corner and one line for the time range. `HistoryRow` shows each distinct listen and its timestamp. Web uses `ModalHost` to open the standard Django `session_history_modal.html` used by media and album details. The server modal remains web-only for its HTMX and Alpine behavior. Native uses the shared `HistoryActivityDialog`. Retire the server modal when all of its consumers use the shared dialog.
 
 ### MEDIA-CARD — Canonical card and metadata lines
+
+Card selection is a single checkbox over the artwork on web, iOS and Android.
+While selecting, navigation and nested card actions are unavailable. The web
+adapter preserves real links outside selection and uses the shared IconButton
+for card commands, rating and quick status. Native cards retain their shared
+action row and system menus. Consumers include Home, Library, credits, Search,
+lists and detail cards. Status remains partial/coexisting while server card
+shells supply first paint; retire each shell when its page owns first paint.
+Web Chromium, iPhone 16 Pro and Android emulator runtime frames were reviewed
+separately. Menu-to-editor ownership remains in MediaCardSlot and its forms.
 
 The shared `CornerChip` also serves the video History list runtime badge. Its
 optional artwork overlay uses the passive black and white treatment.
@@ -720,6 +736,13 @@ GlobalSearch reports a picked media type through `onTypeChange`; the web adapter
 - Web parity pass against v26.10.29: selected source and layout buttons use indigo-600 like the release page, the layout toggle draws the grid and list icons, and source pills are 14px regular.
 
 ### RAILS — Horizontal scrolling and load more
+
+The web Rail excludes card checkboxes from its drag gesture. RailTitle and
+WindowedRail remain owned by the shared rail and native windowing surfaces.
+Home and other shelf consumers retain web lazy images and native windowing.
+Chromium and Android rail scrolling were inspected independently; iOS Home
+rendered on iPhone 16 Pro. Existing server shelf fallbacks retire with their
+host page hydration.
 
 Rail retains optional per-item width and card windowing APIs. The Statistics Highlights rail uses the measured content width to fit two evenly sized cards and one gap on narrow layouts. It sets the end padding to zero to align the trailing card when scrolled to the end. Native Home/Search use WindowedRail to mount nearby cards; web retains its established DOM/image lazy-loading behavior. This native-specific mount policy is documented beside WindowedRail and is not a visual redesign. Existing ownership, web consumers and retirement conditions remain.
 

@@ -2200,3 +2200,13 @@ sections. Verified on web at desktop and phone width.
 `mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
 renders nothing takes no gap, and with the carousel Studios starts level with the
 right column, as the server-rendered headings did.
+
+MediaCard owns bulk selection on web, iOS and Android.
+MediaCard.web uses IconButton for card commands and retains real navigation
+links; ArtworkImage.web owns card and row fallback states and Rail.web excludes
+checkboxes from drag gestures. Consumers include Home, Library, credits,
+Search, lists and detail. Server card shells remain first-paint fallbacks until
+their host pages own first paint. Chromium, iPhone 16 Pro and Android emulator
+runtime frames were reviewed separately. Native WindowedRail retains its
+windowing; web retains lazy images. MediaCardSlot owns the menu-to-editor
+boundary.

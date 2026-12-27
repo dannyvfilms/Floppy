@@ -5,7 +5,7 @@ import { ArtworkImage } from './ArtworkImage';
 import { CardScrim } from './CardScrim';
 import { Icon } from './Icon';
 import { STATUS_ICON_SPECS } from './statusChipIcons';
-import { MediaCardActionRow, MediaCardActions, MediaCardSelection } from './MediaCardActions';
+import { MediaCardActionRow, MediaCardActions } from './MediaCardActions';
 import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMediaCardLine } from './mediaCardBehavior';
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
@@ -71,11 +71,22 @@ function Artwork({ model, palette, selection, onPress, onLongPress }) {
       fallbackOnSmall={Boolean(model.video)} stale={Boolean(image.stale)}
       resizeMode={squareFill ? 'contain' : 'cover'}
       missingFit={model.video ? 'contain' : 'cover'}
-      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette} />
+      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette}>
+      {selection?.active ? <Pressable accessibilityRole="checkbox"
+        accessibilityLabel={selection.label || model.title}
+        accessibilityState={{ checked: !!selection.selected }}
+        onPress={event => { event.stopPropagation?.(); selection.toggle?.(); }}
+        style={[styles.selection, {
+          backgroundColor: selection.selected ? palette.link : 'rgba(0, 0, 0, 0.55)',
+          borderColor: palette.chipText,
+        }]}>
+        {selection.selected ? <Text style={[styles.selectionCheck, { color: palette.chipText }]}>✓</Text> : null}
+      </Pressable> : null}
+    </ArtworkImage>
   </View>;
 
   if (selection?.active) {
-    return <MediaCardSelection selection={selection} title={model.title} palette={palette}>{frame}</MediaCardSelection>;
+    return <Pressable accessible={false} onPress={() => selection.toggle?.()}>{frame}</Pressable>;
   }
   if (!onPress) return frame;
   return <Pressable accessibilityRole="button" accessibilityLabel={model.title} onPress={onPress} onLongPress={onLongPress}>
@@ -574,6 +585,9 @@ const styles = StyleSheet.create({
   bottomLeft: { bottom: 9, left: 6 },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, zIndex: 20 },
   progressFill: { height: '100%' },
+  selection: { position: 'absolute', top: 6, left: 6, zIndex: 20, width: 24, height: 24,
+    borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  selectionCheck: { fontSize: 14, fontWeight: '700' },
   ratingWrap: { flexShrink: 0 },
   ratingButton: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 20, paddingHorizontal: 2 },
   ratingReadOnly: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
