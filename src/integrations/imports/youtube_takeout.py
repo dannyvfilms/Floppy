@@ -55,7 +55,8 @@ VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 WATCHED_PREFIX = "Watched "
 # Takeout writes several products into one history file.
 YOUTUBE_HEADER = "YouTube"
-HISTORY_FILE_PREFIX = "watch-history"
+# Takeout translates the file name; "Wiedergabeverlauf" is the German one.
+HISTORY_FILE_PREFIXES = ("watch-history", "Wiedergabeverlauf")
 MAX_TITLE_LENGTH = 255
 MAX_CHANNEL_LENGTH = 255
 PLAY_BATCH_SIZE = 500
@@ -97,6 +98,8 @@ ZONE_OFFSETS = {
     "WEST": "+0100",
     "CET": "+0100",
     "CEST": "+0200",
+    "MEZ": "+0100",  # German for CET
+    "MESZ": "+0200",  # German for CEST
     "EET": "+0200",
     "EEST": "+0300",
     "MSK": "+0300",
@@ -127,7 +130,11 @@ ZONE_OFFSETS = {
     "NZDT": "+1300",
 }
 GMT_OFFSET = re.compile(r"^(?:UTC|GMT)([+-])(\d{1,2})(?::?(\d{2}))?$")
-TIME_FORMATS = ("%b %d, %Y, %I:%M:%S %p %z", "%b %d, %Y, %H:%M:%S %z")
+TIME_FORMATS = (
+    "%b %d, %Y, %I:%M:%S %p %z",
+    "%b %d, %Y, %H:%M:%S %z",
+    "%d.%m.%Y, %H:%M:%S %z",  # German exports
+)
 
 
 def _zone_offset(zone):
@@ -158,7 +165,7 @@ def parse_time(value):
             return None
         for time_format in TIME_FORMATS:
             try:
-                return datetime.strptime(  # noqa: DTZ007 - both formats end in %z
+                return datetime.strptime(  # noqa: DTZ007 - every format ends in %z
                     f"{date_text} {offset}", time_format
                 )
             except ValueError:
@@ -413,7 +420,7 @@ def _history_from_zip(file):
             names = [
                 name
                 for name in archive.namelist()
-                if PurePosixPath(name).name.startswith(HISTORY_FILE_PREFIX)
+                if PurePosixPath(name).name.startswith(HISTORY_FILE_PREFIXES)
                 and name.lower().endswith((".json", ".html"))
             ]
             if not names:
@@ -474,7 +481,7 @@ def _history_from_tgz(file):
                     if not (
                         member.isfile()
                         and PurePosixPath(member.name).name.startswith(
-                            HISTORY_FILE_PREFIX
+                            HISTORY_FILE_PREFIXES
                         )
                         and member.name.lower().endswith((".json", ".html"))
                     ):

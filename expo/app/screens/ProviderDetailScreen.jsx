@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
-import { AppState, Linking, Text, View } from 'react-native';
+import { AppState, Linking, Text } from 'react-native';
+import { providerReturnUrl, watchProviderReturn } from '../data/incomingLinks';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
+import { resolveServerUrl } from '../data/detailTransportCore';
 import { copyText, pickImportFile } from '../data/fileFlows';
-import { getActiveAuthSession } from '../data/authSession';
-import { createNetflixActions } from '../data/netflixTransportCore';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
 import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
-import CatalogGrantsSlot from '../surfaces/CatalogGrantsSlot';
 import { SettingsSurface } from './SettingsScreen';
 
 export const surface = {
@@ -31,7 +30,6 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   const [state, setState] = useState(transport.mode === 'server' ? 'loading' : 'signedOut');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [netflixPending, setNetflixPending] = useState(0);
 
   useEffect(() => {
     if (transport.mode !== 'server') return undefined;
@@ -45,37 +43,10 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transport, slug, tab, reload]);
 
-  // The review button says whether anything waits, as the web link does.
-  useEffect(() => {
-    const request = slug === 'netflix' ? getActiveAuthSession()?.request : null;
-    if (!request) return undefined;
-    let active = true;
-    createNetflixActions(request).load()
-      .then(answer => { if (active) setNetflixPending(answer.total); }, () => {});
-    return () => { active = false; };
-  }, [slug, reload]);
-
   const refresh = useCallback(() => setReload(value => value + 1), []);
 
-  // Returning from the browser hand-off (Trakt, Plex and the like) reloads the
-  // provider so the new connection state shows without a manual refresh.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', next => { if (next === 'active') refresh(); });
-    return () => subscription.remove();
-  }, [refresh]);
-  // The server may only send the browser back to the app's own scheme, so the
-  // return address is offered only when this build has that scheme (a dev
-  // client or a store build; Expo Go and the web preview use another).
-  const returnTo = (() => {
-    const url = ExpoLinking.createURL(`connect/${slug}`);
-    return /^floppy-expo:\/\//.test(url) ? url : undefined;
-  })();
-  useEffect(() => {
-    const subscription = ExpoLinking.addEventListener('url', event => {
-      if (String(event?.url || '').includes(`connect/${slug}`)) refresh();
-    });
-    return () => subscription.remove();
-  }, [slug, refresh]);
+  const returnTo = providerReturnUrl(ExpoLinking, slug);
+  useEffect(() => watchProviderReturn(AppState, ExpoLinking, returnTo, refresh), [returnTo, refresh]);
   const write = useCallback(action => async (...args) => {
     const result = await action(...args);
     refresh();
@@ -97,15 +68,12 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
 
   return <SettingsSurface navigate={navigate}>
     <ProviderDetailView detail={detail} tab={tab} palette={colors}
-      headerAction={slug === 'netflix' ? <View style={{ alignItems: 'flex-start' }}>
-        <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" size="base" onPress={() => navigate?.('NetflixReview')} />
-      </View> : null}
-      stremioInstallContent={slug === 'stremio' && tab === 'tracking'
-        ? <CatalogGrantsSlot palette={colors} /> : null}
+      installCredentials={{ onLoad: transport.loadGrants, onCreate: transport.createGrant, onRevoke: transport.revokeGrant,
+        sessionRequired: Boolean(detail.settingsModel.guidesSessionRequired) }}
       onTab={setTab}
-      onOpenUrl={url => { if (url) Linking.openURL(url).catch(() => {}); }}
+      onReview={() => navigate?.('NetflixReview')}
+      onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
       onCopy={text => copyText(text)}
-      onOpenConnections={() => navigate?.('Connections')}
       onStartLink={values => transport.startLink(slug, { ...values, ...(returnTo ? { returnTo } : {}) })}
       onPollLink={() => transport.pollLink(slug)}
       onCancelLink={() => transport.cancelLink(slug)}
@@ -115,11 +83,11 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onSaveCredentials={write((kind, values) => transport.saveCredentials(slug, kind, values))}
       onClearCredentials={write(() => transport.clearCredentials(slug))}
       pickFiles={async ({ accept }) => { const picked = await pickImportFile({ accept }); return picked ? [picked] : []; }}
-      onOpenActivity={setTab}
       onSavePreferences={values => createSettingsTransport().saveImportSettings(Object.fromEntries(Object.entries({
         frequency: values.frequency, time: values.time, mode: values.mode,
         watchlist_status: values.watchlistStatus, clz_wishlist_status: values.clzWishlistStatus,
       }).filter(([, value]) => value)))}
+      onUpload={write((files, values) => transport.importUpload(slug, files, values))}
       onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
       onLoadFieldPreferences={transport.loadFieldPreferences}
@@ -128,9 +96,13 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}
       onTest={write(() => transport.test(slug))}
-      onSync={write(() => transport.sync(slug))}
+      onSync={write(instanceId => transport.sync(slug, instanceId))}
+      onSetDefault={write(({ mediaType }) => transport.metadataAction(slug, { action: 'source', key: mediaType, source: slug }))}
+      onFetchActivity={({ page }) => transport.activity(slug, page)}
+      onActivityAction={write((path, values) => transport.activityAction(path, values))}
+      onLoadCatalogs={() => transport.catalogs(slug)}
       onSendStep={(step, values) => transport.sendStep(slug, step, values)}
-      onImport={write(form => transport.importNow(slug, form))}
-      onDeleteSchedule={write(taskName => transport.deleteSchedule(slug, taskName))} />
+      onTrackerStep={(step, payload) => transport.trackerStep(slug, step, payload)}
+      onImport={write(form => transport.importNow(slug, form))} />
   </SettingsSurface>;
 }

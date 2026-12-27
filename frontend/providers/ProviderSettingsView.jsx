@@ -51,12 +51,10 @@ function credentialField(field, labels, personal = false) {
     placeholder: personal
       ? field.placeholder
       : field.disabled ? undefined : field.fallback
-        ? translated(labels, 'Leave a field blank to keep the current fallback.')
+        ? translated(labels, field.usingDefault ? 'Bundled default' : 'Default')
         : field.placeholder,
     help: personal ? field.help : (field.help
-      || (field.environment ? `${translated(labels, 'Environment', 'Environment')}: ${field.setting}` : undefined)
-      || (field.usingDefault ? translated(labels, 'Bundled default', 'Bundled default') : undefined)
-      || (field.disabled ? translated(labels, 'Stored', 'Stored') : undefined)),
+      || (field.environment ? `${translated(labels, 'Environment', 'Environment')}: ${field.setting}` : undefined)),
     disabled: field.disabled,
     environment: field.environment,
     setting: field.setting,
@@ -165,7 +163,7 @@ export function accountSettingsModel(account, pageLabels = {}) {
     followUp: account.followUp,
     message: account.message,
     messages: account.messages,
-    badges: account.badges,
+    facts: account.facts,
     summary: account.summary,
     instances: account.instances,
     fields: (account.fields || []).map(accountField),
@@ -190,6 +188,8 @@ export function accountSettingsModel(account, pageLabels = {}) {
       disconnectedMessage: account.messages?.disconnected,
       attentionMessage: account.messages?.attention,
       close: translated(labels, 'Close'),
+      server: translated(labels, 'Server'),
+      lastSync: translated(labels, 'Last sync'),
     }),
   };
 }
@@ -215,10 +215,6 @@ function guidesFrom(model) {
   const source = model.setupGuides ?? model.setupGuide;
   if (!source) return [];
   return Array.isArray(source) ? source : [source];
-}
-
-function SectionHeading({ children, palette }) {
-  return <Text role="heading" aria-level={3} style={[styles.heading, { color: palette.text }]}>{children}</Text>;
 }
 
 /**
@@ -290,9 +286,7 @@ export function ProviderSettingsView({
     }
     if (section === 'account' && account) {
       const card = accountSettingsModel(account, pageLabels);
-      const heading = account.heading || translated(combinedLabels(account, pageLabels), 'Connection settings');
       rendered.push(<React.Fragment key="account">
-        {accountContent && heading ? <SectionHeading palette={colors}>{heading}</SectionHeading> : null}
         {accountContent || <AccountSettings model={card} onConnect={onConnect} onDisconnect={onDisconnect}
           onFollowUp={followUp => (onFollowUp || onOpenLink)?.(followUp?.url)} palette={palette} />}
       </React.Fragment>);
@@ -317,6 +311,5 @@ export function ProviderSettingsView({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  heading: { fontSize: 18, fontWeight: '600', lineHeight: 26, flexShrink: 1, minWidth: 0 },
+  stack: { gap: 24 },
 });

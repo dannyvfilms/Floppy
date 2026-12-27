@@ -20,7 +20,10 @@ technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`.
+to page reach and source-map IDs for `npm run ui:inventory`. The dashboard uses the same
+iOS and Android import trees, counting each path once per page. Its separate shell inventory
+resolves app frame, drawer and search imports from `expo/App.js` for each platform.
+`scripts/tests/test_expo_dashboard.py` covers platform resolution and page totals.
 `scripts/ui_library.mjs` counts the uses that still set a shared component's look, for the dashboard's Components tab; `frontend/ui/InteractionGallery.jsx` is its live examples. See `docs/architecture/ui-modernization.md`.
 Design contracts are defined once in `docs/architecture/ui-design-components.md`
 and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
@@ -45,6 +48,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
+| Native incoming links | `expo/app/routes/+native-intent.js` (Expo Router launch and resume), `expo/app/data/incomingLinks.js` (playback and provider handoff), `expo/App.js`, `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/screens/OnboardingScreen.jsx` | `docs/ui/source-map.md` |
 | Now Playing system surfaces | `src/app/services/playback_surface.py`, `src/app/services/playback_push.py`, `src/api/fork_views_playback_surface.py`, `src/app/tasks_playback_surface.py`, `src/app/checkin_session.py` (timed game pause and resume), `expo/modules/now-playing/`, `expo/app/data/useNowPlayingSurface.native.js`, `expo/plugins/iosSigning.js` and `scripts/build-ios-personal.sh` | `docs/architecture/now-playing-surfaces.md` |
 | Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/item.py` scopes catalog rows to a series, library and episode order for detail and Collection; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry; `src/app/backdrops.py` supplies the opt-in list `backdrop` field | `docs/architecture/library-query.md` |
@@ -86,7 +90,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/covers.py` for a chosen list cover, `src/lists/editor.py` for what the web's settings, cover and preview windows receive, `src/lists/metadata_refresh.py` for Sync Metadata on a whole list, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
 | Text search that ignores accents and case | `src/app/text_search.py` (`fold_text`, and the `folded` lookup: `title__folded__contains=fold_text(query)`), `frontend/ui/foldText.mjs` for client filtering, `src/static/js/fold-text.js` for server-rendered pages | |
 | Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
-| Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
+| Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `src/users/provider_payload.py` for the page model the web page and the app share, `src/users/provider_forms.py` for each provider's options, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
 | Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
 | REST API | `src/api/` (endpoints in `src/api/fork_views_*.py`, routes in `src/api/fork_urls.py`); `src/api/fork_views_capabilities.py` builds `/api/v1/capabilities/` from the update validator, record models and import dispatch maps | `docs/architecture/api-scopes.md` |
 | Game franchises/collections (catalogue browsing) | `src/app/providers/igdb.py` (`game_group_profile`, `get_group_fields`), `src/app/game_group_views.py` (shared loader + web page + JSON contract), `src/api/fork_views_game_groups.py`, `src/app/tasks_game_groups.py` (membership backfill) | `docs/architecture/api-scopes.md` |
@@ -98,6 +102,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
 | Management commands | `src/<app>/management/commands/`; reports keep their checks in a module the command calls (`src/app/preflight.py` for `floppy_preflight`, `src/app/data_invariants.py` for `check_data_invariants`) | `AGENTS.md` (Testing) |
 | Tests | `src/<app>/tests/`; repository scripts' tests in `scripts/tests/` | `docs/architecture/test-suite-cost.md` |
+| Release publication issue recovery | `scripts/release_issue_recovery.py`, called by `.github/workflows/docker-image.yml` after a verified release | `docs/releasing.md` |
 | Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_groups.py` (optional, tests several PRs as one commit), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
 
 ### Names that do not explain themselves
@@ -258,7 +263,7 @@ See `docs/deployment-bundled.md`.
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
 | How tall a shared button is, and its touch target | `frontend/ui/buttonSize.js` (web), `frontend/ui/buttonSize.native.js` (iOS and Android), `frontend/ui/controls.css` (draws the web sizes); test `scripts/buttonSize.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
 | The colours of a shared button | `frontend/ui/buttonTones.js` (iOS and Android, connected to the theme by `expo/app/theme.js`), `frontend/ui/controls.css` (web); test `scripts/buttonTones.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
-| The colours shared components use | `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
+| The colours shared components use | `expo/app/theme.js` (live native shell and search palettes), `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
 | Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 
@@ -318,6 +323,10 @@ Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows 
 See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.
 
 ### Expo preview layout
+
+`expo/app/data/drawerHref.js` dispatches the server sidebar hrefs consumed by `expo/App.js` on iOS and Android. Browser destinations resolve in `src/app/urls.py`.
+
+Settings URLs resolve in `src/users/urls.py` and `src/integrations/oauth_urls.py`. The Expo Settings tab opens Account. SettingsScreen pushes child pages onto the app stack, and `settingsHref` maps the current entry back to its drawer location.
 
 `expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
 

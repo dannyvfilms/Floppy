@@ -1,1 +1,1 @@
-export { setTheme, theme } from './theme.js';
+export { navigationButton, setTheme, theme } from './theme.js';

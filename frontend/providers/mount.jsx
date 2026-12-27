@@ -1,17 +1,8 @@
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
-import { ProviderPageView } from './ProviderPageView';
-import { ProviderSettingsView } from './ProviderSettingsView';
-import { ProviderActivityView } from './ProviderActivityView';
-import { ProviderMetadataView } from './ProviderMetadataView';
-import { ProviderSendView } from './ProviderSendView';
-import {
-  confirmAction,
-  linkRequest,
-  copyText,
-  submitNativeForm,
-  formRequest,
-} from './transport.web';
+import { ProviderDetailView } from '../pages/ProviderDetailView';
+import { createRemoteProvidersActions, detailFromPayload } from './providersTransportCore';
+import { copyText, openExternal, pickBrowserFiles, savePreferenceValues, sessionRequest, submitNativeForm } from './transport.web';
 import { themePalette } from '../ui/themePalette';
 
 const palette = themePalette([
@@ -38,124 +29,87 @@ const palette = themePalette([
   warningBadgeBackground: 'rgba(245, 158, 11, .2)',
 });
 
-function draftFromFallback(host, model) {
-  // Preserve edits made to the fallback while the lazy module was loading.
-  // These are local drafts only; no saved keys arrive in the serialized model.
-  const draft = { instance: {}, personal: {} };
-  for (const form of host.querySelectorAll('form')) {
-    const scope = form.getAttribute('action') === model.credentials?.personalUrl ? 'personal' : 'instance';
-    for (const input of form.querySelectorAll('input[name="client_id"], input[name="client_secret"]')) {
-      if (!input.disabled && input.value !== input.defaultValue) draft[scope][input.name] = input.value;
-    }
-  }
-  return draft;
+const linkPropsForUrl = url => (url ? { href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : {});
+
+// A page of this server opens here; another site opens in its own tab.
+function openUrl(url) {
+  if (!url) return;
+  if (new URL(url, window.location.href).origin === window.location.origin) window.location.assign(url);
+  else openExternal(url);
 }
 
-export function mountProvider(host, model) {
-  const draft = draftFromFallback(host, model);
-  const t = text => model.labels?.[text] ?? text;
-  const navigate = url => { if (url) window.location.assign(url); };
-  const credentials = model.credentials;
-  const account = model.account || model.accountConnection;
-  const metadata = model.metadata;
-  const csrf = model.csrf;
-  const returnTo = model.next;
-  const post = (action, values = {}) => submitNativeForm({ action, csrf, returnTo, values });
+// Keep each overview row a real link, with the browser's hover hint. RN Web does not forward an HTML title
+// on Pressable; the app uses accessibilityHint.
+function linkedCards(page) {
+  return { ...page, overviewCards: (page.overviewCards || []).map(card => ({
+    ...card,
+    linkProps: card.url ? {
+      href: card.url,
+      ref: node => { if (node && card.tooltip) node.setAttribute('title', card.tooltip); },
+    } : {},
+  })) };
+}
 
-  const saveCredentials = (kind, values) => post(kind === 'personal' ? credentials?.personalUrl : credentials?.saveUrl, values);
-  const clearCredentials = () => post(credentials?.clearUrl);
-  const setDefaultProvider = item => post(item?.action, { source: credentials?.slug });
-  const connectAccount = values => post(account?.connectUrl, values);
-  const disconnectAccount = instanceId => post(account?.disconnectUrl, instanceId ? { instance_id: instanceId } : {});
-  const saveProxy = url => post(metadata?.proxy?.action, { tmdb_proxy_url: url ?? '' });
-  const saveSource = ({ source, animeMode, action }) => post(action, {
-    source,
-    ...(animeMode !== undefined ? { anime_library_mode: animeMode } : {}),
-  });
-  const moveEntries = ({ action }) => post(action);
+function ProviderHost({ payload, guideCopy }) {
+  const { csrf, next: returnTo, preferencesUrl } = payload.web;
+  const { slug } = payload;
+  const actions = useMemo(() => createRemoteProvidersActions(sessionRequest(csrf)), [csrf]);
+  const [detail, setDetail] = useState(() => detailFromPayload({ ...payload, guideCopy }));
+  const { tab, urls } = detail.page;
 
-  async function fetchActivity({ page, signal }) {
-    if (!model.activityUrl) throw new Error('Activity is not available.');
-    const separator = model.activityUrl.includes('?') ? '&' : '?';
-    const response = await fetch(`${model.activityUrl}${separator}page=${page}`, {
-      signal,
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('Activity unavailable');
-    }
-    return response.json();
-  }
+  // Every write answers with the server's message, then the tab is read again, so the page never reloads.
+  const write = useCallback(action => async (...args) => {
+    const result = await action(...args);
+    actions.detail(slug, tab).then(next => setDetail(detailFromPayload(next))).catch(() => {});
+    return result;
+  }, [actions, slug, tab]);
+  const post = (action, values) => submitNativeForm({ action, csrf, returnTo, values });
+  const metadata = values => actions.metadataAction(slug, values);
 
-  const onOpenLink = url => { if (url) window.open(url, '_blank', 'noopener'); };
-  const linkPropsForUrl = url => url ? {
-    href: url,
-    hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' },
-  } : {};
-  const browserModel = {
-    ...model,
-    overviewCards: (model.overviewCards || []).map(card => ({
-      ...card,
-      linkProps: card.url ? {
-        href: card.url,
-        // RN Web does not forward an HTML title on Pressable. Keep the real
-        // browser hover hint in the web adapter; native uses accessibilityHint.
-        ref: node => {
-          if (node && card.tooltip) node.setAttribute('title', card.tooltip);
-        },
-      } : {},
-    })),
-  };
-
-  return mountRoot(host, <ProviderPageView
-    model={browserModel}
-    draft={draft}
+  return <ProviderDetailView
+    detail={{ ...detail, page: linkedCards(detail.page) }}
+    tab={tab}
     palette={palette}
-    onOpenUrl={navigate}
-    onNavigate={navigate}
-    slots={{
-      connection: ({ palette: slotPalette }) => <ProviderSettingsView
-        model={{ ...model, credentials, account, labels: model.labels }}
-        tab="connection"
-        palette={slotPalette}
-        onSave={saveCredentials}
-        onClear={clearCredentials}
-        onOpenLink={onOpenLink}
-        linkPropsForUrl={linkPropsForUrl}
-        onSetDefault={setDefaultProvider}
-        onFollowUp={navigate}
-        onConnect={connectAccount}
-        onDisconnect={disconnectAccount}
-        onCopy={copyText}
-        labels={model.credentials?.labels}
-      />,
-      activity: ({ palette: slotPalette }) => <ProviderActivityView
-        model={{ labels: model.labels, csrf, next: returnTo }}
-        palette={slotPalette}
-        onFetch={fetchActivity}
-        onCopy={copyText}
-        onConfirm={confirmAction}
-        onSubmit={submitNativeForm}
-        t={t}
-      />,
-      sync: model.send ? ({ palette: slotPalette }) => <ProviderSendView
-        send={model.send}
-        // A crashed server answers with a web page; say the standard line, not the parser error.
-        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
-          .catch(() => { throw new Error(model.send.labels.failed); })}
-        palette={slotPalette}
-      /> : null,
-      metadata: ({ palette: slotPalette }) => <ProviderMetadataView
-        model={model}
-        palette={slotPalette}
-        onLoadFieldPreferences={() => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'GET', csrf })}
-        onSaveFieldPreferences={values => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'PATCH', csrf, values })}
-        onSaveProxy={saveProxy}
-        onSaveSource={saveSource}
-        onMove={moveEntries}
-        onOpenLink={navigate}
-      />,
-    }}
-  />);
+    linkPropsForUrl={linkPropsForUrl}
+    onTab={key => window.location.assign(urls[key])}
+    onNavigate={url => { if (url) window.location.assign(url); }}
+    onOpenUrl={openUrl}
+    onCopy={copyText}
+    pickFiles={pickBrowserFiles}
+    onConnect={write(values => actions.connect(slug, values))}
+    // Sign-ins on another site and file uploads are real form posts: the server redirects, and the browser
+    // streams a large export instead of holding it in memory. The app has neither, so it uses the API.
+    onBrowserConnect={values => post(detail.connection.account?.connectUrl, values)}
+    onPostImport={(source, values) => submitNativeForm({ action: source.action, csrf, returnTo, values, encType: 'multipart/form-data' })}
+    onDisconnect={write(instanceId => actions.disconnect(slug, instanceId ? { instance_id: instanceId } : {}))}
+    onStartLink={values => actions.startLink(slug, values)}
+    onPollLink={() => actions.pollLink(slug)}
+    onCancelLink={() => actions.cancelLink(slug)}
+    onLinked={() => window.location.reload()}
+    onSaveCredentials={write((kind, values) => actions.saveCredentials(slug, kind, values))}
+    onClearCredentials={write(() => actions.clearCredentials(slug))}
+    onSetDefault={write(({ mediaType }) => metadata({ action: 'source', key: mediaType, source: slug }))}
+    onSaveForm={write((key, values) => actions.saveForm(slug, key, values, tab))}
+    onSavePreferences={values => savePreferenceValues({ url: preferencesUrl, csrf, values })}
+    onTest={write(() => actions.test(slug))}
+    onSync={write(instanceId => actions.sync(slug, instanceId))}
+    onImport={write(form => actions.importNow(slug, form))}
+    onFetchActivity={({ page }) => actions.activity(slug, page)}
+    onActivityAction={write((path, values) => actions.activityAction(path, values))}
+    onLoadCatalogs={() => actions.catalogs(slug)}
+    installCredentials={{ onLoad: actions.loadGrants, onCreate: actions.createGrant, onRevoke: actions.revokeGrant }}
+    onLoadFieldPreferences={actions.loadFieldPreferences}
+    onSaveFieldPreferences={actions.saveFieldPreferences}
+    onSaveSource={write(({ key, source, animeMode }) => metadata({ action: 'source', key, source, ...(animeMode ? { animeMode } : {}) }))}
+    onMove={write(({ key }) => metadata({ action: 'move', key }))}
+    onSaveProxy={write(proxyUrl => metadata({ action: 'proxy', proxyUrl }))}
+    onSendStep={(step, values) => actions.sendStep(slug, step, values)}
+    onTrackerStep={(step, request) => actions.trackerStep(slug, step, request)} />;
+}
+
+export function mountProvider(host, payload) {
+  // Webhook and add-on URLs carry a credential, so the page holds them as hidden inputs, outside the JSON props.
+  const guideCopy = Object.fromEntries([...document.querySelectorAll('[data-provider-copy]')]
+    .map(input => [input.dataset.providerCopy, input.value]));
+  return mountRoot(host, <ProviderHost payload={payload} guideCopy={guideCopy} />);
 }
