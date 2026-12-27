@@ -270,9 +270,11 @@ class EpisodeAddress:
                 MediaTypes.EPISODE.value,
             ):
                 raise AmbiguousEpisode
+            if item.provider_episode_id == "":
+                raise AmbiguousEpisode
             if item.provider_episode_id and item.provider_episode_id != self.native_id:
                 raise AmbiguousEpisode
-            if not item.provider_episode_id:
+            if item.provider_episode_id is None:
                 item.provider_episode_id = self.native_id
                 item.save(update_fields=["provider_episode_id"])
         return item
