@@ -15,7 +15,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import APIException
@@ -662,6 +662,7 @@ def tvdb_fallback_address(
     ids, season, episode, coordinate_source, user, resolved_series
 ):
     """Return a verified native TVDB address for an eligible request."""
+    resolved_series = resolved_series or ids.get("tmdb")
     if coordinate_source == "tvdb" and ids.get("tvdb"):
         # Explicit TVDB coordinate_source → use TVDB ID regardless of other IDs
         pass
@@ -2025,6 +2026,35 @@ class ProviderPreferenceView(drf_views.APIView):
     coordinate_source to send when both TMDB and TVDB IDs are available.
     """
 
+    @extend_schema(
+        description=(
+            "Return the user's preferred metadata provider (tvdb or tmdb) "
+            "for a TV show, based on which provider the show is tracked under. "
+            "Used by third-party clients to select the coordinate_source."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="tmdb",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=True,
+                description="TMDB series ID",
+            )
+        ],
+        responses={
+            200: {
+                "type": "object",
+                "properties": {
+                    "preferred_provider": {
+                        "type": "string",
+                        "enum": ["tmdb", "tvdb"],
+                    }
+                },
+                "required": ["preferred_provider"],
+            },
+            400: _DETAIL_SCHEMA,
+        },
+    )
     def get(self, request):
         """Return the preferred provider for a TMDB show ID."""
         tmdb_id = request.query_params.get("tmdb")

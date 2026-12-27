@@ -40,8 +40,14 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/user/metadata-preferences/", "GET"),
         ("/api/v1/user/metadata-preferences/", "PATCH"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/metadata/", "GET"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/", "GET"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/metadata/", "GET"),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/",
+            "GET",
+        ),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/metadata/",
+            "GET",
+        ),
         ("/api/v1/metadata/items/{item_id}/", "GET"),
         ("/api/v1/floppy/{kind}/{public_id}/link/", "POST"),
         ("/api/v1/floppy/{kind}/{public_id}/unlink/", "POST"),
@@ -56,20 +62,33 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/playback/progress/", "PUT"),
         ("/api/v1/playback/progress/", "DELETE"),
         ("/api/v1/playback/now-playing/", "GET"),
+        ("/api/v1/provider-preference/", "GET"),
         ("/api/v1/scrobble/", "POST"),
         ("/api/v1/sync/bootstrap/", "POST"),
         ("/api/v1/sync/snapshot/", "GET"),
         ("/api/v1/sync/changes/", "GET"),
         ("/api/v1/sync/progress-changes/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/history/", "GET"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/", "GET"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/", "DELETE"),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/",
+            "GET",
+        ),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/",
+            "DELETE",
+        ),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/rewatch/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/rewatch/", "POST"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/", "GET"),
-        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/", "POST"),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/",
+            "GET",
+        ),
+        (
+            "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/",
+            "POST",
+        ),
         ("/api/v1/statistics/refresh/", "GET"),
     }
 )
@@ -460,11 +479,9 @@ _STATIC_OPERATION_OVERRIDES = {
         "responses": {
             201: _TRACKED_MEDIA_REF,
             404: DetailErrorSerializer,
-        }
+        },
     },
-    ("/api/v1/music/songs/plays/", "POST"): {
-        "responses": {201: _TRACKED_MEDIA_REF}
-    },
+    ("/api/v1/music/songs/plays/", "POST"): {"responses": {201: _TRACKED_MEDIA_REF}},
     ("/api/v1/podcasts/episodes/plays/", "POST"): {
         "responses": {200: _TRACKED_MEDIA_REF, 201: _TRACKED_MEDIA_REF}
     },
@@ -535,6 +552,7 @@ def label_verified_schema(result, **_kwargs):
     """Make the committed artifact's deliberately limited scope machine-readable."""
     result["x-floppy-scope"] = "verified-mcp-and-grounding-subset"
     return result
+
 
 type SchemaFinding = tuple[str, str]
 
@@ -828,8 +846,7 @@ _EXPECTED_OPERATION_ID_COLLISIONS = (
         (
             ("/api/v1/media/{media_type}/{source}/{media_id}/lists/", "get"),
             (
-                "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/"
-                "lists/",
+                "/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/lists/",
                 "get",
             ),
             (
@@ -1018,8 +1035,12 @@ def assert_schema_findings(
         ("errors", EXPECTED_SCHEMA_ERRORS, frozenset(errors)),
         ("warnings", EXPECTED_SCHEMA_WARNINGS, frozenset(warnings)),
     ):
-        differences.extend(f"{label} + {finding!r}" for finding in sorted(actual - expected))
-        differences.extend(f"{label} - {finding!r}" for finding in sorted(expected - actual))
+        differences.extend(
+            f"{label} + {finding!r}" for finding in sorted(actual - expected)
+        )
+        differences.extend(
+            f"{label} - {finding!r}" for finding in sorted(expected - actual)
+        )
 
     if differences:
         details = "\n".join(differences)
