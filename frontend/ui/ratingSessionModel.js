@@ -268,9 +268,9 @@ export function nextOffset(rows, saved, query) {
   }).length;
 }
 
-// The space between the two posters, and the column of other answers that fits there from BETWEEN up.
+// The space between the two posters, and the column (other answers, the rating, confidence) that fits there from BETWEEN up.
 export const COMPARE_GAP = 28;
-export const COMPARE_MIDDLE = 200;
+export const COMPARE_MIDDLE = 280;
 const BETWEEN = 640;
 
 /** How wide each poster can be so the whole question fits on screen, and the poster of the result. */
@@ -279,5 +279,5 @@ export function comparisonSize({ width, height }) {
   const across = wide ? (width - COMPARE_MIDDLE - COMPARE_GAP * 2) / 2 : (width - 12) / 2;
   // `used` is the height of everything else on the screen.
   const fit = (used, most) => Math.round(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
-  return { width, wide, poster: fit(wide ? 470 : 490, wide ? 340 : 260), result: fit(wide ? 530 : 460, wide ? 240 : 200) };
+  return { width, wide, poster: fit(wide ? 420 : 490, wide ? 340 : 260), result: fit(wide ? 480 : 460, wide ? 240 : 200) };
 }

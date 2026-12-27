@@ -62,25 +62,25 @@ function Stars({ criterion, label, value, size, palette, renderStar, onSelect, s
 }
 
 /** One score for the whole title, on the viewer's own scale. */
-function ScoreEditor({ state, palette, text, renderStar, compact, inline }) {
+function ScoreEditor({ state, palette, text, renderStar, compact, centered }) {
   const { scale } = state;
   const shown = toDisplay(state.score, scale);
-  return <View style={inline ? styles.scoreInline : styles.scoreEditor}>
+  return <View style={[styles.scoreEditor, centered && styles.scoreCentered]}>
     <Text accessibilityLiveRegion="polite" style={[styles.score, { color: shown == null ? palette.textMuted : palette.text }]}>
       {shown == null ? text.notRated : `${scoreLabel(state.score, scale)} / ${scale.max}`}
     </Text>
-    <View style={{ width: inline ? scale.max * (compact ? 26 : 36) : undefined, maxWidth: scale.max * 42 }}>
-      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={compact ? 26 : 32} palette={palette}
+    <View style={{ width: centered ? scale.max * 26 : undefined, maxWidth: scale.max * 42 }}>
+      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={compact || centered ? 26 : 32} palette={palette}
         onSelect={value => state.change(setOverall(state.draft, fromDisplay(value, scale), scale))} />
     </View>
   </View>;
 }
 
-/** The rating being worked out, under the comparison and open to correction there. */
-function CompareTarget({ state, palette, text, renderStar, compact }) {
+/** The rating being worked out, open to correction where the comparison happens. */
+function CompareTarget({ state, palette, text, renderStar }) {
   const { scale, draft, score } = state;
   if (!scale.custom) {
-    return <ScoreEditor state={state} palette={palette} text={text} renderStar={renderStar} compact={compact} inline />;
+    return <ScoreEditor state={state} palette={palette} text={text} renderStar={renderStar} centered />;
   }
   return <View style={styles.scoreCentered}>
     <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
@@ -286,8 +286,8 @@ export function RatingSession({
       </View>
     </View>
     {comparing ? <>
-      <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size} />
-      <CompareTarget state={state} palette={palette} text={text} renderStar={renderStar} compact={!wide} />
+      <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size}
+        target={<CompareTarget state={state} palette={palette} text={text} renderStar={renderStar} />} />
       {actions}
     </> : wide ? <View style={styles.wide}>{art}<View style={[styles.wideBody, beside ? styles.wideBeside : { maxWidth: 640 }]}>{heading}{editor}</View></View>
       : <><View style={styles.narrow}>{art}<View style={styles.narrowHeading}>{heading}</View></View>{editor}</>}
@@ -316,8 +316,6 @@ const styles = StyleSheet.create({
   editor: { gap: 16, minWidth: 0 },
   scoreEditor: { gap: 12 },
   scoreCentered: { alignSelf: 'center', alignItems: 'center' },
-  // One line, so the rating stays on screen under the two posters.
-  scoreInline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 12 },
   score: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   criteria: { gap: 12 },
   criterionStars: { width: '100%', paddingBottom: 8 },
