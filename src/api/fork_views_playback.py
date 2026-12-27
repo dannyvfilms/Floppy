@@ -233,7 +233,7 @@ class EpisodeAddress:
             if self.source == "tvdb":
                 return self
             if not self.peer_address:
-                return self
+                raise AmbiguousEpisode
             season, episode, native_id = self.peer_address
             tvdb_revisions = tuple(r for r in self.revisions if r[0] == "tvdb")
             return EpisodeAddress(
@@ -485,9 +485,22 @@ def _resume_episode_address_via_tmdb(
 
 
 def _tvdb_series_matches_tmdb(series_id, tmdb_id):
-    if str(tvdb.series_tmdb_id(series_id) or "") != str(tmdb_id):
+    tvdb_tmdb = tvdb.series_tmdb_id(series_id)
+    logger.debug(
+        "_tvdb_series_matches_tmdb: series_id=%s tmdb_id=%s tvdb.series_tmdb_id=%s",
+        series_id,
+        tmdb_id,
+        tvdb_tmdb,
+    )
+    if str(tvdb_tmdb or "") != str(tmdb_id):
         return False
-    return tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
+    result = tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
+    logger.debug(
+        "_tvdb_series_matches_tmdb: series_accepts_tmdb_id=%s result=%s",
+        series_id,
+        result,
+    )
+    return result
 
 
 def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):
@@ -664,13 +677,12 @@ def tvdb_fallback_address(
 
     tvdb_id = ids["tvdb"]
     if coordinate_source == "tvdb":
-        # Explicit TVDB coordinate_source → skip TMDB series matching
         address = _native_tvdb_address(
             tvdb_id,
             season,
             episode,
             user,
-            tmdb_id=None,
+            tmdb_id=resolved_series,
         )
         if address:
             return address
@@ -680,7 +692,7 @@ def tvdb_fallback_address(
             episode,
             user,
             direct=True,
-            tmdb_id=None,
+            tmdb_id=resolved_series,
         )
 
     direct = _native_tvdb_address(
