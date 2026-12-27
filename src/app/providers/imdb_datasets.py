@@ -39,7 +39,7 @@ def download_videogame_title_index() -> dict[str, tuple[str, int | None]]:
     index: dict[str, tuple[str, int | None]] = {}
 
     with (
-        urllib.request.urlopen(TITLE_BASICS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,
+        urllib.request.urlopen(TITLE_BASICS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
         gzip.open(resp, "rt", encoding="utf-8") as f,
     ):
         reader = csv.DictReader(f, delimiter="\t")
@@ -74,7 +74,7 @@ def download_principals(tconsts: set[str]) -> dict[str, list[dict]]:
     result: dict[str, list[dict]] = {}
 
     with (
-        urllib.request.urlopen(PRINCIPALS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,
+        urllib.request.urlopen(PRINCIPALS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
         gzip.open(resp, "rt", encoding="utf-8") as f,
     ):
         reader = csv.DictReader(f, delimiter="\t")
@@ -120,7 +120,7 @@ def download_names(nconsts: set[str]) -> dict[str, str]:
     names: dict[str, str] = {}
 
     with (
-        urllib.request.urlopen(NAME_BASICS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,
+        urllib.request.urlopen(NAME_BASICS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
         gzip.open(resp, "rt", encoding="utf-8") as f,
     ):
         reader = csv.DictReader(f, delimiter="\t")
@@ -152,7 +152,7 @@ def download_ratings(tconsts: set[str]) -> dict[str, tuple[float, int]]:
     ratings: dict[str, tuple[float, int]] = {}
 
     with (
-        urllib.request.urlopen(TITLE_RATINGS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,
+        urllib.request.urlopen(TITLE_RATINGS_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
         gzip.open(resp, "rt", encoding="utf-8") as f,
     ):
         reader = csv.DictReader(f, delimiter="\t")
@@ -191,7 +191,7 @@ def download_episode_map(
     result: dict[str, dict[tuple[int, int], str | None]] = {}
 
     with (
-        urllib.request.urlopen(TITLE_EPISODE_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,
+        urllib.request.urlopen(TITLE_EPISODE_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
         gzip.open(resp, "rt", encoding="utf-8") as f,
     ):
         reader = csv.DictReader(f, delimiter="\t")
