@@ -311,8 +311,9 @@ else:
         "django.contrib.contenttypes",
         "django.contrib.sessions",
         "django.contrib.messages",
-        "django.contrib.staticfiles",
         "app",
+        # After "app", so its collectstatic command replaces this one.
+        "django.contrib.staticfiles",
         "events",
         "integrations",
         "lists",
@@ -2111,6 +2112,7 @@ CELERY_TASK_ROUTES = {
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from Vestigo (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},

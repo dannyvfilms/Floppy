@@ -292,6 +292,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("api_token", "MangaBaka API Token", "password"),),
     ),
     OnboardingSource(
+        "vestigo",
+        (GAME,),
+        "host_url",
+        "vestigo_account",
+        tags=("games",),
+        connect_url_name="vestigo_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+    ),
+    OnboardingSource(
         "hltb",
         (GAME,),
         "upload",  # CSV export, not credentials
