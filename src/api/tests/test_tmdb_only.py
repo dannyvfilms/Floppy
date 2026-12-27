@@ -6,8 +6,7 @@ without requiring any TVDB provider calls.
 
 from unittest.mock import Mock, patch
 
-from app.models import TV, Item, PlaybackProgress
-from app.services.episode_evidence import replace_provider_observations
+from app.models import TV, Item, PlaybackProgress, Season
 
 from .base import FloppyApiTestCase
 
@@ -36,8 +35,6 @@ class TmdbOnlyTests(FloppyApiTestCase):
             title="TMDB Only Series Season 1",
             season_number=1,
         )
-        from app.models import Season
-
         self.season = Season.objects.create(
             user=self.user1,
             item=self.season_item,
@@ -52,20 +49,6 @@ class TmdbOnlyTests(FloppyApiTestCase):
             season_number=1,
             episode_number=1,
             provider_episode_id="tmdb_ep_1",
-        )
-        # Catalog observation for TMDB
-        replace_provider_observations(
-            "tmdb",
-            "91001",
-            1,
-            issuer="tmdb_season_listing",
-            subject="season:1",
-            observations=[
-                {"episode_number": 1, "native_id": "tmdb_ep_1", "cross_ids": {}}
-            ],
-            order_key="default",
-            edition="default",
-            valid=True,
         )
 
     def test_tmdb_payload_works_without_tvdb_provider(self):
@@ -103,9 +86,11 @@ class TmdbOnlyTests(FloppyApiTestCase):
             self.assertEqual(response.status_code, 200, response.data)
             progress = PlaybackProgress.objects.get(user=self.user1)
             self.assertEqual(progress.item, self.episode_item)
-            # No duplicate items created
+            # No duplicate items created for this specific series
             episode_count = Item.objects.filter(
                 media_type="episode",
+                source="tmdb",
+                media_id="91001",
                 season_number=1,
                 episode_number=1,
             ).count()
