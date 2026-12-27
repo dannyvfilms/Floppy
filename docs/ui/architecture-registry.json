@@ -560,15 +560,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Expo import dialog has server-owned schedule choices; final browser comparison pending. Browser list import remains server-owned."
+          "evidence": "Browser list import uses Django forms through the Lists adapter, not MdblistConnect."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified on iOS."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Simulator (2026-12-26): inspected the MDBList connection editor with a fixture schedule, masked key field and disabled Connect before entry."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified on Android."
+          "status": "verified",
+          "evidence": "Expo Go Android emulator (2026-12-26): inspected the MDBList connection editor with a fixture schedule, masked key field and disabled Connect before entry."
         }
       }
     },
@@ -8924,7 +8924,7 @@
     },
     "frontend/ui/mountListsPage.jsx": {
       "register": "LISTS",
-      "purpose": "Wire the release Lists hub into ListsPageView: the server heading/actions, Alpine search and sort/type toolbar, htmx card grid or empty state, create/import modals and loading indicator are adopted as slots so sorting, creation and links keep their release behaviour."
+      "purpose": "Wire the release Lists hub into ListsPageView: the server heading/actions, Alpine search and sort/type toolbar, htmx card grid or empty state, create/import modals and loading indicator are adopted as slots. Guard repeat import submissions and dismissal while Django navigates."
     },
     "frontend/ui/mountListDetailPage.jsx": {
       "register": "LISTS",

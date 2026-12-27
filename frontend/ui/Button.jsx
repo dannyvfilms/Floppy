@@ -14,7 +14,7 @@ export function Button({
   size = 'sm',
   width = 'auto',
   disabled: unavailable = false,
-  busy = false,
+  busy: pending,
   pendingLabel,
   onPress,
   accessibilityLabel,
@@ -42,18 +42,21 @@ export function Button({
       ]}>{children}</Pressable>;
   }
   // Busy is a pending command, even when the caller has no other validation.
+  const busy = Boolean(pending);
   const disabled = unavailable || busy;
   const content = children ?? label;
   const colors = chip ? buttonChip(systemFillColor()) : buttonTone(tone);
   const text = typeof content === 'string' ? content : null;
-  // Pending keeps the resting label (or an explicit pending label such as
-  // "Saving…") beside a spinner instead of replacing it with an ellipsis.
-  // The accessible name stays the resting label, with busy announced through
-  // accessibilityState. Callers that need a stable layout use full-width
-  // buttons in a flex row, where the spinner slot cannot shift neighbours.
-  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : text;
+  const pendingText = typeof pendingLabel === 'string' ? pendingLabel : text;
   const large = size === 'lg';
   const { height, label: fontSize, lineHeight } = buttonSize(size);
+  const labelStyle = [styles.label, { color: colors.text, fontSize, lineHeight }];
+  const iconSize = 20;
+  const spinnerSize = icon && !iconOnly ? iconSize : large ? 16 : size === 'sm' ? 12 : 14;
+  // Let Yoga measure both labels with the current font scale. The hidden row
+  // contributes its width without adding height, a focus stop, or a spinner.
+  const reserve = pending !== undefined && text !== null && width !== 'full' && !iconOnly;
+  const hiddenIconSize = busy ? (icon ? iconSize : 0) : spinnerSize;
   // The button may look smaller than a finger needs, so its touch area grows to the platform's minimum.
   // Sideways it stops at half the usual 8 gap, so neighbours never overlap.
   const reach = Math.max(0, (TOUCH_TARGET - (iconOnly ? diameter || styles.iconOnly.height : height)) / 2);
@@ -90,12 +93,14 @@ export function Button({
       iconOnly && diameter && { width: diameter, height: diameter, borderRadius: diameter / 2 },
     ]}>
     <View style={styles.content}>
-      {busy ? <Spinner size={large ? 16 : size === 'sm' ? 12 : 14} color={colors.text} />
-        : icon ? <View style={[styles.icon, { color: colors.text, fontSize: size === 'sm' ? 14 : 16 }]}>
-          <Icon spec={icon} color={colors.text} />
-        </View> : null}
-      {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize, lineHeight }]}>{shown}</Text>}
+      {busy ? <Spinner size={spinnerSize} color={colors.text} />
+        : icon ? <Icon spec={icon} color={colors.text} size={iconSize} /> : null}
+      {text === null ? content : <Text style={labelStyle}>{busy ? pendingText : text}</Text>}
     </View>
+    {reserve ? <View aria-hidden style={[styles.content, styles.sizing]}>
+      {hiddenIconSize ? <View style={{ width: hiddenIconSize }} /> : null}
+      <Text style={labelStyle}>{busy ? text : pendingText}</Text>
+    </View> : null}
   </Pressable>;
 }
 
@@ -106,6 +111,6 @@ const styles = StyleSheet.create({
   button: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   iconOnly: { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  icon: { alignItems: 'center', justifyContent: 'center' },
-  label: { fontWeight: '600', textAlign: 'center' },
+  sizing: { height: 0, overflow: 'hidden', opacity: 0 },
+  label: { flexShrink: 1, fontWeight: '600', textAlign: 'center' },
 });

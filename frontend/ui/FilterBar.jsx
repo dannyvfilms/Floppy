@@ -1,3 +1,4 @@
+import { Chip } from '../settings/Chip';
 import { Dialog } from './controls/Dialog';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import React, { useEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
@@ -7,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -136,6 +136,10 @@ function isRangeActive(value) {
 
 function sectionValue(filters, section) {
   return (filters.fields || {})[section.key];
+}
+
+function hasOptionSearch(section) {
+  return section.searchable && (section.options || []).length > 8;
 }
 
 function sectionClearValue(section) {
@@ -503,7 +507,7 @@ export function FilterBar({
         label={item.label} checked={mode === item.value} palette={menuPalette}
         onPress={() => emit({ type: 'fieldMode', key: section.key, value: item.value })} />)}
       {section.modes?.length ? <DropdownSeparator palette={menuPalette} /> : null}
-      {section.searchable && all.length > 8 ? <DropdownField label={copy.searchOptions} value={panelSearch}
+      {hasOptionSearch(section) ? <DropdownField label={copy.searchOptions} value={panelSearch}
         onChangeText={setPanelSearch} placeholder={copy.searchOptions} palette={menuPalette} /> : null}
       {isMulti ? <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.all} checked={selectedValues.length === 0}
         palette={menuPalette} onPress={clear} /> : !hasClearOption && !section.required ? <DropdownItem accessibilityRole="radio" selectionGutter
@@ -563,8 +567,8 @@ export function FilterBar({
         onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
     ];
   };
-  // A system menu cannot hold a search field, so typed sections open the sheet.
-  const sectionItem = (section, label = section.label) => (section.type === 'text' || section.lookup
+  // The iOS system menu cannot host text entry. Long searchable lists, lookup and typed rules use its sheet.
+  const sectionItem = (section, label = section.label) => (section.type === 'text' || section.lookup || hasOptionSearch(section)
     ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
     : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
   const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
@@ -947,7 +951,6 @@ export function FilterBar({
           copy={copy}
           styles={styles}
           palette={menuPalette}
-          placeholderColor={colors.textMuted}
           onSelect={(option) => {
             emit({ type: activeSection.type === 'multi' ? 'toggleField' : 'field', key: activeSection.key, value: option.value });
             if (activeSection.type !== 'multi') closeSheet();
@@ -963,7 +966,7 @@ export function FilterBar({
           draft={rangeDraft}
           copy={copy}
           styles={styles}
-          placeholderColor={colors.textMuted}
+          palette={menuPalette}
           onChange={updateDraft}
           onApply={() => applyRange(activeRange)}
           onClear={() => clearRange(activeRange)} /> : null}
@@ -990,7 +993,7 @@ function LookupRows({ section, chosen, mode, copy, palette, onLookup, emit }) {
   const picked = value => chosen.some(item => String(item) === String(value));
   const selected = (section.options || []).filter(option => picked(option.value));
   const searching = text.length >= MIN_LOOKUP_LENGTH;
-  const matches = searching ? found.options.filter(option => !picked(option.value)) : [];
+  const matches = searching && found.query === text ? found.options.filter(option => !picked(option.value)) : [];
   const row = option => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
     label={option.label} description={option.detail} checked={picked(option.value)} numberOfLines={1} palette={palette}
     onPress={() => { emit({ type: 'toggleField', key: section.key, value: option.value, option }); setQuery(''); }} />;
@@ -1102,7 +1105,7 @@ function FiltersSheet({ filters, options, copy, styles, palette, sections, onTog
   </View>;
 }
 
-function SectionSheet({ section, value, mode, copy, styles, palette, placeholderColor, onSelect, onClear, onMode }) {
+function SectionSheet({ section, value, mode, copy, styles, palette, onSelect, onClear, onMode }) {
   const [search, setSearch] = useState('');
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
@@ -1112,24 +1115,12 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
     {section.modes?.length ? <View style={styles.segments}>
-      {section.modes.map((item) => <Pressable
-        key={item.value}
-        accessibilityRole="button"
-        accessibilityLabel={item.label}
-        accessibilityState={{ selected: mode === item.value }}
-        onPress={() => onMode(item.value)}
-        style={({ pressed }) => [styles.segment, mode === item.value && styles.segmentSelected, pressed && styles.pressed]}>
-        <Text style={[styles.segmentText, mode === item.value && styles.segmentTextSelected]}>{item.label}</Text>
-      </Pressable>)}
+      {section.modes.map((item) => <Chip key={item.value} filter
+        label={item.label} pressed={mode === item.value} onPress={() => onMode(item.value)} palette={palette} />)}
     </View> : null}
 
-    {section.searchable && options.length > 8 ? <TextInput
-      accessibilityLabel={copy.searchOptions}
-      value={search}
-      onChangeText={setSearch}
-      placeholder={copy.searchOptions}
-      placeholderTextColor={placeholderColor}
-      style={styles.input} /> : null}
+    {hasOptionSearch(section) ? <DropdownField inSheet accessibilityLabel={copy.searchOptions}
+      value={search} onChangeText={setSearch} placeholder={copy.searchOptions} palette={palette} /> : null}
 
     {isMulti ? <OptionRow
       label={copy.all}
@@ -1147,11 +1138,11 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
       const selected = isMulti
         ? selectedValues.some((item) => String(item) === String(option.value))
         : String(value) === String(option.value);
-      return <OptionRow
+      return <DropdownItem selectionGutter
         key={option.value}
         label={option.label}
-        role={isMulti ? 'checkbox' : 'radio'}
-        selected={selected}
+        accessibilityRole={isMulti ? 'checkbox' : 'radio'}
+        checked={selected}
         disabled={option.disabled}
         onPress={() => onSelect(option)}
         palette={palette} />;
@@ -1201,22 +1192,10 @@ function SortSheet({ filters, options, copy, styles, palette, sortDefault, saved
       palette={palette} />)}
     <Section title={copy.direction} styles={styles}>
       <View style={styles.segments}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Sort ${copy.ascending}`}
-          accessibilityState={{ selected: filters.direction === 'asc' }}
-          onPress={() => onDirection('asc')}
-          style={({ pressed }) => [styles.segment, filters.direction === 'asc' && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, filters.direction === 'asc' && styles.segmentTextSelected]}>A–Z</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Sort ${copy.descending}`}
-          accessibilityState={{ selected: filters.direction !== 'asc' }}
-          onPress={() => onDirection('desc')}
-          style={({ pressed }) => [styles.segment, filters.direction !== 'asc' && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, filters.direction !== 'asc' && styles.segmentTextSelected]}>Z–A</Text>
-        </Pressable>
+        <Chip filter label="A–Z" accessibilityLabel={`Sort ${copy.ascending}`}
+          pressed={filters.direction === 'asc'} onPress={() => onDirection('asc')} palette={palette} />
+        <Chip filter label="Z–A" accessibilityLabel={`Sort ${copy.descending}`}
+          pressed={filters.direction !== 'asc'} onPress={() => onDirection('desc')} palette={palette} />
       </View>
     </Section>
     {sortDefault ? <Section title={copy.saveAsDefault} styles={styles}>
@@ -1254,54 +1233,24 @@ function ViewSheet({ filters, options, copy, styles, palette, savedViews, onChoo
   </View>;
 }
 
-function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, onApply, onClear }) {
+function RangeSheet({ range, draft, copy, styles, palette, onChange, onApply, onClear }) {
   return <View style={styles.sheetStack}>
     {range.relative ? <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{copy.within}</Text>
-      <TextInput
-        accessibilityLabel={`${range.label} ${copy.within}`}
-        value={String(draft.within || '')}
-        onChangeText={(value) => onChange('within', value)}
-        keyboardType="number-pad"
-        placeholder="7"
-        placeholderTextColor={placeholderColor}
-        style={styles.input} />
+      <DropdownField inSheet label={copy.within} accessibilityLabel={`${range.label} ${copy.within}`}
+        value={String(draft.within ?? '')} onChangeText={(value) => onChange('within', value)}
+        keyboardType="number-pad" placeholder="7" palette={palette} />
       <View style={styles.segments}>
-        {(range.units || []).map((unit) => <Pressable
-          key={unit.value}
-          accessibilityRole="button"
-          accessibilityLabel={unit.label}
-          accessibilityState={{ selected: draft.unit === unit.value }}
-          onPress={() => onChange('unit', unit.value)}
-          style={({ pressed }) => [styles.segment, draft.unit === unit.value && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, draft.unit === unit.value && styles.segmentTextSelected]}>{unit.label}</Text>
-        </Pressable>)}
+        {(range.units || []).map((unit) => <Chip key={unit.value} filter
+          label={unit.label} pressed={draft.unit === unit.value} onPress={() => onChange('unit', unit.value)} palette={palette} />)}
       </View>
     </View> : null}
 
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{copy.from}</Text>
-      <TextInput
-        accessibilityLabel={`${range.label} ${copy.from}`}
-        value={String(draft.from || '')}
-        onChangeText={(value) => onChange('from', value)}
-        inputMode={range.type === 'number' ? 'decimal' : 'text'}
-        placeholder={range.placeholder || ''}
-        placeholderTextColor={placeholderColor}
-        style={styles.input} />
-    </View>
-
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{copy.to}</Text>
-      <TextInput
-        accessibilityLabel={`${range.label} ${copy.to}`}
-        value={String(draft.to || '')}
-        onChangeText={(value) => onChange('to', value)}
-        inputMode={range.type === 'number' ? 'decimal' : 'text'}
-        placeholder={range.placeholder || ''}
-        placeholderTextColor={placeholderColor}
-        style={styles.input} />
-    </View>
+    <DropdownField inSheet label={copy.from} accessibilityLabel={`${range.label} ${copy.from}`}
+      value={String(draft.from ?? '')} onChangeText={(value) => onChange('from', value)}
+      inputMode={range.type === 'number' ? 'decimal' : 'text'} placeholder={range.placeholder || ''} palette={palette} />
+    <DropdownField inSheet label={copy.to} accessibilityLabel={`${range.label} ${copy.to}`}
+      value={String(draft.to ?? '')} onChangeText={(value) => onChange('to', value)}
+      inputMode={range.type === 'number' ? 'decimal' : 'text'} placeholder={range.placeholder || ''} palette={palette} />
 
     <View style={styles.rangeActions}>
       <Pressable
@@ -1432,22 +1381,7 @@ function createStyles(colors, compact, tiny = false) {
     clearAll: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
     clearAllText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
     segments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    segment: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.surfaceStrong },
-    segmentSelected: { backgroundColor: colors.accentStrong },
-    segmentText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-    segmentTextSelected: { color: colors.accentText },
     field: { gap: 6 },
-    fieldLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
-    input: {
-      minHeight: 44,
-      paddingHorizontal: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.background,
-      color: colors.text,
-      fontSize: 14,
-    },
     rangeActions: { flexDirection: 'row', gap: 8 },
     apply: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.accentStrong },
     applyText: { color: colors.accentText, fontSize: 14, fontWeight: '700' },
