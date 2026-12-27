@@ -104,8 +104,9 @@ function markActive(model, activeHref) {
     secondary: (model.secondary || []).map(mark),
     bottom: model.bottom ? {
       ...model.bottom,
-      appearance: mark(model.bottom.appearance),
-      settings: mark(model.bottom.settings),
+      // The drawer renders one Settings row, even on prefixed servers.
+      appearance: { ...model.bottom.appearance, active: activeHref === '/settings/appearance' },
+      settings: { ...model.bottom.settings, active: activeHref.startsWith('/settings/') },
     } : model.bottom,
   };
 }
