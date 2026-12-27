@@ -2209,8 +2209,8 @@ right column, as the server-rendered headings did.
 
 ## Mobile navigation window
 
-Android `ShellSlot.jsx` mounts `Shell.jsx` → `MobileNav` → `Modal.jsx`.
-The native modal reserves the status bar. Web `mountShell.jsx` uses the same
-drawer through `Modal.web.jsx`, which has no Android window flags. iOS
+Android `ShellSlot.jsx` mounts `Shell.jsx` → `MobileNav` → `NavigationModal`
+in `Modal.jsx`. The native modal reserves the status bar. Web `mountShell.jsx`
+uses the same drawer through `Modal.web.jsx`, which has no Android window flags. iOS
 `ShellSlot.jsx` uses `NativeShell.ios.jsx` for its navigation rail and drawer.
 The shared drawer remains React-owned with the existing web fallback.

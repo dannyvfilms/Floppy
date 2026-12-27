@@ -22,7 +22,8 @@ test('mobile navigation leaves the Android status bar outside its modal window',
     const modal = MobileNav({ open: true, onClose: close });
     assert.equal(modal.props.visible, true);
     assert.equal(modal.props.onRequestClose, close);
-    assert.notEqual(modal.props.statusBarTranslucent, true);
+    const nativeHost = modal.type(modal.props);
+    assert.equal(nativeHost.props.statusBarTranslucent, false);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

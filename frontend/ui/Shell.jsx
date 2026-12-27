@@ -1,4 +1,4 @@
-import { Modal } from './Modal';
+import { NavigationModal } from './Modal';
 import React from 'react';
 import {
   Image,
@@ -154,8 +154,7 @@ export function MobileNav({
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
   const labels = { ...defaultLabels, ...labelOverrides };
-  // Android's modal window reserves the status bar when translucency is disabled.
-  return <Modal visible={open} transparent animationType="fade"
+  return <NavigationModal visible={open} transparent animationType="fade"
     onRequestClose={onClose}>
     <View style={styles.modalRoot}>
       <Pressable accessibilityRole="button" accessibilityLabel={labels.closeMenu}
@@ -183,7 +182,7 @@ export function MobileNav({
         </View>
       </View> : null}
     </View>
-  </Modal>;
+  </NavigationModal>;
 }
 
 export function Shell({ open = false, onToggleMenu, onCloseMenu, links, onNavigate, children, ...topBarProps }) {
