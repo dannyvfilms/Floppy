@@ -506,8 +506,10 @@ def _scrobble_episode_address(data, user):
             continue
         try:
             found = app.providers.tmdb.find(ids[key], f"{key}_id")
-        except ProviderAPIError:
-            continue
+        except ProviderAPIError as exc:
+            if exc.status_code == HTTP.NOT_FOUND:
+                continue
+            raise
         episodes = found.get("tv_episode_results") or []
         shows = found.get("tv_results") or []
         series_coordinate = (
