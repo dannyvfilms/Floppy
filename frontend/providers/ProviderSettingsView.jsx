@@ -4,7 +4,7 @@ import { AccountSettings } from './AccountSettings';
 import { ConnectionSettings } from './ConnectionSettings';
 import { SetupGuide } from '../ui/SetupGuide';
 import { Chip } from '../settings/Chip';
-import { Dialog } from '../ui/controls/Dialog';
+import { RatingSheet } from '../ui/RatingSheet';
 
 const defaultPalette = {
   text: '#fafafa',
@@ -240,6 +240,7 @@ export function ProviderSettingsView({
   onDisconnect,
   onCopy,
   accountContent,
+  renderSheet,
   palette = {},
 }) {
   const [setupHint, setSetupHint] = useState(null);
@@ -276,7 +277,7 @@ export function ProviderSettingsView({
         : undefined;
       // One heading per group: the group names itself, so no section title sits over it (C-HEADING).
       rendered.push(<React.Fragment key="credentials">
-        <ConnectionSettings model={{ ...card, getKeyLabel: keyLabel, getKeyUrl: credentials.getKeyUrl }}
+        <ConnectionSettings renderSheet={renderSheet} model={{ ...card, getKeyLabel: keyLabel, getKeyUrl: credentials.getKeyUrl }}
           showKeyLink={Boolean(credentials.setupHint || credentials.getKeyUrl)}
           keyLink={credentials.setupHint ? { onPress: () => setSetupHint(credentials) }
             : { onPress: keyAction, linkProps: linkPropsForUrl?.(credentials.getKeyUrl) || {} }}
@@ -302,11 +303,11 @@ export function ProviderSettingsView({
   if (!rendered.length) return null;
   return <View testID="provider-settings" style={styles.stack}>
     {rendered}
-    {setupHint ? <Dialog open title={translated(combinedLabels(setupHint, pageLabels), 'Get a key')}
-      closeLabel={translated(combinedLabels(setupHint, pageLabels), 'Close')} palette={palette}
+    {setupHint ? <RatingSheet renderSheet={renderSheet} open fitContent title={translated(combinedLabels(setupHint, pageLabels), 'Get a key')}
+      closeLabel={translated(combinedLabels(setupHint, pageLabels), 'Close')} palette={colors}
       onClose={() => setSetupHint(null)}>
       <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{setupHint.setupHint}</Text>
-    </Dialog> : null}
+    </RatingSheet> : null}
   </View>;
 }
 

@@ -320,6 +320,7 @@ export function ProviderDetailView({
   onImport,
   onFetchActivity,
   onActivityAction,
+  renderSheet,
   onLoadCatalogs,
   installCredentials,
   onSaveSource,
@@ -383,7 +384,7 @@ export function ProviderDetailView({
   const bodies = {
     connection: () => <>
       {slug === 'koreader' ? null : forms}
-      <ProviderSettingsView model={settingsModel} accountContent={accountContent}
+      <ProviderSettingsView renderSheet={renderSheet} model={settingsModel} accountContent={accountContent}
         tab="connection" palette={palette} linkPropsForUrl={linkPropsForUrl}
         onSave={onSaveCredentials} onClear={onClearCredentials} onSetDefault={onSetDefault}
         onConnect={browserConnect || onConnect} onDisconnect={onDisconnect}
@@ -406,7 +407,7 @@ export function ProviderDetailView({
       {guides}
       {detail.importPreferences && onSavePreferences && !detail.fileImports?.some(upload => upload.preferences) ? <ImportPreferencesCard
         model={importPreferencesModel(detail.importPreferences)} onValuesChange={setPreferences} onSave={onSavePreferences} palette={palette} /> : null}
-      {detail.accountImport ? <ProviderImportPanel model={detail.accountImport} onSync={onSync}
+      {detail.accountImport ? <ProviderImportPanel model={detail.accountImport} preferences={preferences} onSync={onSync}
         onOpenConnection={openTab('connection')} t={t} palette={palette} /> : null}
       {detail.accountImport?.connect ? null : forms}
       {detail.fileImport ? importCard(detail.fileImport) : null}
@@ -424,7 +425,7 @@ export function ProviderDetailView({
     activity: () => <>
       <StatusGroups groups={detail.statusGroups || []} onAction={onActivityAction} onOpenUrl={onOpenUrl} palette={palette} />
       {detail.trackerSync?.reportOnly ? tracker : forms}
-      {onFetchActivity ? <ProviderActivityView model={{ labels: page.labels }} t={t} palette={palette}
+      {onFetchActivity ? <ProviderActivityView model={{ labels: page.labels }} t={t} palette={palette} renderSheet={renderSheet}
         onFetch={onFetchActivity} onAction={({ action, values }) => onActivityAction(action, values)} onCopy={onCopy} /> : null}
     </>,
     sync: () => detail.trackerSync ? tracker : page.connectFirst ? <>

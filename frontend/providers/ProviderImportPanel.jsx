@@ -9,7 +9,7 @@ import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
  * several servers lists each with its own Sync; one that is not connected yet only links to Connection.
  * Presentation only: `onSync(instanceId)` returns a promise, so a failure shows here with the button still usable.
  */
-export function ProviderImportPanel({ model, onSync, onOpenConnection, t = text => text, palette = {} }) {
+export function ProviderImportPanel({ model, preferences, onSync, onOpenConnection, t = text => text, palette = {} }) {
   const [pending, setPending] = useState(null);
   const [status, setStatus] = useState({ message: '', ok: true });
 
@@ -18,7 +18,7 @@ export function ProviderImportPanel({ model, onSync, onOpenConnection, t = text 
     setPending(id ?? 'all');
     setStatus({ message: '', ok: true });
     try {
-      const result = await onSync?.(id);
+      const result = await onSync?.(id, preferences);
       setStatus({ message: result?.messages?.at(-1) || t('Import queued. Progress appears under Activity.'), ok: true });
     } catch (reason) {
       setStatus({ message: reason?.message || t('Could not start the import.'), ok: false });
@@ -28,6 +28,8 @@ export function ProviderImportPanel({ model, onSync, onOpenConnection, t = text 
   }
 
   const title = t('Import options');
+  const syncLabel = model.scheduleLabels && preferences?.frequency
+    ? model.scheduleLabels[preferences.frequency === 'once' ? 'once' : 'recurring'] : model.syncLabel;
   if (model.connect) return <View testID="provider-import-panel" style={styles.stack}>
     <RowGroup title={title} palette={palette}>
       <GroupedRow label={model.connect.text} palette={palette} />
@@ -41,15 +43,15 @@ export function ProviderImportPanel({ model, onSync, onOpenConnection, t = text 
     <RowGroup title={title} intro={model.description} note={notes.join(' ') || null} palette={palette}>
       {facts.map(row => <GroupedRow key={row.label} label={row.label} value={row.value} palette={palette} />)}
       {(model.instances || []).map(row => <GroupedRow key={row.id} multiline label={row.name} detail={row.error || row.url} palette={palette}
-        accessory={<Button label={model.syncLabel} tone="surface" size="sm" width="auto" busy={pending === row.id}
-          disabled={pending !== null || !row.connected} accessibilityLabel={`${model.syncLabel}: ${row.name}`}
+        accessory={<Button label={syncLabel} tone="surface" size="sm" width="auto" busy={pending === row.id}
+          disabled={pending !== null || !row.connected} accessibilityLabel={`${syncLabel}: ${row.name}`}
           onPress={() => sync(row.id)} />}>
         {row.connected ? null : <Chip label={t('Not connected')} palette={palette} />}
       </GroupedRow>)}
       {!facts.length && !model.instances?.length ? <GroupedRow label={t('Connected')} palette={palette} /> : null}
     </RowGroup>
     {model.error ? <GroupNote tone="danger" palette={palette}>{model.error}</GroupNote> : null}
-    {model.syncLabel && !model.instances?.length ? <Button label={model.syncLabel} width="full" size="base"
+    {model.syncLabel && !model.instances?.length ? <Button label={syncLabel} width="full" size="base"
       busy={pending !== null} disabled={pending !== null} onPress={() => sync()} /> : null}
     {status.message ? <GroupNote tone={status.ok ? 'success' : 'danger'} palette={palette}>{status.message}</GroupNote> : null}
   </View>;

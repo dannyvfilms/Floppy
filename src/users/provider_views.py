@@ -231,6 +231,18 @@ def _flag(value):
     return value() if callable(value) else value
 
 
+def _playtime_fields(account):
+    """Ask what to do with already-played games before PlayStation first syncs."""
+    keep = account is None or account.import_existing_playtime
+    return [{
+        "name": "existing_playtime", "type": "select", "label": _("Playtime"), "required": True,
+        "value": "import" if keep else "new_only",
+        "options": [{"value": "import", "label": _("Import backlog and new plays")},
+                    {"value": "new_only", "label": _("New plays only")}],
+        "help": _("Backlog adds one entry per untracked game, from its first to last played date."),
+    }]
+
+
 @require_GET
 def provider_detail(request, slug):
     """Render one provider with only its supported capability tabs."""
@@ -312,8 +324,9 @@ def provider_detail(request, slug):
             request, connected=bool(account and _flag(account.is_connected)), saved=bool(account),
             attention=bool(account and getattr(account, "connection_broken", False)),
             fields=[{"name": row[0], "label": _(row[1]), "type": row[2], "placeholder": _(row[3]) if row[3] else "", "required": row[4],
-                     **({"options": [{"value": value, "label": _(text)} for value, text in row[5:][0]], "value": "15"} if row[5:] else {})}
-                    for row in rows],
+                     **({"options": [{"value": value, "label": _(text)} for value, text in row[5:][0]],
+                         "value": "15" if row[0] == "sync_interval_minutes" else row[5][0][0]} if row[5:] else {})}
+                    for row in rows] + (_playtime_fields(account) if slug == "psn" else []),
             summary={"url": getattr(account, "base_url", "") or getattr(account, "server_url", ""),
                      "lastSync": user_datetime_format(account.last_sync_at, request.user) if getattr(account, "last_sync_at", None) else "",
                      "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,

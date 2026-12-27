@@ -480,7 +480,14 @@ class ProviderConnectView(drf_views.APIView):
         denied = _demo_blocked(request, f"{slug}_connect")
         if denied:
             return denied
-        return _call(request, view, post=_json_body(request))
+        # Connecting can start the first import, so it follows the saved schedule.
+        post = {
+            "mode": request.user.import_mode,
+            "frequency": request.user.import_frequency,
+            "time": str(request.user.import_time)[:5],
+            **_json_body(request),
+        }
+        return _call(request, view, post=post)
 
 
 # /api/v1/providers/<slug>/metadata/
@@ -649,7 +656,7 @@ class ProviderSyncView(drf_views.APIView):
         # The web form posts the saved import preferences along with the click.
         post = {
             "mode": request.user.import_mode,
-            "frequency": "once",
+            "frequency": request.user.import_frequency,
             "time": str(request.user.import_time)[:5],
             **_json_body(request),
         }

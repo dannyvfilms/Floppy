@@ -4,7 +4,7 @@ import { actionIcons } from '../ui/actionIcons';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { Dialog } from '../ui/controls/Dialog';
+import { RatingSheet } from '../ui/RatingSheet';
 import { SelectField } from '../ui/SelectField';
 import { IconButton } from '../ui/IconButton';
 import { GroupBody, GroupNote, GroupedRow, ManagementRow, RowGroup } from '../ui/GroupedRows';
@@ -96,7 +96,7 @@ function progressPercent(current, total) {
 
 const DAY_FREQUENCIES = new Set(['daily', '2days', 'weekly']);
 
-function ScheduleEditDialog({ schedule, frequencies, copy, colors, onAction, onClose, onSaved }) {
+function ScheduleEditDialog({ schedule, frequencies, copy, colors, onAction, onClose, onSaved, renderSheet }) {
   const [frequency, setFrequency] = useState(schedule.edit?.frequency || '');
   const [time, setTime] = useState(schedule.edit?.time || '00:00');
   const [busy, setBusy] = useState(false);
@@ -114,8 +114,9 @@ function ScheduleEditDialog({ schedule, frequencies, copy, colors, onAction, onC
     } catch (reason) { setError(reason?.message || copy.actionFailed); }
     finally { setBusy(false); }
   }
-  return <Dialog open title={copy.editScheduleTitle} onClose={onClose} palette={colors}
-    closeLabel={copy.close}>
+  return <RatingSheet renderSheet={renderSheet} open title={copy.editScheduleTitle} onClose={onClose} palette={colors}
+    closeLabel={copy.close} cancelLabel={copy.close} primaryLabel={copy.saveSchedule} primaryBusy={busy}
+    primaryDisabled={!frequency} onPrimary={save}>
     <View style={styles.stack}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{schedule.sourceLabel || schedule.source}</Text>
       <SelectField label={copy.frequency} name="frequency" value={frequency}
@@ -123,12 +124,8 @@ function ScheduleEditDialog({ schedule, frequencies, copy, colors, onAction, onC
       {DAY_FREQUENCIES.has(frequency) ? <TextField label={copy.importTime} name="time" value={time}
         onChangeText={setTime} type="time" palette={colors} /> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error}</Text> : null}
-      <View style={styles.actions}>
-        <Button label={copy.saveSchedule} busy={busy} disabled={busy || !frequency} onPress={save} size="base" />
-        <Button label={copy.close} tone="surface" disabled={busy} onPress={onClose} size="base" />
-      </View>
     </View>
-  </Dialog>;
+  </RatingSheet>;
 }
 
 /**
@@ -139,7 +136,7 @@ function ScheduleEditDialog({ schedule, frequencies, copy, colors, onAction, onC
  * onAction({ action, values }) runs one of the actions those rows carry; onCopy(text) copies an error.
  * `showSources` names the provider in each row, for the page that lists every provider.
  */
-export function ProviderActivityView({
+export function ProviderActivityView({ renderSheet,
   model = {},
   t,
   labels,
@@ -335,22 +332,21 @@ export function ProviderActivityView({
 
     {editingSchedule ? <ScheduleEditDialog schedule={editingSchedule}
       frequencies={data?.scheduleFrequencies || []} copy={copy} colors={colors} onAction={onAction}
-      onClose={() => setEditingSchedule(null)} onSaved={reload} /> : null}
+      onClose={() => setEditingSchedule(null)} onSaved={reload} renderSheet={renderSheet} /> : null}
 
     <ConfirmDialog visible={Boolean(pending)} title={pending?.title || copy.confirm} message={pending?.message}
       confirmLabel={pending?.title} cancelLabel={copy.keep} busy={acting} error={actionError} palette={colors}
       onCancel={() => setPending(null)} onConfirm={act} />
 
-    <Dialog open={Boolean(detail)} title={detail?.statusLabel || copy.detailsTitle}
-      closeLabel={copy.close} onClose={() => setDetail(null)} palette={colors}
-      actions={detail ? [
-        <Button key="copy" label={copied === detail.id ? copy.copied : copy.copy} tone="surface"
-          onPress={() => copyDetails(detail)} size="base" />,
-        <Button key="close" label={copy.close} onPress={() => setDetail(null)} size="base" />,
-      ] : null}>
-      {detail?.errors ? <Text selectable style={[styles.copy, { color: colors.textSecondary }]}>{detail.errors}</Text> : null}
-      {copied === 'error' ? <GroupNote tone="danger" palette={colors}>{copy.copyError}</GroupNote> : null}
-    </Dialog>
+    {detail ? <RatingSheet renderSheet={renderSheet} open fitContent title={detail.statusLabel || copy.detailsTitle}
+      closeLabel={copy.close} onClose={() => setDetail(null)} palette={colors}>
+      <View style={styles.stack}>
+        {detail.errors ? <Text selectable style={[styles.copy, { color: colors.textSecondary }]}>{detail.errors}</Text> : null}
+        {copied === 'error' ? <GroupNote tone="danger" palette={colors}>{copy.copyError}</GroupNote> : null}
+        <Button label={copied === detail.id ? copy.copied : copy.copy} tone="surface" size="base"
+          onPress={() => copyDetails(detail)} />
+      </View>
+    </RatingSheet> : null}
   </View>;
 }
 

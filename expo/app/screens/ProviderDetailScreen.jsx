@@ -8,6 +8,7 @@ import { resolveServerUrl } from '../data/detailTransportCore';
 import { copyText, pickImportFile } from '../data/fileFlows';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import { SettingsSurface } from './SettingsScreen';
@@ -71,6 +72,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       installCredentials={{ onLoad: transport.loadGrants, onCreate: transport.createGrant, onRevoke: transport.revokeGrant,
         sessionRequired: Boolean(detail.settingsModel.guidesSessionRequired) }}
       onTab={setTab}
+      renderSheet={renderBrowseSheet}
       onReview={() => navigate?.('NetflixReview')}
       onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
       onCopy={text => copyText(text)}
@@ -96,7 +98,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}
       onTest={write(() => transport.test(slug))}
-      onSync={write(instanceId => transport.sync(slug, instanceId))}
+      onSync={write((instanceId, preferences) => transport.sync(slug, instanceId, preferences))}
       onSetDefault={write(({ mediaType }) => transport.metadataAction(slug, { action: 'source', key: mediaType, source: slug }))}
       onFetchActivity={({ page }) => transport.activity(slug, page)}
       onActivityAction={write((path, values) => transport.activityAction(path, values))}
