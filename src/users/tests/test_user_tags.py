@@ -4,8 +4,21 @@ from unittest.mock import MagicMock
 from django.test import TestCase, override_settings
 from django.utils import translation
 
-from users.models import DateFormatChoices
+from users.models import DateFormatChoices, TimeFormatChoices
 from users.templatetags import user_tags
+
+
+class PickerClockTests(TestCase):
+    def test_explicit_clock_overrides_local_default(self):
+        user = MagicMock()
+        for language, default in (("en", True), ("es", False)):
+            with self.subTest(language=language), translation.override(language):
+                user.time_format = TimeFormatChoices.SYSTEM_DEFAULT
+                self.assertEqual(user_tags.user_uses_12_hour_format(user), default)
+                user.time_format = TimeFormatChoices.HH_MM_AMPM
+                self.assertTrue(user_tags.user_uses_12_hour_format(user))
+                user.time_format = TimeFormatChoices.HH_MM_SS
+                self.assertFalse(user_tags.user_uses_12_hour_format(user))
 
 
 class UserDateFormatOverflowTests(TestCase):

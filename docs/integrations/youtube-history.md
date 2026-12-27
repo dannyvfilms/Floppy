@@ -332,3 +332,6 @@ sync has seen it. A video left with no plays goes too, unless it has a rating or
 a note. No deletion marker is left, so a later real watch is recorded, and the
 watch time of the affected dates is estimated again. The import result says how
 many were removed.
+
+Only the English label is recognised. German exports can be imported, but the
+German label is not known yet, so ads in them may be imported as watches.

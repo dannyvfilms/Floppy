@@ -111,11 +111,13 @@ export function DropdownSeparator({ palette }) {
 }
 
 // A labelled text field inside a menu level (a search box, a range's From and To).
-export function DropdownField({ label, palette, ...input }) {
-  return <View style={styles.field}>
-    {label ? <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{label}</Text> : null}
+export function DropdownField({ label, palette, inSheet = false, ...input }) {
+  return <View style={inSheet ? styles.sheetField : styles.field}>
+    {label ? <Text style={[styles.fieldLabel, inSheet && styles.sheetFieldLabel, { color: palette.textMuted }]}>{label}</Text> : null}
     <TextInput accessibilityLabel={input.accessibilityLabel || label} placeholderTextColor={palette.textMuted}
-      {...input} style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.background || palette.surfaceStrong }]} />
+      {...input} style={[styles.input, inSheet && styles.sheetInput, {
+        color: palette.text, borderColor: palette.border, backgroundColor: palette.background || palette.surfaceStrong,
+      }]} />
   </View>;
 }
 
@@ -128,7 +130,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: DROPDOWN.itemPaddingVertical },
   itemBody: { flex: 1, minWidth: 0, gap: 2 },
   itemText: { flexShrink: 1, fontSize: DROPDOWN.fontSize },
-  itemDetail: { marginLeft: 'auto', fontSize: 12 },
+  itemDetail: { marginLeft: 'auto', maxWidth: '50%', flexShrink: 1, fontSize: 12 },
   itemSubtitle: { fontSize: 12 },
   chevron: { fontSize: 16, lineHeight: 18, width: DROPDOWN.chevronSlot, textAlign: 'right' },
   chevronTrailing: { marginLeft: 'auto' },
@@ -138,6 +140,9 @@ const styles = StyleSheet.create({
   field: { gap: 4, paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: 4 },
   fieldLabel: { fontSize: 12 },
   input: { minHeight: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, fontSize: DROPDOWN.fontSize },
+  sheetField: { gap: 6 },
+  sheetFieldLabel: { fontWeight: '600' },
+  sheetInput: { minHeight: 44, borderRadius: 8 },
   back: { fontSize: 18, lineHeight: 18, width: 16, textAlign: 'center' },
   separator: { height: 1, opacity: 0.4, marginVertical: 4 },
   heading: { fontSize: 12, paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: 8 },

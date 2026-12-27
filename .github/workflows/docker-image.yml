@@ -817,27 +817,105 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          BUILD_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BUILD_RESULT: ${{ needs.build.result }}
           BUNDLED_RESULT: ${{ needs.bundled.result }}
           VERIFY_RESULT: ${{ needs.verify-image.result }}
         run: |
+          set -euo pipefail
           # A rerun of the same failed tag must not file a second issue.
           if [ "$VERIFY_RESULT" = failure ] \
             && [ "$BUILD_RESULT" = success ] && [ "$BUNDLED_RESULT" = success ]; then
             title="[BUG] Published container image failed verification for release $TAG"
-            body="The Docker Image workflow published images for tag \`$TAG\` and then failed verification or scanning: $RUN_URL
+            description="The Docker Image workflow published images for tag \`$TAG\` and then failed verification or scanning: $RUN_URL
 
           The pushed bytes may already be pullable. Do not rewrite the tag to conceal this; follow the backup/rollback plan in \`docs/releasing.md\` and record the digest/run evidence."
           else
             title="[BUG] Container image publication failed for release $TAG"
-            body="The Docker Image workflow failed for tag \`$TAG\`, so no complete image set was published for it: $RUN_URL
+            description="The Docker Image workflow failed for tag \`$TAG\`, so no complete image set was published for it: $RUN_URL
 
           Open the failed job for the cause. A tag cannot be rebuilt once fixed, so publish a new release tag from a green \`latest\`."
           fi
+          # Only public build metadata is included, with no logs or diagnostics attached.
+          body=$(cat <<EOF
+          ### What went wrong?
+
+          $description
+
+          ### How can we reproduce it?
+
+          Inspect the failed Docker Image run linked above for tag \`$TAG\`.
+
+          ### Where did this happen?
+
+          Server or installation
+
+          ### Floppy version & commit
+
+          Version: $TAG | Commit: $BUILD_SHA
+
+          ### Logs & diagnostics
+
+          No logs are attached. Review the linked workflow run for job output.
+
+          ### Diagnostics privacy acknowledgment
+
+          - [x] I've reviewed any diagnostics I'm sharing for private information and secrets.
+          EOF
+          )
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
           if [ -n "$existing" ]; then
             echo "Issue #$existing already reports this tag"
             exit 0
           fi
-          gh issue create --label bug --title "$title" --body "$body"
+          issue_url=$(gh issue create --label bug --label server --title "$title" --body "$body")
+          number=${issue_url##*/}
+          verify_issue() {
+            gh issue view "$number" --json title,body,labels | python3 -c '
+          import json, sys
+          issue = json.load(sys.stdin)
+          labels = {label["name"] for label in issue["labels"]}
+          sys.exit(not (issue["title"] == sys.argv[1] and issue["body"] == sys.argv[2]
+                        and {"bug", "server"} <= labels))
+          ' "$title" "$body"
+          }
+          if ! verify_issue; then
+            gh issue edit "$number" --title "$title" --body "$body" --add-label bug --add-label server
+            verify_issue
+          fi
+          echo "$issue_url"
+
+  # A later verified publication resolves missing releases. Published images
+  # that failed verification still need the rollback or digest review above.
+  recover-release-issues:
+    name: Close resolved release publication issues
+    needs: [test, quality, build, bundled, verify-image]
+    if: >-
+      ${{ !cancelled() &&
+      (github.ref == 'refs/heads/release' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.test.result == 'success' && needs.quality.result == 'success' &&
+      needs.build.result == 'success' && needs.bundled.result == 'success' &&
+      needs.verify-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-issue-recovery
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout release history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Close issues resolved by this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/release_issue_recovery.py
