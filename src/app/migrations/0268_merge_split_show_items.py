@@ -9,8 +9,9 @@ and an address opened a "choose a record" page (#2516).
 Each such group is folded into one item with 0230's rules: everything pointing at
 a copy moves to the kept item, and where one user tracked both, score, notes,
 dates and status are folded, never lowered. The kept item is the one an owner
-linked to other titles, else the oldest. Every remaining item then gets its own
-media type as its bucket, so the exact-bucket lookups find it. Grouped anime
+linked to other titles, else the oldest. Copies inside
+one custom episode order are folded the same way. Every remaining item then gets
+its own media type as its bucket, so the exact-bucket lookups find it. Grouped anime
 ("anime" bucket) is a separate record and is left alone.
 
 Frozen models send no signals, so ``app.tasks_watch_state.REPAIR_VERSION`` is
@@ -34,7 +35,7 @@ TRACKERS = ("TV", "Season", "Episode")
 CREDITS = ("ItemPersonCredit", "ItemStudioCredit")
 # Bookkeeping about one item's own metadata fetches, made again when needed.
 DISPOSABLE = ("MetadataObservation", "MetadataBackfillState")
-ADDRESS = ("media_id", "source", "season_number", "episode_number")
+ADDRESS = ("media_id", "source", "season_number", "episode_number", "episode_order")
 BATCH = 500
 
 
@@ -121,6 +122,36 @@ def _move_guarded_references(apps, schema_editor, loser, keeper):
     triggers.install(apps, schema_editor)
 
 
+def _move_rewatch_cancellations(apps, loser, keeper):
+    """Keep a cancelled rewatch cancelled.
+
+    A cancellation belongs to a tracked show and names the show's item in its
+    key. 0230 deletes the copy's tracker, and the cancellation with it, when the
+    user also tracked the kept show; otherwise the tracker moves and the key
+    would still name the copy.
+    """
+    trackers = apps.get_model("app", "TV")._base_manager
+    cancellations = apps.get_model("app", "RewatchCancellation")._base_manager
+    for tracker in trackers.filter(item=loser):
+        target = (
+            trackers.filter(item=keeper, user_id=tracker.user_id).order_by("id").first()
+            or tracker
+        )
+        for row in list(cancellations.filter(tv=tracker)):
+            order_key = row.order_key
+            if order_key == f"item:{loser.pk}":
+                order_key = f"item:{keeper.pk}"
+            # The same run may be cancelled on both; one record is enough.
+            if (
+                not cancellations.filter(
+                    tv=target, order_key=order_key, run_key=row.run_key
+                )
+                .exclude(pk=row.pk)
+                .exists()
+            ):
+                cancellations.filter(pk=row.pk).update(tv=target, order_key=order_key)
+
+
 def _fill_blanks(apps, loser, keeper):
     """Keep catalog facts only the copy has."""
     for name in CREDITS:
@@ -194,6 +225,7 @@ def _merge_copies(apps, schema_editor, items):
             for model, field in _protected_references(apps):
                 model._base_manager.filter(**{field: loser}).update(**{field: keeper})
             _move_guarded_references(apps, schema_editor, loser, keeper)
+            _move_rewatch_cancellations(apps, loser, keeper)
             _release_catalog_rows(apps, [loser.pk])
             fold._repoint(apps, item_model, loser, keeper, trackers)
             loser.delete()
@@ -206,7 +238,7 @@ def store_show_items_once(apps, schema_editor):
     )
     for media_type in SHOW_MEDIA_TYPES:
         rows = items.filter(media_type=media_type)
-        _merge_copies(apps, schema_editor, rows.filter(episode_order__isnull=True))
+        _merge_copies(apps, schema_editor, rows)
         rows.exclude(library_media_type=media_type).update(
             library_media_type=media_type
         )

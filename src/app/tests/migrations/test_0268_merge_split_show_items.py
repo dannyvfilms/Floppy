@@ -261,3 +261,65 @@ class MergeSplitShowItemsMigrationTests(TransactionTestCase):
             after("app", "SharedWatch").objects.get(pk=share.pk).library_item_id,
             original.pk,
         )
+
+    def test_copies_in_a_custom_episode_order_are_folded(self):
+        app = self.before.get_model
+        show = self._item("tv", "tv")
+        plain = self._item("season", "season", season_number=1)
+        order = app("app", "EpisodeOrder").objects.create(
+            show=show, provider="tmdb", series_id="100", key="dvd", revision="1"
+        )
+        address = {
+            "media_id": f"order_{order.pk}",
+            "season_number": 1,
+            "episode_order": order,
+        }
+        original = self._item("season", "tv", **address)
+        self._item("season", "season", **address)
+
+        after = self._forward().get_model
+
+        self.assertEqual(
+            set(
+                after("app", "Item")
+                .objects.filter(media_type="season")
+                .values_list("pk", "library_media_type", "episode_order_id")
+            ),
+            {(plain.pk, "season", None), (original.pk, "season", order.pk)},
+        )
+
+    def test_a_cancelled_rewatch_follows_its_show(self):
+        app = self.before.get_model
+        users = app("users", "User").objects
+        both, copy_only = users.create(username="alice"), users.create(username="bob")
+        original = self._item("tv", "tv")
+        copy = self._item("tv", "season")
+        trackers = app("app", "TV").objects
+        kept = trackers.create(user=both, item=original, status="In progress")
+        split = trackers.create(user=both, item=copy, status="In progress")
+        moved = trackers.create(user=copy_only, item=copy, status="In progress")
+        cancellations = app("app", "RewatchCancellation").objects
+        for tracker, item, run in (
+            (kept, original, "shared"),
+            (split, copy, "shared"),
+            (split, copy, "split"),
+            (moved, copy, "moved"),
+        ):
+            cancellations.create(
+                tv=tracker,
+                order_key=f"item:{item.pk}",
+                run_key=run,
+                anchor=timezone.now(),
+            )
+
+        after = self._forward().get_model
+
+        key = f"item:{original.pk}"
+        self.assertEqual(
+            sorted(
+                after("app", "RewatchCancellation").objects.values_list(
+                    "tv_id", "order_key", "run_key"
+                )
+            ),
+            [(kept.pk, key, "shared"), (kept.pk, key, "split"), (moved.pk, key, "moved")],
+        )
