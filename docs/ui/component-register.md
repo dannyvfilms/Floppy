@@ -2175,3 +2175,7 @@ renders nothing takes no gap, and with the carousel Studios starts level with th
 right column, as the server-rendered headings did.
 - 2026-12-27, Netflix on the shared provider page (#2631): no new component. The Import tab shows the shared file import card and one `GroupedRow` with the number of plays that still need a title (`importReview` in `users/provider_payload.py`), on web and in the app. It replaces the server-only link and the app-only header button. `/import/netflix/pending` and `NetflixReviewScreen` are unchanged. Web: Expo Web + logic and Chromium. iOS and Android: compiled only.
 - 2026-12-27, Codex review of #2631: no new component. PlayStation's connect card asks about playtime before the first sync; Sync now / Schedule sync on the Import tab follows the schedule on screen (`ProviderImportPanel`); credential access, the setup hint, activity details and schedule editing use `RatingSheet` (platform sheet in the app, sheet or dialog on web), also on Settings > Activity. Web: browser tests. iOS and Android: compiled only.
+
+## Tracking sheet height
+
+`TrackPresentation` (Expo) reuses `AdaptivePresentationSheet` and opens at full height on Android so the keyboard does not cover the score in the half-height sheet. iOS and web retain both detents. Consumers are the detail and media-card tracking editors. The shared `TrackForm` remains React-owned. The platform carve-out can retire when the Android sheet reliably resizes its hosted form for the keyboard.
