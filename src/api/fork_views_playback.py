@@ -408,16 +408,11 @@ def _resume_episode_address_via_tmdb(
     tmdb_id = str(tmdb_id)
     if coordinate_source == "tvdb" and not tvdb_id:
         coordinate_source = "tmdb"
-    if coordinate_source == "tmdb":
-        source_is_tmdb = True
-    elif coordinate_source == "tvdb":
-        source_is_tmdb = False
-    elif tmdb_id:
-        source_is_tmdb = True
-    elif not tvdb_id:
-        source_is_tmdb = not imdb_only or not tvdb.enabled(user)
-    else:
-        source_is_tmdb = False
+    source_is_tmdb = coordinate_source == "tmdb" or (
+        not coordinate_source
+        and not tvdb_id
+        and (not imdb_only or not tvdb.enabled(user))
+    )
     peers = []
     if source_is_tmdb:
         if coordinate_source == "tmdb":
