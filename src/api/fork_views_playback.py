@@ -662,11 +662,7 @@ def tvdb_fallback_address(
     ids, season, episode, coordinate_source, user, resolved_series
 ):
     """Return a verified native TVDB address for an eligible request."""
-    resolved_series = resolved_series or ids.get("tmdb")
-    if coordinate_source == "tvdb" and ids.get("tvdb"):
-        # Explicit TVDB coordinate_source → use TVDB ID regardless of other IDs
-        pass
-    elif ids.get("tmdb") or ids.get("imdb") or not ids.get("tvdb"):
+    if ids.get("tmdb") or ids.get("imdb") or not ids.get("tvdb"):
         return None
     if coordinate_source not in (None, "tvdb"):
         return None
