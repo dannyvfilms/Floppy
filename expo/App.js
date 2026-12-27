@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollVi
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
 import { openDrawerHref, settingsHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
+import { consumePlaybackLink } from './app/data/incomingLinks';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
 import { useSafeAreaKeyboardOverlap } from './app/data/useKeyboardOverlap';
@@ -89,7 +90,7 @@ export default function App({ playbackSession }) {
   const [stack, setStack] = useState([]);
   const [tabHistory, setTabHistory] = useState([]);
   const surface = useNowPlayingSurface(session, restoring);
-  const openedSurface = useRef('');
+  const playbackLink = useRef({});
   const navigate = (screen, params) => {
     // Music and podcast library rows are song and episode trackers whose
     // detail surfaces live on the Music screen, which reads the row payload
@@ -157,14 +158,12 @@ export default function App({ playbackSession }) {
   }, []);
 
   useEffect(() => {
-    if (playbackSession && surface?.sessionId === playbackSession && openedSurface.current !== playbackSession) {
-      openedSurface.current = playbackSession;
+    if (consumePlaybackLink(playbackLink.current, playbackSession, restoring, session, surface)) {
       navigate('Detail', { item: playbackDetailItem(surface) });
     }
-    if (!playbackSession) openedSurface.current = '';
     // Navigation uses the current stack through a functional update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playbackSession, surface]);
+  }, [playbackSession, restoring, session, surface]);
 
   // Web requires a session before it renders any app page; native does the
   // same instead of showing a demo library that looks like real data.
