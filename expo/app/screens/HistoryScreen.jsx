@@ -84,7 +84,9 @@ function rowDateLine(item, mode) {
     when = formatUserTime(played) === 'midnight' ? formatUserDate(played) : formatUserDateTime(played);
   }
   // A video row prints its own watch time under this line.
-  return [when, item.mediaType === 'video' ? '' : item.duration].filter(Boolean).join(' · ');
+  // Non-breaking, so a narrow row wraps before the duration, not inside it.
+  const duration = item.mediaType === 'video' ? '' : String(item.duration || '').replace(/ /g, '\u00a0');
+  return [when, duration].filter(Boolean).join(' · ');
 }
 
 function decorate(days, mode, captions) {

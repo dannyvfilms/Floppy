@@ -48,7 +48,7 @@ class HistoryRowDateLineTests(TestCase):
 
         self.assertEqual(
             line,
-            f"{user_date_format(self._at(25), self.user)} · 1h 30min",
+            f"{user_date_format(self._at(25), self.user)} · 1h\u00a030min",
         )
 
     def test_movie_shows_time_and_runtime(self):
@@ -59,7 +59,7 @@ class HistoryRowDateLineTests(TestCase):
             runtime_display="1h 40min",
         )
 
-        self.assertEqual(line, f"{user_datetime_format(played, self.user)} · 1h 40min")
+        self.assertEqual(line, f"{user_datetime_format(played, self.user)} · 1h\u00a040min")
 
     def test_video_and_release_rows_add_no_runtime(self):
         played = self._at(25, 20, 5)

@@ -1642,6 +1642,8 @@ def _history_row_date_line(entry, media_type, history_mode, user):
     # A video row prints its own watch time under this line.
     if media_type == MediaTypes.VIDEO.value:
         duration = None
+    # Non-breaking, so a narrow row wraps before the duration, not inside it.
+    duration = str(duration or "").replace(" ", "\u00a0")
     return " · ".join(filter(None, (when, duration)))
 
 
