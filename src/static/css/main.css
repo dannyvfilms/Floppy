@@ -2128,12 +2128,6 @@
   .bg-\[var\(--color-surface\)\] {
     background-color: var(--color-surface);
   }
-  .bg-\[var\(--color-surface\)\]\/60 {
-    background-color: var(--color-surface);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-surface) 60%, transparent);
-    }
-  }
   .bg-\[var\(--color-surface-alt\)\] {
     background-color: var(--color-surface-alt);
   }
@@ -3457,9 +3451,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       --tw-ring-color: color-mix(in oklab, var(--color-accent) 30%, transparent);
     }
-  }
-  .ring-\[var\(--color-link\)\] {
-    --tw-ring-color: var(--color-link);
   }
   .ring-indigo-400\/60 {
     --tw-ring-color: color-mix(in srgb, oklch(67.3% 0.182 276.935) 60%, transparent);
@@ -8721,6 +8712,9 @@ html.light .theme-toggle-icon-moon {
 }
 .media-card .media-status-chip {
   z-index: 6;
+}
+.media-card-status-selecting :is(.media-status-chip, .media-type-chip) {
+  top: 38px;
 }
 .media-quick-status {
   display: none;

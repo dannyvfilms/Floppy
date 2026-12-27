@@ -321,6 +321,13 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         card = self.page.locator(".media-card").filter(has_text=item.title)
         checkbox = card.get_by_role("checkbox", name=item.title)
         expect(card.get_by_role("link")).to_have_count(0)
+        status = card.locator(".media-status-chip")
+        expect(status).to_be_visible()
+        # The checkbox occupies the first 30 pixels of the artwork.
+        assert status.evaluate(
+            "element => element.getBoundingClientRect().top - "
+            "element.closest('.media-card-visual').getBoundingClientRect().top"
+        ) >= 30
         expect(checkbox).not_to_be_checked()
         checkbox.press("Space")
         expect(checkbox).to_be_checked()

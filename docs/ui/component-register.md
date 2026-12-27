@@ -445,6 +445,10 @@ lists and detail cards. Status remains partial/coexisting while server card
 shells supply first paint; retire each shell when its page owns first paint.
 Web Chromium, iPhone 16 Pro and Android emulator runtime frames were reviewed
 separately. Menu-to-editor ownership remains in MediaCardSlot and its forms.
+Selection moves the status or type chip below the checkbox on web and shared
+native cards. Chromium was checked at 375px and 1280px after this adjustment.
+iPhone 16 Pro and Android emulator selection previews showed both controls
+separately. The native preview used fixture rows with selection enabled.
 
 The shared `CornerChip` also serves the video History list runtime badge. Its
 optional artwork overlay uses the passive black and white treatment.

@@ -774,7 +774,7 @@ export const MediaCard = React.memo(function MediaCard({
         </DropdownMenu>
       </div>}
       {quickAvailable && quickError && <span id={quickErrorId} className="media-quick-status-error" role="alert">{quickError}</span>}
-      <div className={quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
+      <div className={selecting ? 'media-card-status-selecting' : quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
         : model.statusChip?.kind === 'media-type' ? <MediaTypeChip chip={model.statusChip} />
           : model.statusId && <div id={model.statusId} data-react-owned="">{(() => {
             const chip = liveChip(model.statusChip, live, copy);

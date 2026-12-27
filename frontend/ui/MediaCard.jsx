@@ -94,12 +94,12 @@ function Artwork({ model, palette, selection, onPress, onLongPress }) {
   </Pressable>;
 }
 
-function MediaTypeChip({ chip, palette }) {
+function MediaTypeChip({ chip, palette, selecting }) {
   const solid = chip.style === 'solid';
   const soft = chip.style === 'soft';
   const color = solid ? chip.contrast || palette.chipText : chip.color || palette.textSecondary;
   const backgroundColor = solid ? chip.color : soft && chip.color ? `${chip.color}38` : 'transparent';
-  return <View style={[styles.chip, styles.statusChip, {
+  return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, {
     backgroundColor,
     borderColor: chip.color || palette.border,
     borderWidth: solid ? 0 : 1,
@@ -108,16 +108,16 @@ function MediaTypeChip({ chip, palette }) {
   </View>;
 }
 
-function StatusChip({ chip, palette, labels }) {
+function StatusChip({ chip, palette, labels, selecting }) {
   if (!chip) return null;
   if (chip.kind === 'no-status') {
-    return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+    return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
       accessible accessibilityLabel={chip.label || labels.noStatus}>
       <Text style={[styles.chipText, { color: palette.chipText }]}>{chip.label || labels.noStatus}</Text>
     </View>;
   }
   if (chip.kind === 'event') {
-    return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+    return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
       accessible accessibilityLabel={chip.label}>
       <Icon spec={actionIcons.history} size={12} color={palette.chipText} />
       <Text style={[styles.chipText, { color: palette.chipText }]}>{chip.label}</Text>
@@ -125,7 +125,7 @@ function StatusChip({ chip, palette, labels }) {
   }
   const status = chip.status || '';
   const color = palette.statusColors[status] || palette.accent || palette.link;
-  return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+  return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
     accessible accessibilityLabel={chip.label || status}>
     {STATUS_ICON_SPECS[status]
       ? <Icon spec={STATUS_ICON_SPECS[status]} color={color} size={16} />
@@ -477,8 +477,8 @@ const MediaCardBody = React.memo(function MediaCardBody({
           Bottom chips stay under the title block. */}
       <View pointerEvents="box-none" style={styles.chipLayer}>
         {model.statusChip?.kind === 'media-type'
-          ? <MediaTypeChip chip={model.statusChip} palette={colors} />
-          : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
+          ? <MediaTypeChip chip={model.statusChip} palette={colors} selecting={activeSelection?.active} />
+          : <StatusChip chip={model.statusChip} palette={colors} labels={copy} selecting={activeSelection?.active} />}
         {cornerChips(true)}
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
@@ -578,6 +578,7 @@ const styles = StyleSheet.create({
   chip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6,
     borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, maxWidth: '90%' },
   statusChip: { top: 8, left: 8, zIndex: 6, height: 24, justifyContent: 'center', paddingVertical: 0 },
+  statusChipSelecting: { top: 38 },
   chipText: { fontSize: 11, fontWeight: '600' },
   chipGlyph: { fontSize: 16, fontWeight: '700', lineHeight: 16 },
   mediaChipText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },

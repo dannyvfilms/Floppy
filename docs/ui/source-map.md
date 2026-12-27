@@ -296,6 +296,10 @@ Interactive/native recovery uses shared ErrorRecovery and ErrorReportPanel. The 
 
 ## MEDIA-CARD
 
+`MediaCard.jsx` and `MediaCard.web.jsx` place the status or type chip below
+the selection checkbox. The web position is in `src/static/css/input.css`.
+Card consumers and fallback retirement conditions remain unchanged.
+
 The shared `frontend/ui/MediaCard.jsx` supplies `CornerChip` for the
 History video row's passive runtime overlay.
 Existing card consumers keep their current appearance.

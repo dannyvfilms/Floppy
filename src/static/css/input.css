@@ -3521,6 +3521,11 @@ html.light .theme-toggle-icon-moon {
   z-index: 6;
 }
 
+/* Keep the selection checkbox and the status visible on narrow artwork. */
+.media-card-status-selecting :is(.media-status-chip, .media-type-chip) {
+  top: 38px;
+}
+
 /* Desktop has room for the expanded status; touch cards keep their compact badge. */
 .media-quick-status { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 601px) {
