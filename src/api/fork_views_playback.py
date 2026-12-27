@@ -664,12 +664,13 @@ def tvdb_fallback_address(
 
     tvdb_id = ids["tvdb"]
     if coordinate_source == "tvdb":
+        # Explicit TVDB coordinate_source → skip TMDB series matching
         address = _native_tvdb_address(
             tvdb_id,
             season,
             episode,
             user,
-            tmdb_id=resolved_series,
+            tmdb_id=None,
         )
         if address:
             return address
@@ -679,7 +680,7 @@ def tvdb_fallback_address(
             episode,
             user,
             direct=True,
-            tmdb_id=resolved_series,
+            tmdb_id=None,
         )
 
     direct = _native_tvdb_address(
