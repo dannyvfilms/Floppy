@@ -87,6 +87,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       installCredentials={{ onLoad: transport.loadGrants, onCreate: transport.createGrant, onRevoke: transport.revokeGrant,
         sessionRequired: Boolean(detail.settingsModel.guidesSessionRequired) }}
       onTab={setTab}
+      onReview={() => navigate?.('NetflixReview')}
       onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
       onCopy={text => copyText(text)}
       onStartLink={values => transport.startLink(slug, { ...values, ...(returnTo ? { returnTo } : {}) })}

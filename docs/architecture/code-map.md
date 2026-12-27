@@ -73,6 +73,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
+| Netflix import and its review | `src/integrations/imports/netflix_export.py` (reads the file), `src/integrations/imports/netflix.py` (matches and records), `src/integrations/netflix_settle.py` (settles whole shows, suggestions), `src/integrations/netflix_triage.py` (review rules) | `docs/agents/netflix_import.md` |
 | Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
 | Backups and exports | `src/integrations/exports.py` owns the restorable CSV backup, scheduled backups and provider-shaped exports; `src/integrations/portable_export.py` owns the read-only portable ZIP of concept-specific CSVs and must not change the backup format | `docs/architecture/portable-export.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |

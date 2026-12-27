@@ -707,6 +707,25 @@ class PlexAccountCheckTests(FloppyApiTestCase):
         self.assertEqual(self._check().status_code, HTTP.NOT_FOUND)
 
 
+class NetflixReviewLinkTests(FloppyApiTestCase):
+    """The Netflix Import tab says how many plays still need a title."""
+
+    def _review(self):
+        return self.call_api("get", "api_provider_detail", args=["netflix"], headers=self.auth_headers,
+                             params={"tab": "import"}).json()["importReview"]
+
+    def test_the_link_counts_only_this_persons_waiting_plays(self):
+        """Dismissed plays and other people's plays are not counted."""
+        from integrations.models import NetflixPendingRow
+
+        self.assertEqual(self._review(), {"label": "Netflix review", "url": "/import/netflix/pending"})
+        NetflixPendingRow.objects.create(user=self.user1, title="Dark", media_type="tv")
+        self.assertEqual(self._review()["label"], "Review 1 play that needs a title")
+        NetflixPendingRow.objects.create(user=self.user1, title="Arrival", media_type="movie")
+        NetflixPendingRow.objects.create(user=self.user2, title="Roma", media_type="movie")
+        self.assertEqual(self._review()["label"], "Review 2 plays that need a title")
+
+
 class MangaBakaScheduleTests(FloppyApiTestCase):
     """The native import form schedules a MangaBaka sync."""
 

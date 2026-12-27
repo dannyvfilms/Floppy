@@ -151,6 +151,17 @@ def import_card(request, slug, context):
     return card
 
 
+def import_review(user):
+    """Link to the Netflix plays the importer could not match, saying how many wait."""
+    from integrations.models import NetflixPendingRow
+
+    count = NetflixPendingRow.objects.filter(user=user, status=NetflixPendingRow.Status.PENDING.value).count()
+    label = ngettext(
+        "Review %(counter)s play that needs a title", "Review %(counter)s plays that need a title", count,
+    ) % {"counter": count} if count else _("Netflix review")
+    return {"label": label, "url": reverse("netflix_pending")}
+
+
 def account_import(request, slug, context):
     """Describe a saved account's import: what it brings in, when it last ran and what failed."""
     if slug not in SYNC_NOW:
@@ -333,6 +344,7 @@ def build(request, slug, item, context, *, session, embedded=False):
         "fileImport": _short_hints(clean(import_card(request, slug, context))),
         "fileImports": clean(context.get("jellyfin_file_imports") or []),
         "checkOnOpen": bool(slug == "plex" and tab == "import" and context.get("plex_account") and not request.user.is_demo),
+        "importReview": import_review(request.user) if slug == "netflix" and tab == "import" else None,
         "accountImport": clean(account_import(request, slug, context)) if tab == "import" else None,
         "statusGroups": clean(status_groups(request, slug, tab, context)),
         **({} if embedded else {"schedules": clean(schedule_rows(data)), "activity": clean(activity_rows(data))}),

@@ -329,6 +329,7 @@ export function ProviderDetailView({
   onSaveProxy,
   onSendStep,
   onTrackerStep,
+  onReview,
 }) {
   const { page, connection, settingsModel, readOnly, slug } = detail;
   const t = text => page.labels?.[text] ?? text;
@@ -409,6 +410,8 @@ export function ProviderDetailView({
         onOpenConnection={openTab('connection')} t={t} palette={palette} /> : null}
       {detail.accountImport?.connect ? null : forms}
       {detail.fileImport ? importCard(detail.fileImport) : null}
+      {detail.importReview ? <RowGroup palette={palette}><GroupedRow label={detail.importReview.label} chevron palette={palette}
+        onPress={onReview || (() => (onNavigate || onOpenUrl)?.(detail.importReview.url))} /></RowGroup> : null}
       {(detail.fileImports || []).map(upload => <React.Fragment key={upload.id}>
         {upload.preferences ? <ImportPreferencesCard model={importPreferencesModel(upload.preferences)}
           onSave={upload.preferences.post ? values => onSaveForm?.(upload.preferences.post.formKey,
