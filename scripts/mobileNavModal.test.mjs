@@ -14,6 +14,7 @@ test('mobile navigation leaves the Android status bar outside its modal window',
     await build({
       stdin: { resolveDir: root, contents: "export { MobileNav } from './frontend/ui/Shell';" },
       outfile, bundle: true, format: 'cjs', platform: 'node', jsx: 'automatic', logLevel: 'error',
+      resolveExtensions: ['.native.jsx', '.native.js', '.jsx', '.js', '.mjs'],
       alias: { 'react-native': join(root, 'scripts/test-support/reactNativeStub.mjs') },
       define: { 'process.env.NODE_ENV': '"test"' },
     });
