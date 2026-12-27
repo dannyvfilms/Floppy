@@ -219,7 +219,7 @@ class EpisodeAddress:
             if self.source == "tvdb":
                 return self
             if not self.peer_address:
-                raise AmbiguousEpisode
+                return self
             season, episode, native_id = self.peer_address
             tvdb_revisions = tuple(r for r in self.revisions if r[0] == "tvdb")
             return EpisodeAddress(
@@ -387,6 +387,8 @@ def _resume_episode_address_via_tmdb(
     )
     peers = []
     if source_is_tmdb:
+        if coordinate_source == "tmdb":
+            return EpisodeAddress(tmdb_id, season, episode)
         other_home = Q(
             provider_switch_origin__source="tmdb",
             provider_switch_origin__media_id=tmdb_id,
