@@ -31,8 +31,8 @@ export function TrackPresentation({ open, busy, onClose, title, tabs, activeTab,
   return <AdaptivePresentationSheet isPresented={open} onDismiss={onClose} onClose={onClose} title={title}
     titleColor={titleColor} containerColor={containerColor}
     dismissGuarded={busy}
-    // iOS must keep its swipe lock stable so SwiftUI retains the editor's touch handling.
-    preventInteractiveDismiss
+    // iOS keeps the modifier in place while allowing idle dismissal.
+    stableDismissGuard
     railItems={railItems} railValue={activeTab} onRailChange={onTabChange}>
     {({ rail }) => <View style={{ flex: 1, paddingHorizontal: 16 }}>{children({ railTabs: rail })}</View>}
   </AdaptivePresentationSheet>;

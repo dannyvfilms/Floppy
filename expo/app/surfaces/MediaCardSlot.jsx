@@ -854,8 +854,8 @@ export default function MediaCardSlot({
   const host = <>
     {sheetMounted && <AdaptivePresentationSheet isPresented={['track', 'lists'].includes(pendingAction?.modal)}
       onDismiss={closeAction} onClose={closeAction} dismissGuarded={isTracking && trackBusy}
-      // iOS must keep its swipe lock stable so SwiftUI retains the editor's touch handling.
-      preventInteractiveDismiss={isTracking}
+      // iOS keeps the modifier in place while allowing idle dismissal.
+      stableDismissGuard={isTracking}
       title={isTracking ? 'Tracking' : 'Lists'} titleColor={formPalette.text}
       containerColor={palette.sidebar}
       railItems={isTracking ? trackRail : null} railValue={trackTab} onRailChange={setTrackTab}>

@@ -166,6 +166,10 @@ class TrackFormTimingBrowserTests(SerialStaticLiveServerTestCase):
         """The previous copy must not be offered and then replaced mid-edit."""
         self.page.goto(self.detail_url)
         split = self.page.locator("[data-track-split-root]")
+        self.page.wait_for_function(
+            "window.Alpine && document.querySelector('[data-track-split-root]') && typeof Alpine.$data(document.querySelector('[data-track-split-root]')).createTrackOpen === 'boolean'",
+            timeout=WAIT,
+        )
         more = split.get_by_role("button", name="More tracking actions")
         dialog = self.page.get_by_role("dialog", name="Test Movie")
         more.click(timeout=WAIT)
@@ -193,6 +197,10 @@ class TrackFormTimingBrowserTests(SerialStaticLiveServerTestCase):
         held, release = self.hold("**/static/ui/mountDetailTrackSplit-*.js")
         self.page.goto(self.detail_url, wait_until="commit")
         early = self.page.locator("[data-track-split-fallback]")
+        self.page.wait_for_function(
+            "window.Alpine && document.querySelector('[data-track-split-fallback]') && typeof Alpine.$data(document.querySelector('[data-track-split-fallback]')).trackMenuOpen === 'boolean'",
+            timeout=WAIT,
+        )
         early.get_by_role("button", name="More tracking actions").click(timeout=WAIT)
         expect(early.get_by_role("button", name="Add new entry")).to_be_visible()
         self.wait_until_held(held)

@@ -1,6 +1,5 @@
-import { Modal } from './Modal';
+import { Dialog } from './controls/Dialog';
 import React, { useEffect, useState, useRef } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { TrackForm } from './TrackForm';
 import { changeValue, chooseWhen, lateRuntime, openWhen } from './trackWhen';
 import { themePalette } from './themePalette';
@@ -86,7 +85,6 @@ export function TrackDialog({
   now = () => new Date(),
 }) {
   const palette = { ...DEFAULT_PALETTE, ...(suppliedPalette || {}) };
-  const { height } = useWindowDimensions();
   const [localTab, setLocalTab] = useState('general');
   // A host with its own tab control (the iOS rail menu) owns the tab through activeTab/onTabChange.
   const activeTab = controlledTab ?? localTab;
@@ -177,19 +175,6 @@ groupedContent={groupedContent}
 
   if (embedded) return form;
 
-  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={requestClose}>
-    <View style={styles.root}>
-      <Pressable accessible={false} accessibilityLabel={labels.close || 'Close'} onPress={requestClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: palette.backdrop }]} />
-      <View accessibilityViewIsModal role="dialog" accessibilityLabel={model?.title || labels.title || 'Tracking'}
-        style={[styles.dialog, { maxWidth, maxHeight: height * 0.92 }]}>
-        {form}
-      </View>
-    </View>
-  </Modal>;
+  return <Dialog open={open} presentation="editor" editorMaxWidth={maxWidth} title={model?.title || labels.title || 'Tracking'}
+    onClose={requestClose} palette={palette}>{form}</Dialog>;
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12 },
-  dialog: { width: '100%', maxWidth: 720 },
-});

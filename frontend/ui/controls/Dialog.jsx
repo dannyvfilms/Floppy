@@ -38,6 +38,8 @@ const fallbackPalette = themePalette([
  */
 export function Dialog({
   open,
+  presentation = 'dialog',
+  editorMaxWidth = 720,
   title,
   closeLabel = 'Close',
   onClose,
@@ -60,6 +62,17 @@ export function Dialog({
   }, [open]);
 
   const close = () => onClose?.();
+
+  // Editors own their header, scrolling and actions inside the shared modal host.
+  if (presentation === 'editor') return <Modal visible={Boolean(open)} transparent animationType="fade"
+    accessibilityViewIsModal onRequestClose={close}>
+    <View style={styles.editorRoot}>
+      <Pressable accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: palette?.backdrop || backdrop }]} />
+      <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
+        style={[styles.editorDialog, { maxWidth: editorMaxWidth, maxHeight: height * 0.92 }]}>{children}</View>
+    </View>
+  </Modal>;
 
   return <Modal
     visible={Boolean(open)}
@@ -118,6 +131,8 @@ export function Dialog({
 }
 
 const styles = StyleSheet.create({
+  editorRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12 },
+  editorDialog: { width: '100%', maxWidth: 720 },
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: {
     width: '100%',

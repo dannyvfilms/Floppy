@@ -11,14 +11,16 @@ import { NavigableSheetScrollView } from '../../../frontend/ui/SheetCard';
 // its body reapplies the app's safe-area insets separately.
 const horizontal = ignoreSafeArea({ regions: 'container', edges: 'horizontal' });
 const bottom = ignoreSafeArea({ regions: 'container', edges: 'bottom' });
-export function SheetContainer({ modifiers = [], dismissGuarded = false, preventInteractiveDismiss = false, ...props }) {
+export function SheetContainer({ modifiers = [], dismissGuarded = false, preventInteractiveDismiss = false, stableDismissGuard = false, ...props }) {
   // A guarded editor (dirty or pending) must route every dismissal through
   // its own request handler, so the system swipe is disabled while guarded
   // instead of silently discarding the draft behind the sheet. The caller
   // keeps this stable for the whole presentation (editor toolbar sheets):
   // toggling sheet modifiers mid-presentation rebuilds the host view and
   // breaks touch handling in the body under @expo/ui.
-  const guard = dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled({ disabled: true })] : [];
+  // Tracking needs idle swipes. Keep the modifier in the same position when its value changes.
+  const guard = stableDismissGuard ? [interactiveDismissDisabled({ disabled: dismissGuarded || preventInteractiveDismiss })]
+    : dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled({ disabled: true })] : [];
   return <BottomSheet {...props} modifiers={[horizontal, ...guard, ...modifiers]} />;
 }
 // A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.
