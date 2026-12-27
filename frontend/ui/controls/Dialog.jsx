@@ -63,23 +63,19 @@ export function Dialog({
 
   const close = () => onClose?.();
 
-  // Editors own their header, scrolling and actions inside the shared modal host.
-  if (presentation === 'editor') return <Modal visible={Boolean(open)} transparent animationType="fade"
-    accessibilityViewIsModal onRequestClose={close}>
-    <View style={styles.editorRoot}>
-      <Pressable accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: palette?.backdrop || backdrop }]} />
-      <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
-        style={[styles.editorDialog, { maxWidth: editorMaxWidth, maxHeight: height * 0.92 }]}>{children}</View>
-    </View>
-  </Modal>;
-
   return <Modal
     visible={Boolean(open)}
     transparent
     animationType="fade"
     accessibilityViewIsModal
     onRequestClose={close}>
+    {/* Editors own their header, scrolling and actions inside the shared modal host. */}
+    {presentation === 'editor' ? <View style={styles.editorRoot}>
+      <Pressable accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: palette?.backdrop || backdrop }]} />
+      <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
+        style={[styles.editorDialog, { maxWidth: editorMaxWidth, maxHeight: height * 0.92 }]}>{children}</View>
+    </View> :
     <View style={styles.root}>
       <Pressable
         accessible={false}
@@ -126,7 +122,7 @@ export function Dialog({
         </ScrollView> : null}
         {actions ? <View style={styles.actions}>{actions}</View> : null}
       </View>
-    </View>
+    </View>}
   </Modal>;
 }
 

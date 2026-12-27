@@ -1,5 +1,6 @@
 import { Dialog } from './controls/Dialog';
 import React, { useEffect, useState, useRef } from 'react';
+import { View } from 'react-native';
 import { TrackForm } from './TrackForm';
 import { changeValue, chooseWhen, lateRuntime, openWhen } from './trackWhen';
 import { themePalette } from './themePalette';
@@ -176,5 +177,5 @@ groupedContent={groupedContent}
   if (embedded) return form;
 
   return <Dialog open={open} presentation="editor" editorMaxWidth={maxWidth} title={model?.title || labels.title || 'Tracking'}
-    onClose={requestClose} palette={palette}>{form}</Dialog>;
+    onClose={requestClose} palette={palette}><View style={{ flexShrink: 1 }}>{form}</View></Dialog>;
 }
