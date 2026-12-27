@@ -33,7 +33,7 @@ import { getActiveAuthSession } from '../data/authSession';
 import { createListTransport } from '../data/listTransport';
 import { listsFromPayload } from '../data/listTransportCore';
 import { DiscoverListPicker } from '../surfaces/DiscoverListPicker';
-import { formatUserDate, formatUserDateTime } from '../data/userDate';
+import { formatUserDate, formatUserDateTime, formatUserTime } from '../data/userDate';
 import { historyPalette } from '../theme';
 
 export const surface = {
@@ -65,17 +65,34 @@ const signedOutLabels = {
 
 // A phone-width compact grid prints the title only, like the web card; wider
 // layouts add the verb and date line the web card shows under the title.
+// A list row's line: when it happened and for how long. Mirrors the web's
+// `_history_row_date_line`.
+function rowDateLine(item, mode) {
+  const value = item.whenValue || item.date;
+  if (mode === 'release') return formatUserDate(item.date);
+  let when;
+  if (item.timeRange) {
+    when = `${formatUserDate(value)} ${item.timeRange}`;
+  } else {
+    // A repeats game entry is stamped midnight; a play kept within that day
+    // shows its saved end. Exact midnight otherwise means only the date is known.
+    const day = formatUserDate(value);
+    const played = (item.mediaType === 'game' || item.mediaType === 'boardgame')
+      && formatUserTime(value) === 'midnight' && item.endedAt
+      && [item.startedAt, item.endedAt].every(at => !at || formatUserDate(at) === day)
+      ? item.endedAt : value;
+    when = formatUserTime(played) === 'midnight' ? formatUserDate(played) : formatUserDateTime(played);
+  }
+  // A video row prints its own watch time under this line.
+  return [when, item.mediaType === 'video' ? '' : item.duration].filter(Boolean).join(' · ');
+}
+
 function decorate(days, mode, captions) {
   return days.map(day => ({
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
     entries: day.entries.map(item => {
-      // A podcast sitting's row says from when to when, and for how long.
-      const heard = item.timeRange
-        ? [`${formatUserDate(item.whenValue || item.date)} ${item.timeRange}`, item.runtime].filter(Boolean).join(' · ')
-        : '';
-      const entry = { ...item, dateLine: mode === 'release'
-        ? formatUserDate(item.date) : heard || formatUserDateTime(item.whenValue || item.date) };
+      const entry = { ...item, dateLine: rowDateLine(item, mode) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
         : entry.musicGrouped ? { ...entry, verb: '', when: '' }
