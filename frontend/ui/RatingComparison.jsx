@@ -28,7 +28,7 @@ function Confidence({ state, palette, wide }) {
 /**
  * Two titles, and a tap on the better one. `size` is the space and shape the session measured.
  * `target` is the rating being worked out: it sits between the posters while there is room,
- * and under everything else otherwise.
+ * and on one line under the confidence bar otherwise.
  */
 export function RatingComparison({ state, text, palette, facts, size, target }) {
   const { compare, row, scale } = state;
@@ -104,7 +104,7 @@ export function RatingComparison({ state, text, palette, facts, size, target }) 
       {anchor ? side(anchor, 'less')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
     </View>
-    {wide ? null : <>{others}{target}{confidence}</>}
+    {wide ? null : <>{others}{confidence}{target}</>}
   </View>;
 }
 

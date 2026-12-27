@@ -62,25 +62,25 @@ function Stars({ criterion, label, value, size, palette, renderStar, onSelect, s
 }
 
 /** One score for the whole title, on the viewer's own scale. */
-function ScoreEditor({ state, palette, text, renderStar, compact, centered }) {
+function ScoreEditor({ state, palette, text, renderStar, compact, centered, inline }) {
   const { scale } = state;
   const shown = toDisplay(state.score, scale);
-  return <View style={[styles.scoreEditor, centered && styles.scoreCentered]}>
-    <Text accessibilityLiveRegion="polite" style={[styles.score, { color: shown == null ? palette.textMuted : palette.text }]}>
+  return <View style={inline ? styles.scoreInline : [styles.scoreEditor, centered && styles.scoreCentered]}>
+    <Text accessibilityLiveRegion="polite" style={[styles.score, inline && styles.scoreSmall, { color: shown == null ? palette.textMuted : palette.text }]}>
       {shown == null ? text.notRated : `${scoreLabel(state.score, scale)} / ${scale.max}`}
     </Text>
-    <View style={{ width: centered ? scale.max * 26 : undefined, maxWidth: scale.max * 42 }}>
-      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={compact || centered ? 26 : 32} palette={palette}
+    <View style={{ width: centered ? scale.max * 26 : inline ? scale.max * 22 : undefined, maxWidth: scale.max * 42 }}>
+      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={inline ? 22 : compact || centered ? 26 : 32} palette={palette}
         onSelect={value => state.change(setOverall(state.draft, fromDisplay(value, scale), scale))} />
     </View>
   </View>;
 }
 
 /** The rating being worked out, open to correction where the comparison happens. */
-function CompareTarget({ state, palette, text, renderStar }) {
+function CompareTarget({ state, palette, text, renderStar, between }) {
   const { scale, draft, score } = state;
   if (!scale.custom) {
-    return <ScoreEditor state={state} palette={palette} text={text} renderStar={renderStar} centered />;
+    return <ScoreEditor state={state} palette={palette} text={text} renderStar={renderStar} centered={between} inline={!between} />;
   }
   return <View style={styles.scoreCentered}>
     <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
@@ -287,7 +287,7 @@ export function RatingSession({
     </View>
     {comparing ? <>
       <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size}
-        target={<CompareTarget state={state} palette={palette} text={text} renderStar={renderStar} />} />
+        target={<CompareTarget state={state} palette={palette} text={text} renderStar={renderStar} between={size.wide} />} />
       {actions}
     </> : wide ? <View style={styles.wide}>{art}<View style={[styles.wideBody, beside ? styles.wideBeside : { maxWidth: 640 }]}>{heading}{editor}</View></View>
       : <><View style={styles.narrow}>{art}<View style={styles.narrowHeading}>{heading}</View></View>{editor}</>}
@@ -316,7 +316,10 @@ const styles = StyleSheet.create({
   editor: { gap: 16, minWidth: 0 },
   scoreEditor: { gap: 12 },
   scoreCentered: { alignSelf: 'center', alignItems: 'center' },
+  // Phones: the score and its stars share one line under the confidence bar.
+  scoreInline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   score: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  scoreSmall: { fontSize: 20, lineHeight: 26 },
   criteria: { gap: 12 },
   criterionStars: { width: '100%', paddingBottom: 8 },
   columns: { gap: 14 },
