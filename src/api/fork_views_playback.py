@@ -91,7 +91,12 @@ MEDIA_TYPES = (
     MediaTypes.PODCAST.value,
 )
 _VIDEO_MEDIA_TYPES = (MediaTypes.MOVIE.value, MediaTypes.EPISODE.value)
-_EXTERNAL_ID_KEYS = {"tmdb": "tmdb_id", "imdb": "imdb_id", "tvdb": "tvdb_id"}
+_EXTERNAL_ID_KEYS = {
+    "tmdb": "tmdb_id",
+    "imdb": "imdb_id",
+    "tvdb": "tvdb_id",
+    "unknown": "unknown_id",
+}
 _PODCAST_COMPLETED_STATUS = 3  # playingStatus from the podcast provider APIs
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -124,6 +129,15 @@ def resolve_show_tmdb_id(media_type, ids):
     """
     if ids.get("tmdb"):
         return str(ids["tmdb"])
+
+    if ids.get("unknown"):
+        find_response = app.providers.tmdb.find(ids["unknown"], "tmdb_id")
+        result_key = (
+            "movie_results" if media_type == MediaTypes.MOVIE.value else "tv_results"
+        )
+        results = find_response.get(result_key) or []
+        if len(results) == 1:
+            return str(results[0]["id"])
 
     for key in ("imdb", "tvdb"):
         if not ids.get(key):
@@ -363,6 +377,18 @@ def _resume_episode_address_via_tmdb(
     """Resolve the supplied order to a series and retain the verified episode pair."""
     tmdb_id = resolved_series or ids.get("tmdb")
     tvdb_id = ids.get("tvdb")
+    if ids.get("unknown") and not tmdb_id and not tvdb_id:
+        unknown_id = str(ids["unknown"])
+        find_response = app.providers.tmdb.find(unknown_id, "tmdb_id")
+        results = find_response.get("tv_results") or []
+        if len(results) == 1:
+            tmdb_id = str(results[0]["id"])
+        else:
+            find_response = app.providers.tmdb.find(unknown_id, "tvdb_id")
+            results = find_response.get("tv_results") or []
+            if len(results) == 1:
+                tvdb_id = unknown_id
+                tmdb_id = str(results[0]["id"])
     imdb_only = not ids.get("tmdb") and not tvdb_id and not coordinate_source
     if imdb_only and not resolved_series:
         raise AmbiguousEpisode
