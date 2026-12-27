@@ -270,14 +270,8 @@ class EpisodeAddress:
                 MediaTypes.EPISODE.value,
             ):
                 raise AmbiguousEpisode
-            if item.provider_episode_id and item.provider_episode_id != self.native_id:
+            if item.provider_episode_id != self.native_id:
                 raise AmbiguousEpisode
-            if create and not item.provider_episode_id:
-                # Ungebundenes Item (provider_episode_id='' Default): verifizierte
-                # native ID nachtragen statt 409; nur eine abweichende nicht-leere
-                # ID ist ein echter Konflikt.
-                item.provider_episode_id = self.native_id
-                item.save(update_fields=["provider_episode_id"])
         return item
 
     def _check_revisions(self):
