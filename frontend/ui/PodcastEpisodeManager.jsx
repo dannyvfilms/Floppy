@@ -94,7 +94,7 @@ function episodeMeta(episode, labels) {
   return parts.join(' · ');
 }
 
-function ManagerForm({ values, errors, labels, palette, onChange, renderMonthYear, renderTime }) {
+function ManagerForm({ use12Hour, values, errors, labels, palette, onChange, renderMonthYear, renderTime }) {
   const [dateMode, setDateMode] = useState(null);
   const message = name => (Array.isArray(errors[name]) ? errors[name].join(' ') : errors[name]);
   const row = (name, label, options = {}) => <GroupedTextRow key={name} label={text(labels, label)}
@@ -110,7 +110,7 @@ function ManagerForm({ values, errors, labels, palette, onChange, renderMonthYea
       {row('episode_number', 'episodeNumberField', { keyboardType: 'number-pad' })}
     </RowGroup>
     <RowGroup variant="inset" palette={palette}>
-      <TrackDateRow label={text(labels, 'publishedField')} value={values.published} trackTime
+      <TrackDateRow label={text(labels, 'publishedField')} value={values.published} trackTime use12Hour={use12Hour}
         error={message('published')} mode={dateMode} onModeChange={setDateMode} palette={palette} labels={labels}
         onChange={value => onChange('published', value)} renderMonthYear={renderMonthYear} renderTime={renderTime} />
       {row('duration', 'durationField', { placeholder: text(labels, 'durationHelp') })}
@@ -128,6 +128,7 @@ export function PodcastEpisodeManager({
   renderSheet,
   renderMonthYearWheels,
   renderTimeWheels = renderTimeSteppers,
+  use12Hour,
   status = 'idle',
   episodes = [],
   loadError = '',
@@ -224,7 +225,7 @@ export function PodcastEpisodeManager({
     primaryBusy={saving} primaryDisabled={!values.title.trim()} dismissGuarded={dirty}
     onPrimary={submit} onClose={requestCloseForm}>
     {saveError ? <FormError message={saveError} palette={palette} /> : null}
-    <ManagerForm key={editing?.id ?? 'new'} values={values} errors={fieldErrors} labels={labels} palette={palette}
+    <ManagerForm use12Hour={use12Hour} key={editing?.id ?? 'new'} values={values} errors={fieldErrors} labels={labels} palette={palette}
       onChange={change} renderMonthYear={renderMonthYearWheels} renderTime={renderTimeWheels} />
     <ConfirmDialog visible={view === 'form' && discarding} title={text(labels, 'discardTitle')}
       message={text(labels, 'discardMessage')} confirmLabel={text(labels, 'discard')}

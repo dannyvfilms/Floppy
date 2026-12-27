@@ -87,3 +87,34 @@ test('no shared component restates the theme', async () => {
   }
   assert.deepEqual(copies, [], 'Take these from themePalette([...]) in frontend/ui/themePalette.js');
 });
+
+test('the mounted native shell and search follow preset, custom and system changes', async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `export * from './expo/app/theme';
+        export { setThemeSetting, setSystemScheme } from './expo/app/themeState';
+        export { theme } from './frontend/ui/theme';`,
+      resolveDir: root,
+    },
+    bundle: true, write: false, format: 'esm',
+    plugins: [{ name: 'device-scheme', setup(builder) {
+      builder.onResolve({ filter: /^react-native$/ }, () => ({ path: 'scheme', namespace: 'mock' }));
+      builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export const Appearance = {};' }));
+    } }],
+  });
+  const { shellPalette, searchPalette, theme, setThemeSetting, setSystemScheme } =
+    await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  setSystemScheme('light');
+  const custom = { page_bg: '#143639', surface: '#294952', text: '#7cfff1', muted: '#6ddddd' };
+  for (const setting of [{ theme: 'gruvbox' }, { theme: 'custom', custom }, { theme: 'system' }]) {
+    setThemeSetting(setting);
+    const { tokens } = resolveTheme(setting, 'light');
+    assert.equal(shellPalette.background, tokens.background);
+    assert.equal(shellPalette.sidebar, tokens.sidebar);
+    assert.equal(shellPalette.text, tokens.text);
+    assert.equal(theme.link, tokens.link);
+    assert.equal(theme.textMuted, tokens.textMuted);
+    assert.equal({ ...searchPalette }.panel, tokens.surface);
+    assert.equal(searchPalette.errorBorder, tokens.surfaceMuted);
+  }
+});

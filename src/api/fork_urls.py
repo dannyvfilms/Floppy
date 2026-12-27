@@ -22,6 +22,7 @@ from . import (
     fork_views_media_associations,
     fork_views_metadata,
     fork_views_music,
+    fork_views_netflix,
     fork_views_onboarding,
     fork_views_people,
     fork_views_playback,
@@ -1207,6 +1208,46 @@ urlpatterns = [
         r"^imports/activity/?$",
         fork_views_integrations.ImportActivityView.as_view(),
         name="api_imports_activity",
+    ),
+    re_path(
+        r"^imports/netflix/pending/?$",
+        fork_views_netflix.NetflixPendingView.as_view(),
+        name="api_netflix_pending",
+    ),
+    re_path(
+        r"^imports/netflix/search/?$",
+        fork_views_netflix.NetflixSearchView.as_view(),
+        name="api_netflix_search",
+    ),
+    re_path(
+        r"^imports/netflix/preview/?$",
+        fork_views_netflix.NetflixPreviewView.as_view(),
+        name="api_netflix_preview",
+    ),
+    re_path(
+        r"^imports/netflix/apply/?$",
+        fork_views_netflix.NetflixApplyView.as_view(),
+        name="api_netflix_apply",
+    ),
+    re_path(
+        r"^imports/netflix/dismiss/?$",
+        fork_views_netflix.NetflixDismissView.as_view(),
+        name="api_netflix_dismiss",
+    ),
+    re_path(
+        r"^imports/netflix/restore/?$",
+        fork_views_netflix.NetflixRestoreView.as_view(),
+        name="api_netflix_restore",
+    ),
+    re_path(
+        r"^imports/netflix/history/?$",
+        fork_views_netflix.NetflixHistoryView.as_view(),
+        name="api_netflix_history",
+    ),
+    re_path(
+        r"^imports/netflix/rematch/?$",
+        fork_views_netflix.NetflixRematchView.as_view(),
+        name="api_netflix_rematch",
     ),
     re_path(
         r"^imports/(?P<service>[\w-]+)/?$",

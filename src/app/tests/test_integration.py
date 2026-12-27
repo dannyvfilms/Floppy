@@ -18,7 +18,12 @@ from app.middleware import DatabaseRetryMiddleware
 from app.models import Game, Item, MediaTypes, Movie, Sources, Status
 from app.tests.live_server import SerialStaticLiveServerTestCase
 from app.tests.views.test_track_modal import _tv_with_seasons_payload
-from users.models import DateFormatChoices, HomeScreenRow, HomeScreenRowTypeChoices
+from users.models import (
+    DateFormatChoices,
+    HomeScreenRow,
+    HomeScreenRowTypeChoices,
+    TimeFormatChoices,
+)
 
 
 @tag("slow", "playwright")
@@ -523,11 +528,17 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         buttons = dialog.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
         # A menu that is still fading out hides the form from the accessibility tree.
         expect(buttons.first).to_be_visible()
+        # Read the clock expected for this account, never infer it from the UI.
+        # The English system default uses AM/PM, including at midnight and noon.
+        clock = {
+            TimeFormatChoices.SYSTEM_DEFAULT: "%I:%M:%S %p",
+            TimeFormatChoices.HH_MM_SS: "%H:%M:%S",
+        }[self.user.time_format]
         values = []
         for index in range(buttons.count()):
             text = buttons.nth(index).get_attribute("aria-label").split(":", 1)[1]
             values.append(
-                datetime.strptime(text.strip(), "%b %d, %Y, %H:%M:%S"),
+                datetime.strptime(text.strip(), f"%b %d, %Y, {clock}"),
             )
         return values
 
@@ -901,7 +912,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self,
         mock_get_metadata,
     ):
-        """Date picker shortcuts support release dates and clearing both dates."""
+        """Date picker shortcuts support release dates and clearing on a 24-hour clock."""
+        self.user.time_format = TimeFormatChoices.HH_MM_SS
+        self.user.save(update_fields=["time_format"])
         mock_get_metadata.return_value = {
             "media_id": "238",
             "title": "Test Movie",
@@ -1055,6 +1068,50 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLess(abs(box["y"]), 2)
         self.assertLess(abs(box["width"] - viewport["width"]), 2)
         self.assertLess(abs(box["height"] - viewport["height"]), 2)
+
+    def test_track_modal_phone_tabs_keep_their_icons(self):
+        """On a phone the tab strip scrolls instead of squeezing its icons."""
+        item = Item.objects.create(
+            media_id="manual-tabs",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Test Movie",
+            image="http://example.com/image.jpg",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.COMPLETED.value)
+        self.page.goto(
+            self.live_server_url
+            + reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MANUAL.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "manual-tabs",
+                    "title": "test-movie",
+                },
+            ),
+        )
+        # A click before htmx and Alpine are ready opens nothing.
+        self.page.wait_for_load_state("load")
+        self.page.wait_for_function("() => window.htmx && window.Alpine")
+        # The server's placeholder button (x-ref) is swapped out as the page
+        # settles, so wait for the one that stays.
+        self.page.locator('button[aria-label^="Edit entry"]:not([x-ref])').click()
+        # Open at desktop width, where the button is stable, then narrow the window.
+        tabs = self.page.get_by_role("tab").filter(visible=True)
+        expect(tabs.first).to_be_visible()
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        expect(tabs.first).to_be_visible()
+        # The narrow strip asks for 16 px icons; wait for that redraw.
+        expect(tabs.first.locator("svg")).to_have_attribute("width", "16")
+
+        widths = tabs.evaluate_all(
+            "nodes => nodes.map(n => n.querySelector('svg')).filter(Boolean)"
+            ".map(svg => svg.getBoundingClientRect().width)"
+        )
+
+        self.assertGreater(len(widths), 1)
+        self.assertEqual(widths, [16] * len(widths))
 
     @patch("app.providers.services.get_media_metadata")
     def test_track_modal_overlay_is_viewport_anchored_on_long_page(

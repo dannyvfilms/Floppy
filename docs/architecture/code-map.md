@@ -20,7 +20,10 @@ technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`.
+to page reach and source-map IDs for `npm run ui:inventory`. The dashboard uses the same
+iOS and Android import trees, counting each path once per page. Its separate shell inventory
+resolves app frame, drawer and search imports from `expo/App.js` for each platform.
+`scripts/tests/test_expo_dashboard.py` covers platform resolution and page totals.
 `scripts/ui_library.mjs` counts the uses that still set a shared component's look, for the dashboard's Components tab; `frontend/ui/InteractionGallery.jsx` is its live examples. See `docs/architecture/ui-modernization.md`.
 Design contracts are defined once in `docs/architecture/ui-design-components.md`
 and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
@@ -45,6 +48,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
+| Native incoming links | `expo/app/routes/+native-intent.js` (Expo Router launch and resume), `expo/app/data/incomingLinks.js` (playback and provider handoff), `expo/App.js`, `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/screens/OnboardingScreen.jsx` | `docs/ui/source-map.md` |
 | Now Playing system surfaces | `src/app/services/playback_surface.py`, `src/app/services/playback_push.py`, `src/api/fork_views_playback_surface.py`, `src/app/tasks_playback_surface.py`, `src/app/checkin_session.py` (timed game pause and resume), `expo/modules/now-playing/`, `expo/app/data/useNowPlayingSurface.native.js`, `expo/plugins/iosSigning.js` and `scripts/build-ios-personal.sh` | `docs/architecture/now-playing-surfaces.md` |
 | Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/item.py` scopes catalog rows to a series, library and episode order for detail and Collection; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry; `src/app/backdrops.py` supplies the opt-in list `backdrop` field | `docs/architecture/library-query.md` |
@@ -73,6 +77,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
+| Netflix import and its review | `src/integrations/imports/netflix_export.py` (reads the file), `src/integrations/imports/netflix.py` (matches and records), `src/integrations/netflix_settle.py` (settles whole shows, suggestions), `src/integrations/netflix_triage.py` (review rules) | `docs/agents/netflix_import.md` |
 | Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
 | Backups and exports | `src/integrations/exports.py` owns the restorable CSV backup, scheduled backups and provider-shaped exports; `src/integrations/portable_export.py` owns the read-only portable ZIP of concept-specific CSVs and must not change the backup format | `docs/architecture/portable-export.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
@@ -97,6 +102,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
 | Management commands | `src/<app>/management/commands/`; reports keep their checks in a module the command calls (`src/app/preflight.py` for `floppy_preflight`, `src/app/data_invariants.py` for `check_data_invariants`) | `AGENTS.md` (Testing) |
 | Tests | `src/<app>/tests/`; repository scripts' tests in `scripts/tests/` | `docs/architecture/test-suite-cost.md` |
+| Release publication issue recovery | `scripts/release_issue_recovery.py`, called by `.github/workflows/docker-image.yml` after a verified release | `docs/releasing.md` |
 | Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_groups.py` (optional, tests several PRs as one commit), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
 
 ### Names that do not explain themselves
@@ -257,7 +263,7 @@ See `docs/deployment-bundled.md`.
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
 | How tall a shared button is, and its touch target | `frontend/ui/buttonSize.js` (web), `frontend/ui/buttonSize.native.js` (iOS and Android), `frontend/ui/controls.css` (draws the web sizes); test `scripts/buttonSize.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
 | The colours of a shared button | `frontend/ui/buttonTones.js` (iOS and Android, connected to the theme by `expo/app/theme.js`), `frontend/ui/controls.css` (web); test `scripts/buttonTones.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
-| The colours shared components use | `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
+| The colours shared components use | `expo/app/theme.js` (live native shell and search palettes), `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
 | Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 
@@ -317,6 +323,10 @@ Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows 
 See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.
 
 ### Expo preview layout
+
+`expo/app/data/drawerHref.js` dispatches the server sidebar hrefs consumed by `expo/App.js` on iOS and Android. Browser destinations resolve in `src/app/urls.py`.
+
+Settings URLs resolve in `src/users/urls.py` and `src/integrations/oauth_urls.py`. The Expo Settings tab opens Account. SettingsScreen pushes child pages onto the app stack, and `settingsHref` maps the current entry back to its drawer location.
 
 `expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
 
