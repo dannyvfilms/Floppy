@@ -726,6 +726,40 @@ class NetflixReviewLinkTests(FloppyApiTestCase):
         self.assertEqual(self._review()["label"], "Review 2 plays that need a title")
 
 
+class PlaytimeAndScheduleTests(FloppyApiTestCase):
+    """Choices made before a first import or on the Import tab are honoured."""
+
+    def test_playstation_asks_about_playtime_before_first_connecting(self):
+        """The connect form carries the choice, so no backlog is created unasked."""
+        account = self.call_api("get", "api_provider_detail", args=["psn"], headers=self.auth_headers,
+                                params={"tab": "connection"}).json()["connection"]["account"]
+        playtime = next(field for field in account["fields"] if field["name"] == "existing_playtime")
+
+        self.assertEqual(playtime["value"], "import")
+        self.assertEqual([option["value"] for option in playtime["options"]], ["import", "new_only"])
+
+    def test_sync_now_follows_the_chosen_or_saved_schedule(self):
+        """What the screen says wins; otherwise the saved schedule applies."""
+        from unittest.mock import patch
+
+        from django.http import HttpResponse
+
+        self.user1.import_frequency = "daily"
+        self.user1.save(update_fields=["import_frequency"])
+        seen = []
+
+        def view(request):
+            seen.append(request.POST["frequency"])
+            return HttpResponse()
+
+        with patch("api.fork_views_providers._view_for", return_value=view):
+            self.call_api("post", "api_provider_sync", args=["xbox"], headers=self.auth_headers, payload={})
+            self.call_api("post", "api_provider_sync", args=["xbox"], headers=self.auth_headers,
+                          payload={"frequency": "once"})
+
+        self.assertEqual(seen, ["daily", "once"])
+
+
 class MangaBakaScheduleTests(FloppyApiTestCase):
     """The native import form schedules a MangaBaka sync."""
 

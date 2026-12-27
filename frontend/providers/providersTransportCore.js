@@ -115,7 +115,10 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     trackerStep: (slug, step, { values, query } = {}) => (values
       ? send('POST', slugPath(slug, `send/${step}/`), values)
       : request(slugPath(slug, `send/${step}/`), { query })),
-    sync: (slug, instanceId) => send('POST', slugPath(slug, 'sync/'), instanceId ? { instance_id: instanceId } : {}),
+    // `preferences` is the schedule on screen; without it the server uses the saved one.
+    sync: (slug, instanceId, { mode, frequency, time } = {}) => send('POST', slugPath(slug, 'sync/'),
+      { ...(instanceId ? { instance_id: instanceId } : {}), ...(mode ? { mode } : {}),
+        ...(frequency ? { frequency } : {}), ...(time ? { time } : {}) }),
     importNow: (slug, form) => send('POST', slugPath(slug, 'import/'), importBody(form)),
     activity: (slug, page = 1) => request('/api/v1/imports/activity/', { query: { provider: slug, page } })
       .then(payload => payload.presentation),

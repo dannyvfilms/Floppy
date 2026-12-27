@@ -201,6 +201,9 @@ def account_import(request, slug, context):
                                    "help": _("Each sync adds one entry for the hours played since the last one. Change how History shows it in Preferences.")})
         if slug == "xbox" and request.user.import_frequency != "once":
             model["syncLabel"] = _("Schedule sync")
+        if slug == "xbox":
+            # The button follows the schedule chosen above it, before it is saved.
+            model["scheduleLabels"] = {"once": _("Sync now"), "recurring": _("Schedule sync")}
     # A saved account that lost its connection still shows its error and can be tried again.
     if not context["provider"]["state"]["account_saved"]:
         model["connect"] = {"text": _("Connect this provider before starting an import."), "label": _("Open Connection")}

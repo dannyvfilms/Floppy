@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SettingsActivityView } from '../../../frontend/pages/SettingsActivityView';
 import { ProviderActivityView } from '../../../frontend/providers/ProviderActivityView';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { absoluteUrl } from '../data/settingsTransport';
 import { copyText } from '../data/fileFlows';
 import SettingsLoadState from './SettingsLoadState';
@@ -65,7 +66,7 @@ function ActivityForm({ resource, onNavigate }) {
       onRefreshMappings={refreshMappings}
       onMappingSearch={q => resource.transport.actImportActivity({ path: data.tracker_activity.actions.mal_mapping_search, values: { q } })}
       onMappingEpisodes={malId => resource.transport.actImportActivity({ path: data.tracker_activity.actions.mal_mapping_episodes, values: { mal_id: malId } })}
-      importsContent={<ProviderActivityView key={refreshKey} initialData={mapPresentation(data)} showSources headingLevel={2}
+      importsContent={<ProviderActivityView key={refreshKey} renderSheet={renderBrowseSheet} initialData={mapPresentation(data)} showSources headingLevel={2}
         onFetch={fetchActivity} onCopy={copyText} onAction={({ action, values }) => act(action, values)}
         palette={activityPalette} />}
       palette={activityPalette} />

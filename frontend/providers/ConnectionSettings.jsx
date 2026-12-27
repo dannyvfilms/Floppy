@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { Dialog } from '../ui/controls/Dialog';
+import { RatingSheet } from '../ui/RatingSheet';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
@@ -79,7 +79,7 @@ function FieldRow({ field, value, disabled, onChange, colors, labels }) {
  * actions; entered secrets stay in local form state and are never serialized by
  * this presentation.
  */
-export function ConnectionSettings({
+export function ConnectionSettings({ renderSheet,
   model,
   onSave,
   onClear,
@@ -215,9 +215,10 @@ export function ConnectionSettings({
     <ConfirmDialog visible={clearing} title={labels.remove} message={labels.removeConfirm} confirmLabel={labels.remove}
       cancelLabel={labels.cancel} busy={pending === 'clear'} error={error?.kind === 'instance' ? error.text : ''} palette={colors}
       onCancel={() => setClearing(false)} onConfirm={clear} />
-    <Dialog open={helpOpen} title={labels.accessTitle} closeLabel={labels.close} palette={colors} onClose={() => setHelpOpen(false)}>
+    {helpOpen ? <RatingSheet renderSheet={renderSheet} open fitContent title={labels.accessTitle} closeLabel={labels.close}
+      palette={colors} onClose={() => setHelpOpen(false)}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
-    </Dialog>
+    </RatingSheet> : null}
   </View>;
 }
 

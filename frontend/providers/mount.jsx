@@ -92,7 +92,7 @@ function ProviderHost({ payload, guideCopy }) {
     onSaveForm={write((key, values) => actions.saveForm(slug, key, values, tab))}
     onSavePreferences={values => savePreferenceValues({ url: preferencesUrl, csrf, values })}
     onTest={write(() => actions.test(slug))}
-    onSync={write(instanceId => actions.sync(slug, instanceId))}
+    onSync={write((instanceId, preferences) => actions.sync(slug, instanceId, preferences))}
     onImport={write(form => actions.importNow(slug, form))}
     onFetchActivity={({ page }) => actions.activity(slug, page)}
     onActivityAction={write((path, values) => actions.activityAction(path, values))}
