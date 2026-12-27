@@ -485,7 +485,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       headers.Cookie = cleanCookieText(current.cookieText);
       if (current.csrfToken) headers['X-CSRFToken'] = cleanCookieValue(current.csrfToken);
       if (!SAFE_METHODS.has(method)) {
-        headers.Origin = target;
+        headers.Origin = new URL(target).origin;
         headers.Referer = `${target}/`;
       }
     }
@@ -704,7 +704,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     };
     if (!browser) {
       headers.Cookie = cookieHeader(formToken.cookies);
-      headers.Origin = baseUrl;
+      headers.Origin = new URL(baseUrl).origin;
       headers.Referer = `${baseUrl}${path}`;
     }
     return { headers, credentials: browser ? 'same-origin' : 'omit' };
