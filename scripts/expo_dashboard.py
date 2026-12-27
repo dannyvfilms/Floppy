@@ -59,7 +59,8 @@ class Source:
 
     def read(self, path):
         if not self.ref:
-            return open(os.path.join(ROOT, path), errors='ignore').read()
+            with open(os.path.join(ROOT, path), errors='ignore') as stream:
+                return stream.read()
         sha = self.index[path]
         if sha not in Source.blobs:
             Source.blobs[sha] = Source.cat(sha)
@@ -132,6 +133,25 @@ class Scan:
             for f in re.findall(r'`([^`\s]+/[^`\s]+\.(?:jsx?|mjs|tsx?))`', line):
                 if f not in out or (date and date.group(0) >= (out[f]['date'] or '')):
                     out[f] = dict(by=who.group(1) if who else '', date=date.group(0) if date else '', note=evidence)
+        if not out:
+            return out
+        dirty = set()
+        if not self.src.ref:
+            try:
+                status = git('status', '--porcelain=v1', '-z', '--no-renames', '--', *out)
+            except (FileNotFoundError, RuntimeError):
+                # An exported checkout has no history to corroborate the register.
+                for record in out.values():
+                    record.update(stale=True, changed='(history unavailable)')
+                return out
+            dirty = {entry[3:] for entry in status.split('\0') if entry}
+        for path, record in out.items():
+            if path in dirty:
+                record.update(stale=True, changed='in this checkout')
+            elif record['date'] and self.src.isfile(path):
+                ref = self.src.commit if self.src.ref else 'HEAD'
+                last = git('log', '-1', '--format=%cs', ref, '--', path).strip()
+                record.update(stale=last > record['date'], changed=last)
         return out
 
     def resolve(self, frm, spec, plat):
@@ -198,6 +218,37 @@ class Scan:
 
     def entry(self, f):
         return self.reg.get(f) or self.reg.get(stem_of(f) + '.jsx') or self.reg.get(stem_of(f) + '.js')
+
+    def shell(self):
+        """Trace the app frame independently of the screens mounted inside it."""
+        app = 'expo/App.js'
+        if not self.src.isfile(app):
+            return {}
+        owners = {}
+        for platform in ('iOS', 'Android'):
+            # ShellSlot imports both frames but renders only one for ordinary screens.
+            frame = 'NativeShell' if platform == 'iOS' else 'Shell'
+            paths = {'App': app}
+            for parent, children in (
+                ('App', ('NativeRoot', 'ShellSlot')),
+                ('ShellSlot', (frame, 'Sidebar', 'SearchSlot')),
+                ('SearchSlot', ('GlobalSearch',)),
+            ):
+                if parent not in paths:
+                    continue
+                for spec in self.info(paths[parent])['specs']:
+                    path = self.resolve(paths[parent], spec, platform.lower())
+                    if path and (name := os.path.basename(stem_of(path))) in children:
+                        paths[name] = path
+            owners[platform] = {
+                label: [paths.get(name, name + ' (import not found)') for name in names]
+                for label, names in (
+                    ('App frame', ('App', 'NativeRoot', 'ShellSlot', frame)),
+                    ('Drawer', ('Sidebar',)),
+                    ('Search', ('SearchSlot', 'GlobalSearch')),
+                )
+            }
+        return owners
 
     def inventory(self):
         """Count source occurrences once even when a file serves several screens."""
@@ -317,12 +368,6 @@ class Scan:
                 for path, edge in paths.items():
                     p['closure'].setdefault(path, edge)
         signoffs = self.signoffs()
-        if self.src.ref:  # a file changed on a later day than its sign-off needs a new review
-            for f, so in signoffs.items():
-                if so['date'] and f in self.src.index:
-                    last = git('log', '-1', '--format=%cs', self.src.commit, '--', f).strip()
-                    so['stale'] = last > so['date']
-                    so['changed'] = last
         usage = collections.defaultdict(set)
         for p in self.pages:
             for f in p['closure']:
@@ -359,7 +404,7 @@ class Scan:
         extra = [k for k in pages if k not in known]
         if extra:
             groups.append(dict(name='Other', pages=extra))
-        return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
+        return dict(shell=self.shell(), interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
 def gallery_document():
@@ -554,7 +599,7 @@ def main():
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
         open(OUT, 'w').write(render(data))
-        signed = sum(1 for f in data['files'] if f[13])
+        signed = sum(1 for f in data['files'] if f[13] and not f[13].get('stale'))
         print(f"{OUT}\n{data['source']}\n{len(data['pages'])} pages, {len(data['files'])} files, {signed} signed off")
         if not args.no_open:
             webbrowser.open('file://' + OUT)

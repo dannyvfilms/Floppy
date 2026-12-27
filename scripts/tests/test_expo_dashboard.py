@@ -1,12 +1,39 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from scripts.expo_dashboard import Scan, Source
 
 
 class DashboardTest(unittest.TestCase):
+    @patch("scripts.expo_dashboard.git")
+    def test_signoffs(self, git):
+        source = Mock(spec=Source, ref=None)
+        source.read.side_effect = ["export const pages = {\n};", "{}"]
+        scan = Scan(source)
+        source.read.side_effect = None
+        source.read.return_value = (
+            "- Sign-off: 2026-11-19, Owner. `ui/A.jsx` `ui/B.jsx` `ui/C.jsx`"
+        )
+        git.side_effect = [" M ui/C.jsx\0", "2026-11-20", "2026-11-19"]
+        records = scan.signoffs()
+        self.assertTrue(records["ui/A.jsx"]["stale"])
+        self.assertFalse(records["ui/B.jsx"]["stale"])
+        self.assertTrue(records["ui/C.jsx"]["stale"])
+        self.assertEqual(git.call_args.args[3], "HEAD")
+
+        git.side_effect = RuntimeError("no repository")
+        self.assertTrue(all(item["stale"] for item in scan.signoffs().values()))
+
+        source.ref = "latest"
+        source.commit = "abc"
+        git.side_effect = ["2026-11-20", "2026-11-19", "2026-11-18"]
+        committed = scan.signoffs()
+        self.assertEqual(records["ui/A.jsx"], committed["ui/A.jsx"])
+        self.assertFalse(committed["ui/C.jsx"]["stale"])
+        self.assertEqual(git.call_args.args[3], "abc")
+
     def test_page_variants(self):
         files = {
             "frontend/pages/registry.js": """export const pages = {
@@ -53,3 +80,24 @@ import './Common';""",
         self.assertEqual(siblings["expo/SheetHost.android.jsx"], ["expo/SheetHost.ios.jsx"])
         self.assertEqual(siblings["expo/SheetHost.ios.jsx"], ["expo/SheetHost.android.jsx"])
         self.assertTrue(all(row[6] == 1 and row[12] == ["home"] for row in data["files"]))
+
+    def test_native_shell_is_separate_from_tab_and_stack(self):
+        scan = Scan(Source(None))
+        scan.inventory = Mock(return_value={})
+        data = scan.build()
+        self.assertNotIn("shell", data["pages"])
+        for platform, root, frame in (
+            ("iOS", "NativeRoot.ios.jsx", "expo/app/surfaces/NativeShell.ios.jsx"),
+            ("Android", "NativeRoot.jsx", "frontend/ui/Shell.jsx"),
+        ):
+            owners = data["shell"][platform]
+            self.assertEqual(owners["App frame"], [
+                "expo/App.js", "expo/app/surfaces/" + root, "expo/app/surfaces/ShellSlot.jsx", frame,
+            ])
+            self.assertEqual(owners["Drawer"], ["frontend/ui/Sidebar.jsx"])
+            self.assertEqual(owners["Search"], ["expo/app/surfaces/SearchSlot.jsx", "frontend/ui/GlobalSearch.jsx"])
+            for key in ("home", "detail"):
+                page = data["pages"][key]
+                paths = {data["files"][i][0] for i, _, _, platforms in page["f"] if platform in platforms}
+                self.assertIn(page["screen"], paths)
+                self.assertTrue(paths.isdisjoint(owners["App frame"][:3]))
