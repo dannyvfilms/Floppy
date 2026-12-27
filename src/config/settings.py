@@ -1072,15 +1072,13 @@ def _get_local_version(base_dir=BASE_DIR, commit_sha=None):
     """Return a version string from the local git checkout if available."""
     git_describe_command = ["git", "describe", "--tags", "--always", "--dirty"]
     try:
-        git_describe = (
-            subprocess.run(  # noqa: S603  # static argv, no shell, no user input
-                git_describe_command,
-                cwd=base_dir,
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
-        )
+        git_describe = subprocess.run(  # noqa: S603  # static argv, no shell, no user input
+            git_describe_command,
+            cwd=base_dir,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
         if git_describe:
             return git_describe
     except (OSError, subprocess.SubprocessError):

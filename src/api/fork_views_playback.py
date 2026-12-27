@@ -75,9 +75,10 @@ def _async_update_live_playback(user_id, item, position_seconds, duration_second
                 "Could not update live playback for progress write.", exc_info=True
             )
         finally:
-            # Prevents connection leaks in the pool, as Django does not automatically close DB connections 
+            # Prevents connection leaks in the pool, as Django does not automatically close DB connections
             # when manual threads end.
             from django.db import connections
+
             connections.close_all()
 
     thread = threading.Thread(target=_update, daemon=True)
