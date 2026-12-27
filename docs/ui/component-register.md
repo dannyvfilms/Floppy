@@ -167,6 +167,8 @@ can inform a focused completion pass.
 
 ### SHELL — Application and public shells
 
+- Sidebar and ShellSlot use one Settings row for Account and its child pages. See SET-NAV for owner, rollout and verification.
+
 - Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the one Back button for a step inside a page (L-NAV.2). Consumer: `RatingSession`; the Expo `Screen` header reads the same `ShellBackContext`. The native shell says whether it already shows Back and hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, the edge swipe and Android's Back all end the step before the page. Carve-out: the iPhone Duo's rail shows Back, so nothing is drawn in the page there; phones, the Duo's top row pose, Android and the web have no Back on screen and keep it. Browser: Chromium desktop and phone width. iOS: Expo Go on the iPhone Duo simulator. Android: not run. The React-owned Expo app checks the live claim even on Home before returning an unhandled gesture to Android. Only RatingSession currently claims Back, so Home coverage uses a test claim.
 
 - On the iOS rail, Statistics opts into the History grid branch's shared `ScrollEdgeBlur` and `FrostedSurface`. The screen reserves the measured inset at rest, and the progressive blur appears after scrolling. The ordinary iOS phone, Android and PWA shells keep their in-flow search bars.
@@ -1443,6 +1445,8 @@ export/MAL routes to current provider/data/access/activity pages. Retained page
 templates are compatibility/composition sources, not equally active parallel pages.
 
 ### SET-NAV — Settings layout and media-type preferences
+
+- SHELL and SET-NAV share React-owned Sidebar and SettingsView. The Settings row opens Account and stays selected across the section. Expo SettingsScreen uses App's stack for child pages, so Back restores their parent and selecting the drawer row resets to Account. The existing server fallback remains until all settings pages can mount without it. Chromium verified the drawer and page links. iOS Simulator and Android emulator verified Account, Appearance, RSS, Back and reselect.
 
 - The Django settings adapter resolves navigation labels in the current request's language before passing props to shared `SettingsView`. Chromium verified English, French and English again through the same worker. Expo's iOS and Android settings pass their own navigation defaults to the shared view. Structural verification covers that adapter boundary on each platform.
 
