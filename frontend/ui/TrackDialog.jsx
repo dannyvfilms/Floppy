@@ -133,6 +133,7 @@ export function TrackDialog({
   const repeatActions = repeatActionsFor(
     model, onSaveAsNew, onRewatch, onSecondaryAction,
   );
+  const requestClose = onClose ? () => { if (!busy) onClose(); } : undefined;
 
   const form = <TrackForm
     model={model}
@@ -156,7 +157,7 @@ export function TrackDialog({
     onSubmit={onSubmit}
     onDelete={onDelete}
     onRetry={onRetry}
-    onClose={onClose}
+    onClose={requestClose}
     onRetryTabs={onRetryTabs}
     onTagToggle={onTagToggle}
     onTagCreate={onTagCreate}
@@ -176,9 +177,9 @@ groupedContent={groupedContent}
 
   if (embedded) return form;
 
-  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={requestClose}>
     <View style={styles.root}>
-      <Pressable accessible={false} accessibilityLabel={labels.close || 'Close'} onPress={onClose}
+      <Pressable accessible={false} accessibilityLabel={labels.close || 'Close'} onPress={requestClose}
         style={[StyleSheet.absoluteFill, { backgroundColor: palette.backdrop }]} />
       <View accessibilityViewIsModal role="dialog" accessibilityLabel={model?.title || labels.title || 'Tracking'}
         style={[styles.dialog, { maxWidth, maxHeight: height * 0.92 }]}>

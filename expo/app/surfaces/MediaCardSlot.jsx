@@ -235,7 +235,7 @@ function ListsAction({ action, onClose }) {
 }
 
 // The host's sheet owns the section so its rail buttons and this form agree.
-function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange, onTabs }) {
+function TrackAction({ action, busy, onBusyChange, requestPending, onClose, onSaved, railTabs = false, activeTab, onTabChange, onTabs }) {
   const transportReady = hasMediaCardTransport();
   const identity = action?.media || null;
   const [model, setModel] = useState(null);
@@ -243,7 +243,6 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
   const [tabs, setTabs] = useState([]);
   const [tracked, setTracked] = useState(false);
   const [status, setStatus] = useState('loading');
-  const [busy, setBusy] = useState(false);
   useEffect(() => { onTabs?.(status === 'ready' ? tabs : []); }, [tabs, status]);
   const [serverError, setServerError] = useState('');
   const [errors, setErrors] = useState({});
@@ -278,41 +277,34 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     setErrors(current => ({ ...current, [name]: '' }));
   }
 
-  async function submit(nextValues = values) {
-    setBusy(true);
+  async function mutate(save, change, message) {
+    if (requestPending.current) return;
+    requestPending.current = true;
+    onBusyChange(true);
     setServerError('');
     try {
-      await saveTrack(identity, model, nextValues, tracked);
-      const refreshed = await loadTrack(identity, { trackTime: true });
-      setTracked(Boolean(refreshed.tracked));
-      setTabs(refreshed.tabs || []);
-      emitMediaCardChange({
-        identity,
-        source: 'track',
-        tracked: true,
-        ...(nextValues.status !== undefined ? { status: nextValues.status } : {}),
-        ...(nextValues.score !== undefined ? { score: nextValues.score === '' ? null : Number(nextValues.score) } : {}),
-      });
-      onClose?.();
+      await save();
     } catch (error) {
-      setServerError(error.message || '');
+      setServerError(error?.message || message);
+      return;
     } finally {
-      setBusy(false);
+      requestPending.current = false;
+      onBusyChange(false);
     }
+    emitMediaCardChange({ identity, source: 'track', ...change });
+    onSaved();
   }
 
-  async function remove() {
-    setBusy(true);
-    setServerError('');
-    try {
-      await deleteTrack(identity, model);
-      emitMediaCardChange({ identity, source: 'track', tracked: false, status: null });
-      onClose?.();
-    } catch (error) {
-      setServerError(error.message || '');
-    } finally {
-      setBusy(false);
-    }
+  function submit(nextValues = values) {
+    return mutate(() => saveTrack(identity, model, nextValues, tracked), {
+      tracked: true,
+      ...(nextValues.status !== undefined ? { status: nextValues.status } : {}),
+      ...(nextValues.score !== undefined ? { score: nextValues.score === '' ? null : Number(nextValues.score) } : {}),
+    }, 'The change could not be saved.');
+  }
+
+  function remove() {
+    return mutate(() => deleteTrack(identity, model), { tracked: false, status: null }, 'The entry could not be removed.');
   }
 
   async function retryTabs() {
@@ -470,11 +462,7 @@ function DiscoverAction({ action, onClose }) {
 }
 
 function ActionBody({ action, onClose }) {
-  if (!action) return null;
-  if (action.modal === 'lists') return <ListsAction action={action} onClose={onClose} />;
-  if (action.modal === 'track') return <TrackAction action={action} onClose={onClose} />;
-  if (action.kind === 'post') return <DiscoverAction action={action} onClose={onClose} />;
-  return null;
+  return action?.kind === 'post' ? <DiscoverAction action={action} onClose={onClose} /> : null;
 }
 
 function nearestCardIndex(order, layouts, key, dx, dy, fallback) {
@@ -629,6 +617,8 @@ export default function MediaCardSlot({
   const [ratings, setRatings] = useState({});
   const [pendingAction, setPendingAction] = useState(null);
   const [sheetMounted, setSheetMounted] = useState(false);
+  const [trackBusy, setTrackBusy] = useState(false);
+  const trackRequest = useRef(false);
   const [trackTabs, setTrackTabs] = useState([]);
   const [trackTab, setTrackTab] = useState('general');
   const trackRail = useMemo(() => trackRailItems(trackTabs), [trackTabs]);
@@ -858,14 +848,20 @@ export default function MediaCardSlot({
 
   const errorText = actionError ? <Text role="status" accessibilityRole="alert" accessibilityLiveRegion="polite"
     style={styles.actionError}>{actionError}</Text> : null;
+  const finishAction = () => setPendingAction(null);
+  const closeAction = () => { if (!trackRequest.current) finishAction(); };
+  const isTracking = pendingAction?.modal === 'track';
   const host = <>
     {sheetMounted && <AdaptivePresentationSheet isPresented={['track', 'lists'].includes(pendingAction?.modal)}
-      onDismiss={() => setPendingAction(null)} onClose={() => setPendingAction(null)}
-      title={pendingAction?.modal === 'track' ? 'Tracking' : 'Lists'} titleColor={formPalette.text}
+      onDismiss={closeAction} onClose={closeAction} dismissGuarded={isTracking && trackBusy}
+      // iOS must keep its swipe lock stable so SwiftUI retains the editor's touch handling.
+      preventInteractiveDismiss={isTracking}
+      title={isTracking ? 'Tracking' : 'Lists'} titleColor={formPalette.text}
       containerColor={palette.sidebar}
-      railItems={pendingAction?.modal === 'track' ? trackRail : null} railValue={trackTab} onRailChange={setTrackTab}>
-      {({ rail }) => pendingAction?.modal === 'track' ? <View style={{ flex: 1, paddingHorizontal: 16 }}>
-        <TrackAction key={pendingAction?.target || 'track'} action={pendingAction} onClose={() => setPendingAction(null)}
+      railItems={isTracking ? trackRail : null} railValue={trackTab} onRailChange={setTrackTab}>
+      {({ rail }) => isTracking ? <View style={{ flex: 1, paddingHorizontal: 16 }}>
+        <TrackAction key={pendingAction?.target || 'track'} action={pendingAction} onClose={closeAction} onSaved={finishAction}
+          busy={trackBusy} onBusyChange={setTrackBusy} requestPending={trackRequest}
           railTabs={rail} activeTab={trackTab} onTabChange={setTrackTab} onTabs={setTrackTabs} />
       </View> : pendingAction?.modal === 'lists' ? <ScrollView keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
