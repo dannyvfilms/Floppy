@@ -25,7 +25,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
@@ -51,6 +51,7 @@ from app import (
     statistics_cache,
 )
 from app import helpers as app_helpers
+from app.credit_ages import age_label
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
@@ -1456,6 +1457,68 @@ def _cards_catalog():
     return catalog
 
 
+def _cards_labels():
+    """Return the editor's copy in the viewer's language."""
+    return {
+        "mediaType": gettext("Media type"),
+        "copyFrom": gettext("Copy from"),
+        "choose": gettext("Choose"),
+        "preview": gettext("Preview"),
+        "lines": gettext("Lines"),
+        "previewFailed": gettext("Preview unavailable"),
+        "lineHelp": gettext("Tap the line to edit it."),
+        "linesHelp": gettext("Tap a line to edit it. Drag to reorder."),
+        "allLinesShow": gettext("Show lines"),
+        "mixed": gettext("Custom"),
+        "noLines": gettext("No lines"),
+        "show": gettext("Show"),
+        "always": gettext("Always"),
+        "onHover": gettext("On hover"),
+        "addLine": gettext("Add line"),
+        "addProperty": gettext("Add property"),
+        "remove": gettext("Remove"),
+        "unmatched": gettext("Not on this type"),
+        "title": gettext("Media Cards"),
+        "titleGroup": gettext("Title"),
+        "overflow": gettext("Overflow"),
+        "ellipsis": gettext("Shorten"),
+        "wrap": gettext("Wrap"),
+        "clip": gettext("Clip"),
+        "length": gettext("Length"),
+        "oneLine": gettext("1 line"),
+        "twoLines": gettext("2 lines"),
+        "threeLines": gettext("3 lines"),
+        "allLines": gettext("All lines"),
+        "hover": gettext("On hover"),
+        "expandTitle": gettext("Expand"),
+        "keepTitle": gettext("Stay the same"),
+        "hoverLength": gettext("Hover length"),
+        "rating": gettext("Rating"),
+        "showRating": gettext("Show rating"),
+        "showZeros": gettext("Show zero ratings"),
+        "reset": gettext("Reset"),
+        "useDefaults": gettext("Use defaults"),
+        "removeLines": gettext("Remove all lines"),
+        "everyType": gettext("All media types"),
+        "touchActions": gettext("Actions on touch"),
+        "touchActionsHelp": gettext("Desktop keeps them on hover."),
+        "preferences": gettext("Title language and progress"),
+        "save": gettext("Save"),
+        "saving": gettext("Saving…"),
+        "savedTitle": gettext("All changes saved"),
+        "savedCopy": gettext("Your card layouts are up to date."),
+        "dirtyTitle": gettext("Unsaved changes"),
+        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
+        "savingTitle": gettext("Saving card layouts"),
+        "savingCopy": gettext("Applying your card layouts…"),
+        "errorTitle": gettext("Could not save card layouts"),
+        "saveError": gettext("Check your settings and try again."),
+        "validationError": gettext("Some card settings need attention."),
+        "lineError": gettext("Each line needs one to three properties."),
+        "progressError": gettext("Progress must be on its own line."),
+    }
+
+
 @require_http_methods(["GET", "POST"])
 def cards(request, media_type=None):
     """Edit per-media-type subtitle fields."""
@@ -1494,59 +1557,15 @@ def cards(request, media_type=None):
         request,
         "users/cards.html",
         {
-            "card_catalog_json": _cards_catalog(),
-            "card_saved_json": saved,
-            "card_active_type": media_type,
-        },
-    )
-
-
-@require_http_methods(["GET", "POST"])
-def cards_preview(request):
-    """Return a real media card for the draft profile of one type."""
-    import json
-
-    from users.card_metadata import PROFILE_TYPES, parse_card_metadata
-
-    media_type = "movie"
-    draft_payload = {}
-    if request.method == "POST":
-        try:
-            body = json.loads(request.body.decode() or "{}")
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            body = {}
-        media_type = body.get("type") or media_type
-        draft_payload = body.get("draft") if isinstance(body.get("draft"), dict) else {}
-    else:
-        media_type = request.GET.get("type") or media_type
-        try:
-            draft_payload = json.loads(request.GET.get("draft") or "{}")
-        except json.JSONDecodeError:
-            draft_payload = {}
-    if media_type not in PROFILE_TYPES:
-        media_type = "movie"
-    if not isinstance(draft_payload, dict):
-        draft_payload = {}
-    if "types" not in draft_payload and media_type in draft_payload:
-        draft_payload = {"version": 1, "types": {media_type: draft_payload}}
-    if request.method == "POST" and isinstance(body.get("clickable_media_cards"), bool):
-        request.user.clickable_media_cards = body["clickable_media_cards"]
-    request.user.card_metadata = parse_card_metadata(draft_payload)
-    sample = _card_preview_sample(request.user, media_type)
-    if sample is None:
-        item, media = _card_preview_stand_in(media_type)
-        public_view = True
-    else:
-        item, media = sample
-        public_view = False
-    return render(
-        request,
-        "users/cards_preview.html",
-        {
-            "item": item,
-            "media": media,
-            "preview_type": media_type,
-            "public_view": public_view,
+            "cards_props": {
+                "catalog": _cards_catalog(),
+                "saved": saved,
+                "touchActions": request.user.clickable_media_cards,
+                "active": media_type,
+                "previewUrl": reverse("api_settings_user_card_preview"),
+                "preferencesUrl": reverse("preferences") + "#display-layout",
+                "labels": _cards_labels(),
+            },
         },
     )
 
@@ -1593,6 +1612,8 @@ def _card_preview_stand_in(media_type):
         "show_title": "Sample Show",
         "image": "",
     }
+    if media_type == "person":
+        item["age_label"] = gettext("Age %(age)s") % {"age": 29}
     media = SimpleNamespace(
         id=0,
         status="In progress",
@@ -1626,7 +1647,8 @@ def _person_preview_sample(user):
     credit = (
         credit_model.objects.filter(item_id__in=item_ids)
         .select_related("person", "item")
-        .order_by("-id")
+        # A person whose birth date is known shows a true age in the preview.
+        .order_by(F("person__birth_date").asc(nulls_last=True), "-id")
         .first()
     )
     if credit is None:
@@ -1643,6 +1665,11 @@ def _person_preview_sample(user):
         "role": credit.role or person.known_for_department,
         "character": credit.role,
         "department": credit.department,
+        # Stored dates only: a preview must not wait on a provider.
+        "age_label": age_label(
+            person.birth_date, person.death_date, item.release_datetime
+        )
+        or gettext("Age at release"),
     }, SimpleNamespace(
         id=0,
         status="",
