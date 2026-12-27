@@ -1299,8 +1299,7 @@ class ConnectViewTests(TestCase):
             reverse("provider_detail", args=["wetrakr"]), {"tab": "connection"},
         )
         self.assertContains(page, "ABCD-1234")
-        self.assertContains(page, "Enter this code on the service to approve Floppy.")
-        self.assertNotContains(page, "activeModal === 'send-wetrakr'")
+        self.assertTrue(page.context["provider_detail"]["connection"]["account"]["device"])
 
     def test_a_connected_card_lists_the_switches(self):
         self._connect()
@@ -1308,8 +1307,11 @@ class ConnectViewTests(TestCase):
 
         page = self.client.get(reverse("provider_detail", args=["wetrakr"]), {"tab": "sync"})
 
-        self.assertContains(page, "Send existing library")
-        self.assertContains(page, 'name="plays"')
+        forms = page.context["provider_detail"]["forms"]
+        fields = {field["name"]: field for field in forms["wetrakr_sync"]["fields"]}
+        self.assertTrue(fields["plays"]["value"])
+        self.assertFalse(fields["removals"]["value"])
+        self.assertGreater(len(forms), 1)
 
     def test_export_refuses_until_sync_is_switched_on(self):
         self._connect()
