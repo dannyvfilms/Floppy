@@ -490,14 +490,6 @@ def _scrobble_episode_address(data, user):
     ids = data["ids"]
     season, episode = int(data["season_number"]), int(data["episode_number"])
     source = data.get("coordinate_source")
-    if source in ("tmdb", "tvdb"):
-        return fork_views_playback.resume_episode_address(
-            ids,
-            season,
-            episode,
-            source,
-            user,
-        )
     episode_matches = set()
     direct_claims = []
     series_matches = {str(ids["tmdb"])} if ids.get("tmdb") else set()
