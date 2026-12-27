@@ -34,6 +34,7 @@ async function mount(t, playbackSession) {
     './app/surfaces/NativeRoot': childrenOnly,
     './app/data/authSession': { getActiveAuthSession: () => ({ serverUrl: 'https://example.test/floppy' }), subscribeAuthSession: () => {} },
     './app/data/authTransport': { restoreAuthSession: async () => {} },
+    './app/data/localNetworkAccess': { ensureLocalNetworkAccess: async () => true },
     './app/data/incomingLinks': incomingLinks,
     './app/data/playbackTransport': playbackTransport,
     './app/data/useNowPlayingSurface': { useNowPlayingSurface: () => app.surface },
