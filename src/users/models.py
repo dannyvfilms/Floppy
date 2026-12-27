@@ -894,6 +894,15 @@ class User(AbstractUser):
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
     )
+    rating_decimals = models.BooleanField(
+        default=False,
+        help_text="Let the built-in star scales take tenths instead of whole stars",
+    )
+    rating_compare_forgotten = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Item id to times a rating comparison was answered Don't remember",
+    )
     custom_rating_scale = models.ForeignKey(
         "users.RatingScale",
         null=True,

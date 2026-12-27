@@ -3,12 +3,14 @@ import { ShellBackContext } from '../../../frontend/ui/PageBack';
 import { RatingsPageView } from '../../../frontend/pages/RatingsPageView';
 import { useRatingsPage } from '../../../frontend/pages/useRatingsPage';
 import { useRatingSession } from '../../../frontend/pages/useRatingSession';
+import { useRatingSettings } from '../../../frontend/pages/useRatingSettings';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { useCalendarRail } from '../surfaces/CalendarRailControls';
 import StatisticsMenu from '../surfaces/StatisticsMenu';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { renderNumberWheel } from '../surfaces/TrackDatePanels';
 import WindowedRail from '../surfaces/WindowedRail';
 import { palette, statisticsPalette } from '../theme';
@@ -39,6 +41,7 @@ export default function RatingsScreen({ params }) {
   const initial = useMemo(() => Object.fromEntries(new URLSearchParams(params?.query || '')), [params?.query]);
   const page = useRatingsPage({ request, initial });
   const mobileGridLayout = useMobileGridLayout();
+  const settings = useRatingSettings({ request, onChange: page.refresh });
   // Carve-out: the floating search on the iPhone Duo's rail already leaves space under it, as in History.
   // A session there starts with its tabs, which carry their own padding, so it moves up a little more.
   const rail = useCalendarRail();
@@ -49,6 +52,7 @@ export default function RatingsScreen({ params }) {
   return <Screen chrome={false} contentStyle={{ paddingTop }}>
     {page.session ? <Session page={page} request={request} themed={themed} />
       : <RatingsPageView page={page} palette={themed} mobileGridLayout={mobileGridLayout}
+        settings={settings} renderSheet={renderBrowseSheet} renderWheel={renderNumberWheel}
         Menu={StatisticsMenu} Rail={WindowedRail} />}
   </Screen>;
 }

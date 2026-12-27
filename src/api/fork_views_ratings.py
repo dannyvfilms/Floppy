@@ -203,6 +203,19 @@ class RatingReferencesView(drf_views.APIView):
     """Rated titles to weigh a new rating against."""
 
     @extend_schema(
+        operation_id="forgetRatingReference",
+        request=OpenApiTypes.OBJECT,
+        responses={204: None, 400: OpenApiTypes.OBJECT},
+    )
+    def post(self, request):
+        """Note a title the viewer did not remember, so it is offered less."""
+        item_id = _int(request.data.get("item_id"))
+        if item_id is None:
+            return _bad_request("Send item_id.")
+        ratings_page.remember_forgotten(request.user, item_id)
+        return Response(status=HTTP.NO_CONTENT)
+
+    @extend_schema(
         operation_id="listRatingReferences",
         parameters=[
             OpenApiParameter("media_type", str, required=True),
