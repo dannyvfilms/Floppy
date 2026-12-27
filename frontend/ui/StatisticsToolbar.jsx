@@ -3,9 +3,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { DateTimePicker } from './DateTimePicker';
-import { DropdownBackItem, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
+import { DropdownBackItem, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { toggleDropdownSelection } from './dropdownMetrics';
 import { Icon } from './Icon';
+import { infoIconSize } from './infoIconSize';
 import { Modal } from './Modal';
 import { RatingSheet } from './RatingSheet';
 import { exportDoneLabel, exportLabels } from './statisticsExportOptions';
@@ -61,9 +62,14 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
   const trigger = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [level, setLevel] = useState(null);
+  // Hovering shows an explanation; a press keeps it, so a click right after the hover does not hide it.
+  const [hovered, setHovered] = useState('');
+  const [pinned, setPinned] = useState('');
   const close = () => {
     setAnchor(null);
     setLevel(null);
+    setHovered('');
+    setPinned('');
     trigger.current?.focus?.();
   };
   const pick = item => {
@@ -74,10 +80,24 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
     if (!item.keepOpen) close();
     item.onPress();
   };
-  const row = item => <DropdownItem key={item.value} label={item.label}
-    detail={item.detail} checked={item.checked} selected={item.checked}
-    disabled={item.disabled} chevron={Boolean(item.items)} palette={palette}
-    onPress={() => pick(item)} accessibilityRole={item.keepOpen ? 'checkbox' : 'menuitem'} />;
+  // A menu may group its rows: a rule, or a heading with an optional explanation behind an info button.
+  const heading = item => <View key={item.value}>
+    <View style={styles.headingRow}>
+      <DropdownHeading palette={palette}>{item.heading}</DropdownHeading>
+      {item.info ? <Pressable accessibilityRole='button' accessibilityLabel={item.infoLabel} hitSlop={12}
+        accessibilityState={{ expanded: pinned === item.value || hovered === item.value }}
+        onHoverIn={() => setHovered(item.value)} onHoverOut={() => setHovered('')}
+        onPress={() => setPinned(pinned === item.value ? '' : item.value)}>
+        <Icon spec={actionIcons.info} size={infoIconSize(16)} color={palette.textSecondary} />
+      </Pressable> : null}
+    </View>
+    {item.info && (pinned === item.value || hovered === item.value) ? <Text style={[styles.headingInfo, { color: palette.textSecondary }]}>{item.info}</Text> : null}
+  </View>;
+  const row = item => item.separator ? <DropdownSeparator key={item.value} palette={palette} />
+    : item.heading ? heading(item) : <DropdownItem key={item.value} label={item.label}
+      detail={item.detail} checked={item.checked} selected={item.checked}
+      disabled={item.disabled} chevron={Boolean(item.items)} palette={palette}
+      onPress={() => pick(item)} accessibilityRole={item.keepOpen ? 'checkbox' : 'menuitem'} />;
 
   return <>
     <Pressable ref={trigger} testID={`stats-${id}-trigger`} accessibilityRole='button'
@@ -294,6 +314,8 @@ export function StatisticsToolbar({
 }
 
 const styles = StyleSheet.create({
+  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  headingInfo: { paddingHorizontal: 12, paddingBottom: 6, fontSize: 12, lineHeight: 17 },
   root: { gap: 8, width: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   primary: { flex: 1, minWidth: 0 },

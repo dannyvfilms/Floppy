@@ -13,7 +13,7 @@ import { starFill, starPick } from './ratingSessionModel';
  */
 export function RatingStars({ scaleMax, value, label, renderStar, onSelect, palette, showLabels = true, step }) {
   const decimals = useRatingDecimals();
-  const unit = step || (decimals ? 0.1 : 1);
+  const unit = step || (decimals ? 0.1 : 0.5);
   const [hover, setHover] = useState(null);
   const [widths, setWidths] = useState({});
   const shown = hover ?? value;

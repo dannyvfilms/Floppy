@@ -539,6 +539,7 @@ has a shared owner.
 - Purpose: the built-in scales are "1-10 stars" and "1-5 stars" (whole stars) plus a "with decimals" form of each, which part-fills stars and takes tenths. The stored score is unchanged; `rating_decimals` is a viewer preference.
 - Components: `RatingStars` (`step`, part-filled stars), `useRatingSettings` with `ratingPresets`, `selectedScale` and `scalePatch` (presets and custom scales), `setRatingDecimals` and `useRatingDecimals` (star precision, one adapter per platform), `StatisticsToolbar` (`settings` gear between filter and refresh), `RatingsPageView`.
 - Consumers: every `RatingStars` host, the rating sessions and compare suggestions; custom scale criteria keep half steps.
+- Compare: the rating being worked out, its "rated around" row and Confirm are on the comparison screen (no Adjust step). Stars suggest whole stars and Decimals suggest tenths; the menu groups Stars, Decimals, Custom and Disabled (`ToolbarMenu` headings, with an info button on web and Android and an alert row in the iOS system menu). `compareQuery` reaches farther out after three and six answers, and "Don't remember" titles are offered less.
 - Status: `React`. `mountRatingScaleEditor.jsx` is retired with the Preferences and Statistics-preferences scale menus.
 - Verification (2026-12-24): web verified in Chromium at desktop and phone width; iOS verified in Expo Go on a simulator (gear menu, both 1-10 presets); Android unverified.
 

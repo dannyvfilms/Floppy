@@ -31,6 +31,9 @@ export const ratingsPageLabels = {
   offBody: 'Choose a rating scale in the settings to use this page.',
   settings: 'Rating settings',
   createScale: 'Create rating scale',
+  customScales: 'Custom',
+  scaleHelpLabel: 'Stars or Decimals?',
+  scaleHelp: 'You can pick in between on both. In Compare, Stars suggests whole stars and Decimals suggests tenths.',
   editScale: 'Edit rating scale',
 };
 const filterLabels = { filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort' };
@@ -228,11 +231,20 @@ export function RatingsPageView({
   // Ratings switched off keeps the toolbar, so its gear can switch them back on.
   const off = Boolean(scale && !scale.enabled);
   const canStart = tab !== 'agreement' && list.rows.length > 0 && Boolean(scale);
+  const choice = option => ({ value: option.value, label: option.label, checked: option.value === settings.selected,
+    onPress: () => settings.select(option.value) });
   const gear = settings?.ready ? { accessibilityLabel: text.settings, items: [
-    ...settings.options.map(option => ({ value: option.value, label: option.label, checked: option.value === settings.selected,
-      onPress: () => settings.select(option.value) })),
+    ...settings.groups.flatMap((group, index) => [
+      // One explanation for the pair, on the first of them.
+      { value: group.heading, heading: group.heading, info: index ? undefined : text.scaleHelp, infoLabel: text.scaleHelpLabel },
+      ...group.options.map(choice),
+    ]),
+    { value: 'custom-heading', heading: text.customScales },
+    ...settings.custom.map(choice),
     { value: 'create', label: text.createScale, onPress: settings.create },
     ...(settings.edit ? [{ value: 'edit', label: text.editScale, onPress: settings.edit }] : []),
+    { value: 'separator', separator: true },
+    choice(settings.off),
   ] } : null;
   const editor = settings ? <>
     {settings.error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{settings.error}</Text> : null}

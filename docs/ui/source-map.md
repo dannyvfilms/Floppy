@@ -1848,7 +1848,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/RatingComparison.jsx`: the Compare question and result. Confidence is the shared `ProgressBar`.
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
-- `frontend/pages/useRatingSettings.js` (the Ratings gear menu: presets and custom scales, web and native)
+- `frontend/pages/useRatingSettings.js` (the Ratings gear menu: Stars, Decimals and custom scales, web and native)
+- `frontend/ui/RatingSession.jsx` and `RatingComparison.jsx` (Compare shows the editable rating and the rated-around row under the two titles)
 - `frontend/ui/ratingPrecision.js`, `frontend/ui/ratingPrecision.native.js` and `frontend/ui/ratingPrecision.web.js` (whole or decimal stars); `expo/app/data/useRatingPrecisionSync.js` loads it at app start
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`

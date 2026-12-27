@@ -309,7 +309,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_library.LibraryItemIdsView": {"GET": _R},
     "api.fork_views_ratings.RatingsView": {"GET": _R, "POST": _W},
     "api.fork_views_ratings.RatingCoverageView": {"GET": _R},
-    "api.fork_views_ratings.RatingReferencesView": {"GET": _R},
+    "api.fork_views_ratings.RatingReferencesView": {"GET": _R, "POST": _W},
     "api.fork_views_ratings.RatingAgreementView": {"GET": _R},
     "api.fork_views_progress_page.ProgressPageView": {"GET": _R},
     "api.fork_views_library.LibraryPreferencesView": {"GET": "user:read", "PATCH": "user:write"},

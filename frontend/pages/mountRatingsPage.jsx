@@ -16,7 +16,7 @@ import { fromDisplay, setCriterion, setOverall, toDisplay, toggleHalf, typeDigit
 const COMPARE_KEYS = { ArrowLeft: 'more', ArrowDown: 'same', ArrowRight: 'less' };
 const DIRECT_HINT = 'Number keys rate, . adds a half, Enter confirms, S skips, Z undoes.';
 const CRITERIA_HINT = 'Number keys fill each criterion, arrow keys move between them, Enter confirms, S skips, Z undoes.';
-const COMPARE_HINT = 'Left or right arrow picks a side, down arrow is about the same, Enter uses the rating so far, S if you don’t remember, Z goes back.';
+const COMPARE_HINT = 'Left or right arrow picks a side, down arrow is about the same, Enter confirms the rating shown, S if you don’t remember, Z goes back.';
 const RESULT_HINT = 'Enter confirms, S skips, Z goes back.';
 
 // Keyboard rating is web-only: the native app has no hardware-key layer, and its
@@ -30,8 +30,7 @@ function handleKey(event, state) {
     // Enter on a focused button presses that button; on a star it would clear the rating just given.
     const button = node instanceof Element && node.closest('a, button, [role="button"], [role="tab"]');
     if (button && !button.hasAttribute('aria-pressed')) return false;
-    if (state.mode === 'compare' && state.compare.status !== 'done') state.settleNow();
-    else state.confirm();
+    state.confirm();
     return true;
   }
   if (typing || !state.row) {
@@ -66,7 +65,7 @@ function handleKey(event, state) {
     return true;
   }
   if (value === '') return false;
-  if (key === '.' && (state.scale.custom || state.scale.decimals)) { write(toggleHalf(criterion, value)); return true; }
+  if (key === '.') { write(toggleHalf(criterion, value)); return true; }
   if (key === 'ArrowRight' || key === 'ArrowLeft') {
     write(clampValue(criterion, Number(value) + (key === 'ArrowRight' ? 0.5 : -0.5)));
     return true;
@@ -125,7 +124,7 @@ function Session({ page, request, palette }) {
     };
   }, []);
 
-  const hint = state.mode === 'compare' ? state.compare.status === 'done' ? RESULT_HINT : COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : state.scale.decimals ? DIRECT_HINT : DIRECT_HINT.replace(' . adds a half,', '');
+  const hint = state.mode === 'compare' ? state.compare.status === 'done' ? RESULT_HINT : COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : DIRECT_HINT;
   return <RatingsPageView page={page} session={state} palette={palette} renderStar={RatingStarIcon} onOpenTitle={open} newTab
     keyboardHint={keyboard ? hint : undefined} testID="ratings-page" />;
 }

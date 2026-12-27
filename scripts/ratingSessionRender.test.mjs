@@ -76,22 +76,26 @@ const heat = { ...row, id: 'movie:3', item_id: 3, title: 'Heat', score: 8 };
 
 const compared = (...answers) => ({ seen: [], asked: answers.length, middle: 7, answers: answers.map(([value, title]) => ({ value, title })) });
 
-test('comparing shows both titles, an answer for each, and no rating to use yet', () => {
+test('comparing shows both titles, an answer for each, and the rating to correct', () => {
   const html = render({ mode: 'compare', compare: { ...compared(), status: 'asking', anchor: dune } });
   assert.match(html, /Which did you like more\?/);
   assert.match(html, /This one: Arrival/);
   assert.match(html, /That one: Dune/);
-  // Each poster is one button, with none inside it, and nothing to use before the first answer.
+  // Each poster is one button, with none inside it. The stars are on the same screen.
   assert.doesNotMatch(html, /<button aria-label="Arrival"/);
-  assert.doesNotMatch(html, />Use /);
-  assert.doesNotMatch(html, /Low confidence|Confirm/);
+  assert.match(html, /Not rated/);
+  assert.match(html, /Confirm/);
+  assert.doesNotMatch(html, /Low confidence/);
 });
 
-test('one tie keeps asking, says how sure it is, and offers the rating so far', () => {
-  const html = render({ mode: 'compare', compare: { ...compared(['same', dune]), status: 'asking', anchor: heat } });
+test('one tie keeps asking, says how sure it is, and shows the rating so far', () => {
+  const html = render({ mode: 'compare', score: 7, draft: { score: 7 }, similar: { status: 'ready', rows: [dune], score: 7 },
+    compare: { ...compared(['same', dune]), status: 'asking', anchor: heat } });
   assert.match(html, /Which did you like more\?/);
   assert.match(html, /Low confidence/);
-  assert.match(html, /Use 7</);
+  assert.match(html, /7 \/ 10/);
+  assert.match(html, /You also rated around 7/);
+  assert.match(html, /Confirm/);
 });
 
 test('a finished comparison places the title between its neighbours and waits for Confirm', () => {
@@ -101,7 +105,7 @@ test('a finished comparison places the title between its neighbours and waits fo
   assert.match(html, /more than Dune and less than Heat/);
   assert.match(html, /confidence after 2 answers/);
   assert.match(html, /Confirm/);
-  assert.match(html, /Adjust/);
+  assert.doesNotMatch(html, /Adjust/);
 });
 
 test('with nothing to compare against it offers to rate directly', () => {

@@ -34,6 +34,7 @@ from app.models import (
     Episode,
     Game,
     Item,
+    ItemTag,
     Manga,
     MediaTypes,
     Movie,
@@ -91,6 +92,11 @@ REFERENCE_SPAN = 1.0
 REFERENCE_POOL = 1000
 # How far from the score being tested a comparison may sit to be a better match.
 COMPARE_SPAN = 1.0
+# A title finished this recently is easier to weigh than an old memory.
+FRESH_DAYS = 730
+# What one "don't remember" takes off a title's likeness, and how many are kept.
+FORGOTTEN_COST = 4
+FORGOTTEN_LIMIT = 500
 # An average of a handful of votes says nothing about the consensus.
 MIN_VOTES = 10
 AGREEMENT_LIMIT = 12
@@ -628,6 +634,33 @@ def _rarity(titles):
     }
 
 
+def _user_tags(user, item_ids):
+    """Return each item's tags, the ones the viewer gave it themselves."""
+    tags = {}
+    rows = ItemTag.objects.filter(
+        tag__user=user, tag__kind="", item_id__in=item_ids
+    ).values_list("item_id", "tag_id")
+    for item_id, tag_id in rows:
+        tags.setdefault(item_id, set()).add(tag_id)
+    return tags
+
+
+def _recency(when, now):
+    """0-1: how fresh a title is in mind. Fades out over two years."""
+    return max(0, 1 - (now - when).days / FRESH_DAYS) if when else 0
+
+
+def remember_forgotten(user, item_id):
+    """Note that the viewer could not place this title in a comparison."""
+    counts = dict(user.rating_compare_forgotten or {})
+    key = str(item_id)
+    counts[key] = counts.pop(key, 0) + 1
+    while len(counts) > FORGOTTEN_LIMIT:
+        counts.pop(next(iter(counts)))
+    user.rating_compare_forgotten = counts
+    user.save(update_fields=["rating_compare_forgotten"])
+
+
 def _affinity(item, other, rarity):
     """How alike two titles are, so a comparison is between like and like.
 
@@ -714,10 +747,21 @@ def build_references(
     }
     subject = facts.get(item_id, dict.fromkeys(_LIKENESS_FIELDS))
     rarity = _rarity(facts.values())
+    if comparing:
+        tags = _user_tags(user, facts.keys())
+        forgotten = user.rating_compare_forgotten or {}
+        now = timezone.now()
 
     def rank(pair):
         distance, entry = pair
         likeness = _affinity(subject, facts[entry.item_id], rarity)
+        if comparing:
+            shared = tags.get(item_id, set()) & tags.get(entry.item_id, set())
+            likeness += min(len(shared) * 1.5, 3) + _recency(entry.when, now)
+            # Asked about less each time it could not be placed, never ruled out.
+            likeness -= FORGOTTEN_COST * min(
+                forgotten.get(str(entry.item_id), 0), 3
+            )
         if comparing and distance > COMPARE_SPAN:
             # Nothing rated close by: take the nearest score there is.
             return (1, round(distance * 2), -likeness)

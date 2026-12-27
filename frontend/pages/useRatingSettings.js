@@ -8,13 +8,12 @@ import { setRatingDecimals } from '../ui/ratingPrecision';
 const PREFERENCES = '/api/v1/user/preferences/';
 const SCALES = '/api/v1/user/rating-scales/';
 
+// The two ways stars can be read, as the settings menu groups them.
 export const ratingPresets = [
-  { value: '10', label: '1-10 stars' },
-  { value: '10d', label: '1-10 stars with decimals' },
-  { value: '5', label: '1-5 stars' },
-  { value: '5d', label: '1-5 stars with decimals' },
-  { value: '0', label: 'Disabled' },
+  { heading: 'Stars', options: [{ value: '10', label: '1-10 (Stars)' }, { value: '5', label: '1-5 (Stars)' }] },
+  { heading: 'Decimals', options: [{ value: '10d', label: '1-10 (Decimals)' }, { value: '5d', label: '1-5 (Decimals)' }] },
 ];
+export const ratingsOff = { value: '0', label: 'Disabled' };
 
 export function selectedScale(preferences) {
   if (!preferences) return '';
@@ -79,7 +78,9 @@ export function useRatingSettings({ request, onChange }) {
   return {
     ready: Boolean(preferences),
     selected,
-    options: [...ratingPresets, ...scales.map(scale => ({ value: `custom:${scale.id}`, label: scale.name }))],
+    groups: ratingPresets,
+    custom: scales.map(scale => ({ value: `custom:${scale.id}`, label: scale.name })),
+    off: ratingsOff,
     select: apply,
     create: () => edit(null),
     edit: chosen ? () => edit(chosen) : null,

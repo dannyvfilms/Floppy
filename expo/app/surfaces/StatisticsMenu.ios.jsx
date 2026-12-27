@@ -1,10 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useDevicePose } from '../data/useDevicePose';
-import { Button, Divider, Host, HStack, Image, Menu, Picker, Text } from '@expo/ui/swift-ui';
+import { Button, Divider, Host, HStack, Image, Menu, Picker, Section, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityIdentifier, accessibilityLabel, buttonStyle, disabled, font, foregroundStyle,
   contentShape, fixedSize, frame, lineLimit, menuActionDismissBehavior, menuIndicator, menuOrder, padding, pickerStyle, shapes, tag,
@@ -79,6 +79,24 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
 
   const { extra: extraRanges, primary: primaryItems, custom: customRange } = id === 'range'
     ? groupRanges(items) : { extra: [], primary: items, custom: null };
+  // A system menu has no tooltip, so a grouped menu's explanation is a row that opens an alert.
+  const grouped = list => {
+    const sections = [];
+    list.forEach(item => {
+      if (item.heading) sections.push({ ...item, rows: [] });
+      else if (item.separator) sections.push({ value: item.value, divider: true, rows: [] });
+      else if (sections.length) sections[sections.length - 1].rows.push(item);
+      else sections.push({ value: item.value, rows: [item] });
+    });
+    return sections.map(section => <React.Fragment key={section.value}>
+      {section.divider ? <Divider /> : null}
+      {section.heading ? <Section title={section.heading}>
+        {section.rows.map(row)}
+        {section.info ? <Button label={section.infoLabel} systemImage="info.circle"
+          onPress={() => Alert.alert(section.infoLabel, section.info)} /> : null}
+      </Section> : section.rows.map(row)}
+    </React.Fragment>);
+  };
   const chipSize = compact && { width: Math.max(86, Math.min(154, label.length * 8 + 32)) };
   const menu = (
     <Host style={styles.host}>
@@ -97,7 +115,7 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
           onSelectionChange={value => items.find(item => item.value === value)?.onPress()}
           modifiers={[pickerStyle('inline')]}>
           {items.map(item => <Text key={item.value} modifiers={[tag(item.value)]}>{item.label}</Text>)}
-        </Picker> : primaryItems.map(row)}
+        </Picker> : grouped(primaryItems)}
         {extraRanges.length ? <Menu label="More ranges" modifiers={[menuOrder('fixed')]}>{extraRanges.map(row)}</Menu> : null}
         {customRange ? row(customRange) : null}
         {footer ? <Divider /> : null}
