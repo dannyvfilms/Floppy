@@ -983,7 +983,7 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/music_album_detail.html`
 - `frontend/pages/MusicView.jsx` (React page states and tabs for MusicScreen, album and relation grid slots for both browser islands)
 - `frontend/ui/MusicAlbumCard.jsx`
-- `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Expo MusicParts supplies row and editor adapters only.)
+- `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Album and track hero Back links defer to the Duo rail when shown. Expo MusicParts supplies row and editor adapters only.)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
 - `frontend/ui/mountListActionsMenu.jsx`
@@ -1822,7 +1822,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/MediaCardFormControls.jsx`
 - `frontend/ui/ModalHost.native.jsx`
 - `frontend/ui/PageSlot.web.jsx`
-- `frontend/ui/PageBack.jsx` (`SHELL`): Back for a step inside a page, and `ShellBackContext`, which the native shell in `expo/app/surfaces/NativeShell.ios.jsx` and `ShellSlot.jsx` provides. The React-owned `expo/App.js` asks the mounted step first, then pops the screen or restores the previous tab. Android gets the gesture back only when all three are empty.
+- `frontend/ui/PageBack.jsx` (`SHELL`): Back for a step inside a page, and `ShellBackContext`, which the native shell in `expo/app/surfaces/NativeShell.ios.jsx` and `ShellSlot.jsx` provides. `RatingSession` draws the control; `MusicScreen` claims Back for album and track steps while retaining the hero links, or draws the control for standalone tracks. Both consumers are React-owned. The React-owned `expo/App.js` asks the mounted step first, then pops the screen or restores the previous tab. Android gets the gesture back only when all three are empty.
 - `frontend/ui/ParentPicker.jsx`
 - `frontend/ui/ParentPicker.web.jsx`
 - `frontend/ui/People.jsx`
