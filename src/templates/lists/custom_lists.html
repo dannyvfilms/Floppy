@@ -246,6 +246,7 @@
 
     {# Trakt OAuth Setup Modal #}
     <div x-cloak
+         data-list-import
          x-show="showTraktModal"
          @click.away="showTraktModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
@@ -424,6 +425,7 @@
 
     {# MDBList Import Modal #}
     <div x-cloak
+         data-list-import
          x-show="showMdblistModal"
          @click.away="showMdblistModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
@@ -583,6 +585,7 @@
 
     {# CSV Import Modal #}
     <div x-cloak
+         data-list-import
          x-show="showCsvImportModal"
          @click.away="showCsvImportModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
