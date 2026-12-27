@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
 import { AppState, Linking, Text } from 'react-native';
+import { providerReturnUrl, watchProviderReturn } from '../data/incomingLinks';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
 import { resolveServerUrl } from '../data/detailTransportCore';
@@ -44,25 +45,8 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
 
-  // Returning from the browser hand-off (Trakt, Plex and the like) reloads the
-  // provider so the new connection state shows without a manual refresh.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', next => { if (next === 'active') refresh(); });
-    return () => subscription.remove();
-  }, [refresh]);
-  // The server may only send the browser back to the app's own scheme, so the
-  // return address is offered only when this build has that scheme (a dev
-  // client or a store build; Expo Go and the web preview use another).
-  const returnTo = (() => {
-    const url = ExpoLinking.createURL(`connect/${slug}`);
-    return /^floppy-expo:\/\//.test(url) ? url : undefined;
-  })();
-  useEffect(() => {
-    const subscription = ExpoLinking.addEventListener('url', event => {
-      if (String(event?.url || '').includes(`connect/${slug}`)) refresh();
-    });
-    return () => subscription.remove();
-  }, [slug, refresh]);
+  const returnTo = providerReturnUrl(ExpoLinking, slug);
+  useEffect(() => watchProviderReturn(AppState, ExpoLinking, returnTo, refresh), [returnTo, refresh]);
   const write = useCallback(action => async (...args) => {
     const result = await action(...args);
     refresh();

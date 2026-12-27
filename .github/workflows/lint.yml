@@ -116,24 +116,45 @@ jobs:
       # latest, which can be newer than the base.sha in the event. Comparing
       # with base.sha then counts other pull requests' files as this one's, so
       # take the base parent of the commit that was checked out.
+      #
+      # A newly pushed tag or branch reports an all-zero before SHA, which is
+      # not a commit. Compare those pushes with the commit's first parent.
       - name: Choose the UI comparison base
         env:
           OTHER_BASE: ${{ (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: |
           set -euo pipefail
+          zero=0000000000000000000000000000000000000000
           base="$OTHER_BASE"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            base=$(git rev-parse --verify "HEAD^1")
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ -z "$base" ] || [ "$base" = "$zero" ]; then
+            base=$(git rev-parse --verify -q "HEAD^1" || git rev-parse --verify HEAD)
+          fi
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "::error::UI comparison base is not a commit: $base"
+            exit 1
           fi
           echo "UI_ARCH_BASE=$base" >> "$GITHUB_ENV"
           echo "UI comparison base: $base"
 
       - name: Verify UI architecture and interaction selection
         run: |
+          set -euo pipefail
+          differs() {
+            local status=0
+            git diff --quiet "$UI_ARCH_BASE" HEAD -- "$@" || status=$?
+            case "$status" in
+              0) return 1 ;;
+              1) return 0 ;;
+              *)
+                echo "::error::Could not compare UI changes with $UI_ARCH_BASE (git diff exit $status)."
+                exit 1
+                ;;
+            esac
+          }
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
-          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_design.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
-             ! git diff --quiet "$UI_ARCH_BASE" HEAD -- frontend expo/app expo/App.js src/templates; then
+          if differs scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_design.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
+             differs frontend expo/app expo/App.js src/templates; then
             echo "::error::Separate UI policy changes from feature changes. Run npm run ui:find for the existing owners."
             exit 1
           fi
