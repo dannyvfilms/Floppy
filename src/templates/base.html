@@ -158,7 +158,7 @@
           type="image/png"
           sizes="16x16"
           href="{% static "favicon/favicon-16x16.png" %}">
-    <link rel="manifest" href="{% static "favicon/site.webmanifest" %}">
+    <link rel="manifest" href="{% url 'web_manifest' %}">
     <script>
       // Capture the install prompt here, in the head, so it is not missed.
       // beforeinstallprompt can fire before any body script runs, and settings
@@ -836,7 +836,7 @@
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/serviceworker.js")
+            .register("{% url 'service_worker' %}")
             .then((registration) => {
               console.log("SW registered: ", registration);
             })
