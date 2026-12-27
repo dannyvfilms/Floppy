@@ -1,6 +1,6 @@
-import { Dialog } from './controls/Dialog';
+import { Modal } from './Modal';
 import React, { useEffect, useState, useRef } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { TrackForm } from './TrackForm';
 import { changeValue, chooseWhen, lateRuntime, openWhen } from './trackWhen';
 import { themePalette } from './themePalette';
@@ -58,7 +58,7 @@ export function TrackDialog({
   onSubmit,
   onDelete,
   onRetry,
-  onClose,
+  onClose: suppliedOnClose,
   onRetryTabs,
   onTagToggle,
   onTagCreate,
@@ -86,6 +86,7 @@ export function TrackDialog({
   now = () => new Date(),
 }) {
   const palette = { ...DEFAULT_PALETTE, ...(suppliedPalette || {}) };
+  const { height } = useWindowDimensions();
   const [localTab, setLocalTab] = useState('general');
   // A host with its own tab control (the iOS rail menu) owns the tab through activeTab/onTabChange.
   const activeTab = controlledTab ?? localTab;
@@ -132,7 +133,7 @@ export function TrackDialog({
   const repeatActions = repeatActionsFor(
     model, onSaveAsNew, onRewatch, onSecondaryAction,
   );
-  const requestClose = onClose ? () => { if (!busy) onClose(); } : undefined;
+  const onClose = suppliedOnClose ? () => { if (!busy) suppliedOnClose(); } : undefined;
 
   const form = <TrackForm
     model={model}
@@ -156,7 +157,7 @@ export function TrackDialog({
     onSubmit={onSubmit}
     onDelete={onDelete}
     onRetry={onRetry}
-    onClose={requestClose}
+    onClose={onClose}
     onRetryTabs={onRetryTabs}
     onTagToggle={onTagToggle}
     onTagCreate={onTagCreate}
@@ -176,6 +177,19 @@ groupedContent={groupedContent}
 
   if (embedded) return form;
 
-  return <Dialog open={open} presentation="editor" editorMaxWidth={maxWidth} title={model?.title || labels.title || 'Tracking'}
-    onClose={requestClose} palette={palette}><View style={{ flexShrink: 1 }}>{form}</View></Dialog>;
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={styles.root}>
+      <Pressable accessible={false} accessibilityLabel={labels.close || 'Close'} onPress={onClose}
+        style={[StyleSheet.absoluteFill, { backgroundColor: palette.backdrop }]} />
+      <View accessibilityViewIsModal role="dialog" accessibilityLabel={model?.title || labels.title || 'Tracking'}
+        style={[styles.dialog, { maxWidth, maxHeight: height * 0.92 }]}>
+        {form}
+      </View>
+    </View>
+  </Modal>;
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12 },
+  dialog: { width: '100%', maxWidth: 720 },
+});
