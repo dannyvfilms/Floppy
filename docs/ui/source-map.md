@@ -614,6 +614,8 @@ Status: `Partial / coexisting`
 
 Status: `Partial / coexisting`
 
+- Expo Router calls `expo/app/routes/+native-intent.js` on iOS and Android. Only `floppy-expo://now-playing?session=<64 lowercase hex digits>` navigates. The index passes that reference to `App.js`, where `incomingLinks.js` matches the mounted account’s native surface before opening detail. `floppy-expo://connect/<slug>` for trakt, simkl, mal, anilist, plex and tmdb only refreshes the matching React provider or setup screen. A cold callback starts normal session restoration. Unknown links leave the current screen alone. Local preview routes remain available in development. No incoming URL chooses a server or acts as a drawer link. Browser OAuth still finishes on Django. No legacy receiver remains.
+
 - `frontend/ui/IconButton.jsx`, `frontend/ui/RailTitle.jsx` (new shared round icon button and Home row heading; consumers: `PlaybackCard`, and `Rail` for `RailTitle`; universal react-native, web and native).
 - `frontend/ui/PlaybackCard.jsx`, `frontend/ui/PlaybackTheme.web.jsx`, `frontend/ui/mountPlaybackCard.jsx` (shared presentation, browser adapter and server-fragment fallback; Now Playing renders a 16:9 MediaCard with its section heading and controls above it, using the standard MediaCard indigo for both playing and paused/stale progress fills)
 - Now Playing "saving" state (#1869): `PlaybackCard.jsx`, `playbackTransport.js`, `PlaybackSlot.jsx`; web Home fragment and native Home card both show it. Still partial / coexisting, same retirement condition.
