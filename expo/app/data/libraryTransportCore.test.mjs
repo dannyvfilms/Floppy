@@ -263,6 +263,10 @@ test('podcast shows map to show rows and card actions carry the item identity', 
   const actions = cardActionsFor('The Matrix', identity);
   assert.deepEqual(actions.items.map(item => item.modal || item.href), ['track', 'lists', '/history']);
   assert.equal(actions.media, identity);
+  // The first tap reveals these actions unless the person chose clickable cards.
+  assert.equal(actions.clickable, false);
+  assert.deepEqual(actions.items.map(item => item.tone), ['indigo', 'emerald', 'amber']);
+  assert.equal(cardActionsFor('The Matrix', identity, { clickable: true }).clickable, true);
 });
 
 test('library cards load the server card size and keep the full image for Detail', () => {
