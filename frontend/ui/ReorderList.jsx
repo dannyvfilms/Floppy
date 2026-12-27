@@ -9,6 +9,8 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => !latest.current.disabled,
     onMoveShouldSetPanResponder: () => !latest.current.disabled,
+    // A page that scrolls would otherwise take the drag over on a phone.
+    onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, gesture) => setOffset(gesture.dy),
     onPanResponderRelease: (_, gesture) => {
       const current = latest.current;
@@ -40,7 +42,8 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
     accessibilityValue={{ min: 1, max: count, now: index + 1 }}
     aria-valuemin={1} aria-valuemax={count} aria-valuenow={index + 1}
     aria-keyshortcuts="ArrowUp ArrowDown"
-    // Web without a drag adapter (Expo Web) still reorders from the keyboard.
+    // The web reorders from the keyboard too, so the handle takes focus there.
+    tabIndex={disabled ? -1 : 0}
     onKeyDown={event => {
       if (disabled) return;
       const key = event?.nativeEvent?.key || event?.key;

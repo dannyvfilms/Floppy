@@ -12,7 +12,7 @@ from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import cache_utils, favorites, people_views, search_filters
+from app import cache_utils, credit_ages, favorites, people_views, search_filters
 from app.models import Person, PersonTag, Tag
 from app.providers import services
 from lists.models import CustomList, CustomListPerson
@@ -86,6 +86,25 @@ class PersonView(drf_views.APIView):
     def get(self, request, source, person_id):
         """Return hero, counts, watched and filmography credits, and filters."""
         return _profile_response(request, people_views.person_detail, source, person_id)
+
+
+# /api/v1/people/[source]/[person_id]/credit-age/
+class PersonCreditAgeView(drf_views.APIView):
+    """How old a person was at the title a cast or crew card belongs to."""
+
+    @extend_schema(
+        operation_id="getPersonCreditAge",
+        parameters=[
+            OpenApiParameter(
+                name="event_date", type=str, location=OpenApiParameter.QUERY
+            ),
+        ],
+        responses={200: dict},
+    )
+    def get(self, request, source, person_id):
+        """Return the card's age label, or an empty one when dates are unknown."""
+        label = credit_ages.cast_age_label(source, person_id, request.user, request.query_params)
+        return Response({"ageLabel": label})
 
 
 # /api/v1/people/search/

@@ -94,6 +94,14 @@ export function GroupSurface({ children, footer, contentRef, flushY = false, fil
   return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
 }
 
+// The line between two rows of a group. RowGroup draws it; a list inside one group (reorderable rows) uses it too.
+export function RowDivider({ palette: suppliedPalette, variant, inset = ANDROID ? -16 : 0 }) {
+  const palette = groupPalette(suppliedPalette);
+  return <View style={groupedVariant(variant) !== 'web'
+    ? [separatorStyle(palette), { marginLeft: inset }, ANDROID && { marginRight: -16 }]
+    : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} />;
+}
+
 // Grouped-card rows shared by Calendar Links and the Add Copy form: one card per
 // group, 50 pt rows with a leading icon + label and a trailing control, hairline dividers.
 // Expo uses the rounded surface with a 16 pt side inset; web keeps the compact bordered surface.
@@ -117,8 +125,7 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
     {rows.length ? <GroupSurface palette={palette} variant={variant} flushY>
       <LabelColumnContext.Provider value={labelWidth}><View style={resolved !== 'web' && styles.groupRows}>
         {rows.map((row, index) => <View key={row.key ?? index}>
-          {index ? <View style={resolved !== 'web' ? [separatorStyle(palette), { marginLeft: inset }, ANDROID && { marginRight: -16 }]
-            : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} /> : null}
+          {index ? <RowDivider palette={palette} variant={variant} inset={inset} /> : null}
           {row}
         </View>)}
       </View></LabelColumnContext.Provider>
