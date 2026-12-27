@@ -221,13 +221,14 @@ class EpisodeAddress:
             if not self.peer_address:
                 raise AmbiguousEpisode
             season, episode, native_id = self.peer_address
+            tvdb_revisions = tuple(r for r in self.revisions if r[0] == "tvdb")
             return EpisodeAddress(
                 self.tvdb_series,
                 season,
                 episode,
                 native_id,
                 self.tvdb_series,
-                self.revisions,
+                tvdb_revisions,
                 source="tvdb",
             )
         if self.source == "tvdb" and tracked:
