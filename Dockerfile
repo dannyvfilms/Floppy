@@ -69,8 +69,12 @@ COPY ./package.json ./package-lock.json ./.npmrc ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY ./scripts/build_ui.mjs ./scripts/build_ui.mjs
 COPY ./frontend ./frontend
-# The only file the bundles use from the Expo project (config.tests.test_ui_build).
+# Shared transport cores and their transitive dependencies used by the web bundles.
+COPY ./expo/app/data/clockText.js ./expo/app/data/clockText.js
+COPY ./expo/app/data/detailTransportCore.js ./expo/app/data/detailTransportCore.js
+COPY ./expo/app/data/libraryTransportCore.js ./expo/app/data/libraryTransportCore.js
 COPY ./expo/app/data/musicTransportCore.js ./expo/app/data/musicTransportCore.js
+COPY ./expo/app/data/userDate.js ./expo/app/data/userDate.js
 RUN node scripts/build_ui.mjs
 
 FROM ${PYTHON_IMAGE}

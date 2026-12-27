@@ -22,6 +22,7 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -45,6 +46,8 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    netflix_labels,
+    netflix_triage,
     pending_auth,
     pocketcasts_api,
     portable_export,
@@ -1830,6 +1833,156 @@ def import_hltb(request):
         "The task to import media from HowLongToBeat CSV file has been queued.",
     )
     return _integration_redirect(request, connected_slug="hltb")
+
+
+@require_POST
+def import_netflix(request):
+    """View for importing a Netflix viewing-history CSV."""
+    file = request.FILES.get("netflix_csv")
+
+    if not file:
+        messages.error(request, "A Netflix viewing history CSV file is required.")
+        return _integration_redirect(request)
+
+    staged_file = _stage_upload_or_message(request, file, "Netflix CSV")
+    if staged_file is None:
+        return _integration_redirect(request)
+
+    mode = request.POST["mode"]
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_netflix,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=mode,
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="netflix")
+    messages.info(
+        request,
+        "The task to import your Netflix viewing history has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="netflix")
+
+
+def netflix_pending(request):
+    """Show the review of Netflix plays the importer could not settle.
+
+    The page is one React component; it reads and writes through the
+    ``netflix_triage_*`` endpoints below.
+    """
+    review_props = {
+        "csrf": get_token(request),
+        "urls": {
+            name: reverse(f"netflix_triage_{name}")
+            for name in (
+                "groups", "preview", "apply", "dismiss",
+                "restore", "search", "rematch", "history",
+            )
+        },
+        "labels": netflix_labels.review_labels(),
+    }
+    return render(
+        request, "integrations/netflix_pending.html", {"review_props": review_props},
+    )
+
+
+def _netflix_json_body(request):
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+@require_GET
+def netflix_triage_history(request):
+    """List the latest reviewed plays."""
+    return JsonResponse(netflix_triage.history(request.user))
+
+
+@require_GET
+def netflix_triage_search(request):
+    """Search movies and shows for the title a person is looking for."""
+    query = (request.GET.get("q") or "").strip()
+    media_type = request.GET.get("type")
+    if not query or media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
+        return JsonResponse({"results": []})
+    return JsonResponse(netflix_triage.search(request.user, query, media_type))
+
+
+@require_POST
+def netflix_triage_rematch(request):
+    """Queue auto-matching over every pending row, for the review component."""
+    tasks.retry_netflix_pending.delay(user_id=request.user.id)
+    return JsonResponse({"queued": True})
+
+
+@require_GET
+def netflix_triage_groups(request):
+    """Return the parked-row groups, or one group's rows with ``?group=``."""
+    group_id = request.GET.get("group")
+    if group_id:
+        found = netflix_triage.find_group(request.user, group_id)
+        if found is None:
+            return JsonResponse({"group": None, "rows": []})
+        summary, rows = found
+        return JsonResponse(
+            {
+                "group": summary,
+                "rows": [netflix_triage.row_payload(row) for row in rows],
+            },
+        )
+    return JsonResponse(
+        netflix_triage.overview(request.user),
+    )
+
+
+@require_POST
+def netflix_triage_preview(request):
+    """Say how many of a group's rows one show would match, and where."""
+    body = _netflix_json_body(request)
+    result = netflix_triage.preview_group(request.user, body)
+    if result is None:
+        return JsonResponse({"error": "Unknown group or show."}, status=400)
+    return JsonResponse(result)
+
+
+@require_POST
+def netflix_triage_apply(request):
+    """Record a slice of reviewed rows."""
+    items = _netflix_json_body(request).get("items")
+    return JsonResponse(
+        netflix_triage.apply_items(
+            request.user, items if isinstance(items, list) else [],
+        ),
+    )
+
+
+@require_POST
+def netflix_triage_dismiss(request):
+    """Dismiss several rows at once."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "dismissed": netflix_triage.dismiss(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
+
+
+@require_POST
+def netflix_triage_restore(request):
+    """Undo a dismissal."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "restored": netflix_triage.restore(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
 
 
 @require_POST

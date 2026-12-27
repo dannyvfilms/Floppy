@@ -278,7 +278,7 @@
         <div class="grid grid-cols-1 {% if provider_tab != 'import' %}md:grid-cols-2{% endif %} gap-4">
           <div>
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Import Frequency" %}</label>
-            {% if provider_tab == 'import' and import_slug in 'clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,tvtime,listenbrainz,letterboxd' %}
+            {% if provider_tab == 'import' and import_slug in 'clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,tvtime,listenbrainz,letterboxd,netflix' %}
               <input type="hidden" name="import_frequency" x-model="importFrequency">
               <div class="relative">
                 <select disabled aria-label="{% translate 'Import Frequency' %}" class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 appearance-none">
@@ -2802,6 +2802,25 @@
         </div>
 {% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
+
+    {% endif %}
+    {% if import_slug == 'netflix' %}
+        {# Netflix: shared ProviderFileImportView island on the Import tab (no legacy modal copy). #}
+{% if provider_tab == 'import' and file_import %}
+      {{ file_import|json_script:"file-import-props" }}
+      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
+        {% include "users/components/file_import_fallback.html" %}
+      </div>
+        <div class="mt-3 text-sm text-[var(--color-text-muted)]">
+          <a href="{% url 'netflix_pending' %}" class="text-[var(--color-link)] hover:text-[var(--color-link-hover)] hover:underline">
+            {% if netflix_pending_count %}
+              {% blocktranslate count counter=netflix_pending_count %}Review {{ counter }} play that needs a title{% plural %}Review {{ counter }} plays that need a title{% endblocktranslate %}
+            {% else %}
+              {% translate "Netflix review" %}
+            {% endif %}
+          </a>
+        </div>
+{% endif %}
 
     {% endif %}
     {% if import_slug == 'playnite' %}
