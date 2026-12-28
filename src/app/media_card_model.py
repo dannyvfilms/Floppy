@@ -213,6 +213,9 @@ def _progress_text(ctx, media_type):
     fmt_agg_ = _safe(media, "formatted_aggregated_progress")
     aggregated = _safe(media, "aggregated_progress")
     pct = bool(_safe(user, "book_comic_manga_progress_percentage"))
+    # The card's media_type is the library it sits in: grouped anime is a TV
+    # show on an "anime" card. Counts and units follow the title's own type.
+    media_type = _safe(_safe(media, "item"), "media_type") or media_type
     if media_type == MediaTypes.BOOK.value and _safe(media, "max_progress"):
         audiobook = _safe(media.item, "format") == "audiobook"
         partial = _safe(media, "progress") and _safe(media, "status") not in {

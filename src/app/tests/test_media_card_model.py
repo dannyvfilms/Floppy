@@ -14,6 +14,7 @@ from app.media_card_model import (
     card_model,
     card_shape,
 )
+from app.media_list_filters import progress_sort_value
 from app.models import Item, MediaTypes, Movie, Sources, Status
 from users.card_metadata import parse_card_metadata
 
@@ -305,6 +306,41 @@ class TvProgressTextTest(TestCase):
             _progress_text({"media": media, "user": None}, MediaTypes.TV.value),
             "• 117 / 148 episodes",
         )
+
+    def test_grouped_anime_card_counts_like_its_show(self):
+        """The Anime library card of a TV show keeps the TV count and unit (#2673)."""
+        media = SimpleNamespace(
+            item=SimpleNamespace(media_type=MediaTypes.TV.value),
+            progress=6737,
+            completed_episode_count=623,
+            max_progress=1180,
+        )
+        self.assertEqual(
+            _progress_text({"media": media, "user": None}, MediaTypes.ANIME.value),
+            "• 623 / 1180 episodes",
+        )
+
+    def test_grouped_anime_season_card_counts_watched_episodes(self):
+        """An ungrouped anime season card reports watched episodes too."""
+        media = SimpleNamespace(
+            item=SimpleNamespace(media_type=MediaTypes.SEASON.value),
+            progress=117,
+            completed_episode_count=55,
+            max_progress=55,
+        )
+        self.assertEqual(
+            _progress_text({"media": media, "user": None}, MediaTypes.ANIME.value),
+            "• 55 / 55 episodes",
+        )
+
+    def test_progress_sort_ranks_a_show_by_watched_episodes(self):
+        """The order matches the number printed on the card."""
+        show = SimpleNamespace(
+            item=SimpleNamespace(media_type=MediaTypes.TV.value),
+            progress=6737,
+            completed_episode_count=623,
+        )
+        self.assertEqual(progress_sort_value(show), 623)
 
     def test_aggregated_progress_is_unchanged(self):
         """Duplicate entries keep their summed value."""

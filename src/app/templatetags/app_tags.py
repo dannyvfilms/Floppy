@@ -957,6 +957,10 @@ def short_unit(media_type):
 @register.filter
 def long_unit(media_type):
     """Return the long unit for the media type."""
+    # A show's progress counts episodes. TV has no configured unit, because
+    # that would also prefix its calendar chips and history lines.
+    if media_type == MediaTypes.TV.value:
+        media_type = MediaTypes.SEASON.value
     try:
         return config.get_unit(media_type, short=False)
     except (KeyError, TypeError):
