@@ -2217,4 +2217,5 @@ boundary.
 
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
 
+- `expo/app/components/AdaptivePresentationSheet.jsx`: the iOS body is out of flow inside a flexed frame so its scroll view is bounded by the sheet; Android and web keep the body in flow.
 2026-12-27: link actions on the browser `MediaCard` (grid overlay and list row, `MediaCard.web.jsx`) render through `IconButton` with `linkProps`: a real anchor with the same 36 px target and look as the other actions. The native card already draws links in the 36 pt `MediaCardActionButton`. Checked by `scripts/buttonSize.test.mjs`.

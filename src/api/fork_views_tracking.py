@@ -1056,8 +1056,23 @@ class MediaStateView(drf_views.APIView):
         if tracked:
             title = first.item.title
         elif source == Sources.MANUAL.value:
-            # Manual items have no catalog; metadata lookup 500s for them.
-            return _state_error("Media not found.", "MEDIA_NOT_FOUND", HTTP.NOT_FOUND)
+            # Manual items have no catalog (metadata lookup 500s for them), so
+            # the stored row answers, and only for a viewer who may add to it.
+            item = resolve_item_queryset(
+                media_id,
+                source,
+                tracked_type,
+                season_number=season_number,
+                episode_number=episode_number,
+                library_media_type=request.query_params.get("library_media_type"),
+            ).first()
+            if item is None or not fork_helpers.may_use_manual_title(
+                request.user, tracked_type, media_id,
+            ):
+                return _state_error(
+                    "Media not found.", "MEDIA_NOT_FOUND", HTTP.NOT_FOUND,
+                )
+            title = item.title
         else:
             try:
                 metadata = self._lookup(
