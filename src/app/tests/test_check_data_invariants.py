@@ -105,7 +105,8 @@ class DataInvariantTests(TestCase):
         # Bulk writes stored empty buckets in real libraries until migration
         # 0231 made the database refuse them. The checks still guard a
         # database that has not migrated, so the fixture lifts the check for
-        # this test only (rolled back with the test's transaction).
+        # this test only (rolled back with the test's transaction). The index
+        # that refuses a second copy came later still, so it goes too.
         update = Item.objects.filter(pk=item.pk)
         with connection.cursor() as cursor:
             if connection.vendor == "postgresql":
@@ -116,9 +117,11 @@ class DataInvariantTests(TestCase):
                     "ALTER TABLE app_item DROP CONSTRAINT IF EXISTS "
                     "app_item_library_media_type_set",
                 )
+                cursor.execute("DROP INDEX IF EXISTS unique_item_one_copy_per_show")
                 cursor.execute("SET CONSTRAINTS ALL DEFERRED")
                 update.update(library_media_type="")
                 return
+            cursor.execute("DROP INDEX IF EXISTS unique_item_one_copy_per_show")
             cursor.execute("PRAGMA ignore_check_constraints = ON")
             try:
                 update.update(library_media_type="")
@@ -170,7 +173,7 @@ class DataInvariantTests(TestCase):
         )
 
     def test_episode_copy_with_empty_bucket(self):
-        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="tv")
+        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="anime")
         self._empty_bucket(copy)
         result = data_invariants.identity_copies_with_empty_bucket()
         self.assertEqual(result.breakdown, {"episode": 1})
@@ -189,7 +192,7 @@ class DataInvariantTests(TestCase):
     # -- 3. plays split across copies ----------------------------------------
 
     def test_plays_split_across_copies(self):
-        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="tv")
+        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="anime")
         second = Episode.objects.create(
             item=copy, related_season=self.season, end_date=PLAYED + timedelta(days=2)
         )
@@ -203,7 +206,7 @@ class DataInvariantTests(TestCase):
         )
 
     def test_rating_only_rows_are_not_plays(self):
-        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="tv")
+        copy = self._item(MediaTypes.EPISODE.value, season=1, episode=1, bucket="anime")
         Episode.all_objects.create(
             item=copy, related_season=self.season, rating_only=True, score=7
         )
