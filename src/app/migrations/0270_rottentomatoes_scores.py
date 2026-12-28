@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -9,7 +11,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="item",
             name="rt_checked_at",
             field=models.DateTimeField(
@@ -18,7 +20,7 @@ class Migration(migrations.Migration):
                 null=True,
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="item",
             name="rt_popcornmeter",
             field=models.PositiveSmallIntegerField(
@@ -27,14 +29,14 @@ class Migration(migrations.Migration):
                 null=True,
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="item",
             name="rt_tomatometer",
             field=models.PositiveSmallIntegerField(
                 blank=True, help_text="Rotten Tomatoes critic score (0-100)", null=True
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="item",
             name="rt_url",
             field=models.URLField(

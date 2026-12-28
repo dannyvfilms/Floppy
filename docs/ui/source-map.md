@@ -487,6 +487,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/cells/artist_score_cell.html`
 - `src/templates/app/components/cells/artist_start_date_cell.html`
 - `src/templates/app/components/cells/artist_status_cell.html`
+- `src/templates/app/components/cells/audience_rating_cell.html`
 - `src/templates/app/components/cells/critic_rating_cell.html`
 - `src/templates/app/components/cells/episodes_left_cell.html`
 - `src/templates/app/components/cells/last_watched_cell.html`
@@ -2189,6 +2190,5 @@ uses the same drawer through `Modal.web.jsx`, which has no Android window flags.
 The shared drawer remains React-owned with the existing web fallback.
 
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
-- List sort by Critic Rating (#2671): web order in `src/lists/views_helpers.py` `LIST_SORT_KEYS`; app order in `expo/app/screens/ListDetailScreen.jsx` over `sort=provider_rating` (`src/api/helpers.py`); card note in `frontend/ui/ListResults.jsx`.
+- Audience and Critic Rating list sorts (#2671): web order in `src/lists/views_helpers.py` `LIST_SORT_KEYS`; app order in `expo/app/screens/ListDetailScreen.jsx` (`src/api/helpers.py`); card note in `frontend/ui/ListResults.jsx`.
 - Grouped sort rows (#2671): `sortRows` in `frontend/ui/FilterBar.jsx`; labels `rating` and `userRating` from `src/app/filter_bar.py`.
-- `frontend/ui/FilterBar.jsx`, `frontend/ui/ListResults.jsx`, `expo/app/screens/ListDetailScreen.jsx`: Audience Rating and Critic Rating are separate sorts (#2671).
