@@ -75,8 +75,7 @@ one. Anyone who may edit the list may change its cover. The API is
 - `Item` rows are shared by everyone on the instance, so a changed cover changes for
   every user who has that item. The pre-existing Image URL field already behaved this way.
 - A self-made title is the exception: only the person who made it changes the cover for
-  everyone. Someone else who has it gets a cover of their own on a movie, show or season, and
-  is refused on other types. See
+  everyone. Someone else who has it gets a cover of their own. See
   [manual-title-access.md](manual-title-access.md#who-may-change-one).
 - `/covers/<name>` is public, like `/image-cache/<token>`, because public lists and API
   clients show covers without a session. The name is a content hash, so it cannot be

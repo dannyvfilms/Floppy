@@ -1701,6 +1701,9 @@ class MediaDetailView(drf_views.APIView):
             media_metadata = custom_metadata.build_provider_overlay_metadata(
                 media_metadata, top_level_item
             )
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, top_level_item, user
+        )
 
         data = {
             "media_metadata": media_metadata,

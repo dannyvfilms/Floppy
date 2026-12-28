@@ -216,7 +216,7 @@ MEDIA_EXISTING_SORTS = [
     "start_date",
     "end_date",
     "last_watched",
-] + [f.name for f in Item._meta.fields]
+] + [f.name for f in Item._meta.fields if f.name != "created_by"]
 
 MEDIA_SEASONS_ADDITIONAL_SORTS = [
     "progress",

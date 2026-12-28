@@ -14,6 +14,7 @@ from django.utils.translation import ngettext
 
 import app.helpers
 from app.artwork_sizes import card_image_url
+from app.custom_metadata import own_display_value
 from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
@@ -31,6 +32,17 @@ def _safe(obj, attr):
     if isinstance(obj, dict):
         return obj.get(attr)
     return getattr(obj, attr, None)
+
+
+def _image(item, user, override=None):
+    """Return the viewer's own cover, else the card's fallback or shared one.
+
+    An episode's card shows its season's poster, not a still.
+    """
+    own = own_display_value(item, user, "image")
+    if own and _safe(item, "media_type") != MediaTypes.EPISODE.value:
+        return own
+    return override or _safe(item, "image")
 
 
 def _tracking_item(item, media):
@@ -493,7 +505,7 @@ def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
     item = ctx["item"]
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
-    image = ctx.get("image_override") or _safe(item, "image")
+    image = _image(item, ctx.get("user"), ctx.get("image_override"))
     show = ctx.get("podcast_show")
     if ctx.get("use_podcast_show") and show and show.image:
         image = show.image
@@ -641,9 +653,12 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         or _safe(entry, "title")
         or ""
     )
-    if _safe(entry, "music_grouped"):
+    grouped = _safe(entry, "music_grouped")
+    if grouped:
         title = _safe(entry, "display_title") or title
     poster = _safe(entry, "poster")
+    if not grouped:
+        poster = _image(item, user, poster)
     video = media_type == MediaTypes.VIDEO.value
     status = _safe(entry, "status")
     chip = None
@@ -734,7 +749,7 @@ def row_card_model(item, media, title, matched_title, user, request=None):
         "mediaType": media_type,
         "href": _href(ctx),
         "image": {
-            "src": app_tags.image_url(card_image_url(_safe(item, "image"))),
+            "src": app_tags.image_url(card_image_url(_image(item, user))),
             "fallback": "",
             "source": "primary",
         },

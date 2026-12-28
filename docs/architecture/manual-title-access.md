@@ -55,24 +55,38 @@ change. Anyone else who has it changes only their own view, the way a provider t
 
 | | The person who made it | Anyone else who has it |
 |---|---|---|
-| Name, description, cover, release date of a movie, show, season or episode | Changes for everyone | Changes for them alone. Unlocking the field returns the original |
-| Other details of those (genres, runtime and so on) | Changes for everyone | Not offered, and refused |
-| Books, games and other types without a permanent address | Changes for everyone | Not offered, and refused. Provider titles of these types have no personal edits either |
+| Name, description, cover and release date | Changes for everyone | Changes for them alone. Unlocking the field returns the original |
+| Other details (genres, runtime, pages and so on) | Changes for everyone | Not offered, and refused |
 | Artist, album and track position of a song | Changes their own entry | Changes their own entry |
 | Episodes of a manual podcast show | Adds, edits and deletes them | Listens only |
 
-`may_change_original` decides. The catalog does not record who made a title, so the maker is
-**the first person to add it among those who still have it**: the oldest tracking row, or the
-oldest collection copy when nobody tracks it. Row order is used because dates can be edited
-or imported. If the maker removes the title while someone else keeps it, that person
-becomes the one who can change it, so a title is never left without anyone.
+`may_change_original` decides, from `Item.created_by` (`PodcastShow.created_by` for a show).
+Making a title records it: the forms and importers set it, and the first tracking row fills it
+in where they did not (`record_creators`). The maker stays the maker after removing the title
+from their library. When none is recorded, because the account is gone or the title is
+older than the column and nobody had it at the upgrade, **the first person to add it among those who still have it** counts:
+the oldest tracking row, or the oldest collection copy. A title is never left without anyone.
 
-Personal values are `MetadataFieldOverride` rows. They show where a provider title's do: the
-details pages, the editor and the API's detail and metadata replies. Lists and cards show the
-original. A field someone has not changed keeps following the original. All cover routes go
-through `custom_metadata.save_personal_image`; a new route that writes a title's name, cover
-or details must ask `may_change_original` too. `src/app/tests/test_manual_title_edits.py`
-holds the rule.
+### Personal values, on provider titles too
+
+A personal value is a `MetadataFieldOverride` row. A movie, show, season, episode or anime is
+addressed by its permanent identity; every other type by the `Item` itself. The same four
+fields are personal on provider titles of every type, and the other fields there are shared
+and locked against refreshes.
+
+- **Where they show.** Details pages, the editor, API replies, and every card, list and table
+  that uses `Item.get_display_title`, `media_card_model` or `ItemSerializer`.
+  `custom_metadata.own_display_value` reads all of a viewer's names and covers in one query
+  per request, so a long page costs the same as a short one.
+- **Where they do not.** Search, sorting, Statistics, the calendar, exports and sync clients
+  use the original.
+- **Older shared edits.** Books, games and the like were once edited for everyone. Such an
+  edit stays until someone unlocks the field.
+- A field someone has not changed keeps following the original.
+
+All cover routes go through `custom_metadata.save_personal_image`; a new route that writes a
+title's name, cover or details must ask `may_change_original` too.
+`src/app/tests/test_manual_title_edits.py` holds the rule.
 
 ## What stays shared
 

@@ -86,19 +86,33 @@ def _first_added_by(rows, field="user"):
 def may_change_original(user, item):
     """Whether this viewer's edit changes the title itself, for everyone who has it.
 
-    A manual title is its creator's: the first person to add it among those who
-    still have it, since the catalog records no creator. Anyone else edits their
-    own view of it. Provider titles keep their own rules and always answer True.
+    A manual title is its creator's. When none is recorded (an older title, or
+    the account is gone), that is the first person who added it and still has
+    it. Anyone else edits their own view. Provider titles always answer True.
     """
     if item.source != Sources.MANUAL.value:
         return True
     if not _signed_in(user):
         return False
+    creator = item.created_by_id or _first_holder(item)
+    return creator is None or creator == user.pk
+
+
+def _first_holder(item):
     owner = "related_season__user" if item.media_type == MediaTypes.EPISODE.value else "user"
-    creator = _first_added_by(
+    return _first_added_by(
         apps.get_model("app", item.media_type).objects.filter(item=item), owner,
     ) or _first_added_by(CollectionEntry.objects.filter(item=item))
-    return creator is None or creator == user.pk
+
+
+def record_creators(items):
+    """Store who made these manual titles, where nobody is recorded yet."""
+    for item in items:
+        if item.source != Sources.MANUAL.value or item.created_by_id:
+            continue
+        if creator := _first_holder(item):
+            Item.objects.filter(pk=item.pk, created_by=None).update(created_by=creator)
+            item.created_by_id = creator
 
 
 def may_change_original_show(user, show):
@@ -106,7 +120,8 @@ def may_change_original_show(user, show):
     return (
         show.source == Sources.MANUAL.value
         and _signed_in(user)
-        and _first_added_by(show.trackers.all()) == user.pk
+        and (show.created_by_id or _first_added_by(show.trackers.all())) == user.pk
+        and show.trackers.filter(user=user).exists()
     )
 
 
@@ -162,7 +177,8 @@ def can_open_manual_title(
         if media_type == MediaTypes.PODCAST.value and _in_podcast_library(user, media_id):
             return True
         if (
-            CollectionEntry.objects.filter(user=user, item__in=items).exists()
+            items.filter(created_by=user).exists()
+            or CollectionEntry.objects.filter(user=user, item__in=items).exists()
             or WatchState.objects.filter(user=user, item__in=items).exists()
             or SharedWatch.objects.filter(recipient=user, item__in=items)
             .exclude(state=SharedWatch.State.DECLINED)

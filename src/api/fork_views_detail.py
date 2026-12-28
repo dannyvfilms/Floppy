@@ -534,7 +534,7 @@ def _child_row(raw, *, media_type, parent_media_type, source, media_id, public_v
     }
 
 
-def _apply_edited_comic_issue_titles(metadata, source):
+def _apply_edited_comic_issue_titles(metadata, source, viewer):
     """Prefer an issue's edited title over the provider's placeholder name."""
     for key in ("issues", "episodes"):
         rows = metadata.get(key)
@@ -558,7 +558,7 @@ def _apply_edited_comic_issue_titles(metadata, source):
         updated = []
         for row in rows:
             item = items.get(str(row.get("media_id"))) if isinstance(row, dict) else None
-            title = custom_metadata.edited_title(item) if item else None
+            title = custom_metadata.edited_title(item, viewer) if item else None
             updated.append({**row, "title": title} if title else row)
         metadata = {**metadata, key: updated}
     return metadata
@@ -806,10 +806,14 @@ class DetailPageView(drf_views.APIView):
             # viewer's private field selection below still wins for video.
             metadata = custom_metadata.build_provider_overlay_metadata(metadata, item)
         if media_type == MediaTypes.COMIC.value:
-            metadata = _apply_edited_comic_issue_titles(metadata, source)
+            metadata = _apply_edited_comic_issue_titles(metadata, source, scope_viewer)
         if selection:
             metadata = metadata_fields.apply_metadata_fields(
                 metadata, selection, detail_kind=identity.kind
+            )
+        if custom_metadata.has_item_overrides(item, scope_viewer):
+            metadata = custom_metadata.build_personal_overlay_metadata(
+                metadata, item, scope_viewer
             )
         metadata.setdefault("source", source)
         metadata.setdefault("media_type", media_type)

@@ -49,6 +49,14 @@ class PodcastShow(models.Model):
     website_url = models.URLField(
         blank=True, default="", help_text="Podcast homepage URL from the RSS <link> element"
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who made this show, for a manual entry",
+    )
 
     class Meta:
         """Meta options for the model."""

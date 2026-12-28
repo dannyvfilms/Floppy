@@ -1238,6 +1238,7 @@ class CLZImporter:
                 existing.save(update_fields=["image"])
             return existing
         return Item.objects.create(
+            created_by=self.user,
             media_id=Item.generate_manual_id(),
             source=Sources.MANUAL.value,
             media_type=media_type,

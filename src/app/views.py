@@ -1525,6 +1525,7 @@ def _create_manual_podcast_show(request, form):
 
     item = form.save()
     show = PodcastShow.objects.create(
+        created_by=request.user,
         podcast_uuid=item.media_id,
         source=Sources.MANUAL.value,
         title=item.title,

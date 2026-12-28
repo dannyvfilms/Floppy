@@ -105,6 +105,8 @@ def _project_fields(request, item, viewer):
             if "episode_thumbnail" in selection["active_fields"]:
                 payload["fields"]["image"] = displayed["episode_thumbnail"]
         payload["field_selection"] = metadata_fields.display_field_sources(displayed, selection)
+    else:
+        payload["fields"] = custom_metadata.overlay_own_columns(payload["fields"], item, viewer)
     return payload
 
 

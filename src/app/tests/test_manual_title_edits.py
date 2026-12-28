@@ -1,18 +1,29 @@
 """Editing a title someone made: its creator changes it, others change their view."""
 
 import base64
+from importlib import import_module
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
+from django.apps import apps
+from django.db import connection
+from django.db.models import SET_NULL
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from PIL import Image
 
 from app import local_covers
 from app.models import (
     TV,
+    BoardGame,
     Book,
+    Comic,
+    ComicIssue,
+    Game,
     Item,
+    Manga,
     MediaTypes,
     MetadataFieldOverride,
     Movie,
@@ -26,6 +37,7 @@ from app.models import (
 )
 from app.services.manual_access import may_change_original
 from app.tests.test_manual_title_access import TwoPeopleTestCase
+from integrations.imports.helpers import bulk_create_media
 
 NEW_COVER = "https://example.com/new-cover.jpg"
 
@@ -47,10 +59,11 @@ class ManualTitleEditTests(TwoPeopleTestCase):
         cls.book = cls._shared(MediaTypes.BOOK.value, Book, "edit-book", "The Tin Orchard")
 
     @classmethod
-    def _shared(cls, media_type, model, media_id, title, **kwargs):
+    def _shared(cls, media_type, model, media_id, title, source="manual", **kwargs):
         item = Item.objects.create(
-            media_id=media_id, source=Sources.MANUAL.value, media_type=media_type,
+            media_id=media_id, source=source, media_type=media_type,
             title=title, image="https://example.com/first.jpg",
+            created_by=cls.maker if source == "manual" else None,
             manual_metadata={"title": title, "synopsis": "The first text.", "details": {}},
             **kwargs,
         )
@@ -141,17 +154,88 @@ class ManualTitleEditTests(TwoPeopleTestCase):
         self.assertEqual(self.film.genres, [])
         self.assertNotIn("genres", self.film.manual_metadata)
 
-    def test_a_book_has_no_personal_edits_so_only_its_maker_changes_it(self):
-        self._web_edit(self.visitor, self.book, title="My Orchard")
-        self.assertEqual(
-            self._api(self.visitor, self.book, "patch", title="My Orchard").status_code, 400,
-        )
-        self.book.refresh_from_db()
-        self.assertEqual(self.book.title, "The Tin Orchard")
-        self.assertEqual(self._api(self.visitor, self.book).json()["editor"]["fields"], [])
-        self._web_edit(self.maker, self.book, title="The Tin Garden")
-        self.book.refresh_from_db()
-        self.assertEqual(self.book.title, "The Tin Garden")
+    def test_every_other_type_has_personal_edits_too(self):
+        for media_type, model in (
+            ("book", Book), ("manga", Manga), ("game", Game), ("comic", Comic),
+            ("comicissue", ComicIssue), ("boardgame", BoardGame), ("music", Music),
+        ):
+            for source in ("manual", "openlibrary"):
+                with self.subTest(media_type=media_type, source=source):
+                    item = self._shared(
+                        media_type, model, f"own-{media_type}", "First Name", source=source,
+                    )
+                    names = {f["name"]: f for f in self._api(self.visitor, item).json()["editor"]["fields"]}
+                    date = next((n for n in names if n in ("release_date", "publish_date", "start_date")), None)
+                    edit = {"title": "My Name", "synopsis": "My text.", "image_url": NEW_COVER}
+                    if date:
+                        edit[date] = "2001-02-03"
+                    self._web_edit(self.visitor, item, **edit)
+                    item.refresh_from_db()
+                    self.assertEqual((item.title, item.image), ("First Name", "https://example.com/first.jpg"))
+                    self.assertEqual(self._shown(self.visitor, item), ("My Name", "My text.", NEW_COVER))
+                    self.assertEqual(self._shown(self.maker, item)[0], "First Name")
+                    if date:
+                        fields = self._api(self.visitor, item).json()["editor"]["fields"]
+                        self.assertIn("2001-02-03", str([f for f in fields if f["name"] == date]))
+
+    def _pages(self, person, item):
+        """Return what this person's details page, library, table and app list show."""
+        self.client.force_login(person)
+        page = reverse("media_details", kwargs={
+            "source": item.source, "media_type": item.media_type,
+            "media_id": item.media_id, "title": "x",
+        })
+        library = reverse("medialist", args=[item.media_type])
+        app = f"/api/v1/media/{item.media_type}/"
+        return {
+            "details": self.client.get(page, follow=True).content.decode(),
+            "library": self.client.get(library).content.decode(),
+            "table": self.client.get(library, {"layout": "table"}).content.decode(),
+            "app details": self.client.get(f"{app}{item.source}/{item.media_id}/").content.decode(),
+            "app detail page": self.client.get(f"{app}{item.source}/{item.media_id}/detail/").content.decode(),
+            "app library": self.client.get(app).content.decode(),
+        }
+
+    def test_personal_names_and_covers_show_wherever_the_title_does(self):
+        for item in (self.film, self.book):
+            before = self._pages(self.maker, item)
+            self._web_edit(self.visitor, item, title="Mine Alone", image_url=NEW_COVER)
+            for name, html in self._pages(self.visitor, item).items():
+                with self.subTest(item=item.title, page=name):
+                    self.assertIn("Mine Alone", html)
+                    self.assertIn("new-cover.jpg", html)
+            for name, html in self._pages(self.maker, item).items():
+                with self.subTest(item=item.title, page=name, person="maker"):
+                    self.assertNotIn("Mine Alone", html)
+                    self.assertNotIn("new-cover.jpg", html)
+                    self.assertEqual(item.title in html, item.title in before[name])
+
+    def test_a_library_page_reads_personal_values_once(self):
+        def queries():
+            self.client.force_login(self.visitor)
+            with CaptureQueriesContext(connection) as seen:
+                self.client.get("/api/v1/media/book/")
+            return len([q for q in seen if "app_metadatafieldoverride" in q["sql"]])
+
+        self._web_edit(self.visitor, self.book, title="Mine Alone")
+        for number in range(4):
+            item = self._shared("book", Book, f"many-{number}", f"Book {number}")
+            self._web_edit(self.visitor, item, title=f"Mine {number}")
+        self.assertEqual(queries(), 1)
+
+    def test_an_old_shared_edit_stays_until_someone_unlocks_it(self):
+        item = self._shared("book", Book, "old-edit", "Corrected Before", source="openlibrary")
+        item.manual_metadata = {"title": "Corrected Before", "_locked_fields": ["title"]}
+        item.save(update_fields=["manual_metadata"])
+        self.assertEqual(self._shown(self.visitor, item)[0], "Corrected Before")
+        self._web_edit(self.visitor, item, title="Mine Alone")
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Corrected Before")
+        self._web_edit(self.visitor, item, title="Mine Alone", locked_fields="")
+        self.assertEqual(self._shown(self.visitor, item)[0], "Corrected Before")
+        self._web_edit(self.visitor, item, title="Corrected Before", locked_fields="")
+        item.refresh_from_db()
+        self.assertNotIn("title", item.manual_metadata.get("_locked_fields", []))
 
     def _cover_routes(self, item):
         """Yield every way to change a cover: name, then a call that does it."""
@@ -194,7 +278,7 @@ class ManualTitleEditTests(TwoPeopleTestCase):
                                 self.assertNotEqual(stored, "https://example.com/first.jpg")
                                 continue
                             self.assertEqual(stored, "https://example.com/first.jpg")
-                            self.assertEqual(mine != stored, item == self.film)
+                            self.assertNotEqual(mine, stored)
                             self.assertEqual(self._shown(self.maker, item)[2], stored)
 
     def test_a_personal_upload_survives_and_is_cleaned_up_when_replaced(self):
@@ -213,11 +297,47 @@ class ManualTitleEditTests(TwoPeopleTestCase):
             self.assertNotEqual(upload("blue"), first)
             self.assertFalse(path.exists())
 
-    def test_the_first_person_to_add_a_title_is_its_maker(self):
+    def test_the_maker_stays_the_maker_after_removing_the_title(self):
+        Movie.objects.filter(user=self.maker, item=self.film).delete()
+        self.assertTrue(may_change_original(self.maker, self.film))
+        self.assertFalse(may_change_original(self.visitor, self.film))
+
+    def test_without_a_recorded_maker_the_first_holder_counts(self):
+        # What an older title looks like, and one whose maker's account is gone.
+        self.assertIs(Item._meta.get_field("created_by").remote_field.on_delete, SET_NULL)
+        self.film.created_by = None
         self.assertTrue(may_change_original(self.maker, self.film))
         self.assertFalse(may_change_original(self.visitor, self.film))
         Movie.objects.filter(user=self.maker, item=self.film).delete()
         self.assertTrue(may_change_original(self.visitor, self.film))
+
+    def test_every_way_to_make_a_title_records_the_maker(self):
+        self.client.force_login(self.visitor)
+        self.client.post(reverse("create_entry"), {
+            "media_type": "book", "title": "Made On The Web", "status": "Planning", "progress": "0",
+        })
+        made = self.client.post(
+            "/api/v1/media/book/", {"source": "manual", "title": "Made In The App", "progress": 0},
+            content_type="application/json",
+        )
+        self.assertEqual(made.status_code, 201, made.content)
+        imported = Item(media_id="made-import", source="manual", media_type="book", title="Made By Import")
+        imported.save()
+        bulk_create_media(
+            {"book": [Book(user=self.visitor, item=imported, status="Planning")]}, self.visitor,
+        )
+        for title in ("Made On The Web", "Made In The App", "Made By Import"):
+            with self.subTest(title=title):
+                self.assertEqual(Item.objects.get(title=title).created_by, self.visitor)
+
+    def test_the_upgrade_records_who_added_each_title_first(self):
+        Item.objects.update(created_by=None)
+        migration = import_module("app.migrations.0274_backfill_manual_title_creator")
+        migration.backfill(apps, SimpleNamespace(connection=connection))
+        for item in (self.film, self.book):
+            item.refresh_from_db()
+            self.assertEqual(item.created_by, self.maker)
+        self.assertFalse(Item.objects.exclude(source="manual").exclude(created_by=None).exists())
 
     def test_a_season_follows_the_same_rule(self):
         show = Item.objects.create(
@@ -238,31 +358,31 @@ class ManualTitleEditTests(TwoPeopleTestCase):
         self.assertEqual(item.title, "Season 1")
         self.assertEqual(self._shown(self.visitor, item)[0], "My Season")
 
-    def test_provider_titles_are_untouched(self):
+    def test_provider_titles_share_only_the_other_fields(self):
         item = Item.objects.create(
             media_id="77", source="openlibrary", media_type="book", title="Provider Book",
         )
         for person in (self.maker, self.visitor):
             Book.objects.bulk_create([Book(user=person, item=item, status="Planning")])
-        self._web_edit(self.visitor, item, title="Corrected Book")
+        self._web_edit(self.visitor, item, title="My Book", genres="Drama")
         item.refresh_from_db()
-        self.assertEqual(item.title, "Corrected Book")
+        self.assertEqual((item.title, item.genres), ("Provider Book", ["Drama"]))
+        self.assertIsNone(item.created_by)
 
     def test_a_song_keeps_its_name_and_each_person_their_own_album(self):
         item = self._shared(MediaTypes.MUSIC.value, Music, "edit-song", "Kettle Song")
+        before = dict(item.manual_metadata)
         self._web_edit(self.visitor, item, title="Mine", artist_name="My Band", album_title="My Album")
         item.refresh_from_db()
-        before = dict(item.manual_metadata)
         self.assertEqual(item.title, "Kettle Song")
-        self._web_edit(self.visitor, item, artist_name="My Band", album_title="My Album")
-        item.refresh_from_db()
+        self.assertEqual(self._shown(self.visitor, item)[0], "Mine")
         self.assertEqual(item.manual_metadata, before)
         self.assertEqual(Music.objects.get(user=self.visitor, item=item).artist.name, "My Band")
         self.assertIsNone(Music.objects.get(user=self.maker, item=item).artist)
         fields = self._api(self.visitor, item).json()["editor"]["fields"]
         self.assertEqual(
             {f["name"] for f in fields},
-            {"artist_name", "album_title", "track_number", "disc_number"},
+            {"title", "image_url", "synopsis", "artist_name", "album_title", "track_number", "disc_number"},
         )
 
     def test_only_the_maker_manages_a_shows_episodes(self):

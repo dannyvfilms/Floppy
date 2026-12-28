@@ -665,6 +665,14 @@ class Item(CalendarTriggerMixin, models.Model):
         default=dict,
         help_text="Structured metadata overrides for manual/custom entries",
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who made this title, for a manual entry",
+    )
     provider_metadata_status = models.CharField(
         blank=True,
         default="",
@@ -1252,7 +1260,11 @@ class Item(CalendarTriggerMixin, models.Model):
         )
 
     def get_display_title(self, user=None):
-        """Return the preferred title to render for this item."""
+        """Return the viewer's own title for this item, else the preferred one."""
+        from app import custom_metadata
+
+        if own := custom_metadata.own_display_value(self, user, "title"):
+            return own
         display_title, _ = self.get_display_and_alternative_title(user=user)
         return display_title
 

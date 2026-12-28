@@ -974,8 +974,10 @@ def locked_fields(item) -> list[str]:
     return [name for name in marked if name in allowed]
 
 
-def edited_title(item):
-    """Return this item's provider-overlay title, or None when it has none."""
+def edited_title(item, viewer=None):
+    """Return the viewer's own title or the provider-overlay one, or None."""
+    if own := own_display_value(item, viewer, "title"):
+        return own
     if "title" not in locked_fields(item):
         return None
     value = _manual_metadata_map(item).get("title")
@@ -991,14 +993,59 @@ def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
     Marked values are read from the manual payload directly, so a later
     provider sync rewriting the Item columns cannot clobber an edit.
     """
-    marked = locked_fields(item)
-    if not marked:
-        return dict(base_metadata or {})
+    return _overlay_fields(
+        base_metadata,
+        item,
+        locked_fields(item),
+        _manual_metadata_map(item),
+        _manual_detail_map(item),
+    )
+
+
+def build_personal_overlay_metadata(base_metadata: dict, item, viewer) -> dict:
+    """Overlay the viewer's own values on a details payload.
+
+    Where ``metadata_fields.select_metadata_fields`` ran, a video already has
+    them, so callers there pass other types only (``has_item_overrides``).
+    """
+    if not item or not supports_custom_metadata(item):
+        return base_metadata
+    private = _private_overrides(item, viewer)
+    if not private:
+        return base_metadata
+    keys = {name: FIELD_SPECS[name] for name in private}
+    merged = _overlay_fields(
+        base_metadata,
+        item,
+        list(private),
+        {spec.top_level_key: private[name] for name, spec in keys.items() if private[name]},
+        {spec.detail_key: private[name] for name, spec in keys.items() if private[name]},
+    )
+    if private.get("title"):
+        merged["selected_title"] = merged["title"]
+    return merged
+
+
+def overlay_own_columns(fields: dict, item, viewer) -> dict:
+    """Overlay the viewer's own values on a projection keyed by Item column."""
+    if not has_item_overrides(item, viewer):
+        return fields
+    columns = {"title": "title", "synopsis": "synopsis", IMAGE_FIELD_NAME: "image"}
+    merged = dict(fields)
+    for name, value in _private_overrides(item, viewer).items():
+        column = columns.get(name, "release_datetime")
+        merged[column] = value or (settings.IMG_NONE if column == "image" else None)
+        if column == "title" and "localized_title" in merged:
+            merged["localized_title"] = value
+    return merged
+
+
+def _overlay_fields(base_metadata, item, marked, payload, manual_details) -> dict:
     merged = dict(base_metadata or {})
+    if not marked:
+        return merged
     details = merged.get("details")
     details = dict(details) if isinstance(details, dict) else {}
-    payload = _manual_metadata_map(item)
-    manual_details = _manual_detail_map(item)
     for name in marked:
         spec = FIELD_SPECS[name]
         if spec.top_level_key:
@@ -1039,7 +1086,7 @@ def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
 
 
 def private_field_names(item) -> dict[str, str]:
-    """Map editor fields to the per-viewer override that stores them on videos."""
+    """Map editor fields to the per-viewer override that stores them."""
     return {
         "title": "title",
         "episode_title": "title",
@@ -1052,7 +1099,67 @@ def private_field_names(item) -> dict[str, str]:
         "start_date": "release_date",
         "first_air_date": "release_date",
         "air_date": "release_date",
+        "publish_date": "release_date",
     }
+
+
+_VIDEO_TYPES = frozenset(
+    {
+        MediaTypes.MOVIE.value,
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+        MediaTypes.EPISODE.value,
+        MediaTypes.ANIME.value,
+    }
+)
+
+
+def has_item_overrides(item, viewer) -> bool:
+    """Return whether this viewer's own values for the title hang off the Item."""
+    return bool(
+        item
+        and item.pk
+        and item.media_type not in _VIDEO_TYPES
+        and supports_custom_metadata(item)
+        and getattr(viewer, "is_authenticated", False)
+    )
+
+
+def own_display_value(item, viewer, field):
+    """Return the viewer's own title or cover for lists and cards, or None.
+
+    One query per viewer and request answers every card on the page.
+    """
+    if not getattr(viewer, "is_authenticated", False) or not getattr(item, "pk", None):
+        return None
+    values = getattr(viewer, "_own_display_values", None)
+    if values is None:
+        from django.db.models.functions import Coalesce
+
+        from app.models import MetadataFieldOverride
+
+        values = {
+            (item_id, name): value
+            for item_id, name, value in MetadataFieldOverride.objects.filter(
+                user_id=viewer.pk, field__in=("title", "poster", "episode_thumbnail")
+            )
+            .exclude(value="")
+            .values_list(Coalesce("item_id", "identity__item_id"), "field", "value")
+        }
+        viewer._own_display_values = values
+    if field == "image":
+        field = (
+            "episode_thumbnail" if item.media_type == MediaTypes.EPISODE.value else "poster"
+        )
+    return values.get((item.pk, field))
+
+
+def forget_own_display_values(viewer):
+    """Read the viewer's own values again after one changed, on every page."""
+    from app.cache_utils import clear_library_view_caches
+
+    viewer._own_display_values = None
+    clear_library_view_caches(viewer.pk)
 
 
 def edits_are_personal(item, viewer) -> bool:
@@ -1065,15 +1172,49 @@ def edits_are_personal(item, viewer) -> bool:
 def personal_field_names(item) -> set[str]:
     """Return the editor fields a person can change for themselves alone.
 
-    Videos keep private display values under their permanent address. A music
-    entry's artist, album and track position are already that person's own.
+    A music entry's artist, album and track position are that person's own too.
+    A video without its permanent address has nowhere to keep them.
     """
     from app.services.floppy_identity import identity_for_item
 
+    if item.media_type in _VIDEO_TYPES and identity_for_item(item) is None:
+        return set()
     names = {spec.name for spec in field_specs_for_item(item)}
-    if item.media_type == MediaTypes.MUSIC.value:
-        return names & MUSIC_RELATION_FIELDS
-    return names & private_field_names(item).keys() if identity_for_item(item) else set()
+    return names & (private_field_names(item).keys() | MUSIC_RELATION_FIELDS)
+
+
+def _write_override(item, viewer, field, value):
+    """Store one private value under the title's address."""
+    from django.core.exceptions import ValidationError
+
+    from app.services.floppy_identity import identity_for_item
+    from app.services.metadata_fields import (
+        write_item_override,
+        write_metadata_override,
+    )
+
+    if item.media_type not in _VIDEO_TYPES:
+        write_item_override(item, viewer, field, value)
+        return
+    identity = identity_for_item(item)
+    if identity is None:
+        message = "A permanent title address is needed to save a private display field."
+        raise ValidationError(message)
+    write_metadata_override(identity, viewer, field, value)
+
+
+def _clear_override(item, viewer, field):
+    """Drop one private value, so the original shows again."""
+    from app.services.floppy_identity import identity_for_item
+    from app.services.metadata_fields import (
+        clear_item_override,
+        clear_metadata_override,
+    )
+
+    if item.media_type not in _VIDEO_TYPES:
+        clear_item_override(item, viewer, field)
+    elif identity := identity_for_item(item):
+        clear_metadata_override(identity, viewer, field)
 
 
 def may_set_image(item, viewer) -> bool:
@@ -1087,9 +1228,7 @@ def creator_only_message() -> str:
 
 
 def personal_image(item, viewer):
-    """Return the viewer's own cover for someone else's title, or None."""
-    if not edits_are_personal(item, viewer):
-        return None
+    """Return the cover this viewer set for themselves, or None."""
     return _private_overrides(item, viewer).get(IMAGE_FIELD_NAME)
 
 
@@ -1097,23 +1236,27 @@ def save_personal_image(item, viewer, value) -> bool:
     """Store a cover for this viewer alone when the title is someone else's.
 
     Returns False when the viewer may change the title itself, so the caller
-    saves it there. Raises ``ValidationError`` when neither is possible.
+    saves it there; a cover of their own that would hide it is dropped. Raises
+    ``ValidationError`` when neither is possible.
     """
     from django.core.exceptions import ValidationError
 
     from app import local_covers
-    from app.services.floppy_identity import identity_for_item
-    from app.services.metadata_fields import write_metadata_override
-
+    field = private_field_names(item)[IMAGE_FIELD_NAME]
     if not edits_are_personal(item, viewer):
+        own = personal_image(item, viewer)
+        if own == value:
+            # The form posted back what it showed: keep it theirs, not shared.
+            return bool(own)
+        if own:
+            _clear_override(item, viewer, field)
+            local_covers.discard_if_unused(own)
         return False
     if not may_set_image(item, viewer):
         raise ValidationError(creator_only_message())
     previous = personal_image(item, viewer)
     if (previous or item.image) != value:
-        write_metadata_override(
-            identity_for_item(item), viewer, private_field_names(item)[IMAGE_FIELD_NAME], value,
-        )
+        _write_override(item, viewer, field, value)
         local_covers.discard_if_unused(previous)
     return True
 
@@ -1123,13 +1266,18 @@ def _private_overrides(item, viewer) -> dict:
     from app.models import MetadataFieldOverride
     from app.services.floppy_identity import identity_for_item
 
-    identity = identity_for_item(item)
-    if identity is None:
+    if not getattr(viewer, "is_authenticated", False):
         return {}
+    if item.media_type in _VIDEO_TYPES:
+        address = {"identity": identity_for_item(item)}
+        if address["identity"] is None:
+            return {}
+    else:
+        address = {"item": item}
     stored = dict(
-        MetadataFieldOverride.objects.filter(
-            user=viewer, identity=identity
-        ).values_list("field", "value")
+        MetadataFieldOverride.objects.filter(user=viewer, **address).values_list(
+            "field", "value"
+        )
     )
     names = {spec.name for spec in field_specs_for_media_type(item.media_type)}
     return {
@@ -1162,8 +1310,7 @@ def editor_state(item, viewer) -> dict:
         # Someone else's title: only this viewer's own values are theirs to lock.
         values.update(_music_relation_values(item, viewer))
         private = _private_overrides(item, viewer)
-        lockable = item.media_type != MediaTypes.MUSIC.value
-        return {"values": values | private, "lockable": lockable, "locked": set(private)}
+        return {"values": values | private, "lockable": True, "locked": set(private)}
     values.update(_music_relation_values(item))
     lockable = not uses_custom_display(item, viewer)
     locked = set()
@@ -1660,12 +1807,7 @@ def save_metadata_form_for_viewer(form, viewer):
     """Route each submitted field to its current private or shared scope atomically."""
     from django.core.exceptions import ValidationError
 
-    from app.models import Item
-    from app.services.floppy_identity import identity_for_item
-    from app.services.metadata_fields import (
-        clear_metadata_override,
-        write_metadata_override,
-    )
+    from app.models import Item, Sources
     from app.services.sync_lock import run_catalog_write
 
     def save():
@@ -1684,20 +1826,15 @@ def save_metadata_form_for_viewer(form, viewer):
         personal = edits_are_personal(item, viewer)
         if uses_custom_display(item, viewer) and not personal:
             require_shared_title()
+            if item.source == Sources.MANUAL.value or item.media_type not in _VIDEO_TYPES:
+                # A value of their own from before would hide this edit.
+                for name in _private_overrides(item, viewer).keys() & form.fields.keys():
+                    if form.add_prefix(name) in form.data:
+                        _clear_override(item, viewer, private_field_names(item)[name])
             return form.save(viewer=viewer)
 
-        identity = identity_for_item(item)
-        # Non-video titles have no permanent address for private overrides, so
-        # every field of theirs is shared.
-        video = identity or item.media_type in {
-            "movie",
-            "tv",
-            "season",
-            "episode",
-            "anime",
-        }
-        private_names = private_field_names(item) if video else {}
-        private = _private_overrides(item, viewer) if video else {}
+        private_names = private_field_names(item)
+        private = _private_overrides(item, viewer)
         locked = set(private) if personal else set(locked_fields(item)) | set(private)
         names = {spec.name for spec in field_specs_for_item(item)}
         raw = form.data.get(form.add_prefix(LOCKS_INPUT))
@@ -1727,44 +1864,50 @@ def save_metadata_form_for_viewer(form, viewer):
         # explicit locks are saved, and both lock the field.
         keep = [n for n in submitted if n not in released and changed_by_viewer(n)]
         keep += [n for n in sorted(pinned) if n not in keep]
-        if not video and "title" in keep and not form.cleaned_data["title"]:
-            message = "Enter a title for shared metadata."
+        if (
+            item.media_type not in _VIDEO_TYPES
+            and "title" in keep
+            and not form.cleaned_data["title"]
+        ):
+            message = "Enter a title."
             raise ValidationError(message)
 
+        music = []
         if personal:
             if set(keep) - personal_field_names(item):
                 raise ValidationError(creator_only_message())
-            if item.media_type == MediaTypes.MUSIC.value:
-                return (
-                    ["music_relationships"] if form.save_music_relations(keep, viewer) else []
-                )
+            if form.save_music_relations(keep, viewer):
+                music = ["music_relationships"]
+                keep = [name for name in keep if name not in MUSIC_RELATION_FIELDS]
 
-        changed = []
+        changed = music
         shared = []
         for name in sorted(released):
             field = private_names.get(name)
             if field and name in private:
-                clear_metadata_override(identity, viewer, field)
+                _clear_override(item, viewer, field)
                 changed.append(field)
         for name in keep:
             if field := private_names.get(name):
-                if identity is None:
-                    message = (
-                        "A permanent title address is needed to save a private "
-                        "display field."
-                    )
-                    raise ValidationError(message)
-                write_metadata_override(
-                    identity, viewer, field, form._clean_field_value(FIELD_SPECS[name])
+                _write_override(
+                    item, viewer, field, form._clean_field_value(FIELD_SPECS[name])
                 )
                 changed.append(field)
             else:
                 shared.append(name)
+        # Books and the like were once edited for everyone. Unlocking such a
+        # field still returns the provider's value; a value of their own goes first.
+        once_shared = set() if item.media_type in _VIDEO_TYPES else set(locked_fields(item))
+        once_shared -= private.keys()
         return changed + form.save(
             field_names=shared,
             viewer=viewer,
             lock=True,
-            release=[n for n in released if n not in private_names],
+            release=[
+                n
+                for n in released
+                if not personal and (n not in private_names or n in once_shared)
+            ],
         )
 
     return run_catalog_write(save, "save scoped metadata fields")

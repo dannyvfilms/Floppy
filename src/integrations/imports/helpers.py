@@ -28,6 +28,7 @@ from app.models.tv import _UNSET_END_DATE
 from app.public_errors import PublicMessageError
 from app.services import podcast_plays
 from app.services.completion import normalize_completed_entries
+from app.services.manual_access import record_creators
 from app.services.watch_state import (
     PROJECTED_MEDIA_TYPES,
     project_watch_states_bulk,
@@ -1116,6 +1117,14 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
         )
         _project_season_episodes(bulk_seasons)
     project_imported_watch_state(user, projected_item_ids)
+    record_creators(
+        {
+            row.item_id: item
+            for rows in bulk_media_list.values()
+            for row in rows
+            if (item := row._state.fields_cache.get("item")) is not None
+        }.values(),
+    )
     _warm_imported_game_artwork(bulk_media_list)
     return warnings
 
