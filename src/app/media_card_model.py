@@ -114,6 +114,16 @@ def _title(ctx, media_type):
     return app_tags.display_title(item, ctx.get("user")) or ctx.get("title") or ""
 
 
+def _event_label(media, event):
+    """Name what a card's next event is: S02E05 for a show, E5, or Release."""
+    number = event.content_number
+    if not number:
+        return _("Release")
+    if media.item.media_type == MediaTypes.TV.value:
+        return f"S{event.item.season_number:02d}E{number:02d}"
+    return f"{app_tags.short_unit(media.item.media_type)}{number}"
+
+
 def _status_chip(ctx):
     """Return the top-left chip: a status, an upcoming release, or none."""
     media = ctx.get("media")
@@ -142,11 +152,10 @@ def _status_chip(ctx):
     )
     event_label = None
     if has_event:
-        number = event.content_number
         event_label = (
-            f"{app_tags.short_unit(media.item.media_type)}{number}"
-            if number
-            else _("Release")
+            app_tags.event_countdown(event, ctx.get("user"))
+            if ctx.get("event_countdown")
+            else _event_label(media, event)
         )
     if _safe(media, "is_statusless"):
         return {"kind": "no-status", "label": _("No Status"), "hideOnMobile": hide_on_mobile}
@@ -381,11 +390,7 @@ def _item_lines_by_precedence(ctx, media_type):
         return lines
     event = _safe(media, "next_event")
     if ctx.get("show_next_event_subtitle") and event is not None and not event.is_max_datetime:
-        head = (
-            f"{app_tags.short_unit(media.item.media_type)}{event.content_number}"
-            if event.content_number
-            else _("Release")
-        )
+        head = _event_label(media, event)
         clock = app_tags.user_event_time(event, user)
         if app_tags.event_within_days(event, 7):
             day = f"{event.datetime:%a}"

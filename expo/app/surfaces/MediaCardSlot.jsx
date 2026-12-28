@@ -235,7 +235,7 @@ function ListsAction({ action, onClose }) {
 }
 
 // The host's sheet owns the section so its rail buttons and this form agree.
-function TrackAction({ action, busy, onBusyChange, requestPending, onClose, onSaved, railTabs = false, activeTab, onTabChange, onTabs }) {
+function TrackAction({ action, busy, onBusyChange, requestPending, onClose, closeRef, onDirtyChange, onSaved, railTabs = false, activeTab, onTabChange, onTabs }) {
   const transportReady = hasMediaCardTransport();
   const identity = action?.media || null;
   const [model, setModel] = useState(null);
@@ -408,6 +408,8 @@ function TrackAction({ action, busy, onBusyChange, requestPending, onClose, onSa
     onRetryTabs={retryTabs}
     onDelete={tracked ? remove : undefined}
     onClose={onClose}
+    closeRef={closeRef}
+    onDirtyChange={onDirtyChange}
     onSubmit={submit}
     onTagToggle={toggleTag}
     onTagCreate={addTag}
@@ -619,6 +621,9 @@ export default function MediaCardSlot({
   const [sheetMounted, setSheetMounted] = useState(false);
   const [trackBusy, setTrackBusy] = useState(false);
   const trackRequest = useRef(false);
+  // The editor asks before it drops a draft, so the sheet's own close button goes through it.
+  const trackClose = useRef(null);
+  const [trackDirty, setTrackDirty] = useState(false);
   const [trackTabs, setTrackTabs] = useState([]);
   const [trackTab, setTrackTab] = useState('general');
   const trackRail = useMemo(() => trackRailItems(trackTabs), [trackTabs]);
@@ -853,10 +858,11 @@ export default function MediaCardSlot({
   const finishAction = () => setPendingAction(null);
   const closeAction = () => { if (!trackRequest.current) finishAction(); };
   const isTracking = pendingAction?.modal === 'track';
+  const requestSheetClose = () => (trackClose.current || closeAction)();
   const host = <>
     {sheetMounted && <AdaptivePresentationSheet isPresented={['track', 'lists'].includes(pendingAction?.modal)}
       snapPoints={sheetModal === 'track' ? trackSnapPoints() : undefined}
-      onDismiss={closeAction} onClose={closeAction} dismissGuarded={isTracking && trackBusy}
+      onDismiss={requestSheetClose} onClose={requestSheetClose} dismissGuarded={isTracking && (trackBusy || trackDirty)} busy={trackBusy}
       // iOS keeps the modifier in place while allowing idle dismissal.
       stableDismissGuard={isTracking}
       title={isTracking ? 'Tracking' : 'Lists'} titleColor={formPalette.text}
@@ -864,6 +870,7 @@ export default function MediaCardSlot({
       railItems={isTracking ? trackRail : null} railValue={trackTab} onRailChange={setTrackTab}>
       {({ rail }) => isTracking ? <View style={{ flex: 1, paddingHorizontal: 16 }}>
         <TrackAction key={pendingAction?.target || 'track'} action={pendingAction} onClose={closeAction} onSaved={finishAction}
+          closeRef={trackClose} onDirtyChange={setTrackDirty}
           busy={trackBusy} onBusyChange={setTrackBusy} requestPending={trackRequest}
           railTabs={rail} activeTab={trackTab} onTabChange={setTrackTab} onTabs={setTrackTabs} />
       </View> : pendingAction?.modal === 'lists' ? <ScrollView keyboardShouldPersistTaps="handled"

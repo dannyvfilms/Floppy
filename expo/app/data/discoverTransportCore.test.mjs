@@ -5,6 +5,7 @@ import {
   discoverMediaOptionsFromPayload,
   discoverRowsFromPayload,
   hiddenFromPayload,
+  loadDiscoverPage,
 } from './discoverTransportCore.js';
 
 const item = (type, id, extra = {}) => ({
@@ -71,4 +72,17 @@ test('hide sends the identity with title and image, status polls the tab', async
 test('a non-JSON 200 (a proxy answering with its page) is a failure, not an empty Discover', async () => {
   const actions = createRemoteDiscoverActions(() => Promise.resolve('<!doctype html>'));
   await assert.rejects(() => actions.loadRows(), /expected data/);
+});
+
+test('opening Hidden reads the hidden list, and another tab reads its shelves', async () => {
+  const asked = [];
+  const transport = createRemoteDiscoverActions(async (path, options) => {
+    asked.push([path, options?.query?.media_type]);
+    return path.endsWith('/hidden/') ? { results: [{ item_id: 4, title: 'Gone' }] } : { rows: [], loading: true, media_options: [{ value: 'all', label: 'All Media' }] };
+  });
+  const hidden = await loadDiscoverPage(transport, { mediaType: 'hidden', showMore: false });
+  assert.deepEqual(hidden.hidden.entries.map(entry => entry.title), ['Gone']);
+  const tv = await loadDiscoverPage(transport, { mediaType: 'tv', showMore: false });
+  assert.equal(tv.loading, true);
+  assert.deepEqual(asked, [['/api/v1/discover/hidden/', undefined], ['/api/v1/discover/', 'tv']]);
 });

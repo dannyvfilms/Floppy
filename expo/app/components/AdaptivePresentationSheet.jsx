@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
 import { palette } from '../theme';
 import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
@@ -45,12 +45,14 @@ const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
   railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
-  cancelLabel, primaryAction, actions, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
+  cancelLabel, primaryAction, actions, dismissGuarded = false, busy = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
   const nativeClose = Boolean(railEdge && title && onClose);
   const rail = nativeClose && Boolean(railItems?.length);
   const requestClose = onRequestClose || onClose;
+  // Android only: iOS has no Back button. A save in progress ignores Back.
+  const askOnBack = Platform.OS === 'android' && dismissGuarded && !busy && !primaryAction?.busy;
   // An editor toolbar (Cancel / primary) also holds the sheet open against swipes; `back` (C-SHEET-NAV)
   // uses the same three-slot header but is read-only, so interactive dismissal stays on.
   const editorToolbar = Boolean(cancelLabel || primaryAction);
@@ -83,6 +85,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
   </View>;
   return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
+    {...(askOnBack ? { askOnBack } : null)}
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={[...railPrimary, ...railActions]} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
@@ -113,7 +116,10 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
       <View style={{ flex: 1, paddingLeft: nativeClose ? 0 : insets.left, paddingRight: nativeClose ? 0 : insets.right,
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
-        marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
+        marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{Platform.OS === 'ios'
+        // iOS only: in the SwiftUI host a tall body in flow is measured as the sheet's own height, so its
+        // scroll view grows past the screen and nothing scrolls. Android's Compose host keeps the sheet's height.
+        ? <View style={{ flex: 1 }}><View style={StyleSheet.absoluteFill}>{body}</View></View> : body}</View>
       {actionBar}
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
         {cancelLabel ? <Button label={cancelLabel} tone="text-quiet" disabled={Boolean(primaryAction?.busy)}
