@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET
 
 from app import (
+    credit_ages,
     credits,  # noqa: A004  # app.credits module, not the site builtin
     helpers,
     statistics_cache,
@@ -43,6 +44,14 @@ from app.services import media_associations as association_service
 from users.models import MediaSortChoices
 
 logger = __import__("logging").getLogger(__name__)
+
+
+@require_GET
+def person_credit_facts(request, source, person_id):
+    """Return the age label for one lazily rendered cast or crew card."""
+    return JsonResponse({
+        "ageLabel": credit_ages.cast_age_label(source, person_id, request.user, request.GET),
+    })
 
 
 def attach_card_media(user, entries, source):
@@ -136,6 +145,7 @@ def _people_credit_contract(entry, source, user):
         "mediaId": media_id,
         "year": entry.get("year"),
         "role": role,
+        "ageLabel": entry.get("age_label") or "",
         "imageUrl": image_url(entry.get("image") or ""),
         "href": href,
         "watched": bool(entry.get("is_watched")),
@@ -431,6 +441,11 @@ def person_detail(request, source, person_id, name):
                 "image": raw_entry.get("image") or settings.IMG_NONE,
                 "year": raw_entry.get("year"),
                 "role": raw_entry.get("role") or "",
+                "age_label": credit_ages.age_label(
+                    person_data["birth_date"],
+                    person_data["death_date"],
+                    raw_entry.get("release_date"),
+                ),
                 "department": raw_entry.get("department") or "",
                 "credit_type": raw_entry.get("credit_type")
                 or ("author" if is_author else ""),

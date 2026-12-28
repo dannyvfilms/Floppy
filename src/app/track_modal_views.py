@@ -485,6 +485,7 @@ def _track_form_labels():
         "retry": str(gettext("Try again")),
         "save": str(gettext("Save")),
         "saving": str(gettext("Saving")),
+        "saveFailed": str(gettext("The change could not be saved. Try again.")),
         "delete": str(gettext("Delete")),
         "required": str(gettext("%s is required.")),
         "invalidNumber": str(gettext("Enter a number.")),
@@ -1037,6 +1038,8 @@ def _render_standard_track_modal(
                 request.user,
                 media_type,
                 instance_id,
+                source=source,
+                media_id=media_id,
             )
         # An anime lookup falls back to TV, so either model can be the one missing.
         except ObjectDoesNotExist:

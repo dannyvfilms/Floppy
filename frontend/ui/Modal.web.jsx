@@ -150,4 +150,7 @@ export function RailModalHost() {
   </View> : null;
 }
 
+// Browser navigation uses the same modal host and keyboard handling.
+export const NavigationModal = Modal;
+
 const styles = StyleSheet.create({ overlay: { ...StyleSheet.absoluteFill, zIndex: 100 } });

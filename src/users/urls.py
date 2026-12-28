@@ -95,7 +95,6 @@ urlpatterns = [
     path("settings/ui", views.ui_preferences, name="ui_preferences"),
     path("settings/appearance", views.appearance, name="appearance"),
     path("settings/cards", views.cards, name="cards"),
-    path("settings/cards/preview", views.cards_preview, name="cards_preview"),
     path("settings/cards/<str:media_type>", views.cards, name="cards_type"),
     path("settings/sidebar", views.sidebar, name="sidebar"),
     path("settings/home-screen", views.home_screen, name="home_screen"),
@@ -143,11 +142,6 @@ urlpatterns = [
         name="repair_duplicate_anime_libraries",
     ),
     path("settings/integrations", provider_views.legacy_settings, {"section": "integrations"}, name="integrations"),
-    path(
-        "settings/integrations/stremio-catalog-status",
-        views.stremio_catalog_status,
-        name="stremio_catalog_status",
-    ),
     path("settings/rss", views.rss_settings, name="rss_settings"),
     path(
         "settings/metadata",

@@ -25,7 +25,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
@@ -51,6 +51,7 @@ from app import (
     statistics_cache,
 )
 from app import helpers as app_helpers
+from app.credit_ages import age_label
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
@@ -69,7 +70,9 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.services.import_undo import count_import_run_rows, undo_import_run
 from app.signals import bulk_media_delete
+from app.tasks_import_undo import BACKGROUND_ROWS, undo_import_run_in_background
 from app.templatetags import app_tags
 from config import run_state
 from integrations import (
@@ -78,7 +81,6 @@ from integrations import (
     pending_auth,
     plex,
     seerr_api,
-    stremio_catalog,
     tasks,
 )
 from integrations.imports import plex as plex_import
@@ -1456,6 +1458,68 @@ def _cards_catalog():
     return catalog
 
 
+def _cards_labels():
+    """Return the editor's copy in the viewer's language."""
+    return {
+        "mediaType": gettext("Media type"),
+        "copyFrom": gettext("Copy from"),
+        "choose": gettext("Choose"),
+        "preview": gettext("Preview"),
+        "lines": gettext("Lines"),
+        "previewFailed": gettext("Preview unavailable"),
+        "lineHelp": gettext("Tap the line to edit it."),
+        "linesHelp": gettext("Tap a line to edit it. Drag to reorder."),
+        "allLinesShow": gettext("Show lines"),
+        "mixed": gettext("Custom"),
+        "noLines": gettext("No lines"),
+        "show": gettext("Show"),
+        "always": gettext("Always"),
+        "onHover": gettext("On hover"),
+        "addLine": gettext("Add line"),
+        "addProperty": gettext("Add property"),
+        "remove": gettext("Remove"),
+        "unmatched": gettext("Not on this type"),
+        "title": gettext("Media Cards"),
+        "titleGroup": gettext("Title"),
+        "overflow": gettext("Overflow"),
+        "ellipsis": gettext("Shorten"),
+        "wrap": gettext("Wrap"),
+        "clip": gettext("Clip"),
+        "length": gettext("Length"),
+        "oneLine": gettext("1 line"),
+        "twoLines": gettext("2 lines"),
+        "threeLines": gettext("3 lines"),
+        "allLines": gettext("All lines"),
+        "hover": gettext("On hover"),
+        "expandTitle": gettext("Expand"),
+        "keepTitle": gettext("Stay the same"),
+        "hoverLength": gettext("Hover length"),
+        "rating": gettext("Rating"),
+        "showRating": gettext("Show rating"),
+        "showZeros": gettext("Show zero ratings"),
+        "reset": gettext("Reset"),
+        "useDefaults": gettext("Use defaults"),
+        "removeLines": gettext("Remove all lines"),
+        "everyType": gettext("All media types"),
+        "touchActions": gettext("Actions on touch"),
+        "touchActionsHelp": gettext("Desktop keeps them on hover."),
+        "preferences": gettext("Title language and progress"),
+        "save": gettext("Save"),
+        "saving": gettext("Saving…"),
+        "savedTitle": gettext("All changes saved"),
+        "savedCopy": gettext("Your card layouts are up to date."),
+        "dirtyTitle": gettext("Unsaved changes"),
+        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
+        "savingTitle": gettext("Saving card layouts"),
+        "savingCopy": gettext("Applying your card layouts…"),
+        "errorTitle": gettext("Could not save card layouts"),
+        "saveError": gettext("Check your settings and try again."),
+        "validationError": gettext("Some card settings need attention."),
+        "lineError": gettext("Each line needs one to three properties."),
+        "progressError": gettext("Progress must be on its own line."),
+    }
+
+
 @require_http_methods(["GET", "POST"])
 def cards(request, media_type=None):
     """Edit per-media-type subtitle fields."""
@@ -1494,59 +1558,15 @@ def cards(request, media_type=None):
         request,
         "users/cards.html",
         {
-            "card_catalog_json": _cards_catalog(),
-            "card_saved_json": saved,
-            "card_active_type": media_type,
-        },
-    )
-
-
-@require_http_methods(["GET", "POST"])
-def cards_preview(request):
-    """Return a real media card for the draft profile of one type."""
-    import json
-
-    from users.card_metadata import PROFILE_TYPES, parse_card_metadata
-
-    media_type = "movie"
-    draft_payload = {}
-    if request.method == "POST":
-        try:
-            body = json.loads(request.body.decode() or "{}")
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            body = {}
-        media_type = body.get("type") or media_type
-        draft_payload = body.get("draft") if isinstance(body.get("draft"), dict) else {}
-    else:
-        media_type = request.GET.get("type") or media_type
-        try:
-            draft_payload = json.loads(request.GET.get("draft") or "{}")
-        except json.JSONDecodeError:
-            draft_payload = {}
-    if media_type not in PROFILE_TYPES:
-        media_type = "movie"
-    if not isinstance(draft_payload, dict):
-        draft_payload = {}
-    if "types" not in draft_payload and media_type in draft_payload:
-        draft_payload = {"version": 1, "types": {media_type: draft_payload}}
-    if request.method == "POST" and isinstance(body.get("clickable_media_cards"), bool):
-        request.user.clickable_media_cards = body["clickable_media_cards"]
-    request.user.card_metadata = parse_card_metadata(draft_payload)
-    sample = _card_preview_sample(request.user, media_type)
-    if sample is None:
-        item, media = _card_preview_stand_in(media_type)
-        public_view = True
-    else:
-        item, media = sample
-        public_view = False
-    return render(
-        request,
-        "users/cards_preview.html",
-        {
-            "item": item,
-            "media": media,
-            "preview_type": media_type,
-            "public_view": public_view,
+            "cards_props": {
+                "catalog": _cards_catalog(),
+                "saved": saved,
+                "touchActions": request.user.clickable_media_cards,
+                "active": media_type,
+                "previewUrl": reverse("api_settings_user_card_preview"),
+                "preferencesUrl": reverse("preferences") + "#display-layout",
+                "labels": _cards_labels(),
+            },
         },
     )
 
@@ -1593,6 +1613,8 @@ def _card_preview_stand_in(media_type):
         "show_title": "Sample Show",
         "image": "",
     }
+    if media_type == "person":
+        item["age_label"] = gettext("Age %(age)s") % {"age": 29}
     media = SimpleNamespace(
         id=0,
         status="In progress",
@@ -1626,7 +1648,8 @@ def _person_preview_sample(user):
     credit = (
         credit_model.objects.filter(item_id__in=item_ids)
         .select_related("person", "item")
-        .order_by("-id")
+        # A person whose birth date is known shows a true age in the preview.
+        .order_by(F("person__birth_date").asc(nulls_last=True), "-id")
         .first()
     )
     if credit is None:
@@ -1643,6 +1666,11 @@ def _person_preview_sample(user):
         "role": credit.role or person.known_for_department,
         "character": credit.role,
         "department": credit.department,
+        # Stored dates only: a preview must not wait on a provider.
+        "age_label": age_label(
+            person.birth_date, person.death_date, item.release_datetime
+        )
+        or gettext("Age at release"),
     }, SimpleNamespace(
         id=0,
         status="",
@@ -2116,40 +2144,6 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
-        "rating_scales": [
-            rating_scales.scale_payload(scale)
-            for scale in rating_scales.user_scales(request.user)
-        ],
-        "rating_scale_editor_props": {
-            "labels": {
-                "newTitle": gettext("Create Rating Scale"),
-                "editTitle": gettext("Edit Rating Scale"),
-                "subtitle": gettext(
-                    "Each criterion has its own range. Higher weights count more.",
-                ),
-                "name": gettext("Name"),
-                "namePlaceholder": gettext("Anime, Movies, Games"),
-                "criterionName": gettext("Criterion name"),
-                "range": gettext("Range"),
-                "to": gettext("to"),
-                "weight": gettext("Weight"),
-                "addCriterion": gettext("Add Criterion"),
-                "addTier": gettext("Add Weight Tier"),
-                "save": gettext("Save"),
-                "saving": gettext("Saving"),
-                "cancel": gettext("Cancel"),
-                "close": gettext("Close"),
-                "delete": gettext("Delete Rating Scale"),
-                "deleteHint": gettext(
-                    "Ratings already saved with this scale keep their scores.",
-                ),
-            },
-        },
-        "rating_scale_selected": (
-            f"custom:{request.user.custom_rating_scale_id}"
-            if request.user.custom_rating_scale_id
-            else request.user.rating_scale
-        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2209,16 +2203,6 @@ def repair_duplicate_anime_libraries(request):
         app_helpers.safe_return_url(
             request, request.POST.get("next"), reverse("metadata_settings")
         )
-    )
-
-
-@require_GET
-def integrations(request):
-    """Render the integrations settings page."""
-    return render(
-        request,
-        "users/integrations.html",
-        integrations_context(request, include_tokens=True),
     )
 
 
@@ -2375,39 +2359,6 @@ def integrations_context(
     return context
 
 
-STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
-
-
-@require_GET
-def stremio_catalog_status(request):
-    """Render the Stremio "Catalog Status" block for the integrations page.
-
-    Counting publishable titles reads every entry the catalogs cover, which
-    dominated the page's load time (about 5 s on a large library). The page
-    loads this block after first paint, and a short cache keeps a settings
-    visit from repeating the scan.
-    """
-    cache_key = f"stremio_catalog_status_{request.user.id}"
-    readiness = cache.get(cache_key)
-    if readiness is None:
-        readiness = stremio_catalog.catalog_readiness(request.user)
-        cache.set(cache_key, readiness, STREMIO_CATALOG_STATUS_CACHE_SECONDS)
-    return render(
-        request,
-        "users/components/stremio_catalog_status.html",
-        {
-            "stremio_catalog_readiness": [
-                {
-                    **catalog,
-                    "noun": gettext(catalog["noun"]),
-                    "list_name": gettext(catalog["list_name"]),
-                }
-                for catalog in readiness
-            ],
-        },
-    )
-
-
 def _decorate_plex_sections(sections, plex_account):
     """Annotate Plex sections with their audiobook hint and configured kind.
 
@@ -2452,6 +2403,7 @@ def import_data_context(request):
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
     bookorbit_account = getattr(user, "bookorbit_account", None)
+    vestigo_account = getattr(user, "vestigo_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2571,6 +2523,7 @@ def import_data_context(request):
         },
         "audiobookshelf_account": audiobookshelf_account,
         "bookorbit_account": bookorbit_account,
+        "vestigo_account": vestigo_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2743,47 +2696,39 @@ def import_data_activity(request):
     return response
 
 
-@require_GET
-def import_data_plex_status(request):
-    """Verify the stored Plex account without blocking the initial page render."""
-    plex_account = _get_stored_plex_account(request.user)
-    if not plex_account:
-        return JsonResponse(
-            {
-                "state": "disconnected",
-                "error": "",
-            },
-        )
-
+def plex_account_error(plex_account):
+    """Ask Plex whether the saved sign-in still works; return what to tell the person, or ""."""
     try:
         account_data = plex.fetch_account(plex_account.plex_token)
     except plex.PlexAuthError:
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Plex token expired or revoked. Please reconnect.",
-            },
-        )
+        return "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
         logger.warning("Plex account check failed: %s", exception_summary(exc))
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Could not verify the Plex account.",
-            },
-        )
+        return "Could not verify the Plex account."
 
     username = account_data.get("username")
     if username and username != plex_account.plex_username:
         plex_account.plex_username = username
         plex_account.save(update_fields=["plex_username"])
+    return ""
 
-    return JsonResponse(
-        {
-            "state": "connected",
-            "error": "",
-        },
-    )
+
+def check_plex_account(user):
+    """Verify the saved Plex sign-in and refresh stale libraries. Return None without an account."""
+    plex_account = _get_stored_plex_account(user)
+    if not plex_account:
+        return None
+    return plex_account_error(plex_account) or _refresh_cached_plex_sections(plex_account)[1] or ""
+
+
+@require_GET
+def import_data_plex_status(request):
+    """Verify the stored Plex account without blocking the initial page render."""
+    plex_account = _get_stored_plex_account(request.user)
+    if not plex_account:
+        return JsonResponse({"state": "disconnected", "error": ""})
+    error = plex_account_error(plex_account)
+    return JsonResponse({"state": "error" if error else "connected", "error": error})
 
 
 @require_GET
@@ -3084,12 +3029,6 @@ def mal_export_context(request, slug=None):
             }
         )
     return context
-
-
-@require_GET
-def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
-    return render(request, "users/mal_export.html", mal_export_context(request))
 
 
 def _managed_user_payload(member, current_user):
@@ -4183,16 +4122,7 @@ def cancel_pending_import(request, task_id):
 
 @require_POST
 def rollback_import_run(request, run_id):
-    """Undo the media rows created or touched by one import run.
-
-    Most media types are insert-only for a given run, so those rows are
-    just deleted. Music is different: rows are mutated in place (progress
-    incremented per scrobble), so a plain delete-by-run could destroy
-    plays from other runs or manual entries sharing the same row -- it
-    gets a history-based revert instead (see revert_music_import_run).
-    """
-    from app.services.music_scrobble import revert_music_import_run
-
+    """Undo the rows one import run created (see ``app.services.import_undo``)."""
     run = get_object_or_404(ImportRun, id=run_id, user=request.user)
 
     if run.status == ImportRun.Status.RUNNING:
@@ -4203,47 +4133,29 @@ def rollback_import_run(request, run_id):
             )
         )
 
-    rollback_media_types = [
-        media_type
-        for media_type in MediaTypes.values
-        if media_type not in (MediaTypes.EPISODE.value, MediaTypes.MUSIC.value)
-    ]
-
-    total_deleted = 0
-    for media_type in rollback_media_types:
-        model = apps.get_model(app_label="app", model_name=media_type)
-        deleted_count, _ = model.objects.filter(
-            user=request.user, import_run=run
-        ).delete()
-        total_deleted += deleted_count
-
-    music_result = revert_music_import_run(run, request.user)
-    total_deleted += music_result["deleted"]
-    total_reverted = music_result["reverted"]
-
-    # Netflix records episode plays (Episode is not a Media row) and parks
-    # unresolved rows; undo both for this run. The run's TV/Season/Movie rows
-    # were already deleted above, cascading through the shows it created, so
-    # only plays under pre-existing shows are left.
-    episode_count = 0
-    pending_count = 0
-    if run.source == "netflix":
-        from app.models import Episode
-        from integrations.models import NetflixPendingRow
-
-        episodes = Episode.objects.filter(
-            related_season__user=request.user, import_run=run
+    if count_import_run_rows(run) > BACKGROUND_ROWS:
+        undo_import_run_in_background.delay(request.user.pk, run.pk)
+        messages.info(
+            request,
+            "Removing this import in the background. This can take several minutes.",
         )
-        item_ids = list(episodes.values_list("item_id", flat=True))
-        with bulk_media_delete(request.user, "episode", item_ids):
-            episode_count, _ = episodes.delete()
-        pending_count, _ = NetflixPendingRow.objects.filter(
-            user=request.user, import_run=run
-        ).delete()
+        return redirect(
+            app_helpers.safe_return_url(
+                request, request.POST.get("next"), reverse("import_data")
+            )
+        )
+
+    result = undo_import_run(run, request.user)
+    total_deleted = result["items"]
+    total_reverted = result["reverted"]
+    play_count = result["plays"]
+    episode_count = result["episodes"]
+    pending_count = result["pending"]
 
     if (
         total_deleted
         or total_reverted
+        or play_count
         or episode_count
         or pending_count
     ):
@@ -4252,6 +4164,8 @@ def rollback_import_run(request, run_id):
             parts.append(f"removed {total_deleted} item(s)")
         if total_reverted:
             parts.append(f"reverted {total_reverted} play(s)")
+        if play_count:
+            parts.append(f"removed {play_count} play(s)")
         if episode_count:
             parts.append(f"removed {episode_count} episode play(s)")
         if pending_count:
@@ -4731,7 +4645,7 @@ def update_jellyfin_webhook_events(request):
 @require_POST
 def update_group_scrobbled_anime(request):
     """Toggle converting flat MAL anime to per-episode tracking on scrobble."""
-    request.user.group_scrobbled_anime = request.POST.get("enabled") == "true"
+    request.user.group_scrobbled_anime = request.POST.get("enabled") in {"true", "on"}
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(

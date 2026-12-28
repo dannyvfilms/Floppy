@@ -884,6 +884,11 @@ urlpatterns = [
         name="api_person",
     ),
     re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/credit-age/?$",
+        fork_views_people.PersonCreditAgeView.as_view(),
+        name="api_person_credit_age",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/favorite/?$",
         fork_views_people.PersonFavoriteView.as_view(),
         name="api_person_favorite",
@@ -1479,6 +1484,11 @@ urlpatterns = [
         r"^providers/(?P<slug>[a-z0-9_-]+)/import/?$",
         fork_views_providers.ProviderImportView.as_view(),
         name="api_provider_import",
+    ),
+    re_path(
+        r"^providers/(?P<slug>[a-z0-9_-]+)/catalogs/?$",
+        fork_views_providers.ProviderCatalogsView.as_view(),
+        name="api_provider_catalogs",
     ),
     re_path(
         r"^providers/(?P<slug>[a-z0-9_-]+)/schedules/?$",

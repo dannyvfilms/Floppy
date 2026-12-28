@@ -87,6 +87,13 @@ export function safeMarkdownHref(href) {
   return value;
 }
 
+export function nativeMarkdownHref(href) {
+  const safe = safeMarkdownHref(href);
+  // Relative URLs have no server origin in the native preview.
+  return safe && !/[\s\\\u0000-\u001f\u007f]/.test(safe)
+    && /^(?:https?:\/\/[^/?#]+(?:[/?#].*)?|mailto:.+)$/i.test(safe) ? safe : null;
+}
+
 function isBlockStart(line) {
   return /^\s*```/.test(line)
     || /^\s*#{1,6}\s+/.test(line)

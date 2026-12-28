@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { PeopleView } from '../pages/PeopleView';
 import { ListPeople } from './ListPeople';
 import { personCardModel } from './cardModels';
+import { useCreditAge } from './useCreditAge.web';
 import { MediaCard } from './MediaCard.web';
 import { shelfCardWidth } from './HomeShelves';
 import { rootStyle } from './rootStyle.web';
@@ -122,6 +124,12 @@ function readCollapsed(key) {
 }
 
 
+function CastCard({ person }) {
+  const ref = useRef(null);
+  const aged = useCreditAge(person, request, ref);
+  return <View ref={ref} style={{ flex: 1 }}><MediaCard variant="grid" model={personCardModel(aged)} /></View>;
+}
+
 function CastRail({ props, palette }) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(props.collapseKey));
   const [width, setWidth] = useState(() => shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
@@ -150,7 +158,7 @@ function CastRail({ props, palette }) {
     palette={palette}
     web
     castWidth={width}
-    renderPersonCard={person => <MediaCard variant="grid" model={personCardModel(person)} />}
+    renderPersonCard={person => <CastCard person={person} />}
     viewAll={viewAll}
     collapsible={Boolean(props.collapseKey)}
     collapsed={props.collapseKey ? collapsed : undefined}

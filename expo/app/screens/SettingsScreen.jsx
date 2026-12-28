@@ -93,24 +93,24 @@ export function SettingsSurface({ children, navigate, active = 'providers', onNa
 }
 
 export default function SettingsScreen({ navigate, params }) {
-  const [active, setActive] = useState(() => INLINE_PAGES[params?.page] ? params.page : 'settingsPreferences');
-  useEffect(() => {
-    if (INLINE_PAGES[params?.page]) setActive(params.page);
-  }, [params?.page]);
+  // Keep the page on the shell stack so Back restores its parent and the
+  // drawer can reset the stack to Account even on the current Settings tab.
+  const active = Object.hasOwn(INLINE_PAGES, params?.page) ? params.page : 'settingsAccount';
+  function openPage(page) {
+    if (page !== active) navigate('Settings', { page });
+  }
 
   function selectPage(item) {
-    if (item.page === 'providers') {
-      navigate('Providers');
-      return;
-    }
-    if (INLINE_PAGES[item.page]) setActive(item.page);
+    if (item.page === 'providers') navigate('Providers');
+    else if (Object.hasOwn(INLINE_PAGES, item.page)) openPage(item.page);
   }
 
   const Page = INLINE_PAGES[active];
   const pageKind = DATA_PAGE_KIND[active];
   const content = Page
     ? active === 'settingsAccount' ? <Page embedded />
-      : pageKind ? <Page key={active} page={pageKind} onNavigate={navigate} onOpenRss={() => setActive('settingsRss')} onOpenApplications={() => setActive('settingsApplications')} /> : <Page onNavigate={navigate} onOpenCards={() => setActive('settingsCards')} />
+      : pageKind ? <Page key={active} page={pageKind} onNavigate={navigate} onOpenRss={() => openPage('settingsRss')} onOpenApplications={() => openPage('settingsApplications')} /> : <Page onNavigate={navigate} onOpenCards={() => openPage('settingsCards')}
+        onOpenPreferences={() => openPage('settingsPreferences')} />
     : null;
 
   return <SettingsSurface navigate={navigate} active={active} onNavigate={selectPage}>{content}</SettingsSurface>;

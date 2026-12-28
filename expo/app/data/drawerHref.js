@@ -1,3 +1,4 @@
+import { pages } from '../../../frontend/pages/registry.js';
 import { gameGroupFilterState } from '../../../frontend/ui/gameGroupFilters.js';
 
 // Keep in sync with Django's media_type converter (app.models.MediaTypes).
@@ -5,6 +6,33 @@ const MEDIA_TYPES = new Set([
   'tv', 'season', 'episode', 'movie', 'anime', 'manga', 'game', 'book',
   'comic', 'comicissue', 'boardgame', 'music', 'podcast', 'video',
 ]);
+
+// The public destinations use the registry's Django URLs. Users stays
+// reachable only through the superuser-filtered Settings navigation.
+const settingsPaths = {
+  settingsAccount: pages.settingsAccount.webRoute,
+  settingsAppearance: pages.settingsAppearance.webRoute,
+  settingsPreferences: pages.settingsPreferences.webRoute,
+  settingsNotifications: pages.settingsNotifications.webRoute,
+  settingsCards: pages.settingsCards.webRoute,
+  settingsHome: pages.settingsHome.webRoute,
+  settingsSidebar: pages.settingsSidebar.webRoute,
+  settingsData: pages.settingsData.webRoute,
+  settingsAccess: pages.settingsAccess.webRoute,
+  settingsAdvanced: pages.settingsAdvanced.webRoute,
+  settingsAbout: pages.settingsAbout.webRoute,
+  providerActivity: '/settings/activity',
+  settingsRss: '/settings/rss',
+  settingsApplications: '/settings/integrations/applications',
+};
+
+export function settingsHref(screen, params) {
+  if (screen === 'Providers') return '/settings/providers';
+  if (screen === 'ProviderDetail') return `/settings/providers/${params.slug}`;
+  if (screen !== 'Settings') return '';
+  if (params?.page === 'settingsUsers') return pages.settingsUsers.webRoute;
+  return settingsPaths[params?.page] || settingsPaths.settingsAccount;
+}
 
 // The drawer speaks in web hrefs, the same values the server navigation
 // model carries. Map them onto the native surfaces here, once. The server
@@ -20,16 +48,24 @@ export function openDrawerHref(href, item, { serverUrl, openTab, navigate }) {
   } catch {
     // Keep the raw string when it is not a URL.
   }
-  const base = (() => {
-    try { return new URL(serverUrl || '', 'http://floppy.local').pathname.replace(/\/+$/, ''); }
-    catch { return ''; }
-  })();
-  if (base && base !== '/' && path.startsWith(`${base}/`)) path = path.slice(base.length);
+  const base = deploymentPrefix(serverUrl);
+  if (base && path === base) path = '/';
+  else if (base && path.startsWith(`${base}/`)) path = path.slice(base.length);
   if (path === '/') { openTab('home'); return; }
   if (path === '/discover') { openTab('discover'); return; }
   if (path === '/discover/anime-seasons' || path === '/discover/anime-seasons/') { navigate('AnimeSeasons', { query: Object.fromEntries(new URLSearchParams(search)) }); return; }
   if (path === '/calendar') { openTab('calendar'); return; }
-  if (path.startsWith('/settings') || path === '/appearance') { openTab('settings'); return; }
+  if (/^\/(settings|appearance)(\/|$)/.test(path)) {
+    const route = path.replace(/\/$/, '');
+    if (route === '/settings' || route === settingsPaths.settingsAccount) openTab('settings');
+    else if (route === '/settings/providers') navigate('Providers');
+    else {
+      const page = route === '/appearance' || route === '/settings/ui'
+        ? 'settingsAppearance' : Object.keys(settingsPaths).find(key => settingsPaths[key] === route);
+      if (page) navigate('Settings', { page });
+    }
+    return;
+  }
   if (path === '/create') { navigate('Search', { createEntry: true }); return; }
   const media = path.match(/^\/medialist\/([^/]+)\/?$/);
   if (media) {
@@ -92,4 +128,14 @@ export function openDrawerHref(href, item, { serverUrl, openTab, navigate }) {
   if (franchise) { navigate('People', { identity: { kind: 'franchise', source: franchise[1], groupId: franchise[2] } }); return; }
   if (path.startsWith('/podcast/show/')) { navigate('Detail', { href: path }); return; }
   if (path.includes('/details/')) { navigate('Detail', { href: path }); }
+}
+
+function deploymentPrefix(serverUrl) {
+  try { return new URL(serverUrl || '', 'http://floppy.local').pathname.replace(/\/+$/, ''); }
+  catch { return ''; }
+}
+
+// The active route is app-relative. Compare against Django's published hrefs.
+export function activeDrawerHref(activeHref, serverUrl) {
+  return activeHref ? deploymentPrefix(serverUrl) + activeHref : '';
 }

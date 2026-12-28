@@ -2,8 +2,9 @@ import NativeStatusBar from './app/components/NativeStatusBar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
-import { openDrawerHref } from './app/data/drawerHref';
+import { openDrawerHref, settingsHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
+import { consumePlaybackLink } from './app/data/incomingLinks';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
 import { useSafeAreaKeyboardOverlap } from './app/data/useKeyboardOverlap';
@@ -89,7 +90,7 @@ export default function App({ playbackSession }) {
   const [stack, setStack] = useState([]);
   const [tabHistory, setTabHistory] = useState([]);
   const surface = useNowPlayingSurface(session, restoring);
-  const openedSurface = useRef('');
+  const playbackLink = useRef({});
   const navigate = (screen, params) => {
     // Music and podcast library rows are song and episode trackers whose
     // detail surfaces live on the Music screen, which reads the row payload
@@ -127,6 +128,9 @@ export default function App({ playbackSession }) {
     setTab(next);
   };
   const active = stack[stack.length - 1];
+  // A saved History view initializes its filters from the drawer query.
+  const historyHref = active?.screen === 'History' ? `/history${active.params?.savedQuery || ''}` : '';
+  const historyViewKey = historyHref && active.params?.savedQuery !== undefined ? stack.length : undefined;
   const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
 
   const back = () => {
@@ -157,14 +161,12 @@ export default function App({ playbackSession }) {
   }, []);
 
   useEffect(() => {
-    if (playbackSession && surface?.sessionId === playbackSession && openedSurface.current !== playbackSession) {
-      openedSurface.current = playbackSession;
+    if (consumePlaybackLink(playbackLink.current, playbackSession, restoring, session, surface)) {
       navigate('Detail', { item: playbackDetailItem(surface) });
     }
-    if (!playbackSession) openedSurface.current = '';
     // Navigation uses the current stack through a functional update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playbackSession, surface]);
+  }, [playbackSession, restoring, session, surface]);
 
   // Web requires a session before it renders any app page; native does the
   // same instead of showing a demo library that looks like real data.
@@ -186,27 +188,28 @@ export default function App({ playbackSession }) {
     serverUrl: session.serverUrl, openTab, navigate,
   });
 
+  const tabParams = tab === 'library'
+    ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
+    : tab === 'settings' ? { page: 'settingsAccount' } : undefined;
   const activeHref = active
-    ? ''
+    ? settingsHref(active.screen, active.params)
     : tab === 'home' ? '/'
       : tab === 'discover' ? '/discover'
         : tab === 'calendar' ? '/calendar'
-          : tab === 'settings' ? '/settings/account'
+          : tab === 'settings' ? settingsHref('Settings', tabParams)
             : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
   // Filtered links initialize their own search. Reopening the ordinary drawer
   // entry keeps the user's current Collection state.
+  const searchKey = active?.screen === 'Search' ? stack.length : undefined;
   const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
-  const tabParams = tab === 'library'
-    ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
-    : undefined;
 
   return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
-      softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
+      softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref || historyHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
     {active
-      ? <ActiveScreen key={collectionKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
+      ? <ActiveScreen key={collectionKey ?? historyViewKey ?? searchKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
       : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
   </AppFrame>;
 }

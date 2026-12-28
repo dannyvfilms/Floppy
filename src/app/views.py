@@ -294,7 +294,7 @@ from app.music_views import (
     sync_artist_discography_view,
     track_detail,
 )
-from app.people_views import person_detail, studio_detail
+from app.people_views import person_credit_facts, person_detail, studio_detail
 from app.podcast_views import (
     podcast_episode_add,
     podcast_episode_delete,
@@ -2058,6 +2058,34 @@ def date_range_script(request):
 
 @login_not_required
 @require_GET
+def web_manifest(request):
+    """Serve the installed app's addresses under its deployment prefix."""
+    manifest_path = Path(settings.STATICFILES_DIRS[0]) / "favicon" / "site.webmanifest"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    prefix = reverse("home").rstrip("/")
+
+    def prefix_addresses(value):
+        if isinstance(value, list):
+            return [prefix_addresses(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                key: (
+                    prefix + item
+                    if key in {"id", "start_url", "scope", "url", "src"}
+                    and isinstance(item, str)
+                    and item.startswith("/")
+                    and not item.startswith("//")
+                    else prefix_addresses(item)
+                )
+                for key, item in value.items()
+            }
+        return value
+
+    return JsonResponse(prefix_addresses(manifest), content_type="application/manifest+json")
+
+
+@login_not_required
+@require_GET
 def service_worker(request):
     """Serve the service worker file from static files."""
     sw_path = Path(settings.STATICFILES_DIRS[0]) / "js" / "serviceworker.js"
@@ -2329,6 +2357,7 @@ __all__ = [
     "music_track_play",
     "openlibrary",
     "parse_date",
+    "person_credit_facts",
     "person_detail",
     "podcast_episode_add",
     "podcast_episode_delete",

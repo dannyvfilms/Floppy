@@ -179,11 +179,10 @@ class KoitoCredentialTests(TestCase):
             base_url=BASE_URL,
             api_key=helpers.encrypt(API_KEY),
         )
-        response = self.client.get(reverse("provider_detail", args=["koito"]) + "?tab=import")
-        self.assertEqual(response.status_code, 200)
-        body = response.content.decode()
-        self.assertNotIn(API_KEY, body)
-        self.assertIn(BASE_URL, body)
+        for tab in ("import", "connection"):
+            response = self.client.get(reverse("provider_detail", args=["koito"]), {"tab": tab})
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn(API_KEY, response.content.decode())
 
     def test_connect_form_renders_when_disconnected(self):
         """The Connection tab offers URL and API key inputs before connecting."""
@@ -191,8 +190,8 @@ class KoitoCredentialTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
         self.assertIn(reverse("koito_connect"), body)
-        self.assertIn('name="base_url"', body)
-        self.assertIn('name="api_key"', body)
+        fields = response.context["provider_detail"]["connection"]["account"]["fields"]
+        self.assertEqual([field["name"] for field in fields], ["base_url", "api_key"])
 
     def test_disconnect_removes_account_and_schedule(self):
         """Disconnecting deletes both the account and its periodic task."""

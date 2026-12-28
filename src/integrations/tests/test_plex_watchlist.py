@@ -644,9 +644,9 @@ class PlexWatchlistViewTests(TestCase):
         response = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=import")
 
         self.assertContains(response, "Import Watchlist Data Only")
-        self.assertContains(response, "Disable Watchlist Sync")
-        self.assertContains(response, "every 15 minutes")
-        self.assertContains(response, "Watchlist Sync")
+        form = response.context["provider_detail"]["forms"]["plex_watchlist_off"]
+        self.assertEqual(form["title"], "Watchlist sync")
+        self.assertIn("every 15 minutes", form["intro"])
 
     @patch("users.views.plex.fetch_account")
     def test_import_page_hides_disable_action_when_watchlist_sync_disabled(
@@ -656,5 +656,6 @@ class PlexWatchlistViewTests(TestCase):
 
         response = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=import")
 
-        self.assertContains(response, "Recurring sync:")
-        self.assertNotContains(response, "Disable Watchlist Sync")
+        forms = response.context["provider_detail"]["forms"]
+        self.assertIn("plex_import", forms)
+        self.assertNotIn("plex_watchlist_off", forms)
