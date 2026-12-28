@@ -78,6 +78,8 @@ Restored adapter evidence: **web — Runtime**, PWA Home and Sidebar inspected b
 
 `expo/App.js` passes the active Library or History query to `ShellSlot.jsx`. `expo/app/data/drawerHref.js` puts the active route in the same deployment path as the Django drawer links before `savedViewHref.mjs` compares the filters. `Sidebar.jsx` owns the disclosure and selected row. The PWA's `mountSidebar.jsx` compares with the browser address, and `src/app/sidebar_model.py` supplies Home's selected state using the deployed URL. The React sidebar and Django fallback still coexist.
 
+Web link highlight: `app/sidebar_model.py` → `mountSidebar.jsx` → `sidebarLinkActive` in `savedViewHref.mjs`. The server value applies until the path changes; only the web adapter uses this helper.
+
 Expo session writes use the connected server's HTTP origin in `authTransportCore.js`. Request URLs and the Referer keep the mount path. In-memory native destination pins are projected from the active server and account in `ShellSlot.jsx`. The web mount persists its pins through Django. Runtime drawer selection was checked separately in Chromium, iPhone 16 Expo Go and the Android Expo Go emulator.
 
 Sidebar retains the accepted text metrics and anchored menu presentation while platform keyboard/menu-layer behavior stays in adapters. Account-backed pins and the legacy local-storage adoption path remain. Ownership and fallback retirement conditions are unchanged; the integration does not establish new iOS or Android runtime acceptance.
