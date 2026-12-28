@@ -1,5 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ArtworkImage } from './ArtworkImage';
+import { IconButton } from './IconButton';
 import { Icon } from './Icon';
 import { openModal } from './ModalHost';
 import { watchAlpine } from './alpineScope.web';
@@ -16,6 +18,20 @@ const quickPalette = themePalette(['surface', 'text', 'overlay', 'surfaceStrong:
   surfaceMuted: 'var(--color-surface-alt)',
   border: 'var(--color-border)',
 });
+const artworkPalette = { placeholder: 'var(--color-surface-alt)' };
+const clearArtworkPalette = { placeholder: 'transparent' };
+const artworkFill = { position: 'absolute', inset: 0 };
+const focusClass = 'media-card-control';
+const clearControl = { surface: 'transparent', surfaceHover: 'transparent', text: 'inherit' };
+const whiteControl = { ...clearControl, text: '#fff' };
+const cardControl = 'button, [role="button"], [role="checkbox"], input, select, textarea';
+
+function openCardLink(event, onOpen) {
+  if (!onOpen || event.defaultPrevented || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  onOpen();
+}
 
 // The shared media card body. It renders the same class names the Django card
 // used, so every existing theme and layout rule keeps applying. Only the Search
@@ -182,6 +198,7 @@ function AltTitle({ text, label, inline }) {
   const [style, setStyle] = useState(null);
   const trigger = useRef(null);
   const panel = useRef(null);
+  const tooltipId = useId();
   function place() {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
@@ -196,28 +213,32 @@ function AltTitle({ text, label, inline }) {
     place();
     const close = () => setOpen(false);
     const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const onOutside = (event) => { if (!trigger.current?.contains(event.target)) close(); };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onOutside);
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onOutside);
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
   }, [open]);
   return <span className={inline ? 'inline-flex items-center ml-1 align-middle relative' : 'relative shrink-0'}>
-    <button ref={trigger} type="button" aria-label={label}
-      className="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center"
+    <span ref={trigger} className={`${focusClass} media-card-alt-trigger text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center justify-center`}
       onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-      onClick={(event) => { event.preventDefault(); event.stopPropagation(); setOpen((value) => !value); }}>
+      >
+      <IconButton label={label} size={24} palette={clearControl} hitSlop={0} onPress={() => setOpen(true)}>
       <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />
       </svg>
-    </button>
+      </IconButton>
+    </span>
     {open && createPortal(
-      <div ref={panel} role="tooltip" className="fixed z-50 pointer-events-none rounded-lg p-3 text-xs text-white"
+      <div id={tooltipId} ref={panel} role="tooltip" className="fixed z-50 pointer-events-none rounded-lg p-3 text-xs text-white"
         style={{ background: 'rgba(0, 0, 0, 0.85)', boxShadow: '0 4px 10px rgba(0, 0, 0, 0.3)', ...style }}>
         <p>{text}</p>
       </div>, document.body)}
@@ -259,35 +280,37 @@ function Line({ line }) {
 }
 
 // The Search list view: the same card content laid out as a row.
-function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
+function MediaRow({ model, slots, labels, actions, onAction, onOpen, readOnly }) {
   const shownActions = readOnly ? null : actions;
+  const open = onOpen ? event => openCardLink(event, onOpen) : undefined;
+  const image = model.image || {};
   if (model.rowSize === 'compact') {
     // The ranked-list row (Statistics): a rank, a small thumbnail, the title and one line.
     const radius = model.artworkShape === 'round' ? '50%' : '6px';
     return <div className="flex items-center gap-2.5" style={{ padding: '4px 0' }}>
       {model.rank != null && <span className="text-sm font-medium text-[var(--color-text-muted)]" style={{ width: 16 }}>{model.rank}</span>}
-      <a href={model.href} className="shrink-0" {...{ 'hx-boost': 'true' }}>
-        <img data-media-artwork="" loading="lazy" decoding="sync" alt={model.title} src={model.image.src}
-          className="object-cover bg-[var(--color-surface-alt)]" style={{ width: 40, height: 40, borderRadius: radius }} />
+      <a href={model.href} className="shrink-0" onClick={open} {...{ 'hx-boost': 'true' }}>
+        <ArtworkImage variant="media-row" src={image.src} fallback={image.fallback} title={model.title}
+          palette={artworkPalette} style={{ width: 40, height: 40, borderRadius: radius }} />
       </a>
       <div className="flex-1 min-w-0">
-        <a href={model.href} className="block text-sm font-medium text-[var(--color-text)] line-clamp-1 hover:text-[var(--color-link)]">{model.title}</a>
+        <a href={model.href} onClick={open} className="block text-sm font-medium text-[var(--color-text)] line-clamp-1 hover:text-[var(--color-link)]">{model.title}</a>
         {(model.lines || []).map((line, index) => <Line key={index} line={line} />)}
       </div>
     </div>;
   }
   return <div className="flex items-center p-4 gap-4">
     <div className="shrink-0 relative">
-      <a href={model.href} {...{ 'hx-boost': 'true' }}>
-        <img data-media-artwork="" loading="lazy" decoding="sync" alt={model.title}
-          className="w-16 h-24 object-cover rounded shadow-md bg-[var(--color-surface-alt)]" src={model.image.src} />
+      <a href={model.href} onClick={open} {...{ 'hx-boost': 'true' }}>
+        <ArtworkImage variant="media-row" src={image.src} fallback={image.fallback} title={model.title}
+          palette={artworkPalette} className="w-16 h-24 rounded shadow-md" />
       </a>
     </div>
     <div className="flex-1 min-w-0">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <h3 className="text-lg font-semibold text-[var(--color-text)] mb-2 line-clamp-2">
-            <a href={model.href} {...{ 'hx-boost': 'true' }}
+            <a href={model.href} onClick={open} {...{ 'hx-boost': 'true' }}
               className="hover:text-[var(--color-link)] transition-colors">{model.title}</a>
             {model.altTitle && <AltTitle inline text={model.altTitle} label={labels.altTitle} />}
           </h3>
@@ -297,10 +320,8 @@ function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
           <Slot name="meta" node={slots?.meta} />
         </div>
         {shownActions ? <div className="relative flex items-center justify-center space-x-2.5">
-          {shownActions.items.map((action, index) => action.kind === 'link'
-            ? <a key={index} href={action.href} title={action.title} className={actionClass(action.tone)}><Icon spec={action.icon} className="w-4 h-4" /></a>
-            : <button key={index} type="button" title={action.title} className={actionClass(action.tone)} onClick={() => (onAction ? onAction(action) : openModal(action))}>
-              <Icon spec={action.icon} className="w-4 h-4" /></button>)}
+          {shownActions.items.map((action, index) => <CardAction key={index} action={action}
+            onPress={action.kind === 'link' ? undefined : () => (onAction ? onAction(action) : openModal(action))} />)}
         </div> : <Slot name="actions" node={slots?.actions} />}
       </div>
     </div>
@@ -313,8 +334,20 @@ const tones = {
   amber: 'bg-amber-600 hover:bg-amber-500 hover:shadow-[0_0_15px_rgba(245,158,11,0.5)]',
   rose: 'bg-rose-600 hover:bg-rose-500 hover:shadow-[0_0_15px_rgba(244,63,94,0.45)]',
 };
-const actionClass = (tone) => `p-2.5 ${tones[tone]} text-white rounded-full hover:scale-110 transition-all duration-200 cursor-pointer`;
-const orderClass = 'min-w-9 h-9 px-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors cursor-pointer text-sm font-semibold';
+const actionClass = (tone) => `${focusClass} inline-flex ${tones[tone]} text-white rounded-full hover:scale-110 transition-all duration-200 cursor-pointer`;
+const orderClass = `${focusClass} inline-flex min-w-9 h-9 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors cursor-pointer text-sm font-semibold`;
+
+const newTab = { target: '_blank', rel: 'noopener noreferrer' };
+
+// A link action passes no `onPress`, so IconButton renders it as an anchor.
+function CardAction({ action, onPress, pressed, external }) {
+  return <span title={action.title} className={actionClass(action.tone)}>
+    <IconButton label={action.title} toggled={pressed} size={36} palette={whiteControl} hitSlop={0} onPress={onPress}
+      linkProps={action.kind === 'link' ? { href: action.href, hrefAttrs: external ? newTab : undefined } : undefined}>
+      <Icon spec={action.icon} className={`w-4 h-4${pressed ? ' fill-current' : ''}`} />
+    </IconButton>
+  </span>;
+}
 
 // Read one value from the page's Alpine scope (list order editing, bulk select) and keep it live.
 function usePageValue(host, read) {
@@ -328,14 +361,12 @@ function usePageValue(host, read) {
 function PinButton({ action }) {
   const pinned = useListPinned(action.pin.id);
   const label = pinned ? action.titleActive : action.title;
-  return <button type="button" title={label} aria-label={label} aria-pressed={pinned}
-    className={actionClass(action.tone)} onClick={() => toggleListPin(action.pin)}>
-    <Icon spec={action.icon} className={`w-4 h-4${pinned ? ' fill-current' : ''}`} /></button>;
+  return <CardAction action={{ ...action, title: label }} pressed={pinned} onPress={() => toggleListPin(action.pin)} />;
 }
 
 // The hover buttons. Track and list popups still live in the card's Alpine scope
 // (trackOpen, listsOpen) because their server forms close themselves through it.
-function CardOverlay({ actions, host, revealed, labels, onAction, onOpen }) {
+function CardOverlay({ actions, host, revealed, onAction }) {
   const editing = usePageValue(host, (scope) => scope.isOrderEditing);
 
   function run(action) {
@@ -360,24 +391,19 @@ function CardOverlay({ actions, host, revealed, labels, onAction, onOpen }) {
       .finally(() => indicator?.classList.remove('htmx-request'));
   }
 
-  return <div className={`media-card-overlay absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out${actions.clickable ? ' pointer-coarse:hidden' : ''}${revealed ? ' opacity-100 pointer-events-auto media-card-overlay-revealed' : ' opacity-0 pointer-events-none'}`}>
-    {/* The darkening is a filter on the poster (input.css), not a layer here: a black layer clipped to the rounded corners lets the bright poster show at the anti-aliased edge. */}
-    {/* The native overlay opens through its onOpen callback; the release's markup
-        uses a card-wide link, so keep the href for keyboard and middle-click and
-        let onOpen take over the plain click. */}
-    <a href={actions.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      className="absolute inset-0 z-0"
-      onClick={onOpen ? (event) => { event.preventDefault(); onOpen(); } : undefined} />
+  return <div className={`media-card-overlay media-card-react-overlay absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out${actions.clickable ? ' pointer-coarse:hidden' : ''}${revealed ? ' opacity-100 media-card-overlay-revealed' : ' opacity-0'}`}>
     {!editing && <div className="relative z-10 flex w-full max-w-full flex-wrap items-center justify-center gap-2.5 px-2">
-      {actions.items.map((action, index) => action.kind === 'pin' ? <PinButton key={index} action={action} /> : action.kind === 'link'
-        ? <a key={index} href={action.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} title={action.title} className={actionClass(action.tone)}><Icon spec={action.icon} className="w-4 h-4" /></a>
-        : <button key={index} type="button" title={action.title} className={actionClass(action.tone)} onClick={() => run(action)}>
-          <Icon spec={action.icon} className="w-4 h-4" /></button>)}
+      {actions.items.map((action, index) => action.kind === 'pin' ? <PinButton key={index} action={action} />
+        : <CardAction key={index} action={action} external={actions.external}
+          onPress={action.kind === 'link' ? undefined : () => run(action)} />)}
     </div>}
-    {editing && actions.ordering && <div className="relative z-10 flex flex-col items-center gap-2">
-      <div className="flex items-center justify-center gap-2">
+    {editing && actions.ordering && <div className="relative z-10 flex flex-col items-center gap-2 w-full">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         {[['first', '<<'], ['back', '<'], ['next', '>'], ['last', '>>']].map(([step, text]) =>
-          <button key={step} type="button" title={actions.ordering.labels[step]} className={orderClass} onClick={() => reorder(step)}>{text}</button>)}
+          <span key={step} title={actions.ordering.labels[step]} className={orderClass}>
+            <IconButton label={actions.ordering.labels[step]} size={36} shape="square" palette={whiteControl}
+              hitSlop={0} onPress={() => reorder(step)}>{text}</IconButton>
+          </span>)}
       </div>
       <div className="drag-handle cursor-grab px-4 py-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)] w-full flex justify-center"
         title={actions.ordering.labels.drag}><Icon spec={actions.ordering.dragIcon} className="w-5 h-5" /></div>
@@ -419,13 +445,11 @@ function useTapToReveal(cardRef, host, enabled, selecting, clickable) {
     if (!card || !enabled || clickable) return undefined;
     const onClick = (event) => {
       const { revealed: open, selecting: busy } = state.current;
-      if (open) {
-        if (event.target.closest('button, a, input, select, textarea')) return;
-        const link = card.querySelector('.media-card-overlay a[href]') || card.querySelector('a.media-card-title[href]');
-        if (link) { event.preventDefault(); event.stopPropagation(); link.click(); }
-        return;
-      }
-      if (!window.matchMedia('(pointer: coarse)').matches || card.classList.contains('media-card-hide-overlay') || busy) return;
+      if (open || busy || !event.detail || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          !window.matchMedia('(pointer: coarse)').matches || card.classList.contains('media-card-hide-overlay')) return;
+      if (event.target.closest(cardControl)) return;
+      const link = event.target.closest('a');
+      if (link && !link.matches('.media-card-art-link, .media-card-title')) return;
       event.preventDefault();
       event.stopPropagation();
       setRevealed(true);
@@ -563,6 +587,7 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
   const [pos, setPos] = useState({});
   const trigger = useRef(null);
   const popup = useRef(null);
+  const popupId = useId();
   useEffect(() => { setValue(rating.value); setLabel(rating.label); }, [rating.value, rating.label]);
   const place = () => {
     const rect = trigger.current?.getBoundingClientRect();
@@ -576,8 +601,14 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
   useLayoutEffect(() => {
     if (!open) return undefined;
     place();
+    (popup.current?.querySelector('[aria-pressed="true"]') || popup.current?.querySelector('[role="button"], button'))?.focus();
     const away = (event) => { if (!popup.current?.contains(event.target) && !trigger.current?.contains(event.target)) setOpen(false); };
-    const key = (event) => { if (event.key === 'Escape') setOpen(false); };
+    const key = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.querySelector('[role="button"], button')?.focus();
+      }
+    };
     document.addEventListener('click', away);
     window.addEventListener('keydown', key);
     window.addEventListener('resize', place);
@@ -593,6 +624,7 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
     setValue(score);
     setLabel(score === null ? null : String(score));
     setOpen(false);
+    trigger.current?.querySelector('[role="button"], button')?.focus();
     if (onRate) onRate(score);
     else window.htmx?.ajax('POST', rating.rateUrl, {
       swap: 'none', headers: { 'X-CSRFToken': csrfToken }, values: { score: score ?? value, toggle: true },
@@ -603,13 +635,15 @@ function CardRating({ rating, csrfToken, editable, onRate }) {
       {smallStar('w-3 h-3 text-yellow-400 fill-current')}<span className="font-medium">{label}</span></span>;
   }
   return <span className="flex shrink-0">
-    <button ref={trigger} type="button" title={rating.rateLabel} aria-label={rating.rateLabel} aria-haspopup="true"
-      onClick={() => setOpen((current) => !current)}
-      className={`media-card-rate-button -mx-1 flex h-5 items-center gap-1 px-1 text-xs text-yellow-300 cursor-pointer${value === null || value === undefined ? ' media-card-rate-empty' : ''}`}>
+    <span ref={trigger} title={rating.rateLabel}
+      className={`${focusClass} media-card-rate-button -mx-1 flex h-5 items-center gap-1 px-1 text-xs text-yellow-300 cursor-pointer${value === null || value === undefined ? ' media-card-rate-empty' : ''}`}>
+      <IconButton label={rating.rateLabel} expanded={open} size={20} palette={clearControl} hitSlop={0}
+        style={{ width: 'auto', height: 20, flexDirection: 'row' }} onPress={() => setOpen((current) => !current)}>
       <span className="media-card-rate-star">{smallStar('w-3 h-3 text-yellow-400')}</span>
       {value !== null && value !== undefined && <span className="font-medium">{label ?? value}</span>}
-    </button>
-    {open && createPortal(<div ref={popup} style={pos}
+      </IconButton>
+    </span>
+    {open && createPortal(<div id={popupId} ref={popup} style={pos} role="dialog" aria-label={rating.rateLabel}
       className="fixed z-50 rounded-lg border border-gray-700 bg-[var(--color-surface)] p-3 shadow-lg">
       <div className="mb-1"><RatingStars scaleMax={rating.scaleMax} value={value} label={rating.rateLabel}
         renderStar={starShape} onSelect={onSelect} palette={starPalette} /></div>
@@ -652,8 +686,10 @@ export const MediaCard = React.memo(function MediaCard({
   const titleRef = useRef(null);
   const restTitle = useRestTitle(titleRef, model.title, grid && !model.wrapTitle);
   const visualRef = useRef(null);
+  const selecting = !readOnly && !!selection?.active;
+  const hasOverlay = !!shownActions?.items?.length || !!shownActions?.ordering;
   useBodyHeight(cardRef, variant === 'grid-square', visualRef);
-  const revealed = useTapToReveal(cardRef, host, !!shownActions, !!selection?.active, !!shownActions?.clickable);
+  const revealed = useTapToReveal(cardRef, host, hasOverlay, selecting, !!shownActions?.clickable);
   const live = useLiveCard(model);
   const coverSrc = useLazyCover(visualRef, model.image);
   const [quick, setQuick] = useState(model.quickStatus);
@@ -662,7 +698,8 @@ export const MediaCard = React.memo(function MediaCard({
   const [quickError, setQuickError] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickAnchor, setQuickAnchor] = useState(null);
-  const quickAvailable = quick && !readOnly && !selection?.active
+  const quickErrorId = useId();
+  const quickAvailable = quick && !readOnly && !selecting
     && !['event', 'media-type', 'status-native'].includes(model.statusChip?.kind);
   useEffect(() => setQuick(model.quickStatus), [model.quickStatus]);
   useEffect(() => {
@@ -683,80 +720,93 @@ export const MediaCard = React.memo(function MediaCard({
   }
   if (model.layout === 'row') {
     return <MediaRow model={model} slots={slots} labels={copy} actions={shownActions}
-      onAction={onAction} readOnly={readOnly} />;
+      onAction={onAction} onOpen={onOpen} readOnly={readOnly} />;
   }
-  const art = coverSrc === (model.image?.src || '') ? model.image : { ...model.image, src: coverSrc };
-  const imgClass = `media-card-poster w-full ${aspect[model.shape]} bg-[var(--color-surface-alt)] object-cover`;
+  const art = model.image || {};
   const aspectStyle = model.aspectRatio ? { aspectRatio: Number(model.aspectRatio) } : undefined;
-  const squareFill = model.mediaType === 'podcast' && model.shape === 'poster' && art.src;
-  const artwork = squareFill ? <span className={`${imgClass} relative block overflow-hidden`} style={aspectStyle}>
-    <img aria-hidden="true" alt="" src={art.src} className="absolute inset-0 h-full w-full object-cover"
+  const squareFill = model.mediaType === 'podcast' && model.shape === 'poster' && coverSrc;
+  const artwork = <span className={`media-card-artwork${squareFill ? ' media-card-artwork-contain' : ''} relative block overflow-hidden w-full ${aspect[model.shape] || aspect.poster}`} style={aspectStyle}>
+    {squareFill ? <img aria-hidden="true" alt="" src={coverSrc} loading="lazy" className="absolute inset-0 h-full w-full object-cover"
       style={{ filter: 'blur(40px)', transform: 'scale(1.4)' }} />
-    <img decoding="sync" loading="lazy" alt={model.title} src={art.src} data-image-source={art.source}
-      className="absolute inset-0 h-full w-full object-contain" />
-  </span> : <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
-    data-image-source={art.source} {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} />;
+      : null}
+    <ArtworkImage src={coverSrc} fallback={art.fallback} title={model.title} source={art.source}
+      fallbackOnSmall={Boolean(model.video)} stale={Boolean(art.stale)}
+      resizeMode={squareFill ? 'contain' : 'cover'} missingFit={model.video ? 'contain' : 'cover'}
+      style={artworkFill} palette={squareFill ? clearArtworkPalette : artworkPalette} />
+  </span>;
+  const open = onOpen ? event => openCardLink(event, onOpen) : undefined;
   const bar = live && 'progressBar' in live ? live.progressBar : model.progressBar;
   const lineNodes = (((live && 'lines' in live) ? live.lines : model.lines) || [])
     .map((line, index) => <Line key={index} line={line} />);
   const card = <>
     <div ref={visualRef} className={`media-card-visual relative${quickActive || quickOpen ? ' media-quick-status-active' : ''}`}>
-      {model.recommend ? <div className="cursor-pointer">{art.src ? artwork : <div className={imgClass} style={aspectStyle} />}</div> : <a href={model.href} {...(model.boost ? { 'hx-boost': 'true' } : {})} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onClick={(event) => {
-        if (selection?.active) { event.preventDefault(); selection.toggle(); }
-        else if (onOpen) { event.preventDefault(); onOpen(); }
+      {selecting ? <div className="media-card-selection" onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); if (!event.repeat) selection.toggle(); }
       }}>
-        {selection?.active && <div className="absolute top-2 left-2 z-10" onClick={(event) => event.stopPropagation()}>
+        {artwork}
+        <div className="absolute top-2 left-2 z-10" onClick={(event) => event.stopPropagation()}>
           <input type="checkbox" className="cursor-pointer w-5 h-5" checked={selection.selected}
             aria-label={model.title} onChange={selection.toggle} />
-        </div>}
-        {art.src ? artwork : <div className={imgClass} style={aspectStyle} />}
-      </a>}
+        </div>
+      </div>
+        : model.recommend ? <div className="cursor-pointer">{artwork}</div>
+          : <a href={model.href} className="media-card-art-link" onClick={open} {...(model.boost ? { 'hx-boost': 'true' } : {})}
+            {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{artwork}</a>}
       {quickAvailable && <div className="media-quick-status"
         onMouseEnter={() => setQuickActive(true)} onMouseLeave={() => setQuickActive(false)}
         onFocus={() => setQuickActive(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQuickActive(false); }}>
-        <button type="button" className="media-quick-status-button" disabled={quickBusy}
-          aria-label={`Change status: ${quick.status || 'Not tracked'}`} aria-expanded={quickOpen}
-          onClick={event => { event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
-            setQuickAnchor({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }); setQuickOpen(true); }}>
+        <span className={`${focusClass} media-quick-status-button cursor-pointer`}>
+        <IconButton label={`Change status: ${quick.status || 'Not tracked'}`} expanded={quickOpen}
+          size={24} palette={clearControl} hitSlop={0} disabled={quickBusy} style={{ width: 'auto', height: 24, flexDirection: 'row' }}
+          onPress={event => {
+            if (quickBusy) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setQuickAnchor({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+            setQuickOpen(true);
+          }}>
           <span className={`media-quick-status-icon ${quickStatusColors[quick.status] || ''}`} aria-hidden="true">{quick.status && statusIcons[quick.status]
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{statusIcons[quick.status]}</svg> : '+'}</span>
           <span className="media-quick-status-label">{quick.status || 'Add to tracker'}</span>
-        </button>
+        </IconButton>
+        </span>
         <DropdownMenu open={quickOpen} onClose={() => setQuickOpen(false)} anchor={quickAnchor} align="start"
           closeLabel="Close status menu" palette={quickPalette} estimatedHeight={208}>
           {quickStatuses.map(status => <DropdownItem key={status} label={status} palette={quickPalette}
-            selected={quick.status === status} onPress={() => chooseStatus(status)} />)}
+            selectionGutter checked={quick.status === status} selected={quick.status === status}
+            accessibilityRole="radio" onPress={() => chooseStatus(status)} />)}
         </DropdownMenu>
       </div>}
-      {quickError && <span className="media-quick-status-error" role="alert">{quickError}</span>}
-      <div className={quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
+      {quickAvailable && quickError && <span id={quickErrorId} className="media-quick-status-error" role="alert">{quickError}</span>}
+      <div className={selecting ? 'media-card-status-selecting' : quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
         : model.statusChip?.kind === 'media-type' ? <MediaTypeChip chip={model.statusChip} />
           : model.statusId && <div id={model.statusId} data-react-owned="">{(() => {
             const chip = liveChip(model.statusChip, live, copy);
             return chip && <CardStatusChip chip={chip} />;
           })()}</div>}</div>
-      {(model.cornerChips || []).map((chip) => <CornerChip key={chip.kind} chip={chip} labels={copy} />)}
+      {(model.cornerChips || []).map(chip => !selecting || (!chip.href && !chip.action)
+        ? <CornerChip key={chip.kind} chip={chip} labels={copy} /> : null)}
       {bar && <div className={`media-card-progress-bar absolute bottom-0 left-0 right-0 h-1 bg-gray-900/60 z-20${bar.dormant ? ' media-card-progress-dormant' : ''}`}>
         <div className={`h-full ${bar.paused ? 'bg-indigo-500/40' : 'bg-indigo-500'} transition-[width] duration-300 ease-out`}
           style={{ width: `${bar.percent}%` }} />
       </div>}
-      {shownActions && !selection?.active && <CardOverlay actions={shownActions} host={host} revealed={revealed}
-        labels={copy} onAction={onAction} onOpen={onOpen} />}
+      {hasOverlay && !selecting && <CardOverlay actions={shownActions} host={host} revealed={revealed}
+        onAction={onAction} />}
     </div>
-    <div className="media-card-body p-3 bg-card-body">
+    <div className={`media-card-body p-3 bg-card-body${selecting ? ' pointer-events-none' : ''}`}>
       {model.subtitleAbove && lineNodes}
       <div className="media-card-title-row flex items-center gap-2 min-w-0">
-        {model.titleLinks?.length ? <div className="min-w-0 flex-1">
+        {selecting ? <span className="media-card-title text-sm font-semibold text-[var(--color-text)] line-clamp-1 min-w-0">{model.title}</span>
+          : model.titleLinks?.length ? <div className="min-w-0 flex-1">
           {model.titleLinks.map((part, index) => <a key={part.url} href={part.url} title={part.label}
             className={index === 0
               ? 'media-card-title block text-sm font-semibold text-[var(--color-text)] hover:text-[var(--color-link)] transition duration-300 line-clamp-1'
               : 'mt-0.5 block text-xs text-[var(--color-text-muted)] hover:text-[var(--color-link)] line-clamp-1'}>{part.label}</a>)}
         </div> : model.recommend ? <h3 ref={titleRef} title={model.title} data-rest-title={restTitle || undefined}
           className="media-card-title font-medium text-[var(--color-text)] line-clamp-1 text-sm leading-tight min-w-0">{model.title}</h3>
-          : <a ref={titleRef} href={model.href} title={model.title} aria-label={model.accessibilityLabel || undefined} data-rest-title={restTitle || undefined}
-          onClick={onOpen ? (event) => { event.preventDefault(); onOpen(); } : undefined} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} {...(model.boost ? { 'hx-boost': 'true' } : {})}
+          : <a ref={titleRef} href={model.href} title={model.title} aria-label={model.accessibilityLabel || undefined}
+          data-rest-title={restTitle || undefined} onClick={open} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} {...(model.boost ? { 'hx-boost': 'true' } : {})}
           className={`media-card-title text-sm font-semibold text-[var(--color-text)] ${model.publicView ? '' : 'hover:text-[var(--color-link)] '}transition duration-300 line-clamp-1 min-w-0`}>{model.title}</a>}
-        {model.altTitle && <AltTitle text={model.altTitle} label={copy.altTitle} />}
+        {!selecting && model.altTitle && <AltTitle text={model.altTitle} label={copy.altTitle} />}
         {model.scoreText != null && <span className="flex items-center gap-1 text-xs text-yellow-300 shrink-0">
           <svg className="w-3 h-3 text-yellow-400 fill-current" viewBox="0 0 24 24" aria-hidden="true">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -765,7 +815,7 @@ export const MediaCard = React.memo(function MediaCard({
           const rating = live?.rating !== undefined && live ? (live.rating || null) : model.rating;
           const cardRating = live ? { ...rating, rateUrl: rating?.rateUrl || model.rating?.rateUrl } : rating;
           return cardRating && <CardRating rating={cardRating} csrfToken={model.csrfToken}
-            editable={!readOnly && model.ratingEditable} onRate={onRate} />;
+            editable={!readOnly && !selecting && model.ratingEditable} onRate={onRate} />;
         })()}</span>}
       </div>
       {!model.subtitleAbove && lineNodes}

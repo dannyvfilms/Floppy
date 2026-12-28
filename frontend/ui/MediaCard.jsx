@@ -85,18 +85,21 @@ function Artwork({ model, palette, selection, onPress, onLongPress }) {
     </ArtworkImage>
   </View>;
 
+  if (selection?.active) {
+    return <Pressable accessible={false} onPress={() => selection.toggle?.()}>{frame}</Pressable>;
+  }
   if (!onPress) return frame;
   return <Pressable accessibilityRole="button" accessibilityLabel={model.title} onPress={onPress} onLongPress={onLongPress}>
     {frame}
   </Pressable>;
 }
 
-function MediaTypeChip({ chip, palette }) {
+function MediaTypeChip({ chip, palette, selecting }) {
   const solid = chip.style === 'solid';
   const soft = chip.style === 'soft';
   const color = solid ? chip.contrast || palette.chipText : chip.color || palette.textSecondary;
   const backgroundColor = solid ? chip.color : soft && chip.color ? `${chip.color}38` : 'transparent';
-  return <View style={[styles.chip, styles.statusChip, {
+  return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, {
     backgroundColor,
     borderColor: chip.color || palette.border,
     borderWidth: solid ? 0 : 1,
@@ -105,16 +108,16 @@ function MediaTypeChip({ chip, palette }) {
   </View>;
 }
 
-function StatusChip({ chip, palette, labels }) {
+function StatusChip({ chip, palette, labels, selecting }) {
   if (!chip) return null;
   if (chip.kind === 'no-status') {
-    return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+    return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
       accessible accessibilityLabel={chip.label || labels.noStatus}>
       <Text style={[styles.chipText, { color: palette.chipText }]}>{chip.label || labels.noStatus}</Text>
     </View>;
   }
   if (chip.kind === 'event') {
-    return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+    return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
       accessible accessibilityLabel={chip.label}>
       <Icon spec={actionIcons.history} size={12} color={palette.chipText} />
       <Text style={[styles.chipText, { color: palette.chipText }]}>{chip.label}</Text>
@@ -122,7 +125,7 @@ function StatusChip({ chip, palette, labels }) {
   }
   const status = chip.status || '';
   const color = palette.statusColors[status] || palette.accent || palette.link;
-  return <View style={[styles.chip, styles.statusChip, { backgroundColor: palette.chipBackground }]}
+  return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
     accessible accessibilityLabel={chip.label || status}>
     {STATUS_ICON_SPECS[status]
       ? <Icon spec={STATUS_ICON_SPECS[status]} color={color} size={16} />
@@ -291,7 +294,7 @@ function AltTitle({ label, open, onPress, palette }) {
   </Pressable>;
 }
 
-function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true, dialogPalette }) {
+function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, selecting, altOpen, setAltOpen, revealed = true, dialogPalette }) {
   const lines = model.lines?.map((line, index) => shouldShowMediaCardLine(model, line, revealed)
     ? <Line key={index} line={line} palette={palette} /> : null);
   // Artwork-only cards (a calendar cell) carry the title as an accessible label instead.
@@ -299,16 +302,18 @@ function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress,
   return <>
     {model.subtitleAbove ? lines : null}
     <View style={styles.titleRow}>
-      <Title model={model} palette={palette} onOpen={onOpen} onOpenLink={onOpenLink} onLongPress={onLongPress} />
-      {model.altTitle ? <AltTitle label={labels.altTitle} open={altOpen}
+      <Title model={model} palette={palette} onOpen={selecting ? undefined : onOpen}
+        onOpenLink={selecting ? undefined : onOpenLink} onLongPress={selecting ? undefined : onLongPress} />
+      {!selecting && model.altTitle ? <AltTitle label={labels.altTitle} open={altOpen}
         onPress={() => setAltOpen(current => !current)} palette={palette} /> : null}
       {model.scoreText != null ? <View style={styles.score}>
         <Star color={palette.star} />
         <Text style={[styles.ratingValue, { color: palette.star }]}>{model.scoreText}</Text>
       </View> : null}
-      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
+      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels}
+        renderRating={renderRating} onRate={onRate} readOnly={readOnly || selecting} />
     </View>
-    {altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
+    {!selecting && altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
     {model.subtitleAbove ? null : lines}
   </>;
 }
@@ -408,7 +413,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
     const metadata = <>
       <CardMetadata model={model} palette={colors} labels={copy} onOpen={onOpen}
         onOpenLink={onOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
-        altOpen={altOpen} setAltOpen={setAltOpen} />
+        selecting={activeSelection?.active} altOpen={altOpen} setAltOpen={setAltOpen} />
       {model.matched ? <Text numberOfLines={1} accessibilityLabel={model.matched.title}
         style={[styles.matched, { color: colors.textMuted }]}>{model.matched.text}</Text> : null}
     </>;
@@ -438,7 +443,8 @@ const MediaCardBody = React.memo(function MediaCardBody({
   const onScrim = { ...colors, ...onArtwork };
 
   function cornerChips(top) {
-    return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
+    return model.cornerChips?.filter(chip => (!activeSelection?.active || (!chip.href && !chip.action))
+      && shouldShowMediaCardCorner(model, chip, isRevealed)
       && [styles.topLeft, styles.topRight].includes(cornerPosition(chip)) === top)
       .map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
         chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
@@ -471,16 +477,16 @@ const MediaCardBody = React.memo(function MediaCardBody({
           Bottom chips stay under the title block. */}
       <View pointerEvents="box-none" style={styles.chipLayer}>
         {model.statusChip?.kind === 'media-type'
-          ? <MediaTypeChip chip={model.statusChip} palette={colors} />
-          : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
+          ? <MediaTypeChip chip={model.statusChip} palette={colors} selecting={activeSelection?.active} />
+          : <StatusChip chip={model.statusChip} palette={colors} labels={copy} selecting={activeSelection?.active} />}
         {cornerChips(true)}
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
-        <View style={styles.body}>
+        <View pointerEvents={activeSelection?.active ? 'none' : undefined} style={styles.body}>
           <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={still ? undefined : gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
-            altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
+            selecting={activeSelection?.active} altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>
       </View>}
       {shownActions && !activeSelection?.active ? <MediaCardActions actions={shownActions}
@@ -572,6 +578,7 @@ const styles = StyleSheet.create({
   chip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6,
     borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, maxWidth: '90%' },
   statusChip: { top: 8, left: 8, zIndex: 6, height: 24, justifyContent: 'center', paddingVertical: 0 },
+  statusChipSelecting: { top: 38 },
   chipText: { fontSize: 11, fontWeight: '600' },
   chipGlyph: { fontSize: 16, fontWeight: '700', lineHeight: 16 },
   mediaChipText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
