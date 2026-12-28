@@ -175,10 +175,12 @@ def member_identities(identity, viewer):
     )
     shared = Q(shared_group_id=root) | Q(pk=root, shared_group__isnull=True)
     if owner_id := _owner(viewer):
-        private = FloppyIdentityMembership.objects.filter(
-            owner_id=owner_id, identity_id=OuterRef("pk")
+        memberships = FloppyIdentityMembership.objects.filter(owner_id=owner_id)
+        # Listed ids, not a correlated test: that read every identity in the catalog.
+        joined = list(memberships.filter(group_id=root).values_list("identity_id", flat=True))
+        shared = (shared & ~Exists(memberships.filter(identity_id=OuterRef("pk")))) | Q(
+            pk__in=joined
         )
-        shared = (shared & ~Exists(private)) | Exists(private.filter(group_id=root))
     return FloppyIdentity.objects.filter(shared).order_by("original_item_id", "pk")
 
 

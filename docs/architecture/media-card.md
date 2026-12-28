@@ -228,8 +228,9 @@ thumbnails and other hand-built artwork use `data-media-artwork` to share this p
 Recently used URLs stay at the end of the bounded history rather than being evicted
 just because they were first encountered early in the session.
 
-Warm images carry `data-artwork-ready="true"`, which suppresses the containing page's
-and grid card's entrance animations. Otherwise an already-cached poster still fades
+Warm images carry `data-artwork-ready="true"`, which suppresses the grid card's
+entrance animation and marks the containing page `data-entered`. A page is also marked
+when its entrance ends, so it plays once: a later swap or React mount cannot restart it. Otherwise an already-cached poster still fades
 in with a stagger on every navigation or appended page. No image fetch or decode is
 awaited before swapping the page. The login-response guard
 checks an actual meta element; matching raw response text would match the guard's

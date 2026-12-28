@@ -9450,6 +9450,10 @@
       "register": "PLAYBACK",
       "purpose": "Resolve browser theme tokens and hand the shared Now Playing card and detail check-in state their stop/cancel and action intents while htmx owns the server fragments."
     },
+    "frontend/ui/playbackRefresh.web.mjs": {
+      "register": "PLAYBACK",
+      "purpose": "Hand each Now Playing check to the cards already mounted instead of swapping the row. Web-only because native has no htmx fragment; PlaybackSlot updates its cards from JSON."
+    },
     "frontend/ui/mountPlaybackCard.jsx": {
       "register": "PLAYBACK",
       "purpose": "Mount the shared Now Playing card over the server-rendered Home card fallback."
