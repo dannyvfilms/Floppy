@@ -149,12 +149,13 @@ def _outdated_album_items(items):
     return aliases, unknown
 
 
-def repair_stale_album_list_items(user, items, limit=3):
+def repair_stale_album_list_items(user, items, limit=3, *, merge=False):
     """Move list items saved under an old album id to the album page's id.
 
     A list keeps the id the album had when it was added: its release group, or a
     release it no longer points at. If the album's current id already has an
-    Item, the two are merged, so one album is one entry that can be removed.
+    Item, ``merge`` folds the two, so one album is one entry that can be removed.
+    Merging deletes a row, so only pass it before the items are queried.
     At most ``limit`` MusicBrainz requests are made per call, misses included.
     Returns the number repaired.
     """
@@ -201,8 +202,10 @@ def repair_stale_album_list_items(user, items, limit=3):
             episode_number=None,
         ).first()
         if keeper:
-            # A fresh copy is deleted, so the caller's object keeps its id.
-            merge_item(loser=Item.objects.get(pk=item.pk), keeper=keeper)
+            # Items already on screen keep their row.
+            if not merge:
+                continue
+            merge_item(loser=item, keeper=keeper)
         else:
             item.media_id = new_id
             item.save(update_fields=["media_id"])
@@ -244,6 +247,7 @@ def fold_album_media_id(user, media_id):
             media_type=MediaTypes.MUSIC.value,
             source=Sources.MUSICBRAINZ.value,
         ),
+        merge=True,
     )
     return current
 
@@ -259,6 +263,7 @@ def repair_album_list(user, custom_list):
             media_type=MediaTypes.MUSIC.value,
             source=Sources.MUSICBRAINZ.value,
         ),
+        merge=True,
     )
 
 

@@ -126,6 +126,19 @@ class ReleaseGroupEntryTests(TestCase):
         self.assertEqual(self._listed_ids(), [NEW_RELEASE])
         self.assertFalse(Item.objects.filter(media_id=GROUP).exists())
 
+    def test_loading_cards_never_deletes_an_entry(self):
+        release_item = self._item(NEW_RELEASE)
+        self._add(self.group_item)
+        self._add(release_item)
+        items = [self.group_item, release_item]
+
+        music.album_trackers_for_list_items(self.user, items)
+
+        self.assertEqual(
+            sorted(self.custom_list.items.values_list("pk", flat=True)),
+            sorted(item.pk for item in items),
+        )
+
     def test_group_entry_alone_moves_to_the_release(self):
         self._add(self.group_item)
 
