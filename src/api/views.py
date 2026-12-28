@@ -1298,9 +1298,11 @@ class MediaTypeListView(drf_views.APIView):
         source = body.get("source", Sources.MANUAL.value)
 
         # A manual id names a title that exists: add to it like any catalogued
-        # one. Without an id (or for a new child of a parent) create the item.
+        # one. Without an id, with a title of its own, or for a new child of a
+        # parent, create the item.
         adds_to_existing = (
             body.get("media_id")
+            and not body.get("title")
             and media_type != MediaTypes.EPISODE.value
             and not body.get("parent_tv")
             and not body.get("parent_season")

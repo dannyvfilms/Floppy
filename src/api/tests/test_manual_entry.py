@@ -45,15 +45,23 @@ class ExistingManualEntryTests(FloppyApiTestCase):
         before = self.manual_items()
         other = self.post(media_id="mine-1", headers=self.auth_headers2)
         unknown = self.post(media_id="nope", headers=self.auth_headers2)
-        titled = self.post(media_id="mine-1", title="Copy", headers=self.auth_headers2)
 
         self.assertEqual(other.status_code, 404, other.data)
         self.assertEqual(unknown.status_code, 404, unknown.data)
-        self.assertEqual(titled.status_code, 404, titled.data)
         self.assertEqual(other.data, unknown.data)
         self.assertNotIn("Home Film", str(other.data))
         self.assertFalse(Movie.objects.filter(item=self.item, user=self.user2).exists())
         self.assertEqual(self.manual_items(), before)
+
+    def test_a_title_of_its_own_still_creates_a_separate_item(self):
+        before = self.manual_items()
+        response = self.post(
+            media_id="mine-1", title="Copy", status="Completed", headers=self.auth_headers2,
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.manual_items(), before + 1)
+        self.assertFalse(Movie.objects.filter(item=self.item, user=self.user2).exists())
 
     def test_collecting_another_users_title_does_not_open_it(self):
         CollectionEntry.objects.create(user=self.user2, item=self.item)
