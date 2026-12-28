@@ -375,7 +375,7 @@ def list_detail(request, list_reference):
         "current_direction": params["direction"],
         "sort_default_state": sort_default_state,
         "sort_default_url": (
-            reverse("list_sort_default", args=[custom_list.id])
+            reverse("list_sort_default", args=[custom_list.public_reference])
             if request.user.is_authenticated
             else ""
         ),
