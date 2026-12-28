@@ -862,7 +862,7 @@ export default function MediaCardSlot({
   const host = <>
     {sheetMounted && <AdaptivePresentationSheet isPresented={['track', 'lists'].includes(pendingAction?.modal)}
       snapPoints={sheetModal === 'track' ? trackSnapPoints() : undefined}
-      onDismiss={requestSheetClose} onClose={requestSheetClose} dismissGuarded={isTracking && (trackBusy || trackDirty)}
+      onDismiss={requestSheetClose} onClose={requestSheetClose} dismissGuarded={isTracking && (trackBusy || trackDirty)} busy={trackBusy}
       // iOS keeps the modifier in place while allowing idle dismissal.
       stableDismissGuard={isTracking}
       title={isTracking ? 'Tracking' : 'Lists'} titleColor={formPalette.text}

@@ -45,12 +45,14 @@ const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
   railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
-  cancelLabel, primaryAction, actions, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
+  cancelLabel, primaryAction, actions, dismissGuarded = false, busy = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
   const nativeClose = Boolean(railEdge && title && onClose);
   const rail = nativeClose && Boolean(railItems?.length);
   const requestClose = onRequestClose || onClose;
+  // Android only: iOS has no Back button. A save in progress ignores Back.
+  const askOnBack = Platform.OS === 'android' && dismissGuarded && !busy && !primaryAction?.busy;
   // An editor toolbar (Cancel / primary) also holds the sheet open against swipes; `back` (C-SHEET-NAV)
   // uses the same three-slot header but is read-only, so interactive dismissal stays on.
   const editorToolbar = Boolean(cancelLabel || primaryAction);
@@ -83,6 +85,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
   </View>;
   return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
+    {...(askOnBack ? { askOnBack } : null)}
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={[...railPrimary, ...railActions]} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>

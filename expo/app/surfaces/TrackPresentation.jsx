@@ -37,7 +37,7 @@ export function TrackPresentation({ open, busy, dirty, onClose, title, tabs, act
   return <AdaptivePresentationSheet isPresented={open} onDismiss={onClose} onClose={onClose} title={title}
     snapPoints={trackSnapPoints()}
     titleColor={titleColor} containerColor={containerColor}
-    dismissGuarded={busy || dirty}
+    dismissGuarded={busy || dirty} busy={busy}
     // iOS keeps the modifier in place while allowing idle dismissal.
     stableDismissGuard
     railItems={railItems} railValue={activeTab} onRailChange={onTabChange}>
