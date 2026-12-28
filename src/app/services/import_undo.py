@@ -5,7 +5,7 @@ import creates names its run (``integrations.import_scope.stamp_import_run``),
 and undo asks the model registry which models have that field.
 """
 
-from itertools import batched
+from itertools import batched, combinations
 
 from django.apps import apps
 from django.core.cache import cache
@@ -35,6 +35,9 @@ PLAY_PARENTS = {
     "app.videoplay": "video",
 }
 _BATCH = 2000
+# What can each have seen a video play. A run creates a play with one of them,
+# so two or more means something else saw the same viewing.
+_PLAY_EVIDENCE = ("from_takeout", "from_progress_report", "from_history_sync")
 
 
 def _tracked_parents(model, models):
@@ -75,15 +78,19 @@ def _manager(model):
 def _rows_to_delete(model, run, models):
     """Rows this run created, less trackers that something else now uses."""
     rows = _manager(model).filter(import_run=run)
-    added_later = Q(import_run__isnull=False) | Q(
+    # The run's own children are already gone, so whatever is left belongs to
+    # another import, a sync, playback or the user - even if it was written
+    # while the import was still running. An older run did not stamp all its
+    # rows, so there only what names a run or came afterwards counts.
+    independent = Q() if run.rows_stamped else Q(import_run__isnull=False) | Q(
         created_at__gt=run.finished_at or timezone.now(),
     )
     for child in models:
         for field in _tracked_parents(child, [model]):
-            # The run's own children are already gone, so what is left belongs
-            # to another import, a sync, playback or the user.
             rows = rows.exclude(
-                pk__in=_manager(child).filter(added_later).values(field.attname),
+                pk__in=_manager(child)
+                .filter(independent, **{f"{field.attname}__isnull": False})
+                .values(field.attname),
             )
     return rows
 
@@ -91,10 +98,12 @@ def _rows_to_delete(model, run, models):
 def _delete_plays(model, run, user):
     """Delete the run's plays and bring surviving trackers back in step."""
     parent_field = PLAY_PARENTS[model._meta.label_lower]
-    rows = list(
-        model._default_manager.filter(import_run=run)
-        .values_list("pk", f"{parent_field}_id", "end_date"),
-    )
+    doomed = model._default_manager.filter(import_run=run)
+    if model._meta.label_lower == "app.videoplay":
+        # A viewing something else also recorded is not this run's to remove.
+        for first, second in combinations(_PLAY_EVIDENCE, 2):
+            doomed = doomed.exclude(**{first: True, second: True})
+    rows = list(doomed.values_list("pk", f"{parent_field}_id", "end_date"))
     if not rows:
         return 0
     # Not a deletion the user made: it must not stop the same file being

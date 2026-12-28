@@ -32,11 +32,14 @@ def backfill(apps, schema_editor):
             .filter(import_run_id=run.pk)
             .values("video_id"),
         ).update(import_run_id=run.pk)
+        # Everything that is this run's alone now names it.
+        ImportRun.objects.using(db).filter(pk=run.pk).update(rows_stamped=True)
 
 
 class Migration(migrations.Migration):
     dependencies = [
         ("app", "0270_play_import_run"),
+        ("integrations", "0083_importrun_rows_stamped"),
     ]
 
     operations = [migrations.RunPython(backfill, migrations.RunPython.noop)]

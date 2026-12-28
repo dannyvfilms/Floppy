@@ -157,6 +157,31 @@ class UndoImportRunTests(TestCase):
         )
         self.assertEqual(set(Video.objects.values_list("pk", flat=True)), {older.pk, created.pk})
 
+    def test_keeps_a_play_that_playback_also_reported(self):
+        """The same video-day watched through Floppy is not the import's alone."""
+        with import_progress.tracking(None, self.run.pk):
+            video = Video.objects.create(item=self.item("ggggggggggg"), user=self.user)
+            play = self.play(video, 1, from_takeout=True)
+        VideoPlay.objects.filter(pk=play.pk).update(from_progress_report=True)
+        self.finish()
+
+        undo_import_run(self.run, self.user)
+
+        self.assertTrue(VideoPlay.objects.filter(pk=play.pk).exists())
+        self.assertTrue(Video.objects.filter(pk=video.pk).exists())
+
+    def test_keeps_a_play_added_while_the_import_was_running(self):
+        """A play from elsewhere keeps its video, whenever it arrived."""
+        with import_progress.tracking(None, self.run.pk):
+            video = Video.objects.create(item=self.item("hhhhhhhhhhh"), user=self.user)
+            self.play(video, 1, from_takeout=True)
+        during = self.play(video, 2, from_progress_report=True)
+        self.finish()
+
+        undo_import_run(self.run, self.user)
+
+        self.assertEqual(list(VideoPlay.objects.values_list("pk", flat=True)), [during.pk])
+
     def test_keeps_a_movie_watch_that_was_there_before(self):
         """The play that preserves an older watch belongs to the movie, not the run."""
         movie = Movie.objects.create(
