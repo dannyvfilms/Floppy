@@ -13,7 +13,7 @@ import { palette, progressDetailPalette } from '../theme';
 
 const list = {
   name: 'Weekend picks', description: 'Films and shows for slow Sundays.', visibility: 'public',
-  publicSlug: 'weekend-picks', urlPrefix: '/lists/', tags: ['slow sundays', 'film'],
+  publicSlug: 'weekend-picks', urlPrefix: '/list/', tags: ['slow sundays', 'film'],
   members: [
     { id: 'sam', name: 'Sam', handle: '@sam', role: 'owner' },
     { id: 'mina', name: 'Mina', handle: '@mina', role: 'collaborator' },

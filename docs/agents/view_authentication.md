@@ -117,7 +117,7 @@ The following endpoints in Floppy are intentionally public:
 | `/covers/<name>` | Public local cover files (content-hash names) for public lists and API clients | `@login_not_required` on `serve_local_cover` in `app/cover_views.py` |
 | `/list/<reference>/rss` | Public list RSS feeds | `@login_not_required` on `list_rss_feed` in `lists/feeds.py` |
 | `/list/<reference>/json` | Public list JSON export | `@login_not_required` on `list_json` in `lists/feeds.py` |
-| `/list/<reference>` | Public list detail page | `@login_not_required` on `list_detail` in `lists/views.py` |
+| `/list/<reference>` | Public list detail page. An unlisted list answers here, and on the feeds and export above and below, only by its private link; its number is a 404 for anyone it is not shared with | `@login_not_required` on `list_detail` in `lists/views.py` |
 | `/list/<reference>/export` | Public list CSV export | `@login_not_required` on `list_export_csv` in `lists/views.py` |
 | `/reviews/<uuid>/` | Individual published review (public/unlisted notes); private reviews 404 to everyone but the owner, and spoiler bodies stay out of the page until revealed | `@login_not_required` on `review_detail` in `app/review_views.py`; visibility enforced by `app/services/reviews.py` |
 | `/user/<username>/reviews` | A profile's public reviews (the owner's own board includes their private/unlisted reviews) | `@login_not_required` on `user_reviews` in `app/review_views.py` |

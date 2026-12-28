@@ -85,7 +85,7 @@
       return '{% translate "Using your global default" %}';
     },
     saveSortDefault(scope) {
-      fetch('{% url "list_sort_default" custom_list.id %}', {
+      fetch('{% url "list_sort_default" custom_list.public_reference %}', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
