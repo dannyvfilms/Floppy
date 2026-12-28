@@ -95,8 +95,7 @@ html.custom {
 }
 a.ui-button { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
 a.ui-button:hover { text-decoration: none; }
-.ui-file-picker { display: block; box-sizing: border-box; text-align: center; }
-.ui-file-picker:focus-within { outline: 2px solid var(--ui-control-focus); outline-offset: 2px; }
+.ui-file-picker { position: relative; }
 .ui-button:hover:not(:disabled) { background: var(--button-action-hover); }
 .ui-button:disabled { opacity: .5; cursor: not-allowed; }
 .ui-button:focus-visible { outline: 2px solid var(--ui-control-focus); outline-offset: 2px; }

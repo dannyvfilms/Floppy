@@ -47,7 +47,7 @@ class OnboardingSource:
     account_attr: str | None = None  # request.user.<attr> if persistently connected
     recommended_import_mode: str = "new"
     tags: tuple[str, ...] = field(default_factory=tuple)  # matches import_data.html's activeMediaTag values
-    integration_tag: str | None = None  # matches integrations.html's activeIntegration values
+    integration_tag: str | None = None  # the provider's live-intake integration
     integration_configured_attr: str | None = None  # request.user.<attr> truthy once webhook is live
 
     # --- Inline "Connect" step in the setup wizard (service_setup.html) ---
@@ -290,6 +290,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         # token is the only way in.
         connect_url_name="mangabaka_connect",
         connect_fields=(("api_token", "MangaBaka API Token", "password"),),
+    ),
+    OnboardingSource(
+        "vestigo",
+        (GAME,),
+        "host_url",
+        "vestigo_account",
+        tags=("games",),
+        connect_url_name="vestigo_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
     ),
     OnboardingSource(
         "hltb",
