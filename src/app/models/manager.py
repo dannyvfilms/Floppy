@@ -1,7 +1,5 @@
-# ruff: noqa: S608, S610
-# This module hand-writes the case-insensitive JSON-array match the ORM cannot
-# express across postgres and sqlite. Every identifier goes through
-# connection.ops.quote_name() and the only user value is bound via params.
+"""Database managers for media and list queries."""
+
 import contextlib
 import datetime
 import logging
@@ -11,7 +9,7 @@ from types import SimpleNamespace
 
 from django.apps import apps
 from django.conf import settings
-from django.db import connection, models
+from django.db import models
 from django.db.models import (
     Case,
     Count,
@@ -37,7 +35,7 @@ import events
 import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
-from app.models.item import Item
+from app.models.item import Item, stored_bucket
 from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
@@ -174,23 +172,11 @@ def _filter_queryset_by_item_json_array_ci(
     item_json_field: str,
     normalized_target: str,
 ):
-    """Match Item JSON string arrays with case-insensitive element compare.
-
-    The raw SQL is attached to an ``Item`` queryset and the media queryset is
-    narrowed by the ids it yields, rather than correlating an EXISTS back to
-    the media table. Raw SQL cannot see Django's table aliasing: the previous
-    version referenced the media table by its real name, so the moment the
-    media queryset was nested as a subquery - which
-    ``get_media_list_item_values`` does, via
-    ``Item.objects.filter(pk__in=queryset.values("item_id"))`` - Django
-    aliased that table to ``U0`` and the reference no longer resolved
-    ("no such column: app_movie.item_id"). Referring only to the column of
-    the queryset's own table keeps it alias-independent.
-    """
+    """Match Item JSON string arrays with case-insensitive element compare."""
     if not normalized_target:
         return queryset
     return queryset.filter(
-        item_id__in=item_ids_with_json_array_value_ci(item_json_field, normalized_target),
+        JsonArrayHasCI(f"item__{item_json_field}", normalized_target),
     )
 
 
@@ -243,39 +229,43 @@ def release_year_q(year, prefix=""):
     )
 
 
-def item_ids_with_json_array_value_ci(item_json_field: str, normalized_target: str):
-    """Return an ``Item`` id subquery for a case-insensitive JSON-array match.
+class JsonArrayHasCI(models.Func):
+    """Whether a JSON string array holds ``target``, ignoring case and spaces.
 
-    ``normalized_target`` must already be trimmed and lower-cased; stored
-    elements are compared the same way. Only the column of the
-    ``Item`` table itself is referenced, so the subquery stays valid wherever
-    Django nests it (see ``_filter_queryset_by_item_json_array_ci``).
+    ``target`` must already be trimmed and lower-cased. The test runs on the
+    rows the surrounding query already selected. Do not turn it back into an
+    ``Item`` id subquery: that scans every item in the database, which cost
+    seconds per platform filter on a large library.
     """
-    col = Item._meta.get_field(item_json_field).column
-    cc = connection.ops.quote_name(col)
-    if connection.vendor == "postgresql":
-        where_sql = f"""
-            EXISTS (
-                SELECT 1 FROM jsonb_array_elements_text(
-                    COALESCE({cc}::jsonb, '[]'::jsonb)
-                ) AS _arr_el
-                WHERE LOWER(TRIM(_arr_el::text)) = %s
-            )
-        """
-    elif connection.vendor == "sqlite":
-        where_sql = f"""
-            EXISTS (
-                SELECT 1 FROM json_each(COALESCE({cc}, '[]'))
-                WHERE LOWER(TRIM(json_each.value)) = %s
-            )
-        """
-    else:
-        kw = {f"{item_json_field}__contains": [normalized_target]}
-        return Item.objects.filter(**kw).values("id")
-    return Item.objects.extra(
-        where=[where_sql],
-        params=[normalized_target],
-    ).values("id")
+
+    arity = 1
+    output_field = models.BooleanField()
+
+    def __init__(self, field: str, target: str):
+        """Test ``field``, a path to a JSON array column."""
+        super().__init__(F(field))
+        self.target = target
+
+    def _compile(self, compiler, template):
+        column, params = compiler.compile(self.source_expressions[0])
+        return template.format(column=column), (*params, self.target)
+
+    def as_sql(self, compiler, db, **extra_context):
+        """Compile for SQLite."""
+        return self._compile(
+            compiler,
+            "EXISTS (SELECT 1 FROM json_each(COALESCE({column}, '[]')) "
+            "WHERE LOWER(TRIM(json_each.value)) = %s)",
+        )
+
+    def as_postgresql(self, compiler, db, **extra_context):
+        """Compile for PostgreSQL."""
+        return self._compile(
+            compiler,
+            "EXISTS (SELECT 1 FROM jsonb_array_elements_text("
+            "COALESCE({column}::jsonb, '[]'::jsonb)) AS _arr_el "
+            "WHERE LOWER(TRIM(_arr_el::text)) = %s)",
+        )
 
 
 class _LightRow(SimpleNamespace):
@@ -2817,7 +2807,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         ).filter(released_q("datetime", current_datetime)).values(
             "item_id",
             "content_number",
-        )
+        ).order_by()  # The default date order makes SQLite read every event.
 
         # Process events to find max content number per item
         for event in events_data:
@@ -3450,7 +3440,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             if media_type != MediaTypes.ANIME.value:
                 if library_media_type:
                     item_queryset = item_queryset.filter(
-                        library_media_type=library_media_type,
+                        library_media_type=stored_bucket(media_type, library_media_type),
                     )
                 else:
                     item_queryset = item_queryset.exclude(
@@ -3490,7 +3480,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         ):
             if library_media_type:
                 queryset = queryset.filter(
-                    item__library_media_type=library_media_type,
+                    item__library_media_type=stored_bucket(media_type, library_media_type),
                 )
             else:
                 queryset = queryset.exclude(

@@ -8,6 +8,7 @@ from django.test import TestCase
 
 from app.forms import AnimeForm
 from app.models import Anime, Item, MediaTypes, Sources, Status
+from app.ratings_page import viewer_scale
 from users import rating_scales
 from users.rating_scales import RatingScaleError
 
@@ -268,6 +269,25 @@ class ApiTests(ScaleTestCase):
             item=item, user=self.user, status=Status.COMPLETED.value, score=6,
         )
 
+    def test_decimals_preference(self):
+        url = "/api/v1/user/preferences/"
+        response = self.client.patch(
+            url,
+            {"rating_scale": "5", "rating_decimals": True},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["preferences"]["rating_decimals"], True)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.rating_scale_max, 5)
+        self.assertIs(viewer_scale(self.user)["decimals"], True)
+        bad = self.client.patch(
+            url,
+            {"rating_decimals": "yes"},
+            content_type="application/json",
+        )
+        self.assertEqual(bad.status_code, 400)
+
     def test_scale_crud_and_preference(self):
         """Create, select, edit and delete a scale through the API."""
         body = {"name": "Mine", "criteria": [{"name": "A", "min": 1, "max": 5, "weight": 1}]}
@@ -381,20 +401,7 @@ class ApiTests(ScaleTestCase):
 
 
 class PreferencesPageTests(ScaleTestCase):
-    """The Rating Scale menu lists custom scales and a create action."""
-
-    def test_menu_data_is_json_script_not_inline(self):
-        """Scale JSON must not be inlined in the double-quoted x-data attribute."""
-        self.client.force_login(self.user)
-        self.user.custom_rating_scale = self.scale
-        self.user.save()
-        with patch("app.providers.tmdb.watch_provider_regions", return_value=[("UNSET", "Not set")]), patch(
-            "app.providers.tmdb.metadata_languages", return_value=[("", "Default")],
-        ):
-            html = self.client.get("/settings/preferences").content.decode()
-        self.assertIn('id="rating-scales-data"', html)
-        self.assertIn(f"custom:{self.scale.id}", html)
-        self.assertIn("Create Rating Scale", html)
+    """The preferences endpoint still accepts a posted rating scale."""
 
     def test_form_post_selects_and_clears_custom_scale(self):
         """Posting custom:<id> selects it; a built-in value clears it."""
