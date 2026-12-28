@@ -53,7 +53,7 @@
     {% translate "Fill from ratings" %}
   </button>
   {% if user.is_authenticated %}
-    <a href="{% url 'list_tier_export' custom_list.id %}"
+    <a href="{% url 'list_tier_export' custom_list.public_reference %}"
        download
        class="inline-flex h-10 items-center gap-2 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)]">
       {% include "app/icons/download.svg" with classes="w-4 h-4" %}

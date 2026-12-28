@@ -1275,9 +1275,9 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
 
   const editList = {
     ...list,
-    urlPrefix: String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '') ? `${String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '')}/lists/` : '',
+    urlPrefix: String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '') ? `${String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '')}/list/` : '',
     currentUrl: ['public', 'unlisted'].includes(list.visibility)
-      ? `${String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '')}/lists/${list.publicSlug || list.id}`
+      ? `${String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '')}/list/${list.publicSlug || list.id}`
       : '',
   };
 

@@ -197,6 +197,78 @@ class CanonicalDetailsTests(TestCase):
         self.assertTrue(all(row["url"].endswith("?public_view=1") for row in choices))
         self.assertIn("no-store", response["Cache-Control"])
 
+    def _anime_show_with_deleted_season(self):
+        """Grouped anime whose first Season 1 was deleted, then tracked again (#2711).
+
+        The live season and episodes sit in the TV child buckets, so only the
+        deleted record still answers to the anime address.
+        """
+        rows = {"source": "tvdb", "media_id": "478752", "title": "Overgeared"}
+        season_rows = {**rows, "media_type": "season", "season_number": 1}
+        episode_rows = {
+            **rows, "media_type": "episode", "season_number": 1, "episode_number": 1,
+        }
+        retired = []
+        for fields in (season_rows, episode_rows):
+            old = Item.objects.create(**fields, library_media_type="anime")
+            retired.append(identity_for_item(old))
+            old.delete()
+        show = Item.objects.create(**rows, media_type="tv", library_media_type="anime")
+        season = Item.objects.create(**season_rows)
+        episode = Item.objects.create(**episode_rows)
+        [tv] = TV.objects.bulk_create(
+            [TV(item=show, user=self.user, status="In progress")]
+        )
+        Season.objects.bulk_create(
+            [Season(item=season, user=self.user, related_tv=tv, status="Completed")]
+        )
+        self.assertEqual(
+            {identity.library_media_type for identity in retired}, {"anime"}
+        )
+        return (
+            (
+                reverse("anime_season_details", args=["tvdb", "478752", "x", 1]),
+                "season",
+                retired[0],
+                identity_for_item(season),
+            ),
+            (
+                reverse("anime_episode_details", args=["tvdb", "478752", "x", 1, 1]),
+                "episode",
+                retired[1],
+                identity_for_item(episode),
+            ),
+        )
+
+    def test_anime_address_follows_the_tracked_season_past_a_deleted_record(self):
+        cases = self._anime_show_with_deleted_season()
+        self.client.force_login(self.user)
+        for url, kind, retired, live in cases:
+            with self.subTest(kind=kind):
+                self.assertRedirects(
+                    self.client.get(url),
+                    reverse("floppy_identity_detail", args=[kind, live.pk]),
+                    fetch_redirect_response=False,
+                )
+                # The deleted record keeps its own permanent address.
+                self.assertContains(
+                    self.client.get(
+                        reverse("floppy_identity_detail", args=[kind, retired.pk])
+                    ),
+                    "original catalog record",
+                )
+
+    def test_anime_address_of_someone_elses_season_is_not_followed(self):
+        cases = self._anime_show_with_deleted_season()
+        self.client.force_login(self.other)
+        for url, kind, retired, _live in cases:
+            with self.subTest(kind=kind):
+                self.assertRedirects(
+                    self.client.get(url),
+                    reverse("floppy_identity_detail", args=[kind, retired.pk]),
+                    fetch_redirect_response=False,
+                )
+
     def test_partial_reads_keep_the_exact_visible_legacy_item(self):
         old_url = reverse("media_details", args=["tmdb", "movie", "100", "old-title"])
         response = self.client.get(old_url, {"fragment": "secondary"})

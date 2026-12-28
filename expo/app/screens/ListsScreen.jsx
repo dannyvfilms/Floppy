@@ -44,7 +44,7 @@ function normalizeSlug(value) {
 
 function serverUrlPrefix() {
   const serverUrl = String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '');
-  return serverUrl ? `${serverUrl}/lists/` : '';
+  return serverUrl ? `${serverUrl}/list/` : '';
 }
 
 const LIST_MENU_ROWS = [
