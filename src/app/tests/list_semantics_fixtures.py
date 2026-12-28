@@ -123,6 +123,12 @@ def critic_rating(index: int) -> float | None:
     return ((11 * index) % 50) / 5
 
 
+def tomatometer(index: int) -> int | None:
+    """The reverse of the audience order, so the two sorts cannot be confused."""
+    rating = critic_rating(index)
+    return None if rating is None else 100 - round(rating * 10)
+
+
 def popularity(index: int) -> int | None:
     """Rank 1 (most popular) to 60; every tenth is unranked."""
     if index % 10 == 0:
@@ -154,6 +160,7 @@ def build_movie_library(user, other_user):
                 image="https://example.com/poster.jpg",
                 release_datetime=release(index),
                 provider_rating=critic_rating(index),
+                rt_tomatometer=tomatometer(index),
                 trakt_popularity_rank=popularity(index),
                 runtime_minutes=runtime(index),
                 genres=["Drama"] if index % 3 == 0 else ["Comedy"],

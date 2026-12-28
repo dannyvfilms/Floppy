@@ -193,6 +193,8 @@ class ItemSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField()
     ids = serializers.SerializerMethodField()
     card_image = serializers.SerializerMethodField()
+    audience_rating = serializers.FloatField(read_only=True, allow_null=True)
+    critic_rating = serializers.FloatField(read_only=True, allow_null=True)
     floppy_id = serializers.SerializerMethodField()
     floppy_kind = serializers.SerializerMethodField()
 

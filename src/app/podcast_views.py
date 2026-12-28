@@ -98,7 +98,7 @@ def podcast_episode_sort_capabilities(user=None):
     capabilities = set(CHILD_CATALOG_SORT_KEYS)
     if user is not None and getattr(user, "is_authenticated", False):
         # Episodes carry no critic rating or popularity of their own.
-        capabilities |= CHILD_VIEWER_SORT_KEYS - {"critic_rating", "popularity", "time_left"}
+        capabilities |= CHILD_VIEWER_SORT_KEYS - {"audience_rating", "critic_rating", "popularity", "time_left"}
     return capabilities
 
 

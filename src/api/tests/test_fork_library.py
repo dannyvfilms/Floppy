@@ -171,6 +171,26 @@ class GameGroupTests(LibraryEndpointsBase):
         response = self.client.get("/api/v1/media/game/", {"group_by": "series", "group": "id:42", "sort": "score", "direction": "desc"}, **self.auth_headers)
         self.assertEqual([row["id"] for row in response.json()["results"]], [item.pk for item in games[:2]])
 
+    def test_group_rating_sorts_use_the_selected_source(self):
+        """Audience and critic sorts order groups by that score, not the user's."""
+        games = self.items_by_type["game"]
+        for index, (item, rating) in enumerate(zip(games[:2], (9.0, 3.0), strict=True)):
+            item.provider_collection_id = str(index)
+            item.provider_collection_name = f"Series {index}"
+            item.igdb_user_rating = rating
+            item.opencritic_score = rating * 10
+            item.save(update_fields=[
+                "provider_collection_id", "provider_collection_name",
+                "igdb_user_rating", "opencritic_score",
+            ])
+        for sort in ("audience_rating", "critic_rating"):
+            for direction, expected in (("desc", ["Series 0", "Series 1"]), ("asc", ["Series 1", "Series 0"])):
+                response = self.client.get("/api/v1/library/game-groups/", {
+                    "group_by": "series", "sort": sort, "direction": direction, "limit": 2,
+                }, **self.auth_headers)
+                self.assertEqual(response.status_code, HTTP.OK, response.content)
+                self.assertEqual([row["group"]["name"] for row in response.json()["results"]], expected)
+
     def test_invalid_filter_names_the_parameter_and_message(self):
         """A rejected filter answers with the parser's own text on each route."""
         from unittest.mock import patch

@@ -2378,6 +2378,7 @@ paths:
           enum:
           - activity_or_release
           - added
+          - audience_rating
           - author
           - critic_rating
           - date_added
@@ -2773,6 +2774,7 @@ paths:
           enum:
           - activity_or_release
           - added
+          - audience_rating
           - author
           - critic_rating
           - date_added

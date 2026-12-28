@@ -55,7 +55,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
-from app.models.item import stored_bucket
+from app.models.item import critic_rating_media_types, stored_bucket
 from app.models.tv import TERMINAL_PRODUCTION_STATUSES
 from app.release_years import prefill_display_release_years
 from app.request_timing import boundary
@@ -160,7 +160,8 @@ HOME_PROGRESS_MEDIA_TYPES = {
     MediaTypes.ANIME.value,
 }
 HOME_PROGRESS_FILTER_MEDIA_TYPES = {*HOME_PROGRESS_MEDIA_TYPES, HOME_ALL_MEDIA_TYPE}
-CRITIC_RATING_MEDIA_TYPES = {
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
+AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,
     MediaTypes.MOVIE.value,
@@ -494,6 +495,10 @@ def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
         (MediaSortChoices.END_DATE, gettext("Last Watched")),
     ]
 
+    if media_type in AUDIENCE_RATING_MEDIA_TYPES:
+        sort_choices.append(
+            (MediaSortChoices.AUDIENCE_RATING, gettext("Audience Rating")),
+        )
     if media_type in CRITIC_RATING_MEDIA_TYPES:
         sort_choices.append((MediaSortChoices.CRITIC_RATING, gettext("Critic Rating")))
     if media_type in AUTHOR_MEDIA_TYPES:
@@ -3109,10 +3114,10 @@ def sort_home_entries(
         return _sort_numeric(entries, episodes_left, direction)
     if sort_by == MediaSortChoices.SCORE:
         return _sort_numeric(entries, _entry_score, direction)
-    if sort_by == MediaSortChoices.CRITIC_RATING:
+    if sort_by in (MediaSortChoices.AUDIENCE_RATING, MediaSortChoices.CRITIC_RATING):
         return _sort_numeric(
             entries,
-            lambda entry: _coerce_numeric(getattr(entry.item, "provider_rating", None)),
+            lambda entry: _coerce_numeric(getattr(entry.item, sort_by, None)),
             direction,
         )
     if sort_by == MediaSortChoices.TITLE:

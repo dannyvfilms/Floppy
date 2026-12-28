@@ -101,6 +101,7 @@ class MediaSortChoices(models.TextChoices):
     """Choices for media list sort options."""
 
     SCORE = "score", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
     CRITIC_RATING = "critic_rating", _("Critic Rating")
     TITLE = "title", _("Title")
     AUTHOR = "author", _("Author")
@@ -217,6 +218,8 @@ class ListDetailSortChoices(models.TextChoices):
     TITLE = "title", _("Title")
     MEDIA_TYPE = "media_type", _("Media Type")
     RATING = "rating", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
+    CRITIC_RATING = "critic_rating", _("Critic Rating")
     PROGRESS = "progress", _("Progress")
     STATUS = "status", _("Status")
     RELEASE_DATE = "release_date", _("Release Date")
