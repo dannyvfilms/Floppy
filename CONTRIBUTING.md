@@ -184,6 +184,7 @@ Floppy maintains an OpenAPI schema contract verified by automated test suites.
 - **Draft** means you are still working on it. Opening one early is welcome: it lets the maintainer know you are working on an issue. Take as long as you need. Coding agents open drafts, so if an agent opened your PR, you still have to mark it ready yourself.
 - **Ready for review** is your signal to the maintainer. It does not merge an outside contributor's PR.
 - **Auto-merge** is how the maintainer approves it. From then on the maintainer may push fixes to your branch for failing checks, and it merges when the required checks pass. Leave "Allow edits from maintainers" on.
+- **Fixing checks yourself is welcome** once auto-merge is on, and helps a lot when the maintainer cannot get to it. Pull the branch before you push, because the maintainer or their agent may already have pushed a fix. GitHub turns auto-merge off when someone without write access pushes, so comment on the PR to ask for it to be turned back on.
 
 ### PR description
 Every pull request **must start from [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)**. The description is for the maintainer deciding whether to merge: they should understand the change without reading the diff.
