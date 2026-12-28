@@ -300,6 +300,10 @@ Interactive/native recovery uses shared ErrorRecovery and ErrorReportPanel. The 
 
 ## MEDIA-CARD
 
+`MediaCard.jsx` and `MediaCard.web.jsx` place the status or type chip below
+the selection checkbox. The web position is in `src/static/css/input.css`.
+Card consumers and fallback retirement conditions remain unchanged.
+
 The shared `frontend/ui/MediaCard.jsx` supplies `CornerChip` for the
 History video row's passive runtime overlay.
 Existing card consumers keep their current appearance.
@@ -2197,5 +2201,15 @@ uses the same drawer through `Modal.web.jsx`, which has no Android window flags.
 The shared drawer remains React-owned with the existing web fallback.
 
 - Tracking sheet height: `expo/app/surfaces/TrackPresentation.jsx` supplies the detents to `AdaptivePresentationSheet` for `DetailFeatures` and `MediaCardSlot`. Android uses the full detent because the Compose sheet does not resize the hosted form for the keyboard. iOS and web retain both detents. Android emulator runtime verified score entry and save. Web and iOS routing checked structurally; their runtime behavior was not recaptured. Retire the carve-out when Android reliably resizes for the keyboard.
+
+MediaCard owns bulk selection on web, iOS and Android.
+MediaCard.web uses IconButton for card commands and retains real navigation
+links; ArtworkImage.web owns card and row fallback states and Rail.web excludes
+checkboxes from drag gestures. Consumers include Home, Library, credits,
+Search, lists and detail. Server card shells remain first-paint fallbacks until
+their host pages own first paint. Chromium, iPhone 16 Pro and Android emulator
+runtime frames were reviewed separately. Native WindowedRail retains its
+windowing; web retains lazy images. MediaCardSlot owns the menu-to-editor
+boundary.
 
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
