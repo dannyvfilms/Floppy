@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}"
       data-img-none="{{ IMG_NONE }}"
+      {% if user.rating_decimals %}data-rating-decimals="true"{% endif %}
       class="{% if user.is_authenticated and user.theme != 'system' %}{{ user.theme }}{% endif %} bg-[var(--color-page-bg)]"
       style="{% custom_theme_style user %}">
   <head>
@@ -158,7 +159,7 @@
           type="image/png"
           sizes="16x16"
           href="{% static "favicon/favicon-16x16.png" %}">
-    <link rel="manifest" href="{% static "favicon/site.webmanifest" %}">
+    <link rel="manifest" href="{% url 'web_manifest' %}">
     <script>
       // Capture the install prompt here, in the head, so it is not missed.
       // beforeinstallprompt can fire before any body script runs, and settings
@@ -684,7 +685,7 @@
         });
         document.body.addEventListener('htmx:afterSettle', (evt) => {
           const target = evt.detail.target;
-          if (!target.classList || !target.classList.contains('media-card-progress')) return;
+          if (!target?.classList || !target.classList.contains('media-card-progress')) return;
           const op = target.dataset.lastOperation;
           if (!op) return;
           const selector = op === 'increase' ? '[hx-vals*="increase"]' : '[hx-vals*="decrease"]';
@@ -836,7 +837,7 @@
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/serviceworker.js")
+            .register("{% url 'service_worker' %}")
             .then((registration) => {
               console.log("SW registered: ", registration);
             })

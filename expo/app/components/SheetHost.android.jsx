@@ -11,7 +11,9 @@ import { fillMaxHeight, padding, testID as testIDModifier } from '@expo/ui/jetpa
 // behaviour (mount/hide lifecycle, partial/full states, content padding) and
 // additionally gates swipe, Back and scrim dismissal while `dismissGuarded`
 // is set, so every dismissal route goes through the editor's own guarded
-// close request. The context flag prevents nesting a second Host inside the
+// close request. `askOnBack` still lets Back through: Android closes the sheet
+// before it reports Back, so the editor asks and the sheet comes back up with
+// its draft. The context flag prevents nesting a second Host inside the
 // sheet's own RNHostView, mirroring the universal host detection.
 const InsideNativeTreeContext = createContext(false);
 
@@ -39,7 +41,7 @@ function resolvePadding(contentPadding, showDragIndicator) {
   return fallback;
 }
 
-export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, modifiers, dismissGuarded = false, preventInteractiveDismiss = false, shouldDismissOnBackPress, shouldDismissOnClickOutside, scrimColor, contentPadding, containerColor, contentColor, ...props }) {
+export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, modifiers, dismissGuarded = false, askOnBack = false, preventInteractiveDismiss = false, stableDismissGuard, shouldDismissOnBackPress, shouldDismissOnClickOutside, scrimColor, contentPadding, containerColor, contentColor, ...props }) {
   const insideNativeTree = useContext(InsideNativeTreeContext);
   const sheetRef = useRef(null);
   const [mount, setMount] = useState(isPresented);
@@ -61,12 +63,12 @@ export function SheetContainer({ children, isPresented, onDismiss, showDragIndic
   if (testID) contentModifiers.push(testIDModifier(testID));
   const sheet = <ModalBottomSheet
     ref={sheetRef}
-    onDismissRequest={onDismiss}
+    onDismissRequest={askOnBack ? () => { onDismiss?.(); sheetRef.current?.expand(); } : onDismiss}
     showDragHandle={showDragIndicator}
     skipPartiallyExpanded={shouldSkipPartiallyExpanded(snapPoints)}
     sheetGesturesEnabled={!dismissGuarded}
     properties={{
-      shouldDismissOnBackPress: shouldDismissOnBackPress ?? !dismissGuarded,
+      shouldDismissOnBackPress: shouldDismissOnBackPress ?? (askOnBack || !dismissGuarded),
       shouldDismissOnClickOutside: shouldDismissOnClickOutside ?? !dismissGuarded,
     }}
     scrimColor={scrimColor}

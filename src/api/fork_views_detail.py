@@ -10,13 +10,14 @@ from django.db.models.functions import Coalesce, Greatest
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api import fork_helpers
-from app import carousel, custom_metadata, favorites
+from app import carousel, custom_metadata, favorites, image_cache
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -36,6 +37,7 @@ from app.detail_builders import (
     build_detail_link_sections,
 )
 from app.detail_related import (
+    add_trakt_related_recommendations,
     enrich_detail_related_cards,
     enrich_detail_seasons,
     related_category,
@@ -75,7 +77,7 @@ from users.appearance import resolved_detail_layouts
 from users.templatetags.ui_tags import _people_cast_props
 from users.templatetags.user_tags import detail_layout_family, user_date_format
 
-from .authentication import HasScope
+from .authentication import CanOpenManualTitle, HasScope
 from .contract_serializers import DetailErrorSerializer
 from .fork_serializers import CollectionEntrySerializer
 from .fork_views_metadata import (
@@ -389,7 +391,7 @@ def _secondary_detail(
     }
 
 
-def _media_card(entry, *, public_view, viewer=None, can_write=False):
+def _media_card(entry, *, public_view, viewer=None, can_write=False, cache_image=False, request=None):
     """Build the shared MediaCard model used by related/recommendation rails."""
     raw = entry.get("item") if isinstance(entry, dict) and "item" in entry else entry
     tracked = entry.get("media") if isinstance(entry, dict) else None
@@ -400,6 +402,9 @@ def _media_card(entry, *, public_view, viewer=None, can_write=False):
     media_id = str(raw.get("media_id") or "")
     title = raw.get("card_title") or raw.get("title") or ""
     image = raw.get("image") or ""
+    image_src = card_image_url(image)
+    if cache_image:
+        image_src = image_cache.rewrite_image_url(image_src, request=request)
     if not source or not media_id or not title:
         return None
     try:
@@ -423,7 +428,7 @@ def _media_card(entry, *, public_view, viewer=None, can_write=False):
             "mediaType": media_type,
             "shape": "square" if media_type in {"music", "podcast"} else "poster",
             "href": href,
-            "image": {"src": card_image_url(image), "fallback": "", "source": "primary"},
+            "image": {"src": image_src, "fallback": "", "source": "primary"},
             "title": title,
             "altTitle": raw.get("original_title") or raw.get("alternative_title"),
             "statusChip": {"kind": "status", "status": status, "hideOnMobile": False}
@@ -529,7 +534,7 @@ def _child_row(raw, *, media_type, parent_media_type, source, media_id, public_v
     }
 
 
-def _apply_edited_comic_issue_titles(metadata, source):
+def _apply_edited_comic_issue_titles(metadata, source, viewer):
     """Prefer an issue's edited title over the provider's placeholder name."""
     for key in ("issues", "episodes"):
         rows = metadata.get(key)
@@ -553,7 +558,7 @@ def _apply_edited_comic_issue_titles(metadata, source):
         updated = []
         for row in rows:
             item = items.get(str(row.get("media_id"))) if isinstance(row, dict) else None
-            title = custom_metadata.edited_title(item) if item else None
+            title = custom_metadata.edited_title(item, viewer) if item else None
             updated.append({**row, "title": title} if title else row)
         metadata = {**metadata, key: updated}
     return metadata
@@ -567,7 +572,7 @@ def _gallery_slide(gallery, name):
 class DetailPageView(drf_views.APIView):
     """Project provider detail metadata and the caller's own tracking state."""
 
-    permission_classes = [PublicDetailRead]
+    permission_classes = [PublicDetailRead, CanOpenManualTitle]
 
     @extend_schema(
         parameters=[
@@ -801,10 +806,14 @@ class DetailPageView(drf_views.APIView):
             # viewer's private field selection below still wins for video.
             metadata = custom_metadata.build_provider_overlay_metadata(metadata, item)
         if media_type == MediaTypes.COMIC.value:
-            metadata = _apply_edited_comic_issue_titles(metadata, source)
+            metadata = _apply_edited_comic_issue_titles(metadata, source, scope_viewer)
         if selection:
             metadata = metadata_fields.apply_metadata_fields(
                 metadata, selection, detail_kind=identity.kind
+            )
+        if custom_metadata.has_item_overrides(item, scope_viewer):
+            metadata = custom_metadata.build_personal_overlay_metadata(
+                metadata, item, scope_viewer
             )
         metadata.setdefault("source", source)
         metadata.setdefault("media_type", media_type)
@@ -826,6 +835,15 @@ class DetailPageView(drf_views.APIView):
                 logger.warning("Unable to enrich detail seasons for %s/%s", source, media_id)
         if viewer is not None and not getattr(viewer, "show_recommendations", True):
             metadata["related"].pop("recommendations", None)
+            metadata["related"].pop("trakt_recommendations", None)
+        else:
+            add_trakt_related_recommendations(
+                metadata,
+                source=source,
+                media_type=media_type,
+                media_id=media_id,
+                user=viewer,
+            )
         if not public_view:
             try:
                 enrich_detail_related_cards(
@@ -925,6 +943,7 @@ class DetailPageView(drf_views.APIView):
         related = metadata.get("related") or {}
         section_labels = {
             "recommendations": "Recommendations",
+            "trakt_recommendations": gettext("Trakt Related"),
             "sequels": "Sequels",
             "prequels": "Prequels",
             "similar": "Similar media",
@@ -939,7 +958,20 @@ class DetailPageView(drf_views.APIView):
             for key, entries in related.items():
                 if key == "seasons":
                     continue
-                cards = [card for entry in _nonempty_list(entries) if (card := _media_card(entry, public_view=public_view, viewer=viewer, can_write=can_write))]
+                cards = [
+                    card
+                    for entry in _nonempty_list(entries)
+                    if (
+                        card := _media_card(
+                            entry,
+                            public_view=public_view,
+                            viewer=viewer,
+                            can_write=can_write,
+                            cache_image=key == "trakt_recommendations",
+                            request=request,
+                        )
+                    )
+                ]
                 if cards:
                     related_sections.append({"id": key, "category": related_category(key, media_type), "label": section_labels.get(key, key.replace("_", " ").title()), "items": cards})
 
@@ -1269,7 +1301,7 @@ class DetailPageView(drf_views.APIView):
 class DetailGalleryView(drf_views.APIView):
     """Resolve deferred detail-gallery media without returning HTML."""
 
-    permission_classes = [PublicDetailRead]
+    permission_classes = [PublicDetailRead, CanOpenManualTitle]
 
     @extend_schema(
         parameters=[OpenApiParameter("season_number", int), OpenApiParameter("episode_number", int),

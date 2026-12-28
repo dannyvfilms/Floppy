@@ -244,6 +244,7 @@ function Adapter({ host, props }) {
   const [serverError, setServerError] = useState('');
   const [palette, setPalette] = useState(readPalette);
   const popupOpen = useLegacyPopupOpen(host);
+  const pending = useRef(false);
   const startCleared = useRef(false);
 
   useEffect(() => {
@@ -295,9 +296,9 @@ function Adapter({ host, props }) {
     }
   }
 
-  function send(url, extra = {}, submitted = values) {
+  async function send(url, extra = {}, submitted = values) {
     const ajax = window.htmx?.ajax;
-    if (!ajax || !url) return;
+    if (!ajax || !url || pending.current) return;
     const payload = {
       ...(model.hidden || {}),
       ...submitted,
@@ -312,15 +313,33 @@ function Adapter({ host, props }) {
     const target = (model.target && document.querySelector(model.target))
       || legacyForm()
       || host;
+    pending.current = true;
     setBusy(true);
     setServerError('');
-    const request = ajax('POST', url, {
-      values: payload,
-      target,
-      swap: model.swap || 'none',
-    });
-    if (request?.finally) request.finally(() => setBusy(false));
-    else setBusy(false);
+    const reportFailure = () => setServerError(model.labels?.saveFailed || 'The change could not be saved. Try again.');
+    // HTMX rejects transport errors but resolves HTTP errors after handling the response.
+    function afterRequest(event) {
+      if (event.target === host && event.detail?.failed) reportFailure();
+    }
+    host.addEventListener('htmx:afterRequest', afterRequest);
+    try {
+      await ajax('POST', url, { source: host, values: payload, target, swap: model.swap || 'none' });
+    } catch {
+      reportFailure();
+    } finally {
+      host.removeEventListener('htmx:afterRequest', afterRequest);
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function requestClose() {
+    if (pending.current) return;
+    // The popup stays in the page, so a dropped draft must not be there when it opens again.
+    setValues(initialValues);
+    startCleared.current = false;
+    setServerError('');
+    window.closeTrackModal?.(findPopup(host) || legacyForm() || host);
   }
 
   function updateTagTab(nextTags) {
@@ -393,7 +412,7 @@ function Adapter({ host, props }) {
     onDiscoverToggle={toggleDiscover}
     onSecondaryAction={(action, next) => send(action.url, action.body || {}, next)}
     onRetry={() => setServerError('')}
-    onClose={() => window.closeTrackModal?.(findPopup(host) || legacyForm() || host)} />;
+    onClose={requestClose} />;
 }
 
 export function mountTrackForm(host, props) {

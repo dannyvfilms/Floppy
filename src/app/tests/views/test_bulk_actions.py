@@ -3,7 +3,7 @@ from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from app.bulk_actions import posted_item_ids
+from app.bulk_actions import parse_item_ids
 from app.models import (
     TV,
     CollectionEntry,
@@ -22,7 +22,7 @@ class PostedItemIdsTests(SimpleTestCase):
     def test_accepts_one_field_per_id_or_comma_joined_ids(self):
         data = QueryDict("item_ids=3,4,4&item_ids[]=5&item_ids[]=bad&item_ids[]=-1")
 
-        self.assertEqual(posted_item_ids(data), [3, 4, 5])
+        self.assertEqual(parse_item_ids(data), [3, 4, 5])
 
 
 class BulkStatusViewTests(TestCase):

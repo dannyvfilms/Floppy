@@ -10,7 +10,7 @@ import { palette, spacing } from '../theme';
 // `renderScroll(scrollProps)`: a page whose list scrolls itself (the native
 // Library's windowed grid) draws the body with the props this ScrollView would
 // have had, so its padding, safe-area and side-rail handling are the same.
-export function Screen({ title, subtitle, children, scroll = true, onBack, chrome = true, contentStyle, scrollStyle, floating, artworkBleed = false, onScroll, onContentSizeChange, renderScroll, topInset = 0 }) {
+export function Screen({ title, subtitle, children, scroll = true, onBack, chrome = true, contentStyle, scrollStyle, floating, artworkBleed = false, onScroll, onContentSizeChange, onScrollLayout, scrollRef, renderScroll, topInset = 0 }) {
   // `topInset` is the height of a floating search bar: the page starts below it and then scrolls
   // underneath. The heading scrolls with the page so nothing is cut off at the bar.
   // A floating search bar's shell wants to know when the page has moved off its top.
@@ -44,7 +44,7 @@ export function Screen({ title, subtitle, children, scroll = true, onBack, chrom
   const body = renderScroll
     ? renderScroll(scrollProps)
     : scroll
-      ? <ScrollView {...scrollProps} onScroll={handleScroll} scrollEventThrottle={report ? 48 : onScroll ? 100 : undefined}
+      ? <ScrollView {...scrollProps} ref={scrollRef} onLayout={onScrollLayout} onScroll={handleScroll} scrollEventThrottle={report ? 48 : onScroll ? 100 : undefined}
         onContentSizeChange={onContentSizeChange}>{headerInside ? header : null}{children}</ScrollView>
       : <View style={scrollProps.contentContainerStyle}>{children}</View>;
   return <View style={[styles.screen, artworkBleed && styles.bleed]}>

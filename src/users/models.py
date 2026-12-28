@@ -101,6 +101,7 @@ class MediaSortChoices(models.TextChoices):
     """Choices for media list sort options."""
 
     SCORE = "score", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
     CRITIC_RATING = "critic_rating", _("Critic Rating")
     TITLE = "title", _("Title")
     AUTHOR = "author", _("Author")
@@ -217,6 +218,8 @@ class ListDetailSortChoices(models.TextChoices):
     TITLE = "title", _("Title")
     MEDIA_TYPE = "media_type", _("Media Type")
     RATING = "rating", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
+    CRITIC_RATING = "critic_rating", _("Critic Rating")
     PROGRESS = "progress", _("Progress")
     STATUS = "status", _("Status")
     RELEASE_DATE = "release_date", _("Release Date")
@@ -893,6 +896,15 @@ class User(AbstractUser):
         default=RatingScaleChoices.TEN,
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
+    )
+    rating_decimals = models.BooleanField(
+        default=False,
+        help_text="Let the built-in star scales take tenths instead of whole stars",
+    )
+    rating_compare_forgotten = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Item id to times a rating comparison was answered Don't remember",
     )
     custom_rating_scale = models.ForeignKey(
         "users.RatingScale",
@@ -2076,6 +2088,17 @@ class User(AbstractUser):
                 enabled_types.append(media_type)
 
         return enabled_types
+
+    def get_search_media_types(self):
+        """Return the enabled media types the search bar can search.
+
+        Seasons are found through their show, so either TV switch offers TV.
+        """
+        enabled_types = [
+            MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+            for media_type in self.get_enabled_media_types()
+        ]
+        return list(dict.fromkeys(enabled_types))
 
     def get_sidebar_media_types(self):
         """Return enabled media types in the user's preferred sidebar order."""

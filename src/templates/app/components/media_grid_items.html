@@ -13,9 +13,13 @@
         </div>
       </div>
     {% endif %}
-    {% if current_sort == 'critic_rating' %}
-      {% if media.item.provider_rating is not None %}
-        <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ media.item.provider_rating|floatformat:1 }}/10</p>
+    {% if current_sort == 'audience_rating' %}
+      {% if media.item.audience_rating is not None %}
+        <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ media.item.audience_rating|floatformat:1 }}/10</p>
+      {% endif %}
+    {% elif current_sort == 'critic_rating' %}
+      {% if media.item.critic_rating is not None %}
+        <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ media.item.critic_rating|floatformat:1 }}/10</p>
       {% endif %}
     {% elif current_sort == 'end_date' %}
       {% with activity=media|progress_activity %}

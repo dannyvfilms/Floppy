@@ -74,6 +74,8 @@ NOT_MOVED_BECAUSE = {
     "app.Music.item": _NOT_A_CORRECTION_TYPE,
     "app.Podcast.item": _NOT_A_CORRECTION_TYPE,
     "app.Video.item": _NOT_A_CORRECTION_TYPE,
+    # Movies and shows keep theirs under the permanent identity instead.
+    "app.MetadataFieldOverride.item": _NOT_A_CORRECTION_TYPE,
     "app.HardcoverEditionPreference.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KomgaBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KavitaLink.item": _NOT_A_CORRECTION_TYPE,

@@ -71,6 +71,8 @@ from app.models import (
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from app.services.episode_scores import episode_scores_changed
+from app.services.manual_access import record_creators
+from integrations.import_scope import stamp_import_run
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
@@ -1768,6 +1770,13 @@ def keep_podcast_plays_in_step(sender, instance, created, **kwargs):
     podcast_plays.apply_tracker_edit(instance, previous_end_date)
 
 
+@receiver(pre_save)
+def record_import_run(sender, instance, raw, **kwargs):
+    """Tie every row an import creates to its run (see ``stamp_import_run``)."""
+    if not raw:
+        stamp_import_run([instance])
+
+
 @receiver(pre_save, sender=MoviePlay)
 @receiver(pre_save, sender=PodcastPlay)
 def remember_play_end_date(sender, instance, **kwargs):
@@ -2476,3 +2485,26 @@ def forget_renamed_tag_facts(sender, instance, created, **kwargs):
     if not created:
         item_ids = ItemTag.objects.filter(tag_id=instance.pk).values_list("item_id", flat=True)
         statistics_title_facts.forget(item_ids, [instance.user_id])
+
+
+@receiver(post_save, sender=TV)
+@receiver(post_save, sender=Season)
+@receiver(post_save, sender=Episode)
+@receiver(post_save, sender=Anime)
+@receiver(post_save, sender=Movie)
+@receiver(post_save, sender=Manga)
+@receiver(post_save, sender=Book)
+@receiver(post_save, sender=Comic)
+@receiver(post_save, sender=ComicIssue)
+@receiver(post_save, sender=Game)
+@receiver(post_save, sender=BoardGame)
+@receiver(post_save, sender=Music)
+def record_manual_title_creator(sender, instance, created, **kwargs):
+    """Store who made a manual title when its first entry is saved."""
+    if kwargs.get("raw") or not created:
+        return
+    # Only an item the caller already loaded, so provider saves cost nothing.
+    # A title missed here keeps working: its first holder counts as its creator.
+    item = instance._state.fields_cache.get("item")
+    if item is not None:
+        record_creators([item])

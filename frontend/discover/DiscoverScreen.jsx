@@ -55,6 +55,9 @@ export const defaultLabels = {
   altTitle: 'Show alternative title',
   nextEpisode: 'Jump to next episode',
   noStatus: 'No Status',
+  retry: 'Try again',
+  error: 'Discover could not be loaded',
+  actionFailed: 'That did not work. Try again.',
 };
 
 function resolvePalette(palette) {
@@ -328,7 +331,12 @@ export function DiscoverScreen({
   mobileGridLayout,
   mediaOptions = [],
   selectedMediaType = 'all',
+  // The tab whose content is on screen; the last one stays until the next loads.
+  shownMediaType = selectedMediaType,
   onSelectMedia,
+  // The browser frames the chips to fade the side that holds more. It receives
+  // a function of `onEdgeChange`.
+  chipFrame: ChipFrame = null,
   rows = [],
   hidden = { entries: [], count: 0 },
   loading = false,
@@ -337,7 +345,7 @@ export function DiscoverScreen({
   palette: paletteOverrides,
   itemWidth,
   railComponent,
-  // A preset shelf above the recommendation rows (native anime season row).
+  // A preset shelf above the recommendation rows (the anime season row).
   lead = null,
   // Android draws resting filter chips as outlines; iOS and web fill them.
   outlineChips = false,
@@ -348,11 +356,12 @@ export function DiscoverScreen({
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
   const { width } = useWindowDimensions();
-  const isHidden = selectedMediaType === 'hidden';
+  const isHidden = shownMediaType === 'hidden';
+  const chips = onEdgeChange => <DiscoverTabs items={mediaOptions} selected={selectedMediaType} onSelect={onSelectMedia}
+    label={copy.mediaType} outlined={outlineChips} palette={palette} onEdgeChange={onEdgeChange} />;
   return <View style={styles.screen}>
     {search}
-    <DiscoverTabs items={mediaOptions} selected={selectedMediaType} onSelect={onSelectMedia}
-      label={copy.mediaType} outlined={outlineChips} palette={palette} />
+    {ChipFrame ? <ChipFrame>{chips}</ChipFrame> : chips()}
     {state || (isHidden
       ? <DiscoverHidden {...cardProps} mobileGridLayout={mobileGridLayout} entries={hidden.entries || []}
         count={hidden.count} countLabel={hidden.countLabel} labels={labels} palette={palette} />

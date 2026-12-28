@@ -116,6 +116,10 @@ def _project_fields(request, item, viewer):
         payload["field_selection"] = metadata_fields.display_field_sources(
             displayed, selection
         )
+    else:
+        payload["fields"] = custom_metadata.overlay_own_columns(
+            payload["fields"], item, viewer
+        )
     return payload
 
 
@@ -505,6 +509,16 @@ class ItemImageView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
+        try:
+            personal = custom_metadata.save_personal_image(
+                item, request.user, image_url
+            )
+        except ValidationError as error:
+            return Response(
+                {"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST
+            )
+        if personal:
+            return Response({"id": item.id, "image": image_url}, status=HTTP.OK)
         if item.image != image_url:
             item.image = image_url
             item.save(
@@ -899,9 +913,8 @@ class ItemCoverView(drf_views.APIView):
             value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
-        if item.image != value:
-            cover_views._set_cover(item, value)
-        return Response({"id": item.id, "image": item.image}, status=HTTP.OK)
+        cover_views.set_cover(request.user, item, value)
+        return Response({"id": item.id, "image": value}, status=HTTP.OK)
 
 
 # /api/v1/metadata/items/[item_id]/hardcover-editions/

@@ -46,6 +46,7 @@ from app.models import (
     Sources,
 )
 from app.providers import services
+from app.services.manual_access import address_is_hidden, openable_item
 from app.templatetags.app_tags import image_url
 from users.home_screen import (
     HomeScreenValidationError,
@@ -471,8 +472,10 @@ class DiscoverHiddenView(DiscoverEnabledMixin, drf_views.APIView):
             )
         item = None
         if request.data.get("item_id") is not None:
-            item = Item.objects.filter(id=request.data.get("item_id")).first()
-        elif request.data.get("media_id"):
+            item = openable_item(request.user, request.data.get("item_id"))
+        elif request.data.get("media_id") and not address_is_hidden(
+            request.user, request.data,
+        ):
             media_type = request.data.get("media_type")
             if media_type not in MediaTypes.values:
                 return Response(

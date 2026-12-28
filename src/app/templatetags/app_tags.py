@@ -29,6 +29,7 @@ from app import (
     card_surfaces,
     checkin,
     config,
+    custom_metadata,
     helpers,
     image_cache,
     live_playback,
@@ -435,11 +436,23 @@ def episode_queue_label(media):
     if queue["released"]:
         return f"{media.episodes_left} {_('Behind')}"
     days = queue.get("days_until")
-    if days is None:
-        return _("Upcoming")
+    return _("Upcoming") if days is None else _days_label(days)
+
+
+def _days_label(days):
+    """Say how far off a date is: Today, 1 day, 4 days."""
     if days == 0:
         return _("Today")
     return f"{days} {ngettext('day', 'days', days)}"
+
+
+def event_countdown(event, user):
+    """Return the days until an event, or its date when that is far off."""
+    day = timezone.localtime(event.datetime).date()
+    days = (day - timezone.localdate()).days
+    if days < 100:  # noqa: PLR2004  # three digits read worse than a date
+        return _days_label(max(days, 0))
+    return user_date_format(event.datetime, user)
 
 
 @register.filter
@@ -957,6 +970,10 @@ def short_unit(media_type):
 @register.filter
 def long_unit(media_type):
     """Return the long unit for the media type."""
+    # A show's progress counts episodes. TV has no configured unit, because
+    # that would also prefix its calendar chips and history lines.
+    if media_type == MediaTypes.TV.value:
+        media_type = MediaTypes.SEASON.value
     try:
         return config.get_unit(media_type, short=False)
     except (KeyError, TypeError):
@@ -1043,6 +1060,18 @@ def display_title(item, user):
     preference = getattr(user, "title_display_preference", "localized")
     display, _ = _resolve_title_pair(item, preference)
     return display
+
+
+@register.filter
+def own_title(item, user):
+    """Return the title this viewer gave the item, or an empty string."""
+    return custom_metadata.own_display_value(item, user, "title") or ""
+
+
+@register.filter
+def item_cover(item, user):
+    """Return the viewer's own cover for the item, else the shared one."""
+    return custom_metadata.own_display_value(item, user, "image") or getattr(item, "image", "")
 
 
 @register.filter
@@ -1415,16 +1444,14 @@ def get_search_media_types(user):
             if mt not in (MediaTypes.EPISODE.value, MediaTypes.SEASON.value)
         ]
     else:
-        enabled_types = user.get_enabled_media_types()
+        enabled_types = user.get_search_media_types()
 
-    # Filter and format the types for search
     search_types = [
         {
             "display": media_type_readable_plural(media_type),
             "value": media_type,
         }
         for media_type in enabled_types
-        if media_type != MediaTypes.SEASON.value
     ]
     if user and user.is_authenticated:
         # Library-wide search across every enabled type (#1160).
@@ -2593,9 +2620,20 @@ def rails_row_props(context, row):
             "external": not bool(row.get("view_all_internal")),
         }
 
+    source_picker = None
+    if row.get("source_picker"):
+        viewer = getattr(context.get("request"), "user", None)
+        source_picker = {
+            "mediaType": row["source_picker"]["media_type"],
+            "scope": str(viewer.pk) if getattr(viewer, "is_authenticated", False) else "device",
+            "label": str(_("Recommendation source")),
+            "close": str(_("Close")),
+        }
+
     return {
         "id": f"rails-row-{uuid4().hex[:8]}",
         "props": {
+            "sourcePicker": source_picker,
             "rowId": str(row_id),
             "title": title_main,
             "titleDetail": title_detail,
@@ -2623,7 +2661,6 @@ def rails_row_props(context, row):
             "labels": {
                 "scrollLeft": str(_("Scroll left")),
                 "scrollRight": str(_("Scroll right")),
-                "toggleSection": str(_("Toggle section")),
                 "loadingMore": str(_("Loading more")),
             },
         },
@@ -3003,59 +3040,6 @@ def sidebar_react(context, media_type):
     }
 
 
-@register.simple_tag
-def filter_chips_react(options, label):
-    """Return the props the shared React chip row needs for ``options``."""
-    from uuid import uuid4
-
-    return {
-        "id": f"filter-chips-{uuid4().hex[:8]}",
-        "props": {
-            "label": str(label),
-            "items": [
-                {"value": str(option["value"]), "label": str(_(option["label"]))}
-                for option in options
-            ],
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_row_react(context, row, selected_media_type, show_more, discover_debug):
-    """Return the shared React row props for one Discover row."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, row_props, surface_labels
-
-    return {
-        "id": f"discover-row-props-{uuid4().hex[:8]}",
-        "props": {
-            "row": row_props(
-                context.flatten(),
-                row,
-                selected_media_type=selected_media_type,
-                show_more=show_more,
-                discover_debug=discover_debug,
-            ),
-            "labels": {**surface_labels(), **card_labels()},
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_hidden_react(context):
-    """Return the shared React props for the hidden Discover grid."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, hidden_props, surface_labels
-
-    props = hidden_props(context.flatten())
-    return {
-        "id": f"discover-hidden-props-{uuid4().hex[:8]}",
-        "props": {**props, "labels": {**surface_labels(), **card_labels()}},
-    }
-
-
 @register.simple_tag(takes_context=True)
 def discover_preview_react(context, row, selected_media_type):
     """Return the shared React rail props for an RSS row preview."""
@@ -3077,51 +3061,6 @@ def discover_preview_react(context, row, selected_media_type):
             else None,
             "labels": {**surface_labels(), **card_labels()},
         },
-    }
-
-
-@register.simple_tag
-def discover_header_react():
-    """Return the shared React props for the Discover page heading."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-header-{uuid4().hex[:8]}",
-        "props": {
-            "title": str(_("Discover")),
-            "subtitle": str(
-                _("What to try next, based on what you track and what's popular"),
-            ),
-            "labels": surface_labels(),
-        },
-    }
-
-
-@register.simple_tag
-def discover_state_react(kind):
-    """Return the shared React props for a Discover loading or empty state."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-state-{uuid4().hex[:8]}",
-        "props": {"kind": str(kind), "labels": surface_labels()},
-    }
-
-
-@register.simple_tag
-def discover_feedback_react():
-    """Return the shared React props for Discover refresh and action feedback."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-feedback-{uuid4().hex[:8]}",
-        "props": {"labels": surface_labels()},
     }
 
 

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,6 +15,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from app import helpers
 from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes, Sources
+from app.services.manual_access import (
+    may_change_original_show,
+    openable_podcast_show_or_404,
+)
 from app.templatetags import app_tags
 from app.track_modal_views import (
     _DummyPodcastWrapper,
@@ -98,7 +102,7 @@ def podcast_episode_sort_capabilities(user=None):
     capabilities = set(CHILD_CATALOG_SORT_KEYS)
     if user is not None and getattr(user, "is_authenticated", False):
         # Episodes carry no critic rating or popularity of their own.
-        capabilities |= CHILD_VIEWER_SORT_KEYS - {"critic_rating", "popularity", "time_left"}
+        capabilities |= CHILD_VIEWER_SORT_KEYS - {"audience_rating", "critic_rating", "popularity", "time_left"}
     return capabilities
 
 
@@ -472,38 +476,38 @@ def podcast_episode_row(
 
 
 def manual_show_for_user_or_404(request, show_id):
-    """Return a manual podcast show the viewer tracks, or 404.
+    """Return a manual podcast show the viewer added, or 404.
 
-    Provider-backed shows keep their feed-owned catalog, and a manual show is
-    only manageable by someone who has it in their library.
+    Provider-backed shows keep their feed-owned catalog, and a manual show's
+    episodes are managed by the person who added it.
     """
     from app.models import PodcastShow
 
-    return get_object_or_404(
-        PodcastShow,
-        id=show_id,
-        source=Sources.MANUAL.value,
-        trackers__user=request.user,
-    )
+    show = get_object_or_404(PodcastShow, id=show_id, source=Sources.MANUAL.value)
+    if not may_change_original_show(request.user, show):
+        msg = "No PodcastShow matches the given query."
+        raise Http404(msg)
+    return show
 
 
 def manual_episode_for_user_or_404(request, episode_id):
-    """Return a manual episode on a show the viewer tracks, or 404."""
+    """Return a manual episode on a show the viewer added, or 404."""
     from app.models import PodcastEpisode
 
-    return get_object_or_404(
+    episode = get_object_or_404(
         PodcastEpisode.objects.select_related("show"),
         id=episode_id,
         show__source=Sources.MANUAL.value,
-        show__trackers__user=request.user,
     )
+    if not may_change_original_show(request.user, episode.show):
+        msg = "No PodcastEpisode matches the given query."
+        raise Http404(msg)
+    return episode
 
 
 def episode_manager_props(request, show):
     """Return the manual episode manager model for a show, when it applies."""
-    if show.source != Sources.MANUAL.value:
-        return None
-    if not show.trackers.filter(user=request.user).exists():
+    if not may_change_original_show(request.user, show):
         return None
 
     from django.urls import reverse
@@ -742,18 +746,14 @@ def podcast_show_detail(request, show_id):
     listen, so a long show took many seconds. The detail page shows the
     same show a page of episodes at a time.
     """
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     return redirect(podcast_show_url(show))
 
 
 @require_GET
 def podcast_show_track_modal(request, show_id):
     """Return the tracking form modal for a podcast show."""
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     return _render_podcast_show_track_modal(request, show)
 
 
@@ -763,9 +763,9 @@ def podcast_episodes_api(request, show_id):
 
     Returns HTML fragments for infinite scroll if format=html, otherwise JSON.
     """
-    from app.models import Podcast, PodcastShow
+    from app.models import Podcast
 
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     format_type = request.GET.get("format", "json")
 
     try:
@@ -936,10 +936,10 @@ def podcast_episodes_api(request, show_id):
 def podcast_show_save(request):
     """Save a podcast show tracker - mirrors artist_save."""
     from app.forms import PodcastShowTrackerForm
-    from app.models import Podcast, PodcastShow, PodcastShowTracker
+    from app.models import Podcast, PodcastShowTracker
 
     show_id = request.POST.get("show_id")
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.PODCAST.value,
@@ -1006,10 +1006,10 @@ def podcast_show_save(request):
 @require_POST
 def podcast_show_delete(request):
     """Delete a podcast show tracker - mirrors artist_delete."""
-    from app.models import PodcastShow, PodcastShowTracker
+    from app.models import PodcastShowTracker
 
     show_id = request.POST.get("show_id")
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.PODCAST.value,
@@ -1040,9 +1040,7 @@ def podcast_mark_all_played(request, show_id):
     Episodes not yet imported from Pocket Casts are not included — run a Pocket Casts
     import first to fetch the full episode list.
     """
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
 
     # FORK: mark-all-played core shared with the REST API.
     from app import fork_services_podcast
@@ -1081,7 +1079,7 @@ def podcast_mark_all_played(request, show_id):
 @require_POST
 def podcast_save(request):
     """Handle adding a play for a podcast episode - mirrors song_save for music."""
-    from app.models import Podcast, PodcastEpisode, PodcastShow
+    from app.models import Podcast, PodcastEpisode
 
     episode_uuid = request.POST.get("episode_uuid")
     show_id = request.POST.get("show_id")
@@ -1092,7 +1090,7 @@ def podcast_save(request):
         fallback_media_type=MediaTypes.PODCAST.value,
     )
 
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     episode = get_object_or_404(PodcastEpisode, id=episode_id) if episode_id else None
 
     # A blank date means "now" and is resolved in the service. A date that was

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createPlaybackTransport,
   playbackCardFromPayload,
+  playbackFailureIsLasting,
   playbackCardsFromPayload,
   playbackDetailItem,
   subscribePlaybackChanges,
@@ -112,4 +113,8 @@ test('falls back to the legacy read-only endpoint when the server lacks Home car
   ]);
   assert.equal(cards.length, 1);
   assert.equal(cards[0].checkin, false);
+});
+
+test('one or two failed checks do not count as an unreachable server', () => {
+  assert.deepEqual([1, 2, 3, 4].map(playbackFailureIsLasting), [false, false, true, true]);
 });

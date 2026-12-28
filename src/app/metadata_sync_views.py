@@ -737,7 +737,18 @@ def update_item_image(request, item_id):
         messages.error(request, gettext("Enter an image URL to save."))
         return helpers.redirect_back(request)
 
-    if item.image != image_url:
+    if not custom_metadata.may_set_image(item, request.user):
+        messages.error(request, custom_metadata.creator_only_message())
+        return helpers.redirect_back(request)
+
+    try:
+        personal = custom_metadata.save_personal_image(item, request.user, image_url)
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return helpers.redirect_back(request)
+    if personal:
+        messages.success(request, gettext("Image URL updated."))
+    elif item.image != image_url:
         item.image = image_url
         item.save(
             update_fields=[

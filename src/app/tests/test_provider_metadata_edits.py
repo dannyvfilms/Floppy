@@ -60,11 +60,12 @@ class ProviderMetadataEditTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.comic.refresh_from_db()
-        self.assertEqual(self.comic.title, "Fables: Deluxe Edition")
+        # The name is this viewer's own; genres stay shared.
+        self.assertEqual(self.comic.title, "Fabulas")
         self.assertEqual(self.comic.genres, ["Fantasy", "Drama"])
         self.assertEqual(
             self.comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
-            ["genres", "title"],
+            ["genres"],
         )
         self.assertEqual(self.comic.manual_metadata["genres"], ["Fantasy", "Drama"])
 
@@ -74,7 +75,11 @@ class ProviderMetadataEditTests(TestCase):
             "genres": ["Fantasy"],
             "details": {"publisher": "Vertigo"},
         }
-        merged = custom_metadata.build_provider_overlay_metadata(base, self.comic)
+        merged = custom_metadata.build_personal_overlay_metadata(
+            custom_metadata.build_provider_overlay_metadata(base, self.comic),
+            self.comic,
+            self.user,
+        )
         self.assertEqual(merged["title"], "Fables: Deluxe Edition")
         self.assertEqual(merged["genres"], ["Fantasy", "Drama"])
         self.assertEqual(merged["synopsis"], "Spanish publication.")
@@ -89,17 +94,14 @@ class ProviderMetadataEditTests(TestCase):
             base_metadata=dict(base),
             persist_links=False,
         )
-        self.assertEqual(resolved.header_metadata["title"], "Fables: Deluxe Edition")
+        self.assertEqual(resolved.header_metadata["genres"], ["Fantasy", "Drama"])
 
     def test_cleared_synopsis_hides_the_provider_synopsis(self):
         self._post(self.comic, {"metadata-synopsis": ""})
         self.comic.refresh_from_db()
-        self.assertIn(
-            "synopsis",
-            self.comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
-        )
-        merged = custom_metadata.build_provider_overlay_metadata(
-            {"title": "Fabulas", "synopsis": "Spanish publication."}, self.comic
+        self.assertEqual(self.comic.synopsis, "Spanish publication.")
+        merged = custom_metadata.build_personal_overlay_metadata(
+            {"title": "Fabulas", "synopsis": "Spanish publication."}, self.comic, self.user
         )
         self.assertEqual(merged["synopsis"], "")
 
@@ -199,7 +201,8 @@ class ProviderMetadataEditTests(TestCase):
         item.save()
 
         item.refresh_from_db()
-        self.assertEqual((item.title, item.genres), ("Fables", ["Drama"]))
+        self.assertEqual((item.title, item.genres), ("Provider title", ["Drama"]))
+        self.assertEqual(item.get_display_title(self.user), "Fables")
 
     def test_a_cleared_page_count_stays_empty(self):
         book = Item.objects.create(
@@ -230,8 +233,10 @@ class ProviderMetadataEditTests(TestCase):
         item.synopsis = "Rewritten by a refresh."
         item.save(update_fields=["synopsis"])
 
-        item.refresh_from_db()
-        self.assertEqual(item.synopsis, "Spanish publication.")
+        merged = custom_metadata.build_personal_overlay_metadata(
+            {"synopsis": item.synopsis}, item, self.user
+        )
+        self.assertEqual(merged["synopsis"], "Spanish publication.")
 
     def test_unlocking_hands_the_field_back_to_the_provider(self):
         self._post(self.comic, {"metadata-title": "Fables"})
@@ -285,8 +290,8 @@ class ProviderMetadataEditTests(TestCase):
 
         item = Item.objects.get(pk=self.comic.pk)
         self.assertEqual(item.get_display_title(self.user), "Fables")
-        overlay = custom_metadata.build_provider_overlay_metadata(
-            {"title": "Fabulas", "localized_title": "Fables (es)"}, item
+        overlay = custom_metadata.build_personal_overlay_metadata(
+            {"title": "Fabulas", "localized_title": "Fables (es)"}, item, self.user
         )
         self.assertEqual(overlay["localized_title"], "Fables")
 

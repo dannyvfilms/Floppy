@@ -225,7 +225,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             expect(overlay).not_to_be_visible()
             card.evaluate("element => { element.style.width = '96px'; }")
 
-            card.locator(".media-card-poster").click()
+            card.locator(".media-card-art-link").click()
             expect(overlay).to_be_visible()
             self.assertIn(
                 "media-card-revealed",
@@ -255,7 +255,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 card.get_attribute("class") or "",
             )
 
-            card.locator(".media-card-poster").click()
+            card.locator(".media-card-art-link").click()
+            before = touch_page.url
             with touch_page.expect_request(
                 lambda request: "lists_modal" in request.url,
             ):
@@ -263,6 +264,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             # The popup lives in the page's one modal host, not inside the card.
             lists_modal = touch_page.locator('[role="dialog"]:visible').last
             expect(lists_modal).to_be_visible()
+            expect(touch_page).to_have_url(before)
         finally:
             touch_context.close()
 
@@ -296,13 +298,54 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             page.wait_for_load_state("networkidle")
             card = page.locator(".media-card").first
             expect(card).to_be_visible()
-            card.locator("img.media-card-poster").first.tap()
+            card.locator(".media-card-art-link").tap()
             expect(page.get_by_role("button", name="Add to tracker")).to_be_visible()
             expect(page.get_by_role("button", name="Add to custom lists")).to_be_visible()
-            expect(page.get_by_role("link", name="View your activity history")).to_be_visible()
-            expect(page.get_by_role("link", name="View your activity history")).to_be_visible()
+            history = page.get_by_role("link", name="View your activity history")
+            expect(history).to_be_visible()
+            # The link keeps the same 36 px target as the button actions; a near
+            # miss around a smaller one would open the details instead.
+            for action in (history, page.get_by_role("button", name="Add to tracker")):
+                # offsetWidth ignores the hover scale.
+                self.assertEqual(
+                    action.evaluate("el => [el.offsetWidth, el.offsetHeight]"),
+                    [36, 36],
+                )
         finally:
             touch_context.close()
+
+    def test_bulk_grid_checkbox_replaces_card_navigation(self):
+        item = Item.objects.create(
+            media_id="bulk-grid-test",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Bulk Grid Test",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.PLANNING.value)
+        url = f"{self.live_server_url}/medialist/movie?layout=grid"
+        self.page.goto(url)
+        self.page.get_by_role("button", name="View settings").click()
+        self.page.get_by_text("Select Items", exact=True).click()
+
+        card = self.page.locator(".media-card").filter(has_text=item.title)
+        checkbox = card.get_by_role("checkbox", name=item.title)
+        expect(card.get_by_role("link")).to_have_count(0)
+        status = card.locator(".media-status-chip")
+        expect(status).to_be_visible()
+        # The checkbox occupies the first 30 pixels of the artwork.
+        self.assertGreaterEqual(
+            status.evaluate(
+                "element => element.getBoundingClientRect().top - "
+                "element.closest('.media-card-visual').getBoundingClientRect().top"
+            ),
+            30,
+        )
+        expect(checkbox).not_to_be_checked()
+        checkbox.press("Space")
+        expect(checkbox).to_be_checked()
+        expect(self.page).to_have_url(url)
+        checkbox.click()
+        expect(checkbox).not_to_be_checked()
 
     @patch("app.providers.services.get_media_metadata")
     def test_glass_and_custom_grid_modals_fill_viewport(self, mock_get_metadata):
@@ -1528,9 +1571,16 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("radio")).to_have_count(0)
         self.expect_when(modal, "Just finished")
 
-        # From a text field, Escape closes the form once, as it always has.
+        # The form has edits, so Escape from a text field asks before closing it.
         modal.get_by_role("textbox", name="Notes").click()
         self.page.keyboard.press("Escape")
+        expect(self.page.get_by_text("Discard changes?")).to_be_visible()
+        self.page.get_by_role("button", name="Keep Editing").click()
+        self.expect_when(modal, "Just finished")
+
+        modal.get_by_role("textbox", name="Notes").click()
+        self.page.keyboard.press("Escape")
+        self.page.get_by_role("button", name="Discard Changes").click()
         expect(self.page.get_by_role("dialog")).to_have_count(0)
 
     @patch("app.models.Item.fetch_releases")

@@ -25,10 +25,12 @@ from app.library_query.spec import STATUS_MATCH_ANY
 from app.media_list_filters import parse_media_list_filters
 from app.media_list_views import MEDIA_LIST_NO_STATUS, MEDIA_LIST_NO_STATUS_LABEL
 from app.models import Item, MediaTypes
+from app.models.item import critic_rating_media_types
 from app.providers import (
     services,  # noqa: F401 — kept so legacy test patches on lists.views.services still work
 )
 from app.release_years import prefill_display_release_years
+from app.services.music import repair_album_list
 from app.table_browser import build_table_browser_props, table_json_url
 from integrations import exports
 from lists import smart_rules
@@ -137,6 +139,9 @@ def list_detail(request, list_reference):
                 season_number__isnull=True,
             ),
         )
+        # An album listed under an older id is folded into its current entry
+        # before the items are counted and paged.
+        repair_album_list(request.user, custom_list)
 
     # Anyone who can open the list without editing sees the owner's view of it.
     can_edit = custom_list.user_can_edit(request.user)
@@ -333,8 +338,16 @@ def list_detail(request, list_reference):
         (
             choice
             for choice in ListDetailSortChoices.choices
-            if choice[0] != ListDetailSortChoices.PLATFORM
-            or current_media_type == MediaTypes.GAME.value
+            if (
+                choice[0] != ListDetailSortChoices.PLATFORM
+                or current_media_type == MediaTypes.GAME.value
+            )
+            # Not every media type has a critic source.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or any(entry["value"] in critic_rating_media_types()
+                       for entry in media_type_breakdown)
+            )
         ),
         key=lambda x: x[1],
     )
@@ -383,6 +396,8 @@ def list_detail(request, list_reference):
                 list_url=reverse("bulk_list_add"),
                 collection_url=reverse("bulk_collection_quick_add"),
                 tag_url=reverse("tag_bulk_toggle"),
+                remove_url=reverse("bulk_list_remove"),
+                list_id=custom_list.id,
             )
             if can_edit
             else {}

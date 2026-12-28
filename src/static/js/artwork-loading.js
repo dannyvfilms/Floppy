@@ -17,6 +17,16 @@
     } catch (error) { /* storage disabled */ }
   });
 
+  // A page fades in once. It is done when the fade ends, or at once when it
+  // opens with warm artwork; later swaps must not start the fade again.
+  const pageSelector = "main > .container";
+  function markEntered(page) {
+    page?.setAttribute("data-entered", "");
+  }
+  document.addEventListener("animationend", function(event) {
+    if (event.animationName === "theme-reveal" && event.target.matches?.(pageSelector)) markEntered(event.target);
+  });
+
   function promoteArtwork(image, baseUrl, eager = false) {
     let src;
     try {
@@ -28,7 +38,10 @@
     if (!warm && !eager) return false;
     image.loading = "eager";
     image.decoding = "sync";
-    if (warm) image.dataset.artworkReady = "true";
+    if (warm) {
+      image.dataset.artworkReady = "true";
+      markEntered(image.closest?.(pageSelector));
+    }
     return true;
   }
 

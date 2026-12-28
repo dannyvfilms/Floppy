@@ -54,6 +54,7 @@ from app.models import (
     MoviePlay,
     Sources,
 )
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.identity_watches import episode_watch_summary
@@ -134,6 +135,7 @@ from .helpers import (
     filter_item_bucket,
     get_item_lists,
     get_media_type_availability,
+    image_change_error,
     paginate_data,
     paginate_list_items,
     parse_limit_offset,
@@ -1296,7 +1298,18 @@ class MediaTypeListView(drf_views.APIView):
 
         source = body.get("source", Sources.MANUAL.value)
 
-        if source == Sources.MANUAL.value:
+        # A manual id names a title that exists: add to it like any catalogued
+        # one. Without an id, with a title of its own, or for a new child of a
+        # parent, create the item.
+        adds_to_existing = (
+            body.get("media_id")
+            and not body.get("title")
+            and media_type != MediaTypes.EPISODE.value
+            and not body.get("parent_tv")
+            and not body.get("parent_season")
+        )
+        if source == Sources.MANUAL.value and not adds_to_existing:
+            body["source"] = source
             form = ManualItemForm(body, user=request.user)
             if not form.is_valid():
                 return Response(
@@ -1343,7 +1356,7 @@ class MediaTypeListView(drf_views.APIView):
                 )
 
             media_form.save()
-            apply_image_url(item, media_form.cleaned_data.get("image_url"))
+            apply_image_url(request.user, item, media_form.cleaned_data.get("image_url"))
             BasicMedia.objects.annotate_episode_progress(
                 [media_form.instance],
                 media_type,
@@ -1389,7 +1402,9 @@ class MediaTypeListView(drf_views.APIView):
 def _in_library_bucket(item, library_media_type):
     """Whether ``item`` is in the bucket ``filter_media`` would scope to."""
     if library_media_type:
-        return item.library_media_type == library_media_type
+        return item.library_media_type == stored_bucket(
+            item.media_type, library_media_type
+        )
     return item.library_media_type != MediaTypes.ANIME.value
 
 
@@ -1686,6 +1701,9 @@ class MediaDetailView(drf_views.APIView):
             media_metadata = custom_metadata.build_provider_overlay_metadata(
                 media_metadata, top_level_item
             )
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, top_level_item, user
+        )
 
         data = {
             "media_metadata": media_metadata,
@@ -1803,6 +1821,9 @@ class MediaDetailView(drf_views.APIView):
             # image-only update: nothing to validate on the media row itself
             validated_body = {}
 
+        if error := image_change_error(request.user, media.item, image_url):
+            return Response({"detail": error}, status=HTTP.BAD_REQUEST)
+
         for field, value in validated_body.items():
             if hasattr(media, field):
                 setattr(media, field, value)
@@ -1819,7 +1840,7 @@ class MediaDetailView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        apply_image_url(media.item, image_url)
+        apply_image_url(request.user, media.item, image_url)
         media.refresh_from_db()
         BasicMedia.objects.annotate_episode_progress(user_medias, media_type)
 
@@ -2634,7 +2655,9 @@ class MediaSeasonsView(drf_views.APIView):
         season_bucket = request.query_params.get("library_media_type")
         if season_bucket:
             season_items_qs = season_items_qs.filter(
-                library_media_type=season_bucket,
+                library_media_type=stored_bucket(
+                    MediaTypes.SEASON.value, season_bucket
+                ),
             )
         else:
             season_items_qs = season_items_qs.exclude(

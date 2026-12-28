@@ -358,6 +358,7 @@ REST_FRAMEWORK = {
         # forgotten. Views that must stay public set ``permission_classes = []``.
         "api.authentication.HasScope",
         "api.authentication.CanWriteBoundList",
+        "api.authentication.CanOpenManualTitle",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "api.authentication.BearerAuthentication",
@@ -501,6 +502,9 @@ MIDDLEWARE = [
     "app.middleware.DemoAccountGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    # After sign-in is settled, so a signed-out visitor is asked to sign in
+    # instead of being told a title does not exist.
+    "app.middleware.ManualTitleAccessMiddleware",
     # Answer htmx requests with HX-Redirect instead of a followable 302 to the
     # login page, which htmx would otherwise swap into a fragment slot (#386)
     "app.middleware.HtmxAuthRedirectMiddleware",
@@ -1804,6 +1808,7 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "app.tasks_local_archive",
+        "app.tasks_import_undo",
         "integrations.tasks._change_log",
         "integrations.tasks._jellyfin_collection",
         "integrations.tasks._jellyfin_pull",
@@ -2450,6 +2455,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Backfill OpenCritic scores",
         # Only spends quota in the hour before the daily reset; other runs no-op.
         "schedule": crontab(minute="*/20"),
+    },
+    "backfill_rottentomatoes_scores": {
+        "task": "Backfill Rotten Tomatoes scores",
+        # One rate-limited batch; does nothing when ROTTEN_TOMATOES is off.
+        "schedule": crontab(minute="7,22,37,52"),
     },
 }
 

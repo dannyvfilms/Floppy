@@ -7,7 +7,7 @@ for one list, for all lists, or clearing an override back to the global.
 import json
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from app.models import Item, MediaTypes, Sources
@@ -205,3 +205,133 @@ class ListSortPreferenceTests(TestCase):
         self.assertIsNone(editing.context["sort_default_state"])
         smart_list.refresh_from_db()
         self.assertEqual(smart_list.smart_filters["sort"], "title")
+
+
+class ListRatingSortTests(TestCase):
+    """Lists sort by audience or critic score, unrated titles last (#2671)."""
+
+    def setUp(self):
+        """Create a list with a low, a high and an unrated title."""
+        self.user = get_user_model().objects.create_user(
+            username="critic", password="12345"
+        )
+        self.list = CustomList.objects.create(name="Rated", owner=self.user)
+        for title, media_id, rating in (
+            ("Low", "1", 5.0),
+            ("Unrated", "2", None),
+            ("High", "3", 9.0),
+        ):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+                title=title,
+                provider_rating=rating,
+            )
+            CustomListItem.objects.create(custom_list=self.list, item=item)
+        self.client.force_login(self.user)
+
+    def page_titles(self, query):
+        url = reverse("list_detail", args=[self.list.public_reference])
+        response = self.client.get(url + query)
+        return response, [item.title for item in response.context["items"]]
+
+    def test_list_page_offers_and_applies_audience_rating(self):
+        """The menu lists Audience Rating and it orders highest first."""
+        response, titles = self.page_titles("?sort=audience_rating")
+        self.assertIn(
+            "audience_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+        self.assertEqual(response.context["current_direction"], "desc")
+        self.assertEqual(titles, ["High", "Low", "Unrated"])
+
+        _, titles = self.page_titles("?sort=audience_rating&direction=asc")
+        self.assertEqual(titles, ["Low", "High", "Unrated"])
+
+    def test_audience_rating_can_be_saved_as_the_default(self):
+        """The saved default passes the database constraint and applies."""
+        response = self.client.post(
+            reverse("list_sort_default", args=[self.list.id]),
+            data=json.dumps(
+                {"scope": "list", "sort": "audience_rating", "direction": "desc"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        response, titles = self.page_titles("")
+        self.assertEqual(response.context["current_sort"], "audience_rating")
+        self.assertEqual(titles, ["High", "Low", "Unrated"])
+
+    def test_api_list_items_sort_by_audience_rating(self):
+        """The phone app's sort keeps unrated titles last both ways."""
+        token = self.user.token
+        for direction, expected in (
+            ("desc", ["High", "Low", "Unrated"]),
+            ("asc", ["Low", "High", "Unrated"]),
+        ):
+            response = self.client.get(
+                f"/api/v1/lists/{self.list.id}/?sort=audience_rating_{direction}",
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(
+                [row["item"]["title"] for row in response.json()["items"]["results"]],
+                expected,
+            )
+
+    def test_games_keep_critic_and_audience_scores_apart(self):
+        """A game's critic and audience sorts use different numbers."""
+        CustomListItem.objects.filter(custom_list=self.list).delete()
+        for title, media_id, critic, users in (
+            ("Loved by critics", "11", 9.0, 5.0),
+            ("Loved by players", "12", 6.0, 8.0),
+        ):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                title=title,
+                provider_rating=critic,
+                igdb_user_rating=users,
+            )
+            CustomListItem.objects.create(custom_list=self.list, item=item)
+
+        response, titles = self.page_titles("?sort=critic_rating")
+        self.assertIn(
+            "critic_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+        self.assertEqual(titles, ["Loved by critics", "Loved by players"])
+        _, titles = self.page_titles("?sort=audience_rating")
+        self.assertEqual(titles, ["Loved by players", "Loved by critics"])
+
+    def test_shows_sort_by_their_tomatometer(self):
+        """A show's critic order comes from the stored Tomatometer."""
+        Item.objects.filter(title="Low").update(rt_tomatometer=95)
+        Item.objects.filter(title="High").update(rt_tomatometer=40)
+
+        response, titles = self.page_titles("?sort=critic_rating")
+
+        self.assertIn(
+            "critic_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+        self.assertEqual(titles, ["Low", "High", "Unrated"])
+
+    @override_settings(ROTTEN_TOMATOES=False)
+    def test_critic_rating_is_not_offered_without_a_critic_source(self):
+        """With Rotten Tomatoes off, shows have no critic score to sort by."""
+        response, _ = self.page_titles("")
+        self.assertNotIn(
+            "critic_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+
+    def test_visual_novel_scores_are_audience_scores(self):
+        """VNDB publishes a player average, so it is never a critic score."""
+        item = Item.objects.create(
+            media_id="v1",
+            source=Sources.VNDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Novel",
+            provider_rating=7.5,
+        )
+        self.assertEqual(item.audience_rating, 7.5)
+        self.assertIsNone(item.critic_rating)

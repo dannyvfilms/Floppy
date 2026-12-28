@@ -904,7 +904,7 @@ class JellyfinPlaybackReportingImporter:
                     and not target
                     and (
                         actual.episode_order_id
-                        or actual.provider_episode_id != official
+                        or actual.provider_episode_id not in ("", official)
                     )
                 ):
                     self._skip(
@@ -954,7 +954,9 @@ class JellyfinPlaybackReportingImporter:
                             and normalized_type == "episode"
                             and (
                                 actual.episode_order_id
-                                or actual.provider_episode_id != official
+                                # Blank means saved before episodes carried an
+                                # ID; the listing check below still applies.
+                                or actual.provider_episode_id not in ("", official)
                                 or listed_episode_id(source, media_id, *episode_numbers)
                                 != official
                             )
@@ -962,6 +964,12 @@ class JellyfinPlaybackReportingImporter:
                     ):
                         transaction.set_rollback(True)
                         self.counts[normalized_type] = prior_count
+                        # The "created successfully" line above is now undone.
+                        logger.warning(
+                            "Jellyfin play of item %s was not saved: "
+                            "playback target changed during resolution",
+                            actual.pk,
+                        )
                         self._skip(
                             f"Line {row.line_number}: playback target changed during resolution."
                         )

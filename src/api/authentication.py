@@ -7,7 +7,7 @@ from django.db import OperationalError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, NotFound
 from rest_framework.permissions import BasePermission
 
 from api.scopes import ANY_SCOPE, NEVER, SESSION_ONLY, resolve_required_scope
@@ -224,3 +224,19 @@ class CanWriteBoundList(BasePermission):
         from lists.models import CustomList
 
         return not CustomList.objects.filter(pk=list_id, is_smart=True).exists()
+
+
+class CanOpenManualTitle(BasePermission):
+    """Answer 404 when a URL addresses someone else's manual title.
+
+    Installed globally for the same reason as ``CanWriteBoundList``. It raises
+    instead of returning ``False`` because a 403 would confirm the title exists.
+    """
+
+    def has_permission(self, request, view):
+        """Return True unless the URL names a manual title the viewer may not open."""
+        from app.services.manual_access import address_is_hidden
+
+        if address_is_hidden(request.user, getattr(view, "kwargs", None) or {}):
+            raise NotFound({"detail": "Media not found.", "code": "MEDIA_NOT_FOUND"})
+        return True

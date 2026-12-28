@@ -2,6 +2,7 @@ import datetime
 import gzip
 import json
 import logging
+import uuid
 from collections import defaultdict
 from contextlib import suppress
 from csv import DictReader
@@ -42,8 +43,10 @@ from app.models import (
     Status,
     Tag,
 )
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, can_view_identity
+from app.services.manual_access import can_open_manual_title, title_items
 from app.signals import importer_replacing_rows
 from app.templatetags import app_tags
 from integrations import import_progress, playback_portable
@@ -213,8 +216,11 @@ def _is_resolvable_media_id(row, media_type):
     return True
 
 
+_PRIVATE_VIDEO_TYPES = {"movie", "tv", "season", "episode", "anime"}
+
+
 def _private_video(row, media_type):
-    return media_type in {"movie", "tv", "season", "episode", "anime"} and row.get("source") not in PUBLIC_DETAIL_SOURCES
+    return media_type in _PRIVATE_VIDEO_TYPES and row.get("source") not in PUBLIC_DETAIL_SOURCES
 
 
 def _has_typed_address(row):
@@ -309,6 +315,8 @@ class YamtrackImporter:
         # Items resolved for a whole chunk of rows at once (see _preload_items).
         self._item_cache = {}
         self._identity_cache = None
+        # The id each manual row is stored under (see _keep_manual_titles_apart).
+        self._manual_ids = {}
         self._blocked_media_overwrites = set()
         self._blocked_list_overwrites = set()
         self._private_list_items = defaultdict(set)
@@ -430,7 +438,9 @@ class YamtrackImporter:
         )
         text_file = TextIOWrapper(stream, encoding="utf-8", newline="")
         try:
-            yield from DictReader(text_file)
+            for row in DictReader(text_file):
+                self._keep_manual_titles_apart(row)
+                yield row
         except (UnicodeDecodeError, EOFError, OSError) as error:
             msg = "Invalid file format. Please upload a CSV or gzip-compressed CSV file."
             raise MediaImportError(msg) from error
@@ -441,6 +451,32 @@ class YamtrackImporter:
             if compressed:
                 with suppress(OSError):
                     stream.close()
+
+    def _keep_manual_titles_apart(self, row):
+        """Give a row its own title when its manual id is another person's.
+
+        Manual titles are stored once for the whole server, so linking the row
+        would open theirs to whoever imports its id. The replacement id is
+        derived from the user and the id, so importing again finds the same
+        copy. Video rows are decided by ``_can_restore_private_item``.
+        """
+        media_id = (row.get("media_id") or "").strip()
+        if self._normalize_source(row) != Sources.MANUAL.value or not media_id:
+            return
+        media_type = (row.get("media_type") or "").strip().lower()
+        if media_type in _PRIVATE_VIDEO_TYPES:
+            return
+        key = (media_type, media_id)
+        if key not in self._manual_ids:
+            taken = title_items(media_type, media_id).exists() and not can_open_manual_title(
+                self.user, media_type, media_id,
+            )
+            self._manual_ids[key] = (
+                str(uuid.uuid5(uuid.NAMESPACE_OID, f"floppy:{self.user.pk}:{media_id}"))
+                if taken
+                else row["media_id"]
+            )
+        row["media_id"] = self._manual_ids[key]
 
     def _process_phase(self, phase):
         """Process one dependency-safe row phase from the staged CSV."""
@@ -1358,7 +1394,7 @@ class YamtrackImporter:
                         ),
                         source=row["source"],
                         media_type=media_type,
-                        library_media_type=library_type or media_type,
+                        library_media_type=stored_bucket(media_type, library_type),
                         season_number=season,
                         episode_number=episode,
                     )
@@ -1378,7 +1414,7 @@ class YamtrackImporter:
                     source=row["source"],
                     media_id=row["media_id"],
                     media_type=media_type,
-                    library_media_type=library_type or media_type,
+                    library_media_type=stored_bucket(media_type, library_type),
                     season_number=season,
                     episode_number=episode,
                     episode_order__isnull=True,

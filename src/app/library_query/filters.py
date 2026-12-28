@@ -26,7 +26,18 @@ from functools import reduce
 from operator import and_, or_
 from typing import TYPE_CHECKING
 
-from django.db.models import CharField, Exists, F, OuterRef, Q, Subquery, Value
+from django.db import connection
+from django.db.models import (
+    BooleanField,
+    CharField,
+    Exists,
+    Expression,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+)
 from django.db.models.functions import Coalesce, Concat
 from django.db.models.lookups import (
     GreaterThanOrEqual,
@@ -41,7 +52,7 @@ from app.models.choices import MediaTypes, Status
 from app.models.discovery import CollectionEntry
 from app.models.item import Item
 from app.models.manager import (
-    item_ids_with_json_array_value_ci,
+    JsonArrayHasCI,
     release_year_q,
     title_filter_q,
 )
@@ -453,6 +464,35 @@ def collected_q(ctx: TypeContext) -> Q:
     ) | Q(pk__in=shows_with_collected_episodes(ctx.user))
 
 
+class _RowIn(Expression):
+    """``(column, ...) IN (subquery)``: several columns matched as one key."""
+
+    output_field = BooleanField()
+
+    def __init__(self, columns: tuple[str, ...], rows):
+        """Match ``columns`` of the outer row against the rows of a queryset."""
+        super().__init__()
+        self.columns = [F(column) for column in columns]
+        self.rows = Subquery(rows)
+
+    def get_source_expressions(self):
+        """Return the matched columns and the subquery."""
+        return [*self.columns, self.rows]
+
+    def set_source_expressions(self, expressions):
+        """Take back the resolved expressions."""
+        *self.columns, self.rows = expressions
+
+    def as_sql(self, compiler, db):
+        """Compile the row comparison."""
+        columns = [compiler.compile(column) for column in self.columns]
+        rows, row_params = compiler.compile(self.rows)
+        return (
+            f"({', '.join(sql for sql, _ in columns)}) IN {rows}",
+            [*(p for _, params in columns for p in params), *row_params],
+        )
+
+
 def shows_with_collected_episodes(user):
     """Return ids of show and season items with an episode the user collected.
 
@@ -471,14 +511,30 @@ def shows_with_collected_episodes(user):
     # One non-correlated pair set: SQLite evaluates it once. A correlated
     # Exists here re-walks the collected episodes per candidate (143 s on a
     # 100k-episode collection, 0.1 s as a set).
-    pair = Concat("media_id", Value("\x1f"), "source", output_field=CharField())
-    return (
-        Item.objects.filter(
-            media_type__in=SHOW_COLLECTION_MEDIA_TYPES,
-            media_id__in=collected_episodes.values("item__media_id"),
+    shows = Item.objects.filter(
+        media_type__in=SHOW_COLLECTION_MEDIA_TYPES,
+        media_id__in=collected_episodes.values("item__media_id"),
+    )
+    if connection.vendor == "postgresql":
+        # Two real columns. PostgreSQL has no statistics for a glued string,
+        # guesses a few rows and compares every pair with every pair (seconds
+        # on a few thousand collected shows). SQLite keeps the glued form: it
+        # builds one lookup set from it, about twice as fast as a row match.
+        matched = shows.filter(
+            _RowIn(
+                ("media_id", "source"),
+                collected_episodes.values_list("item__media_id", "item__source"),
+            ),
         )
-        .annotate(_show_pair=pair)
-        .filter(
+    else:
+        matched = shows.annotate(
+            _show_pair=Concat(
+                "media_id",
+                Value("\x1f"),
+                "source",
+                output_field=CharField(),
+            ),
+        ).filter(
             _show_pair__in=collected_episodes.annotate(
                 _pair=Concat(
                     "item__media_id",
@@ -488,8 +544,7 @@ def shows_with_collected_episodes(user):
                 ),
             ).values("_pair"),
         )
-        .values("pk")
-    )
+    return matched.values("pk")
 
 
 def _collection_sql(values: FilterValues, ctx: TypeContext):
@@ -502,7 +557,7 @@ def _collection_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _json_array_q(field_name: str, value: str) -> Q:
-    return Q(pk__in=item_ids_with_json_array_value_ci(field_name, _norm(value)))
+    return Q(JsonArrayHasCI(field_name, _norm(value)))
 
 
 def _year_sql(values: FilterValues, ctx: TypeContext):
@@ -514,7 +569,27 @@ def _year_sql(values: FilterValues, ctx: TypeContext):
     return None
 
 
+def _has_upcoming_date_q(ctx: TypeContext) -> Q:
+    """Match titles with a known date from now on; a show's dates sit on its seasons."""
+    from events.models import upcoming_events
+
+    if ctx.media_type != MediaTypes.TV.value:
+        return Q(Exists(upcoming_events().filter(item_id=OuterRef("pk"))))
+    return Q(
+        Exists(
+            upcoming_events().filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__season_number__gt=0,
+                item__media_id=OuterRef("media_id"),
+                item__source=OuterRef("source"),
+            ),
+        ),
+    )
+
+
 def _release_sql(values: FilterValues, ctx: TypeContext):
+    if values.release == "upcoming":
+        return _has_upcoming_date_q(ctx)
     released = Q(release_datetime__isnull=False, release_datetime__date__lte=ctx.today)
     if values.release == "released":
         return released
@@ -715,7 +790,7 @@ FILTERS: tuple[FilterDef, ...] = (
         sql=lambda v, ctx: _json_array_q("implied_genres", v.implied_genre),
     ),
     FilterDef("year", _text("year"), sql=_year_sql),
-    FilterDef("release", lambda v: v.release in ("released", "not_released"), sql=_release_sql),
+    FilterDef("release", lambda v: v.release in ("released", "not_released", "upcoming"), sql=_release_sql),
     FilterDef(
         "release_date",
         lambda v: bool(_date(v.release_date_from) or _date(v.release_date_to)),

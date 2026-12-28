@@ -40,6 +40,7 @@ from app.providers import services
 from app.redis_diagnosis import queue_failure_message
 from app.services import metadata_resolution
 from app.services import music as music_services
+from app.services.manual_access import openable_item, openable_item_or_404
 from app.templatetags.app_tags import media_type_readable_plural
 from integrations.upload_staging import (
     enqueue_staged_task,
@@ -456,6 +457,11 @@ def lists_modal(
         show = resolve_show_for_media_id(media_id, source=source)
         if show is not None:
             media_id = show.podcast_uuid
+    if (
+        tracking_media_type == MediaTypes.MUSIC.value
+        and source == Sources.MUSICBRAINZ.value
+    ):
+        media_id = music_services.fold_album_media_id(request.user, media_id)
     lookup = {
         "media_id": media_id,
         "source": source,
@@ -661,7 +667,7 @@ def list_item_toggle(request):
     custom_list_id = request.POST["custom_list_id"]
     as_json = request.POST.get("format") == "json"
 
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=item.media_type,
@@ -741,11 +747,77 @@ def list_item_toggle(request):
 
 @login_required
 @require_POST
+def bulk_list_remove(request):
+    """Take several items off one editable manual list."""
+    from app.bulk_actions import posted_item_ids
+
+    item_ids = posted_item_ids(request)
+    if not item_ids:
+        return JsonResponse(
+            {"success": False, "error": "At least one item is required."},
+            status=400,
+        )
+
+    custom_list = get_object_or_404(
+        CustomList,
+        id=request.POST.get("custom_list_id"),
+    )
+    if not custom_list.user_can_view(request.user):
+        msg = "List not found"
+        raise Http404(msg)
+    if not custom_list.user_can_edit(request.user):
+        return JsonResponse(
+            {"success": False, "error": "This list is read-only."},
+            status=403,
+        )
+    if custom_list.is_smart:
+        return JsonResponse(
+            {"success": False, "error": "Smart lists cannot be edited directly."},
+            status=403,
+        )
+
+    removed = 0
+    with transaction.atomic():
+        CustomListItem.objects.lock_custom_lists([custom_list.id])
+        member_ids = set()
+        for item in Item.objects.filter(
+            pk__in=item_ids,
+            customlistitem__custom_list=custom_list,
+        ):
+            # One card can stand for linked provider copies of a title.
+            member_ids.update(list_membership_item_ids(item, request.user))
+        memberships = CustomListItem.objects.filter(
+            custom_list=custom_list,
+            item_id__in=member_ids,
+        ).select_related("item").order_by("-list_item_id")
+        for membership in list(memberships):
+            membership.delete()
+            ListActivity.objects.create(
+                custom_list=custom_list,
+                user=request.user,
+                activity_type=ListActivityType.ITEM_REMOVED,
+                item=membership.item,
+            )
+            removed += 1
+
+    return JsonResponse(
+        {
+            "success": True,
+            "removed": removed,
+            "message": (
+                f"Removed {removed} item{'' if removed == 1 else 's'} "
+                f"from {custom_list.name}."
+            ),
+        },
+    )
+
+
+@require_POST
 def bulk_list_add(request):
     """Add several items to one editable manual list."""
     from app.bulk_actions import posted_item_ids
 
-    item_ids = posted_item_ids(request.POST)
+    item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
             {"success": False, "error": "At least one item is required."},
@@ -829,9 +901,8 @@ def fetch_release_year(request):
     if not item_id:
         return JsonResponse({"error": "item_id required"}, status=400)
 
-    try:
-        item = Item.objects.get(id=item_id)
-    except Item.DoesNotExist:
+    item = openable_item(request.user, item_id)
+    if item is None:
         return JsonResponse({"error": "Item not found"}, status=404)
 
     if item.release_datetime:

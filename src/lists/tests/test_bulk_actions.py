@@ -111,6 +111,65 @@ class BulkListAddViewTests(TestCase):
         )
 
 
+class BulkListRemoveViewTests(TestCase):
+    """Test taking several items off an editable manual list."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner = user_model.objects.create_user(
+            username="bulk-remove-owner",
+            password="test-password",
+        )
+        self.outsider = user_model.objects.create_user(
+            username="bulk-remove-outsider",
+            password="test-password",
+        )
+        self.custom_list = CustomList.objects.create(name="Keep", owner=self.owner)
+        self.items = [
+            Item.objects.create(
+                media_id=f"bulk-remove-{index}",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.MOVIE.value,
+                title=f"Movie {index}",
+            )
+            for index in range(3)
+        ]
+        for item in self.items:
+            CustomListItem.objects.create(custom_list=self.custom_list, item=item)
+
+    def _post(self, user, item_ids, custom_list=None):
+        self.client.force_login(user)
+        return self.client.post(
+            reverse("bulk_list_remove"),
+            {
+                "item_ids": ",".join(str(item_id) for item_id in item_ids),
+                "custom_list_id": str((custom_list or self.custom_list).id),
+            },
+        )
+
+    def test_removes_only_the_selected_items_and_records_activity(self):
+        response = self._post(self.owner, [self.items[0].id, self.items[1].id])
+
+        self.assertEqual(response.json()["removed"], 2)
+        self.assertEqual(list(self.custom_list.items.all()), [self.items[2]])
+        self.assertEqual(Item.objects.filter(pk__in=[i.pk for i in self.items]).count(), 3)
+        self.assertEqual(
+            ListActivity.objects.filter(
+                activity_type=ListActivityType.ITEM_REMOVED,
+            ).count(),
+            2,
+        )
+
+    def test_refuses_outsiders_and_smart_lists(self):
+        self.assertEqual(self._post(self.outsider, [self.items[0].id]).status_code, 404)
+        smart = CustomList.objects.create(name="Smart", owner=self.owner, is_smart=True)
+        self.assertEqual(
+            self._post(self.owner, [self.items[0].id], smart).status_code,
+            403,
+        )
+        self.assertEqual(self.custom_list.items.count(), 3)
+
+
 class ListPageBulkActionDataTests(TestCase):
     """The list pages must hand the bulk-action controller a JSON object.
 
@@ -125,7 +184,7 @@ class ListPageBulkActionDataTests(TestCase):
         )
         self.client.force_login(self.owner)
 
-    def _assert_bulk_data(self, custom_list):
+    def _assert_bulk_data(self, custom_list, *, remove_url=""):
         response = self.client.get(
             reverse("list_detail", args=[custom_list.public_reference]),
         )
@@ -138,6 +197,8 @@ class ListPageBulkActionDataTests(TestCase):
         self.assertEqual(data["tagUrl"], reverse("tag_bulk_toggle"))
         # Bulk delete is a library action; list pages do not offer it.
         self.assertEqual(data["deleteUrl"], "")
+        # Smart lists follow their rules, so only manual lists offer removal.
+        self.assertEqual(data["removeUrl"], remove_url)
         self.assertTrue(data["csrfToken"])
         self.assertTrue(data["statuses"])
         self.assertEqual([entry["label"] for entry in data["lists"]], ["Target List"])
@@ -155,5 +216,5 @@ class ListPageBulkActionDataTests(TestCase):
             owner=self.owner,
             is_smart=True,
         )
-        self._assert_bulk_data(target)
+        self._assert_bulk_data(target, remove_url=reverse("bulk_list_remove"))
         self._assert_bulk_data(smart)

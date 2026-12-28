@@ -5,7 +5,7 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import get_script_prefix, reverse, set_script_prefix
 
 from app.sidebar_model import ICON_DIR, file_icon
 
@@ -18,9 +18,9 @@ class SidebarModelTest(TestCase):
         self.user = get_user_model().objects.create_user("sidebar-user", password="x")
         self.client.force_login(self.user)
 
-    def props(self, path):
+    def props(self, path, **request_options):
         """Return the sidebar props embedded in the page at ``path``."""
-        html = self.client.get(path).content.decode()
+        html = self.client.get(path, **request_options).content.decode()
         self.assertIn("data-sidebar-root", html)
         match = re.search(
             r'<script id="(sidebar-[0-9a-f]+)" type="application/json">(.*?)</script>',
@@ -56,6 +56,16 @@ class SidebarModelTest(TestCase):
             with self.subTest(icon=path.name):
                 spec = file_icon(path.stem)
                 self.assertTrue(spec["children"])
+
+    def test_home_is_active_when_deployed_under_a_prefix(self):
+        self.addCleanup(set_script_prefix, get_script_prefix())
+        for prefix in ("", "/floppy"):
+            with self.subTest(prefix=prefix):
+                set_script_prefix(f"{prefix}/")
+                props = self.props("/", SCRIPT_NAME=prefix)
+                home = props["primary"][0]
+                self.assertEqual(home["href"], f"{prefix}/")
+                self.assertTrue(home["active"])
 
     def test_lists_link_and_secondary_destinations(self):
         """The Lists entry points at the hub, is active there, and every peer resolves."""

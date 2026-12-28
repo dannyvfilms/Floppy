@@ -14,6 +14,7 @@ from django.utils.translation import ngettext
 
 import app.helpers
 from app.artwork_sizes import card_image_url
+from app.custom_metadata import own_display_value
 from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
@@ -31,6 +32,17 @@ def _safe(obj, attr):
     if isinstance(obj, dict):
         return obj.get(attr)
     return getattr(obj, attr, None)
+
+
+def _image(item, user, override=None):
+    """Return the viewer's own cover, else the card's fallback or shared one.
+
+    An episode's card shows its season's poster, not a still.
+    """
+    own = own_display_value(item, user, "image")
+    if own and _safe(item, "media_type") != MediaTypes.EPISODE.value:
+        return own
+    return override or _safe(item, "image")
 
 
 def _tracking_item(item, media):
@@ -114,6 +126,16 @@ def _title(ctx, media_type):
     return app_tags.display_title(item, ctx.get("user")) or ctx.get("title") or ""
 
 
+def _event_label(media, event):
+    """Name what a card's next event is: S02E05 for a show, E5, or Release."""
+    number = event.content_number
+    if not number:
+        return _("Release")
+    if media.item.media_type == MediaTypes.TV.value:
+        return f"S{event.item.season_number:02d}E{number:02d}"
+    return f"{app_tags.short_unit(media.item.media_type)}{number}"
+
+
 def _status_chip(ctx):
     """Return the top-left chip: a status, an upcoming release, or none."""
     media = ctx.get("media")
@@ -142,11 +164,10 @@ def _status_chip(ctx):
     )
     event_label = None
     if has_event:
-        number = event.content_number
         event_label = (
-            f"{app_tags.short_unit(media.item.media_type)}{number}"
-            if number
-            else _("Release")
+            app_tags.event_countdown(event, ctx.get("user"))
+            if ctx.get("event_countdown")
+            else _event_label(media, event)
         )
     if _safe(media, "is_statusless"):
         return {"kind": "no-status", "label": _("No Status"), "hideOnMobile": hide_on_mobile}
@@ -213,6 +234,9 @@ def _progress_text(ctx, media_type):
     fmt_agg_ = _safe(media, "formatted_aggregated_progress")
     aggregated = _safe(media, "aggregated_progress")
     pct = bool(_safe(user, "book_comic_manga_progress_percentage"))
+    # The card's media_type is the library it sits in: grouped anime is a TV
+    # show on an "anime" card. Counts and units follow the title's own type.
+    media_type = _safe(_safe(media, "item"), "media_type") or media_type
     if media_type == MediaTypes.BOOK.value and _safe(media, "max_progress"):
         audiobook = _safe(media.item, "format") == "audiobook"
         partial = _safe(media, "progress") and _safe(media, "status") not in {
@@ -378,11 +402,7 @@ def _item_lines_by_precedence(ctx, media_type):
         return lines
     event = _safe(media, "next_event")
     if ctx.get("show_next_event_subtitle") and event is not None and not event.is_max_datetime:
-        head = (
-            f"{app_tags.short_unit(media.item.media_type)}{event.content_number}"
-            if event.content_number
-            else _("Release")
-        )
+        head = _event_label(media, event)
         clock = app_tags.user_event_time(event, user)
         if app_tags.event_within_days(event, 7):
             day = f"{event.datetime:%a}"
@@ -485,7 +505,7 @@ def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
     item = ctx["item"]
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
-    image = ctx.get("image_override") or _safe(item, "image")
+    image = _image(item, ctx.get("user"), ctx.get("image_override"))
     show = ctx.get("podcast_show")
     if ctx.get("use_podcast_show") and show and show.image:
         image = show.image
@@ -633,9 +653,12 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         or _safe(entry, "title")
         or ""
     )
-    if _safe(entry, "music_grouped"):
+    grouped = _safe(entry, "music_grouped")
+    if grouped:
         title = _safe(entry, "display_title") or title
     poster = _safe(entry, "poster")
+    if not grouped:
+        poster = _image(item, user, poster)
     video = media_type == MediaTypes.VIDEO.value
     status = _safe(entry, "status")
     chip = None
@@ -726,7 +749,7 @@ def row_card_model(item, media, title, matched_title, user, request=None):
         "mediaType": media_type,
         "href": _href(ctx),
         "image": {
-            "src": app_tags.image_url(card_image_url(_safe(item, "image"))),
+            "src": app_tags.image_url(card_image_url(_image(item, user))),
             "fallback": "",
             "source": "primary",
         },

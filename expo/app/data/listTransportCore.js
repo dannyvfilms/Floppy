@@ -155,6 +155,8 @@ export function listItemsFromPayload(payload, offset = 0) {
       status,
       statusLabel: status,
       score,
+      audienceRating: item.audience_rating == null ? null : Number(item.audience_rating),
+      criticRating: item.critic_rating == null ? null : Number(item.critic_rating),
       progressLabel: progressLabel(entry),
       releaseLabel: yearOf(item.release_datetime),
       releaseDate: isoDate(item.release_datetime),

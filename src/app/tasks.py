@@ -294,6 +294,9 @@ from app.tasks_providers import (  # noqa: E402
     populate_provider_data_for_items,
     reconcile_provider_backfill,
 )
+from app.tasks_rottentomatoes import (  # noqa: E402
+    backfill_rottentomatoes_scores,  # noqa: F401
+)
 from app.tasks_runtime import (  # noqa: E402
     RUNTIME_BACKFILL_EPISODES_LOCK_PREFIX,
     RUNTIME_BACKFILL_EPISODES_LOCK_TTL,

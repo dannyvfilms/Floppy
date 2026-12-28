@@ -619,8 +619,8 @@
       "register": "DISCOVER",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not yet a page-level web mount: the browser Discover page keeps its Alpine-owned chrome and mounts the shared row/feedback/state sections because the row islands preserve pre-mount grid measurement. No 1440/390 browser pass was taken for this wrapper."
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "unverified",
@@ -811,7 +811,8 @@
     },
     "frontend/ui/DetailRelated.jsx": {
       "components": [
-        "DetailRelated"
+        "DetailRelated",
+        "RecommendationSourceMenu"
       ],
       "register": "DETAIL-RELATED",
       "verification": {
@@ -2945,7 +2946,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Comfortable recommendations and hidden entries inspected in Chromium desktop and phone component fixtures. Local preview data only."
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "verified",
@@ -5241,6 +5242,73 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/recommendationSources.js": {
+      "components": [
+        "RECOMMENDATION_SOURCES",
+        "recommendationModeKey",
+        "pickRecommendationSource",
+        "recommendationSources"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/recommendationSources.test.mjs covers the selection rules."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same logic module on native."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same logic module; no Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ratingPrecision.js": {
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves ratingPrecision.web.js instead."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useRatingSettings.js": {
+      "components": [
+        "useRatingSettings",
+        "ratingPresets",
+        "selectedScale",
+        "scalePatch"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: the Ratings gear switched presets and opened the custom scale editor (2026-12-24)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iOS simulator: the Ratings gear menu switched presets (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
     "frontend/ui/useCreditAge.js": {
       "components": [
         "useCreditAge"
@@ -6792,6 +6860,26 @@
         }
       }
     },
+    "frontend/pages/useDiscoverPage.js": {
+      "components": [
+        "useDiscoverPage"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro, signed in: All Media shelves, long-press menu, hiding from the second shelf and undo."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Used by expo/app/surfaces/DiscoverSlot.jsx. Android was not run on this revision."
+        }
+      }
+    },
     "frontend/pages/useProgressPage.js": {
       "components": [
         "useProgressPage",
@@ -7032,6 +7120,52 @@
     }
   },
   "platform": {
+    "frontend/ui/ratingPrecision.web.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Read and write star precision on the Django page's html element, so separately mounted bundles agree.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: whole and decimal presets changed star picking without a reload (2026-12-24)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/ratingPrecision.native.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Hold star precision in memory on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on the web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
     "frontend/ui/pollEnvironment.web.js": {
       "kind": "adapter",
       "components": [
@@ -9016,6 +9150,14 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/menuPalette.web.js": {
+      "register": "TOKENS",
+      "purpose": "Reads the theme's CSS variables into the palette the shared header dropdown takes. Web-only: native palettes are JavaScript tokens."
+    },
+    "frontend/ui/relatedModeStorage.web.js": {
+      "register": "DETAIL-RELATED",
+      "purpose": "localStorage read and merge-write of the per-account Related Titles and recommendation source choices. Web-only: native keeps them in relatedTitlePreferences files."
+    },
     "frontend/ui/useCreditAge.web.js": {
       "register": "PEOPLE",
       "purpose": "Web cast cards ask for their age label when they scroll near (IntersectionObserver)."
@@ -9165,10 +9307,6 @@
     },
     "frontend/ui/mountBadge.jsx": {
       "register": "BADGE",
-      "purpose": "Django/browser integration for the registered surface."
-    },
-    "frontend/ui/mountFilterChips.jsx": {
-      "register": "SHELL",
       "purpose": "Django/browser integration for the registered surface."
     },
     "frontend/providers/mount.jsx": {
@@ -9359,6 +9497,10 @@
     "frontend/ui/PlaybackTheme.web.jsx": {
       "register": "PLAYBACK",
       "purpose": "Resolve browser theme tokens and hand the shared Now Playing card and detail check-in state their stop/cancel and action intents while htmx owns the server fragments."
+    },
+    "frontend/ui/playbackRefresh.web.mjs": {
+      "register": "PLAYBACK",
+      "purpose": "Hand each Now Playing check to the cards already mounted instead of swapping the row. Web-only because native has no htmx fragment; PlaybackSlot updates its cards from JSON."
     },
     "frontend/ui/mountPlaybackCard.jsx": {
       "register": "PLAYBACK",
@@ -9551,10 +9693,6 @@
     "frontend/pages/mountManualEntry.jsx": {
       "register": "TRACKING",
       "purpose": "Mount the shared ManualEntryView on /create: the signed-in cookie session and CSRF token supply the same search transport the native app uses, so parent search, options and saving behave identically."
-    },
-    "frontend/ui/mountRatingScaleEditor.jsx": {
-      "register": "RATING",
-      "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
     },
     "frontend/pages/mountNetflixReview.jsx": {
       "register": "NETFLIX-REVIEW",

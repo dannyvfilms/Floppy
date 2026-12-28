@@ -193,8 +193,12 @@ class AlphabetBrowserTests(SerialStaticLiveServerTestCase):
             probe_top = page.evaluate(
                 """() => {
                   const grid = document.querySelector('.media-grid');
-                  const poster = grid.querySelector('img').getBoundingClientRect();
-                  const top = Math.ceil(poster.top) + 7;
+                  // Artwork can be unavailable and render as an SVG placeholder.
+                  // The rail then anchors to the grid until an image appears.
+                  const poster = grid.querySelector('img')?.getBoundingClientRect();
+                  const anchor = poster?.width && poster?.height
+                    ? poster.top : grid.getBoundingClientRect().top;
+                  const top = Math.ceil(anchor) + 7;
                   const probe = document.createElement('img');
                   probe.dataset.alphabetAnchorProbe = 'true';
                   probe.alt = '';

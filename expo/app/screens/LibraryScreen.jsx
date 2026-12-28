@@ -52,6 +52,8 @@ const SORTS = [
   { value: 'date_added', label: 'Date added' },
   { value: 'title', label: 'Title' },
   { value: 'score', label: 'Rating' },
+  { value: 'audience_rating', label: 'Audience Rating' },
+  { value: 'critic_rating', label: 'Critic Rating' },
   { value: 'release_date', label: 'Release date' },
   { value: 'progress', label: 'Progress' },
   { value: 'end_date', label: 'Last watched' },
@@ -67,6 +69,9 @@ const SORTS = [
   { value: 'activity_or_release', label: 'Activity & Releases' },
   { value: 'time_left', label: 'Time left' },
 ];
+// Which media types have each score, as on the web.
+const AUDIENCE_MEDIA_TYPES = ['tv', 'season', 'movie', 'anime', 'manga', 'game', 'boardgame', 'book', 'comic'];
+const CRITIC_MEDIA_TYPES = ['game', 'movie', 'tv', 'season', 'anime'];
 const RANGE_UNITS = [
   { value: 'days', label: 'Days' }, { value: 'weeks', label: 'Weeks' },
   { value: 'months', label: 'Months' }, { value: 'years', label: 'Years' },
@@ -504,7 +509,9 @@ function LibraryPage({ params, navigate }) {
     sorts: (musicSubview ? SORTS.filter(option => ['date_added', 'title', 'score', 'release_date', 'start_date', 'end_date'].includes(option.value)) : SORTS)
       .filter(option => !(option.value === 'time_left' && mediaType !== 'tv')
       && !(option.value === 'time_to_beat' && mediaType !== 'game')
-      && !(option.value === 'platform' && mediaType !== 'game')),
+      && !(option.value === 'platform' && mediaType !== 'game')
+      && !(option.value === 'audience_rating' && !AUDIENCE_MEDIA_TYPES.includes(mediaType))
+      && !(option.value === 'critic_rating' && !CRITIC_MEDIA_TYPES.includes(mediaType))),
     views: [{ value: 'grid', label: 'Grid' }, { value: 'table', label: 'Table' }],
     savedViews: savedViews.map(view => ({ id: String(view.id), label: view.name })),
     ranges: musicSubview ? [

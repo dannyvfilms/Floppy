@@ -57,6 +57,7 @@ from app.detail_builders import (
     build_plex_extras_url,
 )
 from app.detail_related import (
+    add_trakt_related_recommendations,
     drop_recommendations_if_hidden,
     enrich_detail_related_cards,
     enrich_detail_seasons,
@@ -158,7 +159,7 @@ def _enrich_comic_issues(issues, user, source):
         if entry["item"] is not None:
             # An issue title edited on top of the provider display wins over
             # the provider's missing placeholder name in this list.
-            edited = custom_metadata.edited_title(entry["item"])
+            edited = custom_metadata.edited_title(entry["item"], user)
             if edited:
                 entry["title"] = edited
         enriched.append(entry)
@@ -1600,6 +1601,14 @@ def media_details(
             media_metadata, detail_item
         )
     media_metadata = apply_detail_selection(request, media_metadata, field_selection)
+    if (
+        not public_view
+        and isinstance(media_metadata, dict)
+        and custom_metadata.has_item_overrides(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, detail_item, request.user
+        )
 
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
     if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value) and isinstance(
@@ -1780,6 +1789,14 @@ def media_details(
         public_view=public_view,
     )
 
+    if render_secondary_only:
+        add_trakt_related_recommendations(
+            media_metadata,
+            source=source,
+            media_type=media_type,
+            media_id=media_id,
+            user=request.user,
+        )
     drop_recommendations_if_hidden(request, media_metadata)
 
     # Enrich related items with user tracking data

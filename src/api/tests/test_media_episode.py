@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.db.utils import OperationalError
 from django.urls import reverse
 
-from app.models import Episode, Item, MediaTypes, Sources
+from app.models import TV, Episode, Item, MediaTypes, Sources
 
 from .base import FloppyApiTestCase
 from .helpers import (
@@ -1063,6 +1063,10 @@ class MediaEpisodeTests(FloppyApiTestCase):
 
     def test_episode_sync_rejects_manual_source(self):
         """Episode sync endpoint should reject manual source."""
+        item = Item.objects.create(
+            source=Sources.MANUAL.value, media_type=MediaTypes.TV.value, media_id="701", title="Mine",
+        )
+        TV.objects.create(user=self.user1, item=item)
         response = self.call_api(
             "post",
             "api_media_episode_sync",

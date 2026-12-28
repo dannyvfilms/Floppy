@@ -12,7 +12,7 @@ export const pages = {
     webAdapter: 'frontend/ui/mountHome.jsx',
     status: 'shared',
   },
-  discover: { id: 'discover', webRoute: '/discover', nativeScreen: 'expo/app/screens/DiscoverScreen.jsx', status: 'legacy' },
+  discover: { id: 'discover', webRoute: '/discover', nativeScreen: 'expo/app/screens/DiscoverScreen.jsx', view: 'frontend/pages/DiscoverView.jsx', webAdapter: 'frontend/discover/mountDiscover.jsx', status: 'shared' },
   library: { id: 'library', webRoute: '/medialist/<type>', nativeScreen: 'expo/app/screens/LibraryScreen.jsx', view: 'frontend/pages/LibraryPageView.jsx', webAdapter: 'frontend/ui/mountLibraryPage.jsx', status: 'shared' },
   search: {
     id: 'search', webRoute: '/search',

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
@@ -10,6 +10,7 @@ import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
 import { MusicRelationGrid } from './MusicRelationCard';
+import { ShellBackContext } from './PageBack';
 
 function fact(key, label, value) {
   return value == null || value === '' ? null : { key, label, values: [{ text: String(value) }] };
@@ -201,6 +202,7 @@ export function ArtistMoreMenu({ palette, onMergeAlbums, triggerStyle }) {
 
 export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack, renderNotes,
   onBack, onOpenTrack, onTrack, onHistory, onRate, onAction, onTrackRate, onSyncMetadata, onChooseRelease, onOpenNotes }) {
+  const railBack = useContext(ShellBackContext)?.shown;
   const facts = [fact('format', 'FORMAT', album.format), fact('released', 'RELEASE DATE', album.releaseDate ? formatDate(album.releaseDate) : ''),
     fact('tracks', 'TRACKS', album.totalTracks ?? album.tracks.length), fact('runtime', 'TOTAL RUNTIME', album.runtime)].filter(Boolean);
   const collectionFacts = album.libraryTracks != null && album.totalTracks != null
@@ -208,7 +210,7 @@ export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack
   const subtitle = [album.title, album.totalTracks != null ? `Progress: ${album.libraryTracks ?? 0}/${album.totalTracks}` : '',
     dates(album.firstListened, album.lastListened, formatDate)].filter(Boolean).join(' • ');
   return <View>
-    <MusicDetailHero image={album.image} title={album.artistName || 'Unknown Artist'} onTitle={onBack}
+    <MusicDetailHero image={album.image} title={album.artistName || 'Unknown Artist'} onTitle={railBack ? undefined : onBack}
       subtitle={subtitle} onSubtitle={onHistory} palette={palette}>
       <View style={styles.scores}>{renderScore(album.score, onRate)}</View>
       <Actions>
@@ -237,12 +239,13 @@ export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack
 
 export function TrackPage({ album, track, palette, formatDate, formatListenDate, renderScore, renderNotes,
   onBack, onRate, onAddListen, onOpenNotes, onDeleteListen, onOpenHistory }) {
+  const railBack = useContext(ShellBackContext)?.shown;
   const listens = track.listens || [];
   const facts = [fact('track', 'TRACK', track.number ? `${track.number}${track.disc > 1 ? ` (Disc ${track.disc})` : ''}` : ''),
     fact('duration', 'DURATION', track.duration), fact('released', 'RELEASE DATE', album?.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
   return <View>
     <MusicDetailHero image={album?.image} title={track.title} palette={palette}
-      subtitle={[album?.artistName, album?.title].filter(Boolean).join(' • ')} onSubtitle={onBack}>
+      subtitle={[album?.artistName, album?.title].filter(Boolean).join(' • ')} onSubtitle={railBack ? undefined : onBack}>
       <View style={styles.scores}>{renderScore(track.score, onRate)}</View>
       <Actions>
         <Button label="Add listen" onPress={onAddListen} />

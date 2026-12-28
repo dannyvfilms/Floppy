@@ -1705,7 +1705,7 @@ class ListDetailViewTests(TestCase):
                 "title",
                 "media_type",
                 "score",
-                "critic_rating",
+                "audience_rating",
                 "progress",
                 "genres",
                 "tags",
@@ -1962,6 +1962,7 @@ class ListDetailViewTests(TestCase):
                     "media_type",
                     "status",
                     "score",
+                    "audience_rating",
                     "critic_rating",
                     "runtime",
                     "time_watched",
@@ -5391,7 +5392,7 @@ class QuickAddListItemTests(TestCase):
         )
 
     def _create_show_in_two_buckets(self):
-        """Create one TV identity stored as both a 'tv' and a 'season' row (#1530)."""
+        """Create one TV identity stored as both a 'tv' and an 'anime' row (#1530)."""
         identity = {
             "media_id": "1396",
             "source": Sources.TMDB.value,
@@ -5406,7 +5407,7 @@ class QuickAddListItemTests(TestCase):
             library_media_type=MediaTypes.TV.value, **identity
         )
         mine = Item.objects.create(
-            library_media_type=MediaTypes.SEASON.value, **identity
+            library_media_type=MediaTypes.ANIME.value, **identity
         )
         TV.objects.create(item=other_row, user=other_user, status="Planning")
         TV.objects.create(item=mine, user=self.user, status="Planning")

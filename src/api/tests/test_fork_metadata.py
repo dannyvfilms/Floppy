@@ -224,15 +224,17 @@ class ItemMetadataTests(FloppyApiTestCase):
             "patch",
             "api_item_metadata",
             args=(comic.id,),
-            payload={"title": "Fables: Deluxe"},
+            payload={"title": "Fables: Deluxe", "genres": "Fantasy"},
             headers=self.auth_headers,
         )
         self.assertEqual(patched.status_code, HTTP.OK)
         comic.refresh_from_db()
-        self.assertEqual(comic.title, "Fables: Deluxe")
+        # The name is this viewer's own; genres are shared and locked.
+        self.assertEqual(comic.title, "Fabulas")
+        self.assertEqual(comic.get_display_title(self.user1), "Fables: Deluxe")
         self.assertEqual(
             comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
-            ["title"],
+            ["genres"],
         )
 
     def test_unsupported_item_rejected(self):

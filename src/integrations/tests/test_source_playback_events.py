@@ -395,6 +395,78 @@ class PlaybackEventTests(TransactionTestCase):
         self.assertEqual(Episode.objects.get().pk, original.pk)
         self.assertEqual(original.item.provider_episode_id, "999")
 
+    def test_backfill_saves_an_episode_recorded_without_a_provider_id(self):
+        """#2710: an older episode row with a blank ID rolled the watch back."""
+        from app.services.episode_evidence import replace_provider_observations
+
+        replace_provider_observations(
+            "tmdb",
+            "101",
+            1,
+            subject="season:1",
+            issuer="tmdb_season_listing",
+            observations=[
+                {"entity_type": "episode", "native_id": "789", "episode_number": 1}
+            ],
+            order_key="default",
+            edition="default",
+        )
+        item = Item.objects.create(
+            source="tmdb",
+            media_id="101",
+            media_type="episode",
+            season_number=1,
+            episode_number=1,
+            title="Pilot",
+        )
+        season = {
+            "title": "Show",
+            "image": "",
+            "season_number": 1,
+            "max_progress": 1,
+            "episodes": [{"episode_number": 1, "id": 789, "name": "Pilot"}],
+        }
+
+        def metadata(media_type, *_args, **_kwargs):
+            if media_type == "season":
+                return season
+            return {"title": "Show", "image": "", "season/1": season}
+
+        self.library.return_value = [
+            {"Type": "Series", "Id": "series", "ProviderIds": {"Tmdb": "101"}}
+        ]
+        played = {
+            "Type": "Episode",
+            "Id": "remote",
+            "SeriesId": "series",
+            "ProviderIds": {"Tmdb": "789"},
+            "ParentIndexNumber": 1,
+            "IndexNumber": 1,
+            "UserData": {"Played": True, "LastPlayedDate": "2024-01-02T03:04:05Z"},
+        }
+        self.account.playback_reporting_available = False
+        self.account.save(update_fields=["playback_reporting_available"])
+        with (
+            patch(
+                "integrations.jellyfin_client.JellyfinClient.iter_library_items",
+                return_value=[played],
+            ),
+            patch(
+                "integrations.jellyfin_client.JellyfinClient.probe_playback_reporting",
+                return_value=False,
+            ),
+            patch("app.providers.services.get_media_metadata", side_effect=metadata),
+        ):
+            pull_jellyfin_history(self.user.pk, self.account.pk)
+            pull_jellyfin_history(self.user.pk, self.account.pk)
+
+        play = Episode.objects.get()
+        self.assertEqual(play.item_id, item.pk)
+        self.assertEqual(play.entry_source, "jellyfin")
+        self.assertTrue(
+            SourcePlaybackEvent.objects.filter(episode_play_id=play.pk).exists()
+        )
+
     def test_private_archive_roundtrip_never_claims_authenticated_events(self):
         import csv
         import json
@@ -1560,17 +1632,17 @@ class PlaybackEventTests(TransactionTestCase):
             self.assertEqual(live_playback.peek_user_playback_state(self.user.pk)["image"], backdrop)
             outbound.assert_not_called()
 
-    def test_exact_episode_reuses_legacy_tv_season_bucket(self):
+    def test_exact_episode_reuses_the_tracked_season(self):
         from integrations.imports.trakt import _retained_season
 
         show = Item.objects.create(source="tmdb", media_type="tv", media_id="771")
         tv = TV.objects.create(item=show, user=self.user, status=Status.PAUSED)
-        legacy = Item.objects.create(
+        season_item = Item.objects.create(
             source="tmdb", media_type="season", library_media_type="tv", media_id="771", season_number=1,
         )
-        season = Season.objects.create(item=legacy, user=self.user, related_tv=tv, status=Status.PAUSED)
+        season = Season.objects.create(item=season_item, user=self.user, related_tv=tv, status=Status.PAUSED)
         episode = Item.objects.create(
             source="tmdb", media_type="episode", media_id="771", season_number=1, episode_number=5,
         )
         self.assertEqual(_retained_season(self.user.pk, episode), season)
-        self.assertFalse(Item.objects.filter(media_type="season", library_media_type="season", media_id="771").exists())
+        self.assertEqual(Item.objects.filter(media_type="season", media_id="771").count(), 1)

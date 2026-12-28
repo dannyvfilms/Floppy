@@ -10,6 +10,7 @@ import requests
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db.models import Q, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -447,13 +448,21 @@ def media_save(request):
             BasicMedia.objects.annotate_max_progress([media], media_type)
         image_url = form.cleaned_data.get("image_url")
         if image_url and media.item.image != image_url:
-            media.item.image = image_url
-            media.item.save(
-                update_fields=[
-                    "image",
-                    *custom_metadata.follow_chosen_image(media.item, image_url),
-                ]
-            )
+            try:
+                personal = custom_metadata.save_personal_image(
+                    media.item, request.user, image_url
+                )
+            except ValidationError as error:
+                messages.error(request, " ".join(error.messages))
+            else:
+                if not personal:
+                    media.item.image = image_url
+                    media.item.save(
+                        update_fields=[
+                            "image",
+                            *custom_metadata.follow_chosen_image(media.item, image_url),
+                        ]
+                    )
         logger.info("%s saved successfully.", media)
         display_title = (
             media.item.get_display_title(request.user)

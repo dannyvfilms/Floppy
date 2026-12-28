@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from app.models import Item, Media, Status, Tag
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item_ids
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,15 @@ logger = logging.getLogger(__name__)
 NO_STATUS_VALUE = "no_status"
 
 
-def posted_item_ids(post_data) -> list[int]:
+def posted_item_ids(request) -> list[int]:
+    """Return the posted Item ids this viewer may act on.
+
+    Manual titles they may not open are left out, as an unknown id would be.
+    """
+    return openable_item_ids(request.user, parse_item_ids(request.POST))
+
+
+def parse_item_ids(post_data) -> list[int]:
     """Return unique positive Item ids from a bulk-action request.
 
     A client may post one field per id or comma-join them into one field. The
@@ -54,6 +63,8 @@ def build_bulk_action_data(
     tag_url: str,
     select_all_url: str = "",
     delete_url: str = "",
+    remove_url: str = "",
+    list_id: int | None = None,
 ) -> dict:
     """Return JSON-serializable configuration for the bulk-action controller."""
     from lists.models import CustomList
@@ -68,6 +79,10 @@ def build_bulk_action_data(
         # manual list page would leave the row in the list, which reads as a
         # no-op, so the toolbar hides the action there.
         "deleteUrl": delete_url,
+        # Only manual list pages pass these: the action takes the selected
+        # items off that list and leaves the viewer's tracking alone.
+        "removeUrl": remove_url,
+        "listId": list_id,
         "csrfToken": get_token(request),
         "statuses": [
             {"value": value, "label": str(label)}
