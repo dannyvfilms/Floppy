@@ -5,7 +5,7 @@ import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mediaCardPalette, spacing } from '../theme';
 import { cardActionsFor, libraryProgressFromRow, mediaCardModelFromRow } from '../data/libraryTransportCore';
 import MediaCardSlot from './MediaCardSlot';
-import { useMobileGridLayout } from '../data/useMobileGridLayout';
+import { useClickableMediaCards, useMobileGridLayout } from '../data/useMobileGridLayout';
 import { useAccountDisplay } from '../data/accountDisplay';
 
 const NO_ROWS = [];
@@ -22,23 +22,27 @@ export default function LibraryGrid({
   const { libraryQuick } = useAccountDisplay();
   // The library preference decides; the review preview passes `showProgress`.
   const progressEnabled = showProgress ?? libraryQuick;
+  const clickable = useClickableMediaCards();
   const scrolls = header !== undefined || footer !== undefined;
   const itemCards = groupBy === 'item' && !rows.some(row => row.identity?.entityType);
   // Built once per row set, so appending a page keeps the existing card models
   // (and their memoized cards) instead of rebuilding every one.
-  const built = useRef(new WeakMap());
+  // A change of the clickable preference starts a fresh cache.
+  const built = useRef({ clickable, cards: new WeakMap() });
+  if (built.current.clickable !== clickable) built.current = { clickable, cards: new WeakMap() };
   const items = useMemo(() => (itemCards ? rows.map(row => {
-    let cached = built.current.get(row);
+    let cached = built.current.cards.get(row);
     if (!cached || cached.libraryQuick !== progressEnabled) {
       const model = mediaCardModelFromRow(row.media || row);
       // The quick -/+ changer rides on the item when the library preference
       // is on; MediaCardSlot renders it under the card (never while selecting).
-      const item = { key: String(row.id), row, progress: progressEnabled ? libraryProgressFromRow(row.media || row) : null, model: { ...model, identity: row.identity, actions: cardActionsFor(model.title, row.identity) } };
+      const item = { key: String(row.id), row, progress: progressEnabled ? libraryProgressFromRow(row.media || row) : null,
+        model: { ...model, identity: row.identity, actions: cardActionsFor(model.title, row.identity, { clickable }) } };
       cached = { libraryQuick: progressEnabled, item };
-      built.current.set(row, cached);
+      built.current.cards.set(row, cached);
     }
     return cached.item;
-  }) : NO_ROWS), [rows, itemCards, progressEnabled]);
+  }) : NO_ROWS), [rows, itemCards, progressEnabled, clickable]);
   // Tracked items carry the web card's own actions (tracking, lists, history, rating),
   // so they are handled in place. Artists, albums and shows keep the plain card.
   if (itemCards) {

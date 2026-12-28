@@ -371,18 +371,21 @@ export function libraryProgressFromRow(row) {
 }
 
 // The web card's hover actions: tracking, lists and the item's history.
-export function cardActionsFor(title, identity) {
+// `clickable` is the person's "clickable media cards" preference: off, the
+// first tap shows these actions and the second opens the card, as on Home.
+export function cardActionsFor(title, identity, { clickable = false } = {}) {
   return {
     href: '',
     items: [
-      { kind: 'modal', modal: 'track', title: 'Edit tracking', media: identity },
-      { kind: 'modal', modal: 'lists', title: 'Add to custom lists', media: identity },
-      { kind: 'link', title: 'View your activity history', href: '/history', media: identity },
+      // The server's hover tones (media_card_model.TONES), so these match Home's buttons.
+      { kind: 'modal', modal: 'track', tone: 'indigo', title: 'Edit tracking', media: identity },
+      { kind: 'modal', modal: 'lists', tone: 'emerald', title: 'Add to custom lists', media: identity },
+      { kind: 'link', tone: 'amber', title: 'View your activity history', href: '/history', media: identity },
     ],
     ordering: null,
     modals: { track: 'track', lists: 'lists' },
     csrfToken: '',
-    clickable: true,
+    clickable: Boolean(clickable),
     title,
     media: identity,
   };

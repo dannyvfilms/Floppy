@@ -1,4 +1,4 @@
-import { useMobileGridLayout } from '../data/useMobileGridLayout';
+import { useClickableMediaCards, useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
@@ -52,9 +52,14 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
   const display = useAccountDisplay();
   // The web card hides its year and match line on a compact phone grid.
   const bare = width <= 768 && display.compact;
-  const rows = useMemo(() => (bare
-    ? page.rows.map(row => ({ ...row, items: row.items.map(item => ({ ...item, lines: [] })) }))
-    : page.rows), [page.rows, bare]);
+  // The person's "clickable media cards" preference decides whether the first tap
+  // shows the card's quick actions (Planning, Hide, Lists) or opens it, as on Home.
+  const clickable = useClickableMediaCards();
+  const rows = useMemo(() => page.rows.map(row => ({ ...row, items: row.items.map(item => ({
+    ...item,
+    ...(bare ? { lines: [] } : null),
+    actions: item.actions ? { ...item.actions, clickable } : item.actions,
+  })) })), [page.rows, bare, clickable]);
   const [listPicker, setListPicker] = useState(null);
 
   // The card leaves its shelf at once; a failure reads the shelves again.
