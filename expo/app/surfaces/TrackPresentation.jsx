@@ -25,11 +25,14 @@ export function trackRailItems(tabs) {
 // Tracking is a presentation sheet everywhere. Where the sheet's close button sits in the
 // system side rail, the sections join it there as grouped rail buttons (like Calendar's
 // Filters and Settings) and the form drops its Section row; elsewhere the Section row stays.
-export function TrackPresentation({ open, onClose, title, tabs, activeTab, onTabChange, titleColor,
+export function TrackPresentation({ open, busy, onClose, title, tabs, activeTab, onTabChange, titleColor,
   containerColor, children }) {
   const railItems = useMemo(() => trackRailItems(tabs), [tabs]);
   return <AdaptivePresentationSheet isPresented={open} onDismiss={onClose} onClose={onClose} title={title}
     titleColor={titleColor} containerColor={containerColor}
+    dismissGuarded={busy}
+    // iOS keeps the modifier in place while allowing idle dismissal.
+    stableDismissGuard
     railItems={railItems} railValue={activeTab} onRailChange={onTabChange}>
     {({ rail }) => <View style={{ flex: 1, paddingHorizontal: 16 }}>{children({ railTabs: rail })}</View>}
   </AdaptivePresentationSheet>;
