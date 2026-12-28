@@ -105,6 +105,8 @@ function sortNote(item, sort) {
       return item.releaseLabel || null;
     case 'progress':
       return item.progressLabel || null;
+    case 'critic_rating':
+      return item.criticRating == null ? null : `${item.criticRating.toFixed(1)}/10`;
     case 'media_type':
       return item.mediaTypeLabel || null;
     default:

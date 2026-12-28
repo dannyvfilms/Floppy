@@ -723,6 +723,14 @@ def paginate_list_items(request, user, user_list):
         return None, media_objects
     if sort_order == "desc":
         media_objects.reverse()
+    if sort == "provider_rating":
+        # Unrated titles go last in both directions, as on the web list page.
+        media_objects.sort(
+            key=lambda media: getattr(
+                _item_from_result(media), "provider_rating", None
+            )
+            is None
+        )
 
     return paginate_data(request, media_objects, limit, offset), None
 
@@ -1099,6 +1107,9 @@ _AGGREGATED_SORT_KEYS = {
     "itemid": itemid_key_compare,
     "mediaid": _sort_mediaid,
     "progress": lambda media: int(getattr(media, "progress", 0) or 0),
+    "provider_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "provider_rating", None),
+    ),
     "score": lambda media: _sort_nullable(
         getattr(media, "aggregated_score", getattr(media, "score", None)),
     ),

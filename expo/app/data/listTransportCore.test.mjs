@@ -748,3 +748,12 @@ test('the next search page is added once, after what is shown', () => {
   const rows = appendResults([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]);
   assert.deepEqual(rows.map(row => row.id), ['a', 'b', 'c']);
 });
+
+test('carries the critic rating for the list sort', () => {
+  const [rated, unrated] = listItemsFromPayload({ items: { results: [
+    { item_id: 'a', item: { media_type: 'tv', provider_rating: 7.8 } },
+    { item_id: 'b', item: { media_type: 'tv', provider_rating: null } },
+  ] } });
+  assert.equal(rated.criticRating, 7.8);
+  assert.equal(unrated.criticRating, null);
+});

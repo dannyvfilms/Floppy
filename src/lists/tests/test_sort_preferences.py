@@ -205,3 +205,76 @@ class ListSortPreferenceTests(TestCase):
         self.assertIsNone(editing.context["sort_default_state"])
         smart_list.refresh_from_db()
         self.assertEqual(smart_list.smart_filters["sort"], "title")
+
+
+class ListCriticRatingSortTests(TestCase):
+    """Lists sort by the provider's rating, unrated titles last (#2671)."""
+
+    def setUp(self):
+        """Create a list with a low, a high and an unrated title."""
+        self.user = get_user_model().objects.create_user(
+            username="critic", password="12345"
+        )
+        self.list = CustomList.objects.create(name="Rated", owner=self.user)
+        for title, media_id, rating in (
+            ("Low", "1", 5.0),
+            ("Unrated", "2", None),
+            ("High", "3", 9.0),
+        ):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+                title=title,
+                provider_rating=rating,
+            )
+            CustomListItem.objects.create(custom_list=self.list, item=item)
+        self.client.force_login(self.user)
+
+    def page_titles(self, query):
+        url = reverse("list_detail", args=[self.list.public_reference])
+        response = self.client.get(url + query)
+        return response, [item.title for item in response.context["items"]]
+
+    def test_list_page_offers_and_applies_critic_rating(self):
+        """The menu lists Critic Rating and it orders highest first."""
+        response, titles = self.page_titles("?sort=critic_rating")
+        self.assertIn(
+            "critic_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+        self.assertEqual(response.context["current_direction"], "desc")
+        self.assertEqual(titles, ["High", "Low", "Unrated"])
+
+        _, titles = self.page_titles("?sort=critic_rating&direction=asc")
+        self.assertEqual(titles, ["Low", "High", "Unrated"])
+
+    def test_critic_rating_can_be_saved_as_the_default(self):
+        """The saved default passes the database constraint and applies."""
+        response = self.client.post(
+            reverse("list_sort_default", args=[self.list.id]),
+            data=json.dumps(
+                {"scope": "list", "sort": "critic_rating", "direction": "desc"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        response, titles = self.page_titles("")
+        self.assertEqual(response.context["current_sort"], "critic_rating")
+        self.assertEqual(titles, ["High", "Low", "Unrated"])
+
+    def test_api_list_items_sort_by_provider_rating(self):
+        """The phone app's sort keeps unrated titles last both ways."""
+        token = self.user.token
+        for direction, expected in (
+            ("desc", ["High", "Low", "Unrated"]),
+            ("asc", ["Low", "High", "Unrated"]),
+        ):
+            response = self.client.get(
+                f"/api/v1/lists/{self.list.id}/?sort=provider_rating_{direction}",
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(
+                [row["item"]["title"] for row in response.json()["items"]["results"]],
+                expected,
+            )

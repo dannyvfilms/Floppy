@@ -217,6 +217,7 @@ class ListDetailSortChoices(models.TextChoices):
     TITLE = "title", _("Title")
     MEDIA_TYPE = "media_type", _("Media Type")
     RATING = "rating", _("Rating")
+    CRITIC_RATING = "critic_rating", _("Critic Rating")
     PROGRESS = "progress", _("Progress")
     STATUS = "status", _("Status")
     RELEASE_DATE = "release_date", _("Release Date")
