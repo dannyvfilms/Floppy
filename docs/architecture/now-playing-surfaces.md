@@ -47,7 +47,9 @@ activities locally with `pushType: nil`, even if the server has APNs configured.
 The Android notification and FCM configuration are unaffected.
 
 For a Personal Team device build, run `scripts/build-ios-personal.sh` with the
-usual Expo `run:ios` arguments. It first attempts App Groups for both targets.
+usual Expo `run:ios` arguments. Personal Team provisioning profiles expire after
+seven days, so the script clears the saved team from the generated project on
+each run. Expo then selects it again and lets Xcode create new profiles. It first attempts App Groups for both targets.
 If provisioning explicitly rejects the group, it regenerates the project with
 `FLOPPY_IOS_APP_GROUP=disabled` and retries once. Other build errors are returned
 unchanged. The setting can also be supplied directly for a known unsupported
