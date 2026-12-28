@@ -72,16 +72,13 @@ logger = logging.getLogger(__name__)
 
 
 @require_POST
-def update_list_table_columns(request, list_id):
+def update_list_table_columns(request, list_reference):
     """Persist list-table column prefs without overwriting regular media-list prefs."""
     if not request.user.is_authenticated:
         return HttpResponseBadRequest("Authentication required")
 
-    custom_list = get_object_or_404(
-        CustomList.objects.select_related("owner").prefetch_related("collaborators"),
-        id=list_id,
-    )
-    if not custom_list.user_can_view(request.user):
+    custom_list = CustomList.objects.get_by_reference(list_reference)
+    if custom_list is None or not custom_list.user_can_view(request.user):
         msg = "List not found"
         raise Http404(msg)
 

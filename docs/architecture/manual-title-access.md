@@ -19,6 +19,13 @@ one place: `src/app/services/manual_access.py`.
 | Was invited to it with Watch Together and has not declined | Yes |
 | Anyone else, signed in or not | No, it does not exist for them |
 
+An unlisted list opens for other people only by its link, a slug that Floppy makes at random
+unless the owner chooses one (`CustomList.save`). Its number opens it for the owner,
+collaborators and viewers alone. `CustomList.user_can_view` decides, and only
+`CustomListManager.get_by_reference` and `get_public_list` can say a list was opened by its
+link, so a route that looks a list up by number refuses other people without doing anything.
+A route that a visitor on a list page needs takes a `list_reference`, not a `list_id`.
+
 Adding an entry to an existing title through the API is stricter: `may_use_manual_title`
 wants the title in your library already. The web tracker accepts any title you may open, so
 someone who finds a title on a shared list can track it from there.

@@ -352,7 +352,7 @@ def _smart_list_detail_response(
         "current_direction": direction,
         "sort_default_state": sort_default_state,
         "sort_default_url": (
-            reverse("list_sort_default", args=[custom_list.id])
+            reverse("list_sort_default", args=[custom_list.public_reference])
             if request.user.is_authenticated and not smart_edit_mode
             else ""
         ),
@@ -413,7 +413,7 @@ def _smart_list_detail_response(
         "table_type": "list",
         "table_column_update_url": reverse(
             "list_detail_columns",
-            args=[custom_list.id],
+            args=[custom_list.public_reference],
         ),
         "table_column_media_type": current_media_type,
         "table_refresh_url": reverse(
