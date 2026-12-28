@@ -2128,12 +2128,6 @@
   .bg-\[var\(--color-surface\)\] {
     background-color: var(--color-surface);
   }
-  .bg-\[var\(--color-surface\)\]\/60 {
-    background-color: var(--color-surface);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-surface) 60%, transparent);
-    }
-  }
   .bg-\[var\(--color-surface-alt\)\] {
     background-color: var(--color-surface-alt);
   }
@@ -3457,9 +3451,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       --tw-ring-color: color-mix(in oklab, var(--color-accent) 30%, transparent);
     }
-  }
-  .ring-\[var\(--color-link\)\] {
-    --tw-ring-color: var(--color-link);
   }
   .ring-indigo-400\/60 {
     --tw-ring-color: color-mix(in srgb, oklch(67.3% 0.182 276.935) 60%, transparent);
@@ -8683,6 +8674,33 @@ html.light .theme-toggle-icon-moon {
     pointer-events: auto;
   }
 }
+.media-card .media-card-react-overlay, .media-card:hover .media-card-react-overlay {
+  pointer-events: none;
+}
+.media-card-react-overlay:focus-within {
+  opacity: 1;
+}
+.media-card-react-overlay:is(:focus-within, .media-card-overlay-revealed) :is(.media-card-control, .drag-handle) {
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .media-card:hover .media-card-react-overlay :is(.media-card-control, .drag-handle) {
+    pointer-events: auto;
+  }
+}
+.media-card-control:focus-visible, .media-card-visual > :is(.media-card-art-link, [role="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.media-card-visual > :is(.media-card-art-link, [role="checkbox"]):focus-visible {
+  outline-offset: -3px;
+  z-index: 1;
+}
+.media-card-alt-trigger {
+  width: 24px;
+  height: 24px;
+  margin: -5px;
+}
 .media-card-body {
   position: relative;
   z-index: 10;
@@ -8694,6 +8712,9 @@ html.light .theme-toggle-icon-moon {
 }
 .media-card .media-status-chip {
   z-index: 6;
+}
+.media-card-status-selecting :is(.media-status-chip, .media-type-chip) {
+  top: 38px;
 }
 .media-quick-status {
   display: none;
@@ -8708,6 +8729,7 @@ html.light .theme-toggle-icon-moon {
     top: 8px;
     left: 8px;
     z-index: 31;
+    max-width: calc(100% - 16px);
   }
   .media-quick-status-button {
     display: flex;
@@ -8715,6 +8737,7 @@ html.light .theme-toggle-icon-moon {
     gap: 0;
     height: 24px;
     padding: 4px 8px;
+    max-width: 100%;
     color: white;
     background: rgba(17, 24, 39, .9);
     border-radius: 6px;
@@ -8732,6 +8755,7 @@ html.light .theme-toggle-icon-moon {
     opacity: 0;
     overflow: hidden;
     white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: 12px;
     transition: max-width .2s ease, opacity .2s ease, margin .2s ease;
   }
@@ -8853,7 +8877,7 @@ html.light .theme-toggle-icon-moon {
   width: 100%;
   height: 100%;
 }
-:is(.search-result-card, .search-result-card-square) .media-card-visual, :is(.search-result-card, .search-result-card-square) .media-card-visual>:is(a, div.cursor-pointer):first-child {
+:is(.search-result-card, .search-result-card-square) .media-card-visual, :is(.search-result-card, .search-result-card-square) .media-card-visual>:is(a, div.cursor-pointer, .media-card-selection):first-child {
   display: block;
   width: 100%;
   height: 100%;
@@ -9969,18 +9993,28 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
   transition: filter 0.14s ease-out, transform var(--motion-duration) var(--motion-ease), box-shadow var(--motion-duration) var(--motion-ease);
 }
 @media (hover: hover) and (pointer: fine) {
-  .media-card:hover .media-card-visual:has(.media-card-overlay) .media-card-poster {
+  .media-card:hover .media-card-visual:has(.media-card-overlay) :is(.media-card-artwork, .media-card-poster:not(.media-card-artwork *)) {
     filter: brightness(0.5);
   }
 }
-.media-card-visual:has(.media-card-overlay-revealed) .media-card-poster {
+.media-card-visual:has(.media-card-overlay-revealed, .media-card-react-overlay:focus-within) :is(.media-card-artwork, .media-card-poster:not(.media-card-artwork *)) {
   filter: brightness(0.5);
 }
 :is(.search-result-card, .search-result-card-square).media-card {
   background-color: transparent !important;
 }
-:is(.search-result-card, .search-result-card-square) .media-card-poster {
+:is(.search-result-card, .search-result-card-square) :is(.media-card-poster, .media-card-artwork) {
   clip-path: inset(0 round 13px);
+}
+:is(.search-result-card, .search-result-card-square) .media-card-artwork {
+  height: 100%;
+  aspect-ratio: unset !important;
+}
+:is(.search-result-card, .search-result-card-square) .media-card-artwork .media-card-poster {
+  clip-path: none;
+}
+.search-result-card .media-card-artwork-contain .media-card-poster {
+  object-fit: contain !important;
 }
 .search-result-card-square .media-card-overlay {
   inset: 3px 0 calc(var(--card-body-h, 0px) - 0.75rem - 4px) 0;
@@ -10173,6 +10207,46 @@ html[data-viewport-inset] {
   .detail-secondary-layout > :not(.detail-secondary-sidebar) {
     min-width: 0;
   }
+}
+.media-card-selection {
+  position: relative;
+}
+.media-card-selection > .absolute {
+  inset: 0;
+}
+.media-card-selection input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.media-card-selection > .absolute::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid white;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .55);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  color: white;
+}
+.media-card-selection:has(input:checked) > .absolute::after {
+  content: '✓';
+  background: var(--color-accent-strong);
+}
+.media-card-selection:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.media-card-control:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 @property --tw-translate-x {
   syntax: "*";

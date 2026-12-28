@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Rail as SharedRail } from './Rail.jsx';
 
-const interactiveSelector = "button, input, select, textarea, [role='button']";
+const interactiveSelector = "button, input, select, textarea, [role='button'], [role='checkbox']";
 
 function scrollNode(ref) {
   const value = ref.current;

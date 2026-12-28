@@ -48,11 +48,9 @@ export function openDrawerHref(href, item, { serverUrl, openTab, navigate }) {
   } catch {
     // Keep the raw string when it is not a URL.
   }
-  const base = (() => {
-    try { return new URL(serverUrl || '', 'http://floppy.local').pathname.replace(/\/+$/, ''); }
-    catch { return ''; }
-  })();
-  if (base && base !== '/' && path.startsWith(`${base}/`)) path = path.slice(base.length);
+  const base = deploymentPrefix(serverUrl);
+  if (base && path === base) path = '/';
+  else if (base && path.startsWith(`${base}/`)) path = path.slice(base.length);
   if (path === '/') { openTab('home'); return; }
   if (path === '/discover') { openTab('discover'); return; }
   if (path === '/discover/anime-seasons' || path === '/discover/anime-seasons/') { navigate('AnimeSeasons', { query: Object.fromEntries(new URLSearchParams(search)) }); return; }
@@ -130,4 +128,14 @@ export function openDrawerHref(href, item, { serverUrl, openTab, navigate }) {
   if (franchise) { navigate('People', { identity: { kind: 'franchise', source: franchise[1], groupId: franchise[2] } }); return; }
   if (path.startsWith('/podcast/show/')) { navigate('Detail', { href: path }); return; }
   if (path.includes('/details/')) { navigate('Detail', { href: path }); }
+}
+
+function deploymentPrefix(serverUrl) {
+  try { return new URL(serverUrl || '', 'http://floppy.local').pathname.replace(/\/+$/, ''); }
+  catch { return ''; }
+}
+
+// The active route is app-relative. Compare against Django's published hrefs.
+export function activeDrawerHref(activeHref, serverUrl) {
+  return activeHref ? deploymentPrefix(serverUrl) + activeHref : '';
 }

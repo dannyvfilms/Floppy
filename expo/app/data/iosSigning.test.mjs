@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,5 +68,24 @@ fi
     writeFileSync(log, '');
     assert.equal(run('A different signing error').status, 65);
     assert.doesNotMatch(readFileSync(log, 'utf8'), /personal disabled/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('personal build clears the saved team so Expo can renew provisioning', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'floppy-signing-team-'));
+  try {
+    const script = join(dir, 'scripts', 'build-ios-personal.sh');
+    const project = join(dir, 'expo', 'ios', 'Floppy.xcodeproj', 'project.pbxproj');
+    mkdirSync(join(dir, 'scripts'));
+    mkdirSync(join(project, '..'), { recursive: true });
+    copyFileSync(buildScript, script);
+    writeFileSync(project, 'CODE_SIGN_STYLE = Automatic;\n\t\tDEVELOPMENT_TEAM = "ABCDE12345";\n');
+    writeFileSync(join(dir, 'npx'), '#!/bin/sh\n');
+    chmodSync(join(dir, 'npx'), 0o755);
+    const result = spawnSync('bash', [script], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(project, 'utf8'), 'CODE_SIGN_STYLE = Automatic;\n');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

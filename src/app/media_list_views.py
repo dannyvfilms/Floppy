@@ -52,6 +52,7 @@ from app.media_list_filters import (
     apply_media_list_status_filter,
     media_list_entries_for_items,
     parse_media_list_filters,
+    progress_sort_value,
 )
 from app.models import (
     TV,
@@ -1481,13 +1482,6 @@ def _sort_media_items_by_platform(
 
 def _runtime_sort_value(media):
     return getattr(media, "total_runtime_minutes", None)
-
-
-def _plays_sort_value(media):
-    aggregated_progress = getattr(media, "aggregated_progress", None)
-    if aggregated_progress is not None:
-        return aggregated_progress
-    return getattr(media, "progress", 0) or 0
 
 
 def _time_watched_sort_value(media):
@@ -3111,7 +3105,7 @@ def media_list(request, media_type):
             )
         if sort_filter == "plays" and media_type in PLAYS_MEDIA_TYPES:
             media_list = _sort_media_items_by_numeric_value(
-                media_list, direction, _plays_sort_value
+                media_list, direction, progress_sort_value
             )
         if sort_filter == "time_watched" and media_type in RUNTIME_MEDIA_TYPES:
             BasicMedia.objects.annotate_max_progress(
@@ -3176,10 +3170,7 @@ def media_list(request, media_type):
                         score = getattr(media, "score", None)
                     return (score is None, score or 0, title.lower())
                 if sort_filter == "progress":
-                    progress = getattr(media, "aggregated_progress", None)
-                    if progress is None:
-                        progress = getattr(media, "progress", 0)
-                    return (progress, title.lower())
+                    return (progress_sort_value(media), title.lower())
                 if sort_filter == "release_date":
                     release_dt = getattr(item, "release_datetime", None)
                     return (_sortable_dt(release_dt), title.lower())

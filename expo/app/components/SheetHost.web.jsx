@@ -20,7 +20,7 @@ function snapPoint(point) {
   return point;
 }
 
-export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, dismissGuarded = false, preventInteractiveDismiss = false, containerColor, contentPadding, ...props }) {
+export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, dismissGuarded = false, preventInteractiveDismiss = false, stableDismissGuard, containerColor, contentPadding, ...props }) {
   const paddingValue = typeof contentPadding === 'number' ? contentPadding : 0;
   return <BottomSheet
     index={isPresented ? 0 : -1}

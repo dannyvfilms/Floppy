@@ -2025,6 +2025,14 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         )
         return [media for media, _air_date in with_dates] + without_dates
 
+    def _sort_by_watched_episodes(self, queryset, direction):
+        """Order shows or seasons by the watched count their cards print."""
+        return sorted(
+            queryset,
+            key=lambda media: (media.completed_episode_count, media.item.title.lower()),
+            reverse=direction == "desc",
+        )
+
     def _sort_tv_media_list(self, queryset, sort_filter, direction):
         """Sort TV media list based on the sort criteria."""
         if sort_filter == "start_date":
@@ -2063,20 +2071,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             )
 
         if sort_filter == "progress":
-            # Annotate with the sum of episodes watched (excluding season 0)
-            queryset = queryset.annotate(
-                # Count episodes in regular seasons (season_number > 0)
-                calculated_progress=models.Count(
-                    "seasons__episodes",
-                    filter=models.Q(seasons__item__season_number__gt=0),
-                ),
-            )
-            order = (
-                models.F("calculated_progress").asc(nulls_last=True)
-                if direction == "asc"
-                else models.F("calculated_progress").desc(nulls_last=True)
-            )
-            return queryset.order_by(order, models.functions.Lower("item__title"))
+            return self._sort_by_watched_episodes(queryset, direction)
 
         if sort_filter == "time_left":
             # For time_left sorting, we need custom Python sorting
@@ -2118,16 +2113,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             )
 
         if sort_filter == "progress":
-            # Annotate with the maximum episode number
-            queryset = queryset.annotate(
-                calculated_progress=models.Max("episodes__item__episode_number"),
-            )
-            order = (
-                models.F("calculated_progress").asc(nulls_last=True)
-                if direction == "asc"
-                else models.F("calculated_progress").desc(nulls_last=True)
-            )
-            return queryset.order_by(order, models.functions.Lower("item__title"))
+            return self._sort_by_watched_episodes(queryset, direction)
 
         # Default to generic sorting
         return self._sort_generic_media_list(queryset, sort_filter, direction)

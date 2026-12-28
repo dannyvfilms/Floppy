@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from app.library_query.filters import shows_with_collected_episodes
 from app.media_list_filters import media_list_entries_for_items
 from app.models import (
     TV,
@@ -625,6 +626,42 @@ class CollectedItemSearchTests(TestCase):
         )
 
         self.assertEqual([s["title"] for s in suggestions], ["The Matrix"])
+
+    def test_collected_episodes_match_their_show_by_id_and_source(self):
+        """A shared id from another source is a different show."""
+
+        def item(media_id, source, media_type, **extra):
+            return Item.objects.create(
+                media_id=media_id,
+                source=source,
+                media_type=media_type,
+                title="Show",
+                image="http://example.com/i.jpg",
+                **extra,
+            )
+
+        tv = MediaTypes.TV.value
+        collected = item("1", Sources.TMDB.value, tv)
+        item("1", Sources.TVDB.value, tv)
+        item("2", Sources.TMDB.value, tv)
+        for media_id, source in (
+            ("1", Sources.TMDB.value),
+            ("2", Sources.TVDB.value),
+        ):
+            episode = item(
+                media_id,
+                source,
+                MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=1,
+            )
+            CollectionEntry.objects.create(user=self.user, item=episode)
+
+        matched = Item.objects.filter(
+            pk__in=shows_with_collected_episodes(self.user),
+        )
+
+        self.assertQuerySetEqual(matched, [collected])
 
     @patch("app.providers.services.search")
     def test_large_episode_collection_still_returns_results(self, mock_search):

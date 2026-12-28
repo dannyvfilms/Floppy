@@ -10,7 +10,7 @@ const DEFAULT_PALETTE = themePalette(['text', 'textSecondary', 'textMuted', 'bor
 
 const HEADING_SIZE = { 1: 21, 2: 19, 3: 17, 4: 15, 5: 14, 6: 13 };
 
-function inlineTokens(text, style, palette, keyPrefix) {
+function inlineTokens(text, style, palette, keyPrefix, onOpenLink, canOpenLink) {
   return inlineMarkdown(text).map((token, index) => {
     const key = `${keyPrefix}-${index}`;
     if (token.type === 'bold') {
@@ -26,9 +26,13 @@ function inlineTokens(text, style, palette, keyPrefix) {
       </Text>;
     }
     if (token.type === 'link') {
+      if (!token.href || !onOpenLink || (canOpenLink && !canOpenLink(token.href))) {
+        return <Text key={key} style={style}>{token.text}</Text>;
+      }
       return <Text key={key}
         accessibilityRole="link"
-        accessibilityLabel={token.href ? `${token.text}: ${token.href}` : token.text}
+        accessibilityLabel={`${token.text}: ${token.href}`}
+        onPress={() => onOpenLink(token.href)}
         style={[style, { color: palette.link, textDecorationLine: 'underline' }]}>
         {token.text}
       </Text>;
@@ -37,7 +41,7 @@ function inlineTokens(text, style, palette, keyPrefix) {
   });
 }
 
-export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalette }) {
+export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalette, onOpenLink, canOpenLink }) {
   const palette = { ...DEFAULT_PALETTE, ...(suppliedPalette || {}) };
   const source = String(markdown ?? '');
   const blocks = markdownBlocks(source);
@@ -53,7 +57,7 @@ export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalett
         const size = HEADING_SIZE[block.level] || 14;
         return <Text key={key} accessibilityRole="header"
           style={[styles.heading, { color: palette.text, fontSize: size, lineHeight: size + 6 }]}>
-          {inlineTokens(block.text, { color: palette.text, fontSize: size, lineHeight: size + 6 }, palette, key)}
+          {inlineTokens(block.text, { color: palette.text, fontSize: size, lineHeight: size + 6 }, palette, key, onOpenLink, canOpenLink)}
         </Text>;
       }
       if (block.type === 'code') {
@@ -67,7 +71,7 @@ export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalett
       if (block.type === 'quote') {
         return <View key={key} style={[styles.quote, { borderLeftColor: palette.border }]}>
           <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
-            {inlineTokens(block.text, { color: palette.textSecondary }, palette, key)}
+            {inlineTokens(block.text, { color: palette.textSecondary }, palette, key, onOpenLink, canOpenLink)}
           </Text>
         </View>;
       }
@@ -80,14 +84,14 @@ export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalett
                 {block.ordered ? `${itemIndex + 1}.` : '•'}
               </Text>
               <Text style={[styles.listText, { color: palette.textSecondary }]}>
-                {inlineTokens(item, { color: palette.textSecondary }, palette, itemKey)}
+                {inlineTokens(item, { color: palette.textSecondary }, palette, itemKey, onOpenLink, canOpenLink)}
               </Text>
             </View>;
           })}
         </View>;
       }
       return <Text key={key} style={[styles.paragraph, { color: palette.textSecondary }]}>
-        {inlineTokens(block.text, { color: palette.textSecondary }, palette, key)}
+        {inlineTokens(block.text, { color: palette.textSecondary }, palette, key, onOpenLink, canOpenLink)}
       </Text>;
     })}
   </View>;

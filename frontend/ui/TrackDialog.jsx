@@ -58,7 +58,7 @@ export function TrackDialog({
   onSubmit,
   onDelete,
   onRetry,
-  onClose,
+  onClose: suppliedOnClose,
   onRetryTabs,
   onTagToggle,
   onTagCreate,
@@ -133,6 +133,7 @@ export function TrackDialog({
   const repeatActions = repeatActionsFor(
     model, onSaveAsNew, onRewatch, onSecondaryAction,
   );
+  const onClose = suppliedOnClose ? () => { if (!busy) suppliedOnClose(); } : undefined;
 
   const form = <TrackForm
     model={model}

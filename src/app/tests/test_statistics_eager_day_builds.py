@@ -99,16 +99,17 @@ def _per_day_build():
 def _without_sampled_cards(payload):
     """Drop the "today in history" cards, which are random by design.
 
-    They pick a random year, entry and release-or-play card, so two builds
-    differ whenever today's month and day match a fixture day (for example
-    20 November).
+    ``today_card``, ``today_release`` and ``today_personal`` pick a random
+    year, entry and release-or-play card, so two builds differ whenever today's
+    month and day match a fixture day (for example 20 November).
     """
     payload = dict(payload)
     highlights = dict(payload.get("history_highlights") or {})
-    highlights.pop("today_card", None)
-    payload["history_highlights"] = highlights
+    payload["history_highlights"] = {
+        k: v for k, v in highlights.items() if not k.startswith("today_")
+    }
     payload["history_highlights_by_type"] = {
-        media_type: {k: v for k, v in card.items() if k != "today_card"}
+        media_type: {k: v for k, v in card.items() if not k.startswith("today_")}
         for media_type, card in (payload.get("history_highlights_by_type") or {}).items()
     }
     return payload
