@@ -2,6 +2,9 @@
 Write for someone who uses and maintains Floppy but has not read the code.
 Show the improvement; this is not a list of the work you did.
 A small change can be a few sentences. Delete any section that adds nothing.
+
+The maintainer does not touch draft PRs. When you want a review, mark this one
+"Ready for review" (see CONTRIBUTING.md, "Draft and ready for review").
 -->
 
 ## What this changes

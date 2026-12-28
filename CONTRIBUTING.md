@@ -176,6 +176,15 @@ Floppy maintains an OpenAPI schema contract verified by automated test suites.
 
 ## 4. Pull Request Requirements & AI Assistance
 
+### Draft and ready for review
+
+> [!IMPORTANT]
+> **The maintainer does not touch draft pull requests.** A draft gets no maintainer review, fixes or merge, however long it stays open. When you want the maintainer to act, mark your PR **Ready for review**.
+
+- **Draft** means you are still working on it. Coding agents open drafts, so if an agent opened your PR, you still have to mark it ready yourself.
+- **Ready for review** is your signal to the maintainer. It does not merge an outside contributor's PR.
+- **Auto-merge** is how the maintainer approves it. From then on the maintainer may push fixes to your branch for failing checks, and it merges when the required checks pass. Leave "Allow edits from maintainers" on.
+
 ### PR description
 Every pull request **must start from [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)**. The description is for the maintainer deciding whether to merge: they should understand the change without reading the diff.
 
@@ -220,6 +229,7 @@ actual source tree; do not reuse an older green run as a new commit's result.
 
 ### Fast Path to Merge
 - Clean, focused PR targeting `latest`.
+- Marked **Ready for review**, not left as a draft.
 - A description that explains the change in plain language, with issue links.
 - Evidence a maintainer can judge: screenshots for all UI changes, an example or measurement otherwise.
 - For bug fixes, what went wrong and why it will not happen again.
