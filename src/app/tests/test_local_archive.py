@@ -7,6 +7,7 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 
 import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -30,6 +31,7 @@ from app.models import (
     Status,
 )
 from app.providers.services import ProviderAPIError
+from app.tasks_local_archive import reconcile_local_archive
 
 User = get_user_model()
 POSTER = "https://image.tmdb.org/t/p/w500/poster.jpg"
@@ -324,6 +326,47 @@ class LocalArchiveTests(TestCase):
                 Sources.TMDB.value,
                 "never-archived",
             )
+
+    def test_full_reconcile_continues_until_every_entry_is_checked(self):
+        for index in range(3):
+            self._track(self._item(media_id=f"full-{index}"))
+
+        with self._archive():
+            reconcile_local_archive.apply(kwargs={"batch_size": 1, "full": True})
+
+        self.assertEqual(
+            ArchiveEntry.objects.filter(last_processed_at__isnull=False).count(),
+            3,
+        )
+
+    def test_full_reconcile_moves_past_an_entry_that_crashes(self):
+        for index in range(2):
+            self._track(self._item(media_id=f"crash-{index}"))
+
+        with patch.object(
+            local_archive,
+            "_process_entry",
+            side_effect=ValueError("bad row"),
+        ) as process:
+            reconcile_local_archive.apply(kwargs={"batch_size": 1, "full": True})
+
+        self.assertEqual(process.call_count, 2)
+
+    def test_nightly_and_button_runs_check_the_whole_library(self):
+        nightly = settings.CELERY_BEAT_SCHEDULE["reconcile_local_archive"]
+        self.assertEqual(nightly["kwargs"], {"full": True})
+        with patch("app.tasks_local_archive.reconcile_local_archive.apply_async") as queued:
+            local_archive.request_reconcile(retry=True)
+        self.assertEqual(queued.call_args.kwargs["kwargs"], {"full": True})
+
+    def test_offline_detail_page_gets_an_empty_gallery_not_an_error(self):
+        self.client.force_login(self.user)
+        for media_id, path in (("550", "movie/550/x"), ("1421", "tv/1421/x/season/1")):
+            offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+            with patch("app.providers.services.api_request", side_effect=offline):
+                response = self.client.get(f"/details/tmdb/{path}?fragment=carousel")
+            self.assertEqual(response.status_code, 200, media_id)
+            self.assertNotContains(response, "data-detail-backdrop-root")
 
     def test_metadata_repair_preserves_populated_fields(self):
         item = self._item(image="")

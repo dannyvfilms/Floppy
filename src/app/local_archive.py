@@ -870,7 +870,9 @@ def reconcile(*, batch_size: int = DEFAULT_BATCH_SIZE, allow_network: bool = Tru
         except Exception as error:  # keep the bounded batch moving
             logger.exception("Local archive entry failed")
             entry.last_error = str(error)
-            entry.save(update_fields=["last_error"])
+            # Marked as checked so a full pass cannot loop on one bad row.
+            entry.last_processed_at = timezone.now()
+            entry.save(update_fields=["last_error", "last_processed_at"])
             continue
         for key, value in entry_counts.items():
             counts[key] += value
@@ -880,6 +882,15 @@ def reconcile(*, batch_size: int = DEFAULT_BATCH_SIZE, allow_network: bool = Tru
         "assets": counts,
         "status": status(),
     }
+
+
+def has_unchecked_entries(since: datetime) -> bool:
+    """Return whether a tracked entry has not been processed since ``since``."""
+    return (
+        ArchiveEntry.objects.filter(tracked=True)
+        .exclude(last_processed_at__gte=since)
+        .exists()
+    )
 
 
 def retry_unavailable() -> int:
@@ -920,7 +931,10 @@ def request_reconcile(*, retry: bool = False) -> bool:
     from app.tasks_local_archive import reconcile_local_archive
 
     try:
-        reconcile_local_archive.apply_async(countdown=10)
+        reconcile_local_archive.apply_async(
+            kwargs={"full": True} if retry else {},
+            countdown=10,
+        )
     except Exception as error:  # a broker outage must not break tracking
         logger.warning("Could not queue local archive reconcile: %s", error)
         cache.delete(key)

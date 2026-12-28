@@ -85,7 +85,9 @@ without changing existing files. Ordinary tracking keeps working.
 ## Background work
 
 A reconcile inventories the tracked union and processes one bounded batch
-(`LOCAL_ARCHIVE_BATCH_SIZE`, default 100). Celery beat runs it nightly; startup
+(`LOCAL_ARCHIVE_BATCH_SIZE`, default 100). The nightly Celery beat run and
+"Reconcile archive now" keep queueing batches until every tracked entry has been
+checked once; a newer full pass replaces the running one. Startup
 and each tracked/progress write queue a deduplicated run after commit, so bulk
 imports are covered by the periodic safety net rather than one task per row.
 Untouched entries are processed first on both SQLite and PostgreSQL, followed
