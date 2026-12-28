@@ -282,6 +282,11 @@ class TV(Media):
             if season.item.season_number != 0 and season.status != Status.DROPPED.value
         )
 
+    @property
+    def formatted_progress(self):
+        """Return watched episodes; `progress` overcounts continuous numbering."""
+        return str(self.completed_episode_count)
+
     def _plays_sort_value(self):
         """Return completed-episode count (not furthest position) for plays/time-watched UI."""
         aggregated_progress = getattr(self, "aggregated_progress", None)
@@ -1589,6 +1594,11 @@ class Season(Media):
         """Return the number of unique episodes with a completed play."""
         stats = self._get_episode_stats()
         return len(stats["completed_episode_numbers"])
+
+    @property
+    def formatted_progress(self):
+        """Return watched episodes; `progress` overcounts continuous numbering."""
+        return str(self.completed_episode_count)
 
     def _plays_sort_value(self):
         """Return completed-episode count (not furthest position) for plays/time-watched UI."""
