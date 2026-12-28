@@ -861,7 +861,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         trigger.click()
         sheet = page.get_by_role("dialog", name="Statistics Preferences")
         save = sheet.get_by_role("button", name="Save", exact=True)
-        last_setting = sheet.get_by_role("button", name="Rating Scale:")
+        last_setting = sheet.get_by_role("button", name="Week Start Day:")
         save.click(trial=True)
         self.assertLess(sheet.bounding_box()["height"], 500)
         setting_bounds = last_setting.bounding_box()

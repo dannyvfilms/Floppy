@@ -510,7 +510,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by the self-hosted readers."""
+    """Connection settings and sync state shared by the self-hosted servers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -654,6 +654,63 @@ class BookOrbitBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
+
+
+class VestigoAccount(ReadingServerAccount):
+    """Store Vestigo connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo account"
+        verbose_name_plural = "Vestigo accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoAccount({self.user.username})"
+
+
+class VestigoGameLink(models.Model):
+    """Remember a Vestigo game's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    vestigo_game_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the game's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo game link"
+        verbose_name_plural = "Vestigo game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "vestigo_game_id"],
+                name="integrations_vestigogamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
 
 
 class KavitaAccount(ReadingServerAccount):
@@ -830,11 +887,12 @@ STALE_FULL_SYNC_AGE = timedelta(minutes=15)
 
 
 class MALAccount(models.Model):
-    """Store a user's MyAnimeList OAuth connection, used to sync watch status.
+    """Store a user's MyAnimeList OAuth connection for private imports and sync.
 
-    Floppy pushes status/progress/score to MyAnimeList. A full sync can also
-    adopt higher MAL progress and missing ratings locally, when enabled
-    (pull_higher_progress_enabled, pull_ratings_enabled).
+    Outgoing status/progress/score sync is separately opt-in through
+    ``sync_enabled``. A full sync can also adopt higher MAL progress and
+    missing ratings locally, when enabled (pull_higher_progress_enabled,
+    pull_ratings_enabled).
     """
 
     user = models.OneToOneField(
@@ -1879,6 +1937,8 @@ class ImportRun(models.Model):
     remaining_estimate = models.PositiveIntegerField(null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # False only for runs from before every row they created named them.
+    rows_stamped = models.BooleanField(default=True, editable=False)
     cancel_requested = models.BooleanField(default=False)
     phase = models.CharField(max_length=24, blank=True, default="")
     prepared_state = models.JSONField(default=dict, encoder=DjangoJSONEncoder)

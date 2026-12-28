@@ -8,6 +8,7 @@ from model_utils import FieldTracker
 from app import helpers
 from app.models.choices import Status
 from app.models.media import Media
+from integrations.import_scope import ImportRunQuerySet
 
 COMPLETED_RATIO = 0.8
 
@@ -162,6 +163,16 @@ class VideoPlay(models.Model):
     # Seen in the account's own history. A play only this saw has an estimated
     # time (the history gives a day) that a Takeout import may correct.
     from_history_sync = models.BooleanField(default=False)
+    import_run = models.ForeignKey(
+        "integrations.ImportRun",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    objects = ImportRunQuerySet.as_manager()
 
     class Meta:
         """Same external id updates one play."""

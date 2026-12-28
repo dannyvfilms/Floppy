@@ -29,6 +29,7 @@ from app.providers import (
     services,  # noqa: F401 — kept so legacy test patches on lists.views.services still work
 )
 from app.release_years import prefill_display_release_years
+from app.services.music import repair_album_list
 from app.table_browser import build_table_browser_props, table_json_url
 from integrations import exports
 from lists import smart_rules
@@ -137,6 +138,9 @@ def list_detail(request, list_reference):
                 season_number__isnull=True,
             ),
         )
+        # An album listed under an older id is folded into its current entry
+        # before the items are counted and paged.
+        repair_album_list(request.user, custom_list)
 
     # Anyone who can open the list without editing sees the owner's view of it.
     can_edit = custom_list.user_can_edit(request.user)
@@ -383,6 +387,8 @@ def list_detail(request, list_reference):
                 list_url=reverse("bulk_list_add"),
                 collection_url=reverse("bulk_collection_quick_add"),
                 tag_url=reverse("tag_bulk_toggle"),
+                remove_url=reverse("bulk_list_remove"),
+                list_id=custom_list.id,
             )
             if can_edit
             else {}

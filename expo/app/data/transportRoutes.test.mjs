@@ -156,6 +156,20 @@ test('every type that accepts a source offers the Source field', async () => {
   } finally { resetMediaCardTransport(); }
 });
 
+test('a new entry with a blank progress sends zero, which the server requires', async () => {
+  const { calls, session } = authFixture(path => path.endsWith('/state/') ? { tracked: false, consumptions: [] } : null);
+  configureMediaCardTransport({ auth: session });
+  try {
+    const identity = { mediaType: 'book', source: 'manual', mediaId: 'owned-book' };
+    const { model } = await loadTrack(identity);
+    await saveTrack(identity, model, initialTrackValues(model), false);
+    const created = calls.find(call => call.options.method === 'POST');
+    assert.equal(created.path, '/api/v1/media/book/');
+    assert.equal(created.options.body.progress, 0);
+    assert.equal(created.options.body.media_id, 'owned-book');
+  } finally { resetMediaCardTransport(); }
+});
+
 test('an untracked comic issue submits its required zero progress and date fields', async () => {
   const { calls, session } = authFixture(path => path.endsWith('/state/')
     ? { tracked: false, consumptions: [] }
@@ -312,16 +326,19 @@ test('track datetime-local values round trip in the viewer timezone without shif
     for (const [timezone, local, expected] of [
       ['America/Chicago', '2026-11-10T04:00', '2026-11-10T10:00:00.000Z'],
       ['America/Chicago', '2026-07-10T04:00', '2026-07-10T09:00:00.000Z'],
+      ['America/Chicago', '2026-11-10T00:00:57', '2026-11-10T06:00:57.000Z'],
       ['Asia/Tokyo', '2026-11-10T04:00', '2026-11-09T19:00:00.000Z'],
     ]) {
       process.env.TZ = timezone;
       let persisted;
       const { calls, session } = authFixture((path, options) => {
+        if (path === '/api/v1/user/preferences/') return { preferences: { time_format: 'hh_mm_ampm' } };
         if (options.method === 'POST') persisted = options.body.end_date;
         return { tracked: Boolean(persisted), consumptions: persisted ? [{ end_date: persisted }] : [] };
       });
       configureMediaCardTransport({ auth: session });
       const loaded = await loadTrack(identity, { trackTime: true });
+      assert.equal(loaded.model.use12Hour, true);
       await saveTrack(identity, loaded.model, { end_date: local }, false);
       assert.equal(persisted, expected);
       // Each save adds a watch, so the form reopens for a new one instead of repeating the last date.

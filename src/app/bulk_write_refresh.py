@@ -585,6 +585,10 @@ BULK_WRITE_SITES = {
     ),
     ("events/calendar/tv.py", "reopen_completed_tv_with_new_seasons", TV): None,
     # --- Importers (one pattern: the import task announces) -------------------
+    # Adds the run id and hands on to the caller's bulk_create.
+    ("integrations/import_scope.py", "ImportRunQuerySet.bulk_create", UNKNOWN): (
+        IMPORT_MECHANISM
+    ),
     ("integrations/import_scope.py", "ImportScopedQuerySet.bulk_create", UNKNOWN): (
         IMPORT_MECHANISM
     ),

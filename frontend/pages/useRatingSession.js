@@ -34,6 +34,9 @@ export function useRatingSession({ request, session, onEnd }) {
   // The questions already answered for this title, so undo can go back one.
   const [trail, setTrail] = useState([]);
   const asking = useRef(0);
+  // Set once the person picks the rating themselves. Kept apart from `compare`, which a
+  // question still loading replaces with what it knew before the pick.
+  const own = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const chain = useRef(Promise.resolve());
   const loading = useRef(false);
@@ -85,6 +88,7 @@ export function useRatingSession({ request, session, onEnd }) {
     setMode(chosenMode.current);
     setActive(0);
     asking.current += 1;
+    own.current = false;
     setTrail([]);
     setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
   }, []);
@@ -110,6 +114,7 @@ export function useRatingSession({ request, session, onEnd }) {
       setTrail(current => current.slice(0, -1));
       setDrafts(current => ({ ...current, [row.id]: back.draft }));
       setCompare(back.compare);
+      own.current = back.own;
       return;
     }
     const last = history[history.length - 1];
@@ -142,8 +147,13 @@ export function useRatingSession({ request, session, onEnd }) {
   // The answers become a rating to look over, never one saved outright.
   const settle = useCallback((done, target) => {
     setCompare({ ...done, status: 'done', anchor: null });
+  }, []);
+
+  // The rating on screen follows each answer, until the person sets it themselves.
+  const suggest = useCallback((state, target) => {
+    if (own.current || !state.asked) return;
     setDrafts(current => ({ ...current,
-      [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(done, scale), scale) }));
+      [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(state, scale), scale) }));
   }, [scale]);
 
   const ask = useCallback((state, target, shown = null) => {
@@ -157,8 +167,9 @@ export function useRatingSession({ request, session, onEnd }) {
       if (asking.current !== turn) return;
       const [anchor] = results || [];
       const known = { ...state, middle: state.middle ?? middle ?? null };
-      if (anchor) setCompare({ ...known, status: 'asking', anchor });
-      // Nothing better, or nothing worse, to test a tie with: ask the next best question instead.
+      if (anchor) setCompare({ ...known, probe, status: 'asking', anchor });
+      // Nothing far enough away, better or worse, to test with: ask the next best question instead.
+      else if (probe === 'wide') ask({ ...known, wide: known.wide + 1 }, target, shown);
       else if (probe) ask({ ...known, [probe]: true }, target, shown);
       else if (compareDone(known, true)) settle(known, target);
       else setCompare({ ...known, status: 'none', anchor: null });
@@ -174,31 +185,29 @@ export function useRatingSession({ request, session, onEnd }) {
   const answer = useCallback(value => {
     if (compare.status !== 'asking') return;
     const { status, anchor, ...state } = compare;
-    setTrail(current => [...current, { compare, draft }]);
-    ask(compareAnswer(state, value, anchor), row, anchor);
-  }, [compare, ask, row, draft]);
-
-  // Stop here with the rating the answers point to so far. Undo returns to the question.
-  const settleNow = useCallback(() => {
-    if (compare.status !== 'asking' || !compare.asked) return;
-    const { status, anchor, ...state } = compare;
-    setTrail(current => [...current, { compare, draft }]);
-    settle(state, row);
-  }, [compare, settle, row, draft]);
+    setTrail(current => [...current, { compare, draft, own: own.current }]);
+    // Remembered so this title is offered less next time; missing it loses nothing.
+    if (value === 'skip') {
+      request('/api/v1/ratings/references/', { method: 'POST', body: { item_id: anchor.item_id } }).catch(() => {});
+    }
+    const next = compareAnswer(state, value, anchor);
+    suggest(next, row);
+    ask(next, row, anchor);
+  }, [compare, ask, row, draft, request, suggest]);
 
   const change = useCallback(next => {
     if (!row) return;
     setDrafts(current => ({ ...current, [row.id]: next }));
+    own.current = true;
   }, [row]);
   const chooseMode = useCallback(next => {
     asking.current += 1;
+    own.current = false;
     setTrail([]);
     setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
     chosenMode.current = next;
     setMode(next);
   }, []);
-
-  const adjust = useCallback(() => setMode('direct'), []);
 
   // Leaving waits for saves on their way, so the page behind reloads with them in it.
   const end = useCallback(() => {
@@ -212,7 +221,7 @@ export function useRatingSession({ request, session, onEnd }) {
     scale, row, index, total: Math.max(session.total, rows.length),
     status: row ? 'rating' : loadError ? 'error' : hasMore ? 'loading' : 'done',
     draft, change, score, active, setActive, unchanged: row ? row.score != null && sameRating(draft, row, scale) : false,
-    mode, chooseMode, compare, answer, settleNow, adjust,
+    mode, chooseMode, compare, answer,
     retryCompare: () => { const { status, anchor, ...state } = compare; ask(state, row, anchor); },
     similar, confirm, skip, undo, canUndo: history.length > 0 || (mode === 'compare' && trail.length > 0),
     rated: count('rate'), kept: count('keep'), skipped: count('skip'),

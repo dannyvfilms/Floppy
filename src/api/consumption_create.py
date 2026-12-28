@@ -10,11 +10,12 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from app import metadata_utils
 from app.forms import get_form_class
-from app.models import BasicMedia, Item, MediaTypes
+from app.models import BasicMedia, Item, MediaTypes, Sources
 from app.providers import services
 from app.services import metadata_resolution
 from users.models import MediaStatusChoices
 
+from .fork_helpers import may_use_manual_title
 from .helpers import (
     MEDIA_TYPE_COMPLETE_MODEL_MAP,
     apply_image_url,
@@ -86,10 +87,28 @@ def _form(media_type, body, item, instance):
     return get_form_class(media_type)(media_data, instance=instance)
 
 
-def create_provider_consumption(user, media_type, body):
-    """Append one consumption for a provider item and return the saved row.
+def _hidden_manual_title(user, media_type, body):
+    """Whether ``body`` names a manual title this viewer cannot add to.
 
-    ``body`` is the output of ``normalize_body`` with a non-manual ``source``.
+    An unknown id and another person's title answer alike.
+    """
+    if body["source"] != Sources.MANUAL.value:
+        return False
+    exists = resolve_item_queryset(
+        body["media_id"],
+        body["source"],
+        media_type,
+        season_number=body.get("season_number"),
+        library_media_type=body.get("library_media_type") or None,
+    ).exists()
+    return not (exists and may_use_manual_title(user, media_type, body["media_id"]))
+
+
+def create_provider_consumption(user, media_type, body):
+    """Append one consumption for a catalogued item and return the saved row.
+
+    ``body`` is the output of ``normalize_body``. A manual ``source`` must name
+    an existing title the viewer may use; this never creates a manual item.
     Raises ``ConsumptionError`` for invalid input; database and provider
     failures propagate so each caller can map them.
     """
@@ -99,6 +118,8 @@ def create_provider_consumption(user, media_type, body):
             HTTP.BAD_REQUEST,
             {"detail": "'media_id' is required for provider sources."},
         )
+    if _hidden_manual_title(user, media_type, body):
+        raise ConsumptionError(HTTP.NOT_FOUND, {"detail": "Media not found."})
 
     season_number = body.get("season_number")
     metadata = _fetch_metadata(user, media_type, body)
@@ -233,6 +254,8 @@ def plan_consumption(user, spec):
         media_type,
         {k: v for k, v in spec.items() if k not in {"client_ref", "skip_if_existing"}},
     )
+    if _hidden_manual_title(user, media_type, body):
+        return ConsumptionPlan("not_found", detail="Media not found.")
     try:
         metadata = _fetch_metadata(user, media_type, body)
     except services.ProviderAPIError as error:

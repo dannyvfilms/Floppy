@@ -6,6 +6,8 @@ import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { configureSidebarListPins, getSidebarListPins, removeSidebarListPin, subscribeSidebarListPins } from '../data/sidebarListPins';
 import { getAuthState, signOut } from '../data/authTransport';
+import { createLibraryTransport } from '../data/libraryTransport';
+import { activeDrawerHref } from '../data/drawerHref';
 import { createOnboardingTransport, onboardingOffer } from '../data/onboardingTransport';
 import { errorPageFor } from '../data/errorPages';
 import { Button } from '../../../frontend/ui/Button';
@@ -23,7 +25,7 @@ import { claimBack, getShellPageType, subscribeShellPageType, FloatingSearchCont
 const androidBack = { shown: false, claim: claimBack };
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
-import { palette, radius } from '../theme';
+import { palette, radius, shellPalette } from '../theme';
 import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
 import { useEdgeColor } from '../data/useEdgeColor';
 
@@ -41,27 +43,6 @@ const labels = {
   navigation: 'Navigation',
   toggleTheme: 'Toggle theme',
   logo: 'Floppy',
-};
-
-const shellPalette = {
-  text: palette.text,
-  textSecondary: palette.textSecondary,
-  textMuted: palette.textMuted,
-  background: palette.background,
-  sidebar: palette.sidebar,
-  surface: palette.surface,
-  surfaceStrong: palette.surfaceStrong,
-  surfaceMuted: palette.surfaceStrong,
-  surfaceHover: palette.surfaceStrong,
-  hoverDim: 'rgba(255, 255, 255, 0.05)',
-  border: palette.border,
-  accent: palette.accent,
-  accentStrong: palette.accentStrong,
-  link: '#818cf8',
-  danger: palette.danger,
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  radius: radius.sm,
-  focusStyle: {},
 };
 
 const SIDEBAR_LABELS = {
@@ -108,24 +89,30 @@ function withGlyphs(model) {
   };
 }
 
-function markActive(model, activeHref) {
+function markActive(model, activeHref, serverUrl) {
   if (!activeHref) return model;
-  const mark = item => ({
-    ...item,
-    // Compare pages, not full addresses: a library's parent href carries
-    // ?status=All while the active href carries the open view's filters
-    // (#2294), and the native route drops the web's trailing slash.
-    active: Boolean(item.href) && sameViewPath(item.href, activeHref),
-    views: markCurrentSavedViews(item.views || [], activeHref),
-  });
+  const currentHref = activeDrawerHref(activeHref, serverUrl);
+  const mark = item => {
+    const views = markCurrentSavedViews(item.views || [], currentHref);
+    return {
+      ...item,
+      // Compare pages, not full addresses: a library's parent href carries
+      // ?status=All while the active href carries the open view's filters
+      // (#2294), and the native route drops the web's trailing slash.
+      active: Boolean(item.href) && sameViewPath(item.href, currentHref),
+      open: views.some(view => view.current),
+      views,
+    };
+  };
   return {
     ...model,
     primary: (model.primary || []).map(mark),
     secondary: (model.secondary || []).map(mark),
     bottom: model.bottom ? {
       ...model.bottom,
-      appearance: mark(model.bottom.appearance),
-      settings: mark(model.bottom.settings),
+      // The drawer renders one Settings row, even on prefixed servers.
+      appearance: { ...model.bottom.appearance, active: activeHref === '/settings/appearance' },
+      settings: { ...model.bottom.settings, active: activeHref.startsWith('/settings/') },
     } : model.bottom,
   };
 }
@@ -165,7 +152,7 @@ export default function ShellSlot({
   const [dismissSignal, setDismissSignal] = useState(0);
   // The web remembers the last searched type for pages with no type of their own.
   const [lastSubmittedType, setLastSubmittedType] = useState(null);
-  const [pinned, setPinned] = useState([]);
+  const [navPins, setNavPins] = useState({ owner: null, keys: [] });
   const [detailViewport, setDetailViewport] = useState({ width: 0, height: 0 });
   const [detailHeaderHeight, setDetailHeaderHeight] = useState(64);
   const pose = useDevicePose();
@@ -191,7 +178,7 @@ export default function ShellSlot({
     if (!auth || typeof auth.request !== 'function') {
       setServerModel(null);
       setNavStatus('loading');
-      setPinned([]);
+      setNavPins({ owner: null, keys: [] });
       return undefined;
     }
     let cancelled = false;
@@ -245,17 +232,20 @@ export default function ShellSlot({
   };
 
   const model = serverModel && modelSession === session
-    ? markActive(withGlyphs(serverModel), activeHref) : null;
+    ? markActive(withGlyphs(serverModel), activeHref, session?.serverUrl) : null;
   const routeMediaType = activeHref.match(/^\/medialist\/([^/?#]+)/)?.[1];
   // The type the user last picked wins on every screen (as on web); the page's own type is only the fallback.
   const searchType = lastSubmittedType || serverModel?.lastSearchType || pageType || routeMediaType || 'all';
+  const pinOwner = model?.userId ? JSON.stringify([session.serverUrl, model.userId]) : null;
+  const pinned = navPins.owner === pinOwner ? navPins.keys : [];
   const pins = {
     pinned,
     pinnedLists: listPins,
     isPinned: key => pinned.includes(key),
-    toggle: key => setPinned(current => (
-      current.includes(key) ? current.filter(entry => entry !== key) : [...current, key]
-    )),
+    toggle: key => setNavPins(current => {
+      const keys = current.owner === pinOwner ? current.keys : [];
+      return { owner: pinOwner, keys: keys.includes(key) ? keys.filter(entry => entry !== key) : [...keys, key] };
+    }),
     unpinList: id => {
       const entry = listPins.find(item => String(item.id) === String(id));
       if (entry) removeSidebarListPin(entry).catch(() => {});
@@ -278,12 +268,12 @@ export default function ShellSlot({
   // Keep Sidebar directly in the drawer so its flex layout fills the reviewed canvas.
   const sidebar = <>
     {navStatus === 'loading' ? (
-      <Text accessibilityLiveRegion="polite" style={styles.navStatus}>Loading navigation…</Text>
+      <Text accessibilityLiveRegion="polite" style={[styles.navStatus, { color: palette.textMuted }]}>Loading navigation…</Text>
     ) : null}
     {navStatus === 'error' ? (
       <View style={styles.navError} accessibilityRole="alert">
         <Text style={styles.navErrorTitle}>{navPage.heading}</Text>
-        <Text style={styles.navErrorText}>{navPage.message}</Text>
+        <Text style={[styles.navErrorText, { color: palette.textSecondary }]}>{navPage.message}</Text>
         <Button label="Retry" tone="surface" onPress={() => setNavAttempt(value => value + 1)} />
       </View>
     ) : null}
@@ -292,6 +282,10 @@ export default function ShellSlot({
       labels={SIDEBAR_LABELS}
       renderIcon={renderNativeIcon}
       onNavigate={openItem}
+      onDeleteView={async view => {
+        await createLibraryTransport({ auth: session }).deleteSavedView(view);
+        setNavAttempt(value => value + 1);
+      }}
       // Carve-out: web reveals the saved-views arrow on hover or on the current library; touch has no
       // hover, so native always shows it.
       rowActions="always"
@@ -305,7 +299,7 @@ export default function ShellSlot({
         });
       }}
       showLogo={false} />
-    {signOutError ? <Text accessibilityRole="alert" style={styles.navErrorText}>{signOutError}</Text> : null}
+    {signOutError ? <Text accessibilityRole="alert" style={[styles.navErrorText, { color: palette.textSecondary }]}>{signOutError}</Text> : null}
   </>;
   const content = wizardOpen
     ? <OnboardingScreen onFinish={closeWizard} onBack={closeWizard} />
@@ -364,7 +358,7 @@ export default function ShellSlot({
 }
 
 const styles = StyleSheet.create({
-  navStatus: { color: palette.textMuted, fontSize: 13, lineHeight: 19 },
+  navStatus: { fontSize: 13, lineHeight: 19 },
   navError: {
     borderWidth: 1,
     borderRadius: radius.md,
@@ -373,5 +367,5 @@ const styles = StyleSheet.create({
     borderColor: palette.danger,
   },
   navErrorTitle: { color: palette.danger, fontSize: 13, fontWeight: '700' },
-  navErrorText: { color: palette.textSecondary, fontSize: 12, lineHeight: 17 },
+  navErrorText: { fontSize: 12, lineHeight: 17 },
 });

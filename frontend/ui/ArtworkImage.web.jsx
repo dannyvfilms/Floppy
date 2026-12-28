@@ -47,6 +47,7 @@ export function ArtworkImage({
   fallbackOnSmall = false,
   stale = false,
   style,
+  className,
   resizeMode = 'cover',
   missingFit = resizeMode,
   palette = {},
@@ -74,7 +75,7 @@ export function ArtworkImage({
     else setSaved({ key, attempt, status: 'loaded' });
   }
 
-  return <span style={{ ...rootStyle(style), backgroundColor: colors.placeholder }}>
+  return <span className={className} style={{ ...rootStyle(style), backgroundColor: colors.placeholder }}>
     {uri && status !== 'unavailable' ? <img src={uri} alt={title || ''} loading={loading} decoding={decoding}
       className={variant === 'media-card' ? 'media-card-poster' : undefined}
       data-media-artwork="" data-image-source={source} data-artwork-state={status}

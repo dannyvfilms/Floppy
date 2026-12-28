@@ -54,6 +54,7 @@ from app.models import (
     MoviePlay,
     Sources,
 )
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.identity_watches import episode_watch_summary
@@ -1296,7 +1297,18 @@ class MediaTypeListView(drf_views.APIView):
 
         source = body.get("source", Sources.MANUAL.value)
 
-        if source == Sources.MANUAL.value:
+        # A manual id names a title that exists: add to it like any catalogued
+        # one. Without an id, with a title of its own, or for a new child of a
+        # parent, create the item.
+        adds_to_existing = (
+            body.get("media_id")
+            and not body.get("title")
+            and media_type != MediaTypes.EPISODE.value
+            and not body.get("parent_tv")
+            and not body.get("parent_season")
+        )
+        if source == Sources.MANUAL.value and not adds_to_existing:
+            body["source"] = source
             form = ManualItemForm(body, user=request.user)
             if not form.is_valid():
                 return Response(
@@ -1389,7 +1401,9 @@ class MediaTypeListView(drf_views.APIView):
 def _in_library_bucket(item, library_media_type):
     """Whether ``item`` is in the bucket ``filter_media`` would scope to."""
     if library_media_type:
-        return item.library_media_type == library_media_type
+        return item.library_media_type == stored_bucket(
+            item.media_type, library_media_type
+        )
     return item.library_media_type != MediaTypes.ANIME.value
 
 
@@ -2634,7 +2648,9 @@ class MediaSeasonsView(drf_views.APIView):
         season_bucket = request.query_params.get("library_media_type")
         if season_bucket:
             season_items_qs = season_items_qs.filter(
-                library_media_type=season_bucket,
+                library_media_type=stored_bucket(
+                    MediaTypes.SEASON.value, season_bucket
+                ),
             )
         else:
             season_items_qs = season_items_qs.exclude(

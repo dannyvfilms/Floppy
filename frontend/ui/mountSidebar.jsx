@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { Icon } from './Icon';
+import { createRemoteLibraryActions } from '../../expo/app/data/libraryTransportCore';
+import { createWebRequest } from './webRequest.web';
 import { Sidebar } from './Sidebar';
 import { useSidebarEdge } from './useSidebarEdge.web';
-import { markCurrentSavedViews } from './savedViewHref.mjs';
+import { markCurrentSavedViews, sidebarLinkActive } from './savedViewHref.mjs';
 import { rootStyle } from './rootStyle.web';
 
 // Browser integration for the shared sidebar: theme tokens, HTMX boost, the
@@ -84,7 +86,6 @@ const readOpen = key => {
 const writeOpen = (key, open) => {
   try { localStorage.setItem(`floppy:saved-views-open:${key}`, open ? '1' : '0'); } catch { /* Same. */ }
 };
-const format = (template, name) => (template || '').replace('%(name)s', name);
 
 function submitForm(action, fields) {
   if (!action) return;
@@ -175,9 +176,6 @@ function readPins() {
     return { nav: data?.nav || [], lists: data?.lists || [] };
   } catch { return { nav: [], lists: [] }; }
 }
-
-// Lets sidebar.css lift the row-options layer above the phone drawer.
-const MENU_LAYER_PROPS = { dataSet: { menuDropdown: '1' } };
 
 function SidebarView({ host, props }) {
   const palette = usePalette();
@@ -294,7 +292,8 @@ function SidebarView({ host, props }) {
   }), [pinned, decoratedLists, togglePin, unpinList]);
 
   const model = useMemo(() => {
-    const decorate = item => {
+    const decorate = (item, options) => {
+      const active = sidebarLinkActive(item, currentHref, props.currentUrl, options);
       const views = item.views
         ? markCurrentSavedViews(
           item.views.map(view => ({ ...view, pending: view.href === pendingHref, platformProps: { href: view.href } })),
@@ -303,6 +302,7 @@ function SidebarView({ host, props }) {
         : item.views;
       return {
         ...item,
+        active,
         open: item.type === 'group'
           ? views.some(view => view.current) || readOpen(item.key) === '1'
           : item.type === 'lists'
@@ -311,17 +311,17 @@ function SidebarView({ host, props }) {
               : readOpen('lists') === '1' || rawLists.some(entry => entry.url === pathname)
             : undefined,
         pending: Boolean(item.href) && item.href === pendingHref,
-        platformProps: item.href ? { href: item.href } : undefined,
+        platformProps: item.href ? { href: item.href, 'aria-current': active ? 'page' : undefined } : undefined,
         views,
       };
     };
     return {
       ...props,
-      primary: props.primary.map(decorate),
-      secondary: props.secondary.map(decorate),
+      primary: props.primary.map(item => decorate(item)),
+      secondary: props.secondary.map(item => decorate(item)),
       bottom: {
         ...props.bottom,
-        settings: decorate(props.bottom.settings),
+        settings: decorate(props.bottom.settings, { section: true }),
         logoutPlatformProps: { href: props.bottom.logoutAction, 'data-hx-boost': 'false' },
       },
     };
@@ -329,13 +329,12 @@ function SidebarView({ host, props }) {
 
   const renderIcon = useCallback(spec => <Icon spec={spec} />, []);
 
-  const onDeleteView = useCallback(view => {
-    if (!window.confirm(format(props.labels.confirmDelete, view.name))) return;
-    submitForm(view.deleteUrl, {
-      csrfmiddlewaretoken: props.csrfToken,
-      next: props.currentUrl,
-    });
-  }, [props]);
+  const onDeleteView = useCallback(async view => {
+    const actions = createRemoteLibraryActions(createWebRequest({ csrfToken: props.csrfToken }));
+    await actions.deleteSavedView(view);
+    // Refresh the server-rendered page and its fallback at the current (possibly boosted) URL.
+    window.location.reload();
+  }, [props.csrfToken]);
 
   const onFinishReorder = useCallback((key, views) => {
     reorderViews(props.reorderUrl, props.csrfToken, key, views.map(view => view.id));
@@ -360,7 +359,7 @@ function SidebarView({ host, props }) {
       renderIcon={renderIcon} rowActions={finePointer ? 'hover' : 'always'} enableSortable={enableSortable}
       onNavigate={onNavigate} onToggleGroup={writeOpen} onToggleLists={open => writeOpen('lists', open)}
       onUnpinList={unpinList} onDeleteView={onDeleteView} onFinishReorder={onFinishReorder}
-      onLogout={onLogout} menuLayerProps={MENU_LAYER_PROPS} />
+      onLogout={onLogout} />
   </React.Fragment>;
 }
 

@@ -256,15 +256,24 @@ class UserCardPreviewView(drf_views.APIView):
         sample = _card_preview_sample(user, media_type)
         public_view = sample is None
         item, media = _card_preview_stand_in(media_type) if public_view else sample
+        if media_type == "person":
+            # The card a person page draws: the role and age lines come from the credit.
+            surface = "credit"
+            values = {
+                "title": item["title"],
+                "card_media_type": "movie",
+                "credit": item,
+                # A person has no tracking row, so no status or actions.
+                "media": None,
+                "public_view": True,
+            }
+        else:
+            surface = "library"
+            values = {"card_media_type": media_type, "public_view": public_view}
         context = card_context(
             {"user": user, "request": request},
-            "library",
-            {
-                "item": item,
-                "media": media,
-                "card_media_type": media_type,
-                "public_view": public_view,
-            },
+            surface,
+            {"item": item, "media": media, **values},
         )
         return Response({"card": card_model(context)}, status=HTTP.OK)
 

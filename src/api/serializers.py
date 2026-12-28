@@ -119,13 +119,27 @@ def _list_tracking_address(media, viewer_id):
     return {"tracking_address": f"{path}?{urlencode(query)}"}
 
 
+def _entry_progress(media):
+    """Return a tracker row's progress as clients should read it.
+
+    For shows and seasons that is watched episodes: ``progress`` holds the
+    furthest episode number, which overcounts continuous numbering (#2673).
+    """
+    item = getattr(media, "item", None)
+    if getattr(item, "media_type", None) in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
+        watched = getattr(media, "completed_episode_count", None)
+        if watched is not None:
+            return watched
+    return getattr(media, "progress", None)
+
+
 def _episode_remaining(media, *, total_episode_count=_UNSET):
     """Return released and provider-total episodes remaining for one media row."""
     item = getattr(media, "item", None)
     if item is None or getattr(item, "media_type", None) not in _EPISODIC_MEDIA_TYPES:
         return None, None
 
-    progress = getattr(media, "progress", None)
+    progress = _entry_progress(media)
     if progress is None:
         return None, None
     try:
@@ -967,7 +981,7 @@ class HistorySerializer(serializers.Serializer):
             else None,
             "criteria": rating_scales.api_criteria(instance),
             "scored_at": getattr(instance, "scored_at", None),
-            "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress": _entry_progress(instance),
             "progress_volumes": getattr(instance, "progress_volumes", None),
             "progressed_at": instance.progressed_at
             if hasattr(instance, "progressed_at") and instance.progressed_at is not None
@@ -1187,7 +1201,7 @@ class MediaSerializer(serializers.ModelSerializer):
                 getattr(instance, "aggregated_status", None)
                 or getattr(instance, "status", None)
             ),
-            "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress": _entry_progress(instance),
             "progress_volumes": getattr(instance, "progress_volumes", None),
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,

@@ -41,7 +41,6 @@
   [data-detail-section="crew"] .search-result-card .media-card-year.media-card-year.media-card-year,
   [data-detail-section="seasons"] .search-result-card .media-card-year.media-card-year.media-card-year,
   [data-detail-section="recommendations"] .search-result-card .media-card-year.media-card-year.media-card-year {
-    color: var(--color-text-muted);
     font-size: 11px;
     line-height: 15px;
     font-weight: 400;

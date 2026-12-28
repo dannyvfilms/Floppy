@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
 import { palette } from '../theme';
 import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
@@ -108,12 +108,15 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
           </View>
           {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
         </View>
-        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16, ...(subtitle ? { top: 16, height: 40, justifyContent: 'center' } : null) }}><SheetCloseButton onPress={onClose} color={titleColor} /></View> : null}
+        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16, ...(subtitle ? { top: 16, height: 40, justifyContent: 'center' } : null) }}><SheetCloseButton onPress={requestClose} color={titleColor} /></View> : null}
       </View> : null}
       <View style={{ flex: 1, paddingLeft: nativeClose ? 0 : insets.left, paddingRight: nativeClose ? 0 : insets.right,
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
-        marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
+        marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{Platform.OS === 'ios'
+        // iOS only: in the SwiftUI host a tall body in flow is measured as the sheet's own height, so its
+        // scroll view grows past the screen and nothing scrolls. Android's Compose host keeps the sheet's height.
+        ? <View style={{ flex: 1 }}><View style={StyleSheet.absoluteFill}>{body}</View></View> : body}</View>
       {actionBar}
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
         {cancelLabel ? <Button label={cancelLabel} tone="text-quiet" disabled={Boolean(primaryAction?.busy)}

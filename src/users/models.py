@@ -894,6 +894,15 @@ class User(AbstractUser):
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
     )
+    rating_decimals = models.BooleanField(
+        default=False,
+        help_text="Let the built-in star scales take tenths instead of whole stars",
+    )
+    rating_compare_forgotten = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Item id to times a rating comparison was answered Don't remember",
+    )
     custom_rating_scale = models.ForeignKey(
         "users.RatingScale",
         null=True,
@@ -2077,6 +2086,17 @@ class User(AbstractUser):
 
         return enabled_types
 
+    def get_search_media_types(self):
+        """Return the enabled media types the search bar can search.
+
+        Seasons are found through their show, so either TV switch offers TV.
+        """
+        enabled_types = [
+            MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+            for media_type in self.get_enabled_media_types()
+        ]
+        return list(dict.fromkeys(enabled_types))
+
     def get_sidebar_media_types(self):
         """Return enabled media types in the user's preferred sidebar order."""
         enabled_types = [
@@ -2193,6 +2213,7 @@ class User(AbstractUser):
                 "Import from BookOrbit",
                 "Import from BookOrbit (Recurring)",
             ],
+            "vestigo": ["Import from Vestigo", "Import from Vestigo (Recurring)"],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2232,6 +2253,7 @@ class User(AbstractUser):
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
             "bookorbit": ["Import from BookOrbit (Recurring)"],
+            "vestigo": ["Import from Vestigo (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],

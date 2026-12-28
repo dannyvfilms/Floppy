@@ -72,6 +72,7 @@ CARD_FIELDS = {
     "show_name": _field("Show", {"episode", "season"}, _EXTRA),
     "author": _field("Author", {"book", "comic", "manga"}, _EXTRA, metadata="authors"),
     "role": _field("Role", {PERSON}),
+    "event_age": _field("Age at release", {PERSON}),
 }
 
 
@@ -100,7 +101,7 @@ def field_types(field_id):
 def _default_field_ids(media_type):
     """Return the field ids a type shows before the user edits them."""
     if media_type == PERSON:
-        return ["role"]
+        return ["role", "event_age"]
     if media_type == MediaTypes.MUSIC.value:
         return ["artist", "release_year"]
     if media_type == MediaTypes.BOOK.value:
@@ -110,13 +111,24 @@ def _default_field_ids(media_type):
     return ["release_year", "progress"]
 
 
+def _default_lines(media_type, fields, display, options=None):
+    """Return the lines a type shows before the user edits them.
+
+    A person's role and age are one short fact ("Eric · Age 29"), so they share
+    a line that shows without a hover. Every other property gets its own line.
+    """
+    if media_type == PERSON:
+        return [{"fields": list(fields), "display": DISPLAY_DORMANT}]
+    return _lines_from_fields(fields, display, options)
+
+
 def default_profile(media_type):
     """Return the profile that reproduces today's card for ``media_type``."""
     fields = list(_default_field_ids(media_type))
     return {
         "display": DISPLAY_HOVER,
         "fields": fields,
-        "lines": _lines_from_fields(fields, DISPLAY_HOVER, {}),
+        "lines": _default_lines(media_type, fields, DISPLAY_HOVER),
         "options": {
             "rating": {"hide_zero": False, "show": True},
             "title": default_title_options(),
@@ -136,7 +148,8 @@ def profiles_from_legacy(display, progress_bar, hide_zero):
                 field_id for field_id in profile["fields"] if field_id != "progress"
             ]
         profile["options"]["rating"]["hide_zero"] = bool(hide_zero)
-        profile["lines"] = _lines_from_fields(
+        profile["lines"] = _default_lines(
+            media_type,
             profile["fields"],
             display_value,
             profile["options"],
@@ -224,15 +237,29 @@ def _resolve_profile_uncached(user, media_type, saved):
                     field_id for field_id in base["fields"] if field_id != "progress"
                 ]
             base["options"]["rating"]["hide_zero"] = _legacy_hide_zero(user)
-            base["lines"] = _lines_from_fields(
+            base["lines"] = _default_lines(
+                media_type,
                 base["fields"],
                 base["display"],
                 base["options"],
             )
         return base
-    return parse_card_metadata({"types": {media_type: saved}})["types"].get(
+    profile = parse_card_metadata({"types": {media_type: saved}})["types"].get(
         media_type, default_profile(media_type)
     )
+    if media_type == PERSON and not (saved.get("options") or {}).get("age_offered"):
+        _offer_event_age(profile)
+    return profile
+
+
+def _offer_event_age(profile):
+    """Add the age to Person settings saved before the property existed.
+
+    Saving marks the profile, so removing the age afterwards sticks.
+    """
+    if "event_age" not in profile["fields"]:
+        profile["fields"].append("event_age")
+        profile["lines"] = _default_lines(PERSON, profile["fields"], profile["display"])
 
 
 def uses_custom_fields(user, media_type):
@@ -278,7 +305,9 @@ def _lines_from_fields(fields, display, options):
         stored = None
         if isinstance(raw, dict):
             stored = _known_field_display(raw.get("display"))
-        lines.append({"fields": [field_id], "display": stored or fallback})
+        # An age is a fact about the credit, so it shows without a hover.
+        default = DISPLAY_DORMANT if field_id == "event_age" else fallback
+        lines.append({"fields": [field_id], "display": stored or default})
     return lines
 
 
@@ -378,6 +407,8 @@ def _clean_options(options, allowed):
         },
         "title": _clean_title_options(options),
     }
+    if "event_age" in allowed:
+        cleaned["age_offered"] = True
     rating_display = _known_field_display(rating.get("display"))
     if rating_display is not None:
         cleaned["rating"]["display"] = rating_display
@@ -881,6 +912,10 @@ def _role(item, media, user):
     )
 
 
+def _event_age(item, media, user):
+    return _text(_from_obj(item, "age_label"))
+
+
 _RENDERERS = {
     "release_year": _release_year,
     "genres": _genres,
@@ -903,14 +938,16 @@ _RENDERERS = {
     "show_name": _show_name,
     "author": _author,
     "role": _role,
+    "event_age": _event_age,
 }
 
 
-def card_lines(user, media_type, item=None, media=None):
+def card_lines(user, media_type, item=None, media=None, *, age_slot=False):
     """Return enabled subtitle lines, skipping blanks.
 
     Each line is ``{"text", "dormant"}``. Dormant lines stay visible when the
-    card is at rest. Hover lines appear with the card hover.
+    card is at rest. Hover lines appear with the card hover. ``age_slot`` keeps
+    an empty part where a person's age belongs, for a card that loads it later.
     """
     profile = resolve_profile(user, media_type)
     source = profile.get("lines") or _lines_from_fields(
@@ -928,12 +965,16 @@ def card_lines(user, media_type, item=None, media=None):
             if renderer is None:
                 continue
             text = renderer(item, media, user)
-            if text:
-                parts.append({"text": text, "score": field_id == "rating"})
+            age = field_id == "event_age"
+            if text or (age and age_slot):
+                part = {"text": text or "", "score": field_id == "rating"}
+                if age:
+                    part["age"] = True
+                parts.append(part)
         if parts:
             lines.append(
                 {
-                    "text": " · ".join(part["text"] for part in parts),
+                    "text": " · ".join(part["text"] for part in parts if part["text"]),
                     "parts": parts,
                     "dormant": line.get("display") == DISPLAY_DORMANT,
                 }
@@ -949,7 +990,7 @@ def type_label(media_type):
 
 
 def editor_catalog():
-    """Return the settings-page payload: types, fields, and which are extra."""
+    """Return the settings-page payload: each type's fields and default layout."""
     types = []
     for media_type in PROFILE_TYPES:
         fields = []
@@ -964,7 +1005,12 @@ def editor_catalog():
                 }
             )
         types.append(
-            {"id": media_type, "label": type_label(media_type), "fields": fields}
+            {
+                "id": media_type,
+                "label": type_label(media_type),
+                "fields": fields,
+                "default": default_profile(media_type),
+            }
         )
     return types
 

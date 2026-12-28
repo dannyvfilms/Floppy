@@ -948,6 +948,17 @@ def _next_episode_for_media(media):
         return None
     return _enrich_next_episode(base, media.item, media)
 
+def progress_sort_value(media):
+    """Return the number a progress sort ranks by: the one the card shows."""
+    aggregated = getattr(media, "aggregated_progress", None)
+    if aggregated is not None:
+        return aggregated
+    item = getattr(media, "item", None)
+    if getattr(item, "media_type", None) in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
+        return media.completed_episode_count
+    return getattr(media, "progress", 0) or 0
+
+
 def _sort_value(entry, sort, next_episode):
     media = entry.media
     item = entry.item
@@ -961,8 +972,7 @@ def _sort_value(entry, sort, next_episode):
     if sort == "popularity":
         return getattr(item, "trakt_popularity_rank", None)
     if sort in {"progress", "plays"}:
-        progress = getattr(media, "aggregated_progress", None)
-        return progress if progress is not None else getattr(media, "progress", 0)
+        return progress_sort_value(media)
     if sort == "runtime":
         return getattr(media, "total_runtime_minutes", None)
     if sort == "time_watched":

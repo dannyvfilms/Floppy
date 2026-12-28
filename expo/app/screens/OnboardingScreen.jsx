@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
+import { providerReturnUrl, watchProviderReturn } from '../data/incomingLinks';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { OnboardingView } from '../../../frontend/pages/OnboardingView';
 import {
@@ -141,14 +142,13 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
     setServiceValues({});
     setTraktProfile(data?.serviceSetup?.traktConfigured ? 'public' : 'csv');
   }, [data?.serviceSetup?.source?.slug, data?.serviceSetup?.traktConfigured]);
+  const setupSource = data?.serviceSetup?.source;
+  const providerSlug = setupSource?.providerSlug || setupSource?.slug;
+  const returnTo = providerReturnUrl(ExpoLinking, providerSlug);
   useEffect(() => {
     if (data?.step !== 'service_setup') return undefined;
-    const appSubscription = AppState.addEventListener('change', next => { if (next === 'active') load(); });
-    const urlSubscription = ExpoLinking.addEventListener('url', event => {
-      if (String(event?.url || '').includes('connect/')) load();
-    });
-    return () => { appSubscription.remove(); urlSubscription.remove(); };
-  }, [data?.step, load]);
+    return watchProviderReturn(AppState, ExpoLinking, returnTo, load);
+  }, [data?.step, returnTo, load]);
 
   async function act(action, payload, { then } = {}) {
     setBusy(true);
@@ -219,12 +219,10 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
       onSetupNow={() => act('setup_now')} palette={wizardPalette} />;
   } else if (data.step === 'service_setup') {
     const source = { ...data.serviceSetup.source, logo: absoluteUrl(serverUrl, data.serviceSetup.source.logo) };
-    const providerSlug = source.providerSlug || source.slug;
-    const returnUrl = ExpoLinking.createURL(`connect/${providerSlug}`);
     const connection = <ProviderLinkCard label={source.name} needsServerUrl={source.slug === 'storyteller'}
       palette={wizardPalette}
       onStart={values => providersTransport.startLink(providerSlug, {
-        ...values, ...(/^floppy-expo:\/\//.test(returnUrl) ? { returnTo: returnUrl } : {}),
+        ...values, ...(returnTo ? { returnTo } : {}),
       })}
       onPoll={() => providersTransport.pollLink(providerSlug)}
       onCancel={() => providersTransport.cancelLink(providerSlug)}

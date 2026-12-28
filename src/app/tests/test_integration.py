@@ -18,7 +18,12 @@ from app.middleware import DatabaseRetryMiddleware
 from app.models import Game, Item, MediaTypes, Movie, Sources, Status
 from app.tests.live_server import SerialStaticLiveServerTestCase
 from app.tests.views.test_track_modal import _tv_with_seasons_payload
-from users.models import DateFormatChoices, HomeScreenRow, HomeScreenRowTypeChoices
+from users.models import (
+    DateFormatChoices,
+    HomeScreenRow,
+    HomeScreenRowTypeChoices,
+    TimeFormatChoices,
+)
 
 
 @tag("slow", "playwright")
@@ -220,7 +225,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             expect(overlay).not_to_be_visible()
             card.evaluate("element => { element.style.width = '96px'; }")
 
-            card.locator(".media-card-poster").click()
+            card.locator(".media-card-art-link").click()
             expect(overlay).to_be_visible()
             self.assertIn(
                 "media-card-revealed",
@@ -250,7 +255,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 card.get_attribute("class") or "",
             )
 
-            card.locator(".media-card-poster").click()
+            card.locator(".media-card-art-link").click()
+            before = touch_page.url
             with touch_page.expect_request(
                 lambda request: "lists_modal" in request.url,
             ):
@@ -258,6 +264,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             # The popup lives in the page's one modal host, not inside the card.
             lists_modal = touch_page.locator('[role="dialog"]:visible').last
             expect(lists_modal).to_be_visible()
+            expect(touch_page).to_have_url(before)
         finally:
             touch_context.close()
 
@@ -291,13 +298,54 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             page.wait_for_load_state("networkidle")
             card = page.locator(".media-card").first
             expect(card).to_be_visible()
-            card.locator("img.media-card-poster").first.tap()
+            card.locator(".media-card-art-link").tap()
             expect(page.get_by_role("button", name="Add to tracker")).to_be_visible()
             expect(page.get_by_role("button", name="Add to custom lists")).to_be_visible()
-            expect(page.get_by_role("link", name="View your activity history")).to_be_visible()
-            expect(page.get_by_role("link", name="View your activity history")).to_be_visible()
+            history = page.get_by_role("link", name="View your activity history")
+            expect(history).to_be_visible()
+            # The link keeps the same 36 px target as the button actions; a near
+            # miss around a smaller one would open the details instead.
+            for action in (history, page.get_by_role("button", name="Add to tracker")):
+                # offsetWidth ignores the hover scale.
+                self.assertEqual(
+                    action.evaluate("el => [el.offsetWidth, el.offsetHeight]"),
+                    [36, 36],
+                )
         finally:
             touch_context.close()
+
+    def test_bulk_grid_checkbox_replaces_card_navigation(self):
+        item = Item.objects.create(
+            media_id="bulk-grid-test",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Bulk Grid Test",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.PLANNING.value)
+        url = f"{self.live_server_url}/medialist/movie?layout=grid"
+        self.page.goto(url)
+        self.page.get_by_role("button", name="View settings").click()
+        self.page.get_by_text("Select Items", exact=True).click()
+
+        card = self.page.locator(".media-card").filter(has_text=item.title)
+        checkbox = card.get_by_role("checkbox", name=item.title)
+        expect(card.get_by_role("link")).to_have_count(0)
+        status = card.locator(".media-status-chip")
+        expect(status).to_be_visible()
+        # The checkbox occupies the first 30 pixels of the artwork.
+        self.assertGreaterEqual(
+            status.evaluate(
+                "element => element.getBoundingClientRect().top - "
+                "element.closest('.media-card-visual').getBoundingClientRect().top"
+            ),
+            30,
+        )
+        expect(checkbox).not_to_be_checked()
+        checkbox.press("Space")
+        expect(checkbox).to_be_checked()
+        expect(self.page).to_have_url(url)
+        checkbox.click()
+        expect(checkbox).not_to_be_checked()
 
     @patch("app.providers.services.get_media_metadata")
     def test_glass_and_custom_grid_modals_fill_viewport(self, mock_get_metadata):
@@ -523,11 +571,17 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         buttons = dialog.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
         # A menu that is still fading out hides the form from the accessibility tree.
         expect(buttons.first).to_be_visible()
+        # Read the clock expected for this account, never infer it from the UI.
+        # The English system default uses AM/PM, including at midnight and noon.
+        clock = {
+            TimeFormatChoices.SYSTEM_DEFAULT: "%I:%M:%S %p",
+            TimeFormatChoices.HH_MM_SS: "%H:%M:%S",
+        }[self.user.time_format]
         values = []
         for index in range(buttons.count()):
             text = buttons.nth(index).get_attribute("aria-label").split(":", 1)[1]
             values.append(
-                datetime.strptime(text.strip(), "%b %d, %Y, %H:%M:%S"),
+                datetime.strptime(text.strip(), f"%b %d, %Y, {clock}"),
             )
         return values
 
@@ -901,7 +955,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self,
         mock_get_metadata,
     ):
-        """Date picker shortcuts support release dates and clearing both dates."""
+        """Date picker shortcuts support release dates and clearing on a 24-hour clock."""
+        self.user.time_format = TimeFormatChoices.HH_MM_SS
+        self.user.save(update_fields=["time_format"])
         mock_get_metadata.return_value = {
             "media_id": "238",
             "title": "Test Movie",

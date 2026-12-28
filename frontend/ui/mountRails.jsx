@@ -1,8 +1,16 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { Rail } from './Rail';
 import { rootStyle } from './rootStyle.web';
+import { readMenuPalette } from './menuPalette.web';
+import { RECOMMENDATION_SOURCES, pickRecommendationSource, recommendationModeKey } from './recommendationSources';
+import { readRelatedModes, writeRelatedMode } from './relatedModeStorage.web';
+
+// Loaded only by the one row that has a picker, so other rows carry no menu code.
+const RecommendationSourceMenu = lazy(() => import('./DetailRelated')
+  .then(module => ({ default: module.RecommendationSourceMenu })));
+const activated = new WeakSet();
 
 const pendingScroll = new Map();
 const canvas = document.createElement('canvas');
@@ -105,12 +113,32 @@ function fragmentUrl(hxUrl, offset, seed) {
   return url.toString();
 }
 
-function RailAdapter({ host, props, initialItems, itemWidth, itemGap, initialScrollLeft }) {
+function RailAdapter({ host, props, initialItems, alternateItems, itemWidth, itemGap, initialScrollLeft }) {
   const scrollRef = useRef(null);
   const alive = useRef(true);
   const seed = useRef(props.seed || 0);
   const [palette, setPalette] = useState(readPalette);
-  const [items, setItems] = useState(initialItems);
+  const [primaryItems, setItems] = useState(initialItems);
+  const picker = alternateItems.length ? props.sourcePicker : null;
+  const [source, setSource] = useState(() => (picker ? pickRecommendationSource(RECOMMENDATION_SOURCES,
+    readRelatedModes(picker.scope)[recommendationModeKey(picker.mediaType)]).value : null));
+  const alternate = source === 'trakt';
+  const items = alternate ? alternateItems : primaryItems;
+
+  // Cards of a picker row activate when first shown; other rows activate at mount.
+  useEffect(() => {
+    if (!picker) return;
+    items.forEach(({ node }) => {
+      if (activated.has(node)) return;
+      activated.add(node);
+      activateNode(node);
+    });
+  }, [items, picker]);
+
+  const selectSource = value => {
+    setSource(value);
+    writeRelatedMode(picker.scope, recommendationModeKey(picker.mediaType), value);
+  };
   const [loadedCount, setLoadedCount] = useState(props.loadedCount || initialItems.length);
   const [total, setTotal] = useState(props.total || initialItems.length);
   const [hasMore, setHasMore] = useState(Boolean(props.hasMore && props.hxUrl));
@@ -218,6 +246,12 @@ function RailAdapter({ host, props, initialItems, itemWidth, itemGap, initialScr
 
   const labels = props.labels || {};
   return <Rail
+    // A new source starts at the beginning of its own list.
+    key={source || 'row'}
+    headerAccessory={picker ? <Suspense fallback={null}>
+      <RecommendationSourceMenu selected={source} onSelect={selectSource}
+        label={picker.label} closeLabel={picker.close} palette={readMenuPalette()} />
+    </Suspense> : null}
     items={items}
     renderItem={item => <NodeSlot node={item.node} />}
     title={props.title}
@@ -226,8 +260,8 @@ function RailAdapter({ host, props, initialItems, itemWidth, itemGap, initialScr
     summary={props.summary}
     summaryInline={props.summaryInline}
     direction={props.direction}
-    total={total}
-    loadedCount={loadedCount}
+    total={alternate ? items.length : total}
+    loadedCount={alternate ? items.length : loadedCount}
     hasMore={hasMore}
     loadingMore={loadingMore}
     itemWidth={itemWidth}
@@ -242,7 +276,6 @@ function RailAdapter({ host, props, initialItems, itemWidth, itemGap, initialScr
     collapsed={props.collapseKey ? collapsed : undefined}
     onCollapsedChange={props.collapseKey ? toggleCollapsed : undefined}
     loadingLabel={labels.loadingMore}
-    collapseLabel={labels.toggleSection}
     scrollLeftLabel={labels.scrollLeft}
     scrollRightLabel={labels.scrollRight}
     accessibilityLabel={props.titleDetail ? `${props.title} • ${props.titleDetail}` : props.title}
@@ -254,8 +287,11 @@ function RailAdapter({ host, props, initialItems, itemWidth, itemGap, initialScr
 export function mountRails(host, props) {
   const { nodes, width, gap, scrollLeft } = captureRow(host, props.rowId);
   const items = nodes.map((node, index) => ({ id: `item-${index}`, node }));
-  const dispose = mountRoot(host, <RailAdapter host={host} props={props} initialItems={items}
+  const template = host.querySelector(':scope > template[data-rails-alternate]');
+  const alternateItems = template ? [...document.importNode(template.content, true).children]
+    .map((node, index) => ({ id: `alternate-${index}`, node })) : [];
+  const dispose = mountRoot(host, <RailAdapter host={host} props={props} initialItems={items} alternateItems={alternateItems}
     itemWidth={width} itemGap={gap} initialScrollLeft={scrollLeft} />);
-  nodes.forEach(activateNode);
+  if (!(alternateItems.length && props.sourcePicker)) nodes.forEach(activateNode);
   return dispose;
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
+import { PageBack } from '../../../frontend/ui/PageBack';
 import { DetailHistoryDialog } from '../../../frontend/ui/DetailChildren';
 import { MarkdownPreview } from '../../../frontend/ui/MarkdownPreview.native';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
@@ -1077,6 +1078,13 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   }[dialog.target] : null;
 
   return <Screen chrome={false}>
+    {standaloneTrack
+      ? <PageBack palette={palette} onPress={() => { setStandaloneTrack(null); setTab('artist'); }} />
+      : tab === 'album' && selectedTrack
+        ? <PageBack palette={palette} claimOnly={Boolean(album)} onPress={() => setSelectedTrackId(null)} />
+        : tab === 'album' && albumId
+          ? <PageBack palette={palette} claimOnly={Boolean(album)} onPress={() => setTab('artist')} />
+          : null}
     <MusicView tabs={TABS} active={tab} onChange={changeTab}
       palette={palette} error={transportError} notice={notice}
       loading={loading} onRetry={() => setReloadToken(current => current + 1)}>

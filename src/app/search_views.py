@@ -477,9 +477,7 @@ def _local_library_groups(user, query, limit):
     Library-only (no provider calls), so a global search stays cheap (#1160).
     """
     groups = []
-    for media_type in user.get_enabled_media_types():
-        if media_type == MediaTypes.SEASON.value:
-            continue
+    for media_type in user.get_search_media_types():
         group = {
             "media_type": media_type,
             "label": media_type_readable_plural(media_type),
@@ -545,8 +543,8 @@ def _all_scope_barcode_groups(request, query, groups):
 
     enabled = [
         media_type
-        for media_type in user.get_enabled_media_types()
-        if media_type not in (MediaTypes.SEASON.value, MediaTypes.PODCAST.value)
+        for media_type in user.get_search_media_types()
+        if media_type != MediaTypes.PODCAST.value
     ]
     for media_type in enabled:
         group = None
@@ -947,9 +945,7 @@ def suggestion_superseded_check(user, box_id):
 def _all_saved_suggestions(user, query, limit, superseded=None):
     """Return suggestions across every enabled type, each labelled with its type."""
     suggestions = []
-    for media_type in user.get_enabled_media_types():
-        if media_type == MediaTypes.SEASON.value:
-            continue
+    for media_type in user.get_search_media_types():
         # A newer request from the same search box has replaced this one,
         # and its caller has stopped listening: skip the remaining types.
         if superseded is not None and superseded():

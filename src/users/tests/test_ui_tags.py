@@ -1,6 +1,7 @@
 """The settings-card boundary must not expose Django body data as React props."""
 
 import json
+from types import SimpleNamespace
 
 from bs4 import BeautifulSoup
 from django.template import Context, Template, TemplateSyntaxError
@@ -45,3 +46,73 @@ class SettingsCardBoundaryTests(SimpleTestCase):
     def test_unknown_presentation_options_are_rejected(self):
         with self.assertRaises(TemplateSyntaxError):
             Template('{% load ui_tags %}{% settings_card title="A" html="unsafe" %}{% endsettings_card %}')
+
+    def test_cast_person_role_can_be_always_visible_on_the_card(self):
+        """The person-card line setting carries role visibility to cast cards."""
+        from users.card_metadata import parse_card_metadata
+        from users.templatetags.ui_tags import _people_cast_props
+
+        user = SimpleNamespace(
+            is_authenticated=True,
+            card_metadata=parse_card_metadata(
+                {
+                    "version": 1,
+                    "types": {
+                        "person": {
+                            "fields": ["role", "event_age"],
+                            "lines": [
+                                {"fields": ["role"], "display": "dormant"},
+                                {"fields": ["event_age"], "display": "dormant"},
+                            ],
+                            "options": {
+                                "title": {
+                                    "overflow": "wrap",
+                                    "lines": 2,
+                                    "hover": "stay",
+                                    "hover_lines": 3,
+                                },
+                            },
+                        },
+                    },
+                },
+            ),
+        )
+        props = _people_cast_props(
+            {"user": user},
+            {
+                "title": "Cast",
+                "items": [{"person_id": "123", "name": "Jane", "role": "Rae"}],
+                "credit_event_date": "2020-01-01",
+            },
+            "tmdb",
+            "",
+        )
+
+        self.assertEqual(
+            props["items"][0]["cardLines"],
+            [
+                {"parts": [{"text": "Rae"}], "dormant": True},
+                {"parts": [{"age": True}], "dormant": True},
+            ],
+        )
+        self.assertIn("event_date=2020-01-01", props["items"][0]["ageUrl"])
+
+        user.card_metadata = parse_card_metadata({
+            "version": 1,
+            "types": {
+                "person": {
+                    "fields": ["role"],
+                },
+            },
+        })
+        hidden_props = _people_cast_props(
+            {"user": user},
+            {
+                "title": "Cast",
+                "items": [{"person_id": "123", "name": "Jane", "role": "Rae"}],
+                "credit_event_date": "2020-01-01",
+            },
+            "tmdb",
+            "",
+        )
+        self.assertEqual(hidden_props["items"][0]["ageUrl"], "")
