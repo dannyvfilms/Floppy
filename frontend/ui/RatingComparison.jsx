@@ -25,20 +25,30 @@ function Confidence({ state, palette, wide }) {
   </View>;
 }
 
-/** Two titles, and a tap on the better one. `size` is the space and shape the session measured. */
-export function RatingComparison({ state, text, palette, facts, size }) {
+/**
+ * Two titles, and a tap on the better one. `size` is the space and shape the session measured.
+ * `target` is the rating being worked out: it sits between the posters while there is room,
+ * and on one line under the confidence bar otherwise.
+ */
+export function RatingComparison({ state, text, palette, facts, size, target }) {
   const { compare, row, scale } = state;
   const wide = size.wide;
   if (compare.status === 'none') {
-    return <PageState state="empty" palette={palette} onEmptyAction={() => state.chooseMode('direct')} empty={{
-      title: compare.seen.length ? 'Nothing left to compare with' : 'Not enough ratings yet',
-      body: compare.seen.length ? 'You have been through every similar title.'
-        : 'Rate a few titles like this one first. Then Floppy can compare them.',
-      actionLabel: 'Rate it directly',
-    }} />;
+    return <View style={styles.stage}>
+      <PageState state="empty" palette={palette} onEmptyAction={() => state.chooseMode('direct')} empty={{
+        title: compare.seen.length ? 'Nothing left to compare with' : 'Not enough ratings yet',
+        body: compare.seen.length ? 'You have been through every similar title.'
+          : 'Rate a few titles like this one first. Then Floppy can compare them.',
+        actionLabel: 'Rate it directly',
+      }} />
+      {target}
+    </View>;
   }
   if (compare.status === 'error') {
-    return <PageState state="error" palette={palette} error={{ title: 'The comparison could not load' }} onRetry={state.retryCompare} />;
+    return <View style={styles.stage}>
+      <PageState state="error" palette={palette} error={{ title: 'The comparison could not load' }} onRetry={state.retryCompare} />
+      {target}
+    </View>;
   }
 
   const card = (item, width, options = {}) => <MediaCard variant="grid" readOnly width={width} palette={palette}
@@ -66,6 +76,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
         <View style={{ width: main }}>{card(row, main, { scoreText: scoreLabel(state.score, scale) })}</View>
         {beside(around[1])}
       </View>
+      {target}
     </View>;
   }
 
@@ -89,11 +100,11 @@ export function RatingComparison({ state, text, palette, facts, size }) {
     {heading(text.question, palette)}
     <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
       {side(row, 'more')}
-      {wide ? <View style={styles.middle}>{others}{confidence}</View> : null}
+      {wide ? <View style={styles.middle}>{others}{target}{confidence}</View> : null}
       {anchor ? side(anchor, 'less')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
     </View>
-    {wide ? null : <>{others}{confidence}</>}
+    {wide ? null : <>{others}{confidence}{target}</>}
   </View>;
 }
 
@@ -104,7 +115,7 @@ const styles = StyleSheet.create({
   centered: { textAlign: 'center' },
   pair: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
   side: { gap: 10 },
-  middle: { width: MIDDLE, alignSelf: 'center', gap: 28 },
+  middle: { width: MIDDLE, alignSelf: 'center', gap: 24 },
   column: { gap: 12 },
   halves: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
   half: { flex: 1, minWidth: 0 },

@@ -522,7 +522,7 @@ has a shared owner.
 
 ### RATING — Custom rating scales (#1748)
 
-- Purpose/usage: a person-defined rating scale (named criteria, each with its own range, grouped in weight tiers) selected under Settings, Preferences, Rating Scale; the track form's score row becomes a button that opens a criteria sheet with one Rating row, and the detail chip (two rows, like the provider score cards) opens the same sheet. Built-in scales are untouched.
+- Purpose/usage: a person-defined rating scale (named criteria, each with its own range, grouped in weight tiers) selected from the settings gear on the Ratings page (Preferences and the Statistics preferences no longer offer it); the track form's score row becomes a button that opens a criteria sheet with one Rating row, and the detail chip (two rows, like the provider score cards) opens the same sheet. Built-in scales are untouched.
 - Status: `Partial / coexisting`. The editor, criteria sheet and number rows (`RatingScaleEditor`, `RatingSheet`, `RatingCriteriaSheet`, `RatingScaleButton`, `NumberPickerRow`, `NumberStepper`, `NumberInput`) are React-owned; the chip (`RatingChip` opens the sheet when a scale is on) and the Preferences menu (the Alpine dropdown stays, the editor opens from it through `mountRatingScaleEditor.jsx`) coexist with legacy markup. Expo reuses the same components: PreferencesSlot (menu, create and edit), TrackDialog → TrackForm (criteria sheet, also from MediaCardSlot's track action) and the detail page (chip, sheet in DetailFeatures), each passing `renderBrowseSheet` as `renderSheet`. Browser verification: Chromium at desktop and phone width. Native iOS: run on the iPhone 16e simulator (Expo Go) for the preferences menu, the editor, the Edit Entry score button and rating sheet, and the detail chip. Android: Expo Go on API 35 for the editor sheets. The shell preview (`expo/app/routes/rating-preview.jsx`, `?example=criteria|scale`) exercises the editors directly; the nested-over-Tracking presentation and live writes from the preview remain unverified.
 - `RatingSheet` is React-owned. The two editors use the canonical sheet-editor hosts (#2439): on Expo the `renderBrowseSheet` editor toolbar (Cancel leading, Done/Save trailing or in the Duo rail, guarded dismissal, bounded nested scroll owned by `RatingSheet` so long tier lists keep the toolbar reachable and the gesture does not hand off to the Tracking sheet underneath); on the browser the shared `Dialog` fallback with the same actions pinned in its footer. Dirty drafts ask Discard/Keep Editing through the sheet-compatible `ConfirmDialog` (criteria discard restores through the consumer's `onCancel` snapshot; a dismissal delivered after Done never restores). Deleting a scale confirms through the same dialog, and save/delete pending are distinct states (`pendingAction` in `PreferencesSlot` and `mountRatingScaleEditor.jsx`, busy `Saving…`/`Deleting…` labels on the shared `Button`). The Statistics Preferences web adapter and the other read-only panels keep `RatingSheet`'s content-fitting card unchanged; migrating those panel hosts is separate consumer work, retired when they move to `Dialog`/`AdaptivePresentationSheet` like the editors.
 - Native readiness: `Primitives`. Presentation is `react-native` primitives only. Carve-outs, by platform: desktop web (width 1024 and up, `useInlineNumbers`) types numbers into outline-free filled inputs like the iOS pills, whole numbers for criteria and the range; phones, mobile web and native show pills that open a wheel, in halves while the maximum is 10 or below and whole numbers above. The iOS wheel is `renderNumberWheel` in `expo/app/surfaces/TrackDatePanels.ios.jsx`; web and Android use the shared stepper.
@@ -534,6 +534,15 @@ has a shared owner.
 - Validation targets: `src/app/tests/views/test_score_views.py`, `src/app/tests/test_podcast_show_rating.py`, `src/app/tests/test_derived_tv_ratings.py`, card contract tests.
 - Reuse/blockers: read-only presentation recommended first proof; interactive picker needs later portal/focus/write proof. Do not infer keyboard support from pointer behavior.
 - Validation targets: `src/app/tests/views/test_score_views.py`, `src/app/tests/test_podcast_show_rating.py`, `src/app/tests/test_derived_tv_ratings.py`, card contract tests.
+
+### RATING — Star presets and the Ratings settings gear
+
+- Purpose: the built-in scales are "1-10 stars" and "1-5 stars" (whole stars) plus a "with decimals" form of each, which part-fills stars and takes tenths. The stored score is unchanged; `rating_decimals` is a viewer preference.
+- Components: `RatingStars` (`step`, part-filled stars), `useRatingSettings` with `ratingPresets`, `selectedScale` and `scalePatch` (presets and custom scales), `setRatingDecimals` and `useRatingDecimals` (star precision, one adapter per platform), `StatisticsToolbar` (`settings` gear between filter and refresh), `RatingsPageView`.
+- Consumers: every `RatingStars` host, the rating sessions and compare suggestions; custom scale criteria keep half steps.
+- Compare: the rating being worked out, its "rated around" row and Confirm are on the comparison screen (no Adjust step). Stars suggest whole stars and Decimals suggest tenths; the menu groups Stars, Decimals, Custom and Disabled (`ToolbarMenu` headings, with an info button on web and Android and an alert row in the iOS system menu). `compareQuery` reaches farther out after three and six answers, and "Don't remember" titles are offered less.
+- Status: `React`. `mountRatingScaleEditor.jsx` is retired with the Preferences and Statistics-preferences scale menus.
+- Verification (2026-12-24): web verified in Chromium at desktop and phone width; iOS verified in Expo Go on a simulator (gear menu, both 1-10 presets); Android unverified.
 
 ### RATING — Ratings page and Rapid Rating
 
@@ -1272,6 +1281,8 @@ uses the shared activity dialog. `HistoryRow` also serves reviews and rankings;
 their presentation is unchanged. Status: React-owned shared rows and feed,
 with the existing web grid adapter and server fallback coexisting. Retire the
 fallback when the web feed has an equivalent no-script replacement.
+
+History list rows (`HistoryRow`, Django island, PWA and Expo) end their date line with the time spent for every media type except video, which prints its own watch time. A repeats game or board game play kept within one day shows its saved end time; an entry with no time of day shows the date only. The web line is built by `_history_row_date_line`, the native one by `rowDateLine` in `HistoryScreen`. The date line may wrap to two lines.
 
 Video list entries use the shared React Native `HistoryRow` on web, iOS and
 Android. The row owns the channel, date and watch labels and reuses
@@ -2055,6 +2066,12 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
   import preferences. Server fallback lists in `provider_import.html` include the new slug.
   The Expo Import tab draws its Sync now card from `api.fork_views_providers.SYNC_NOW`, which now lists BookOrbit,
   Komga and Kavita. Web: browser checked. iOS: simulator checked (overview, connection, import, sync). Android: not verified.
+- Vestigo provider (2026-12-18, moved to the shared provider page 2026-12-27): a new account provider for game
+  libraries with no component or styling changes. Every tab is drawn by `ProviderDetailView.jsx` from
+  `users/provider_payload.py`, the same way as BookOrbit: Connection uses `ConnectionSettings` fields from
+  `provider_views.ACCOUNT_CONNECTIONS`, Import uses the shared read-only preferences and `ProviderImportPanel`.
+  Status: React-owned on web and Expo. No platform carve-out. Web: browser checked. iOS: checked on the iPhone Duo
+  simulator. Android: not verified.
 - YouTube history sync (issue #1553, 2026-11-30): no new component. YouTube's Connection tab uses the shared `AccountConnection` card with one secret field, and its Import tab moves from the single upload card to the shared Source card (account new, account all, Takeout file); both come from the provider view models, so web and Expo read the same data. The server fallback in `users/components/provider_import.html` uses `import_sources_island.html`. No platform carve-out. Web verification and native verification are recorded in the pull request.
 - MangaBaka scheduled imports (issue #1635, 2026-12-01): no new component. The token moves to a Connection tab using the shared `AccountConnection` card (`provider_views.ACCOUNT_CONNECTIONS`), stored in `MangaBakaAccount`. The Import tab holds no credential: it uses the shared Source card (`ProviderFileImportView.jsx`, model from `provider_ui._mangabaka_sources`) beside the editable `Import preferences` card, and links to Connection until an account exists; Expo submits provider form `mangabaka_import`. The `provider_import.html` block remains only as the non-tab dialog fallback. No platform carve-out. Web and native verification are recorded in the pull request.
 
