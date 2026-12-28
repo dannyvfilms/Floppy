@@ -292,10 +292,8 @@ class RollbackImportRunTests(TestCase):
         self.assertFalse(Episode.objects.filter(id=show.id).exists())
         self.assertFalse(Episode.objects.filter(id=manual_episode.id).exists())
 
-    def test_rollback_of_other_sources_keeps_episode_plays(self):
-        """The episode-play undo is Netflix-specific; other sources keep
-        today's behaviour (history rows are not deleted by run).
-        """
+    def test_rollback_of_any_source_removes_its_episode_plays(self):
+        """Every provider's run is undone the same way (#2627)."""
         run = ImportRun.objects.create(
             user=self.user, source="trakt", status=ImportRun.Status.COMPLETED
         )
@@ -305,4 +303,4 @@ class RollbackImportRunTests(TestCase):
 
         self.client.post(reverse("rollback_import_run", args=[run.id]))
 
-        self.assertTrue(Episode.objects.filter(id=show.id).exists())
+        self.assertFalse(Episode.objects.filter(id=show.id).exists())
