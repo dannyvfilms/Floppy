@@ -41,7 +41,7 @@ from app.models.choices import MediaTypes, Status
 from app.models.discovery import CollectionEntry
 from app.models.item import Item
 from app.models.manager import (
-    item_ids_with_json_array_value_ci,
+    JsonArrayHasCI,
     release_year_q,
     title_filter_q,
 )
@@ -502,7 +502,7 @@ def _collection_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _json_array_q(field_name: str, value: str) -> Q:
-    return Q(pk__in=item_ids_with_json_array_value_ci(field_name, _norm(value)))
+    return Q(JsonArrayHasCI(field_name, _norm(value)))
 
 
 def _year_sql(values: FilterValues, ctx: TypeContext):
