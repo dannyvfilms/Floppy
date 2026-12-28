@@ -260,11 +260,8 @@ class RollbackImportRunTests(TestCase):
         self.assertIn("removed 1 episode play", str(messages[0]))
         self.assertIn("removed 1 pending row", str(messages[0]))
 
-    def test_rollback_netflix_cascades_the_show_the_run_created(self):
-        """Undoing a run drops the shows it created, cascading to everything
-        inside them (including later manual plays -- the same semantics the
-        Trakt rollback has).
-        """
+    def test_rollback_keeps_a_later_manual_play_and_its_show(self):
+        """A show the run created stays if something else was added to it (#2627)."""
         run = ImportRun.objects.create(
             user=self.user, source="netflix", status=ImportRun.Status.COMPLETED
         )
@@ -288,14 +285,12 @@ class RollbackImportRunTests(TestCase):
         )
 
         self.assertRedirects(response, reverse("import_data"), fetch_redirect_response=False)
-        self.assertFalse(TV.objects.filter(item__media_id="run-created-show").exists())
+        self.assertTrue(TV.objects.filter(item__media_id="run-created-show").exists())
         self.assertFalse(Episode.objects.filter(id=show.id).exists())
-        self.assertFalse(Episode.objects.filter(id=manual_episode.id).exists())
+        self.assertTrue(Episode.objects.filter(id=manual_episode.id).exists())
 
-    def test_rollback_of_other_sources_keeps_episode_plays(self):
-        """The episode-play undo is Netflix-specific; other sources keep
-        today's behaviour (history rows are not deleted by run).
-        """
+    def test_rollback_of_any_source_removes_its_episode_plays(self):
+        """Every provider's run is undone the same way (#2627)."""
         run = ImportRun.objects.create(
             user=self.user, source="trakt", status=ImportRun.Status.COMPLETED
         )
@@ -305,4 +300,4 @@ class RollbackImportRunTests(TestCase):
 
         self.client.post(reverse("rollback_import_run", args=[run.id]))
 
-        self.assertTrue(Episode.objects.filter(id=show.id).exists())
+        self.assertFalse(Episode.objects.filter(id=show.id).exists())

@@ -70,7 +70,9 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.services.import_undo import count_import_run_rows, undo_import_run
 from app.signals import bulk_media_delete
+from app.tasks_import_undo import BACKGROUND_ROWS, undo_import_run_in_background
 from app.templatetags import app_tags
 from config import run_state
 from integrations import (
@@ -4120,16 +4122,7 @@ def cancel_pending_import(request, task_id):
 
 @require_POST
 def rollback_import_run(request, run_id):
-    """Undo the media rows created or touched by one import run.
-
-    Most media types are insert-only for a given run, so those rows are
-    just deleted. Music is different: rows are mutated in place (progress
-    incremented per scrobble), so a plain delete-by-run could destroy
-    plays from other runs or manual entries sharing the same row -- it
-    gets a history-based revert instead (see revert_music_import_run).
-    """
-    from app.services.music_scrobble import revert_music_import_run
-
+    """Undo the rows one import run created (see ``app.services.import_undo``)."""
     run = get_object_or_404(ImportRun, id=run_id, user=request.user)
 
     if run.status == ImportRun.Status.RUNNING:
@@ -4140,47 +4133,29 @@ def rollback_import_run(request, run_id):
             )
         )
 
-    rollback_media_types = [
-        media_type
-        for media_type in MediaTypes.values
-        if media_type not in (MediaTypes.EPISODE.value, MediaTypes.MUSIC.value)
-    ]
-
-    total_deleted = 0
-    for media_type in rollback_media_types:
-        model = apps.get_model(app_label="app", model_name=media_type)
-        deleted_count, _ = model.objects.filter(
-            user=request.user, import_run=run
-        ).delete()
-        total_deleted += deleted_count
-
-    music_result = revert_music_import_run(run, request.user)
-    total_deleted += music_result["deleted"]
-    total_reverted = music_result["reverted"]
-
-    # Netflix records episode plays (Episode is not a Media row) and parks
-    # unresolved rows; undo both for this run. The run's TV/Season/Movie rows
-    # were already deleted above, cascading through the shows it created, so
-    # only plays under pre-existing shows are left.
-    episode_count = 0
-    pending_count = 0
-    if run.source == "netflix":
-        from app.models import Episode
-        from integrations.models import NetflixPendingRow
-
-        episodes = Episode.objects.filter(
-            related_season__user=request.user, import_run=run
+    if count_import_run_rows(run) > BACKGROUND_ROWS:
+        undo_import_run_in_background.delay(request.user.pk, run.pk)
+        messages.info(
+            request,
+            "Removing this import in the background. This can take several minutes.",
         )
-        item_ids = list(episodes.values_list("item_id", flat=True))
-        with bulk_media_delete(request.user, "episode", item_ids):
-            episode_count, _ = episodes.delete()
-        pending_count, _ = NetflixPendingRow.objects.filter(
-            user=request.user, import_run=run
-        ).delete()
+        return redirect(
+            app_helpers.safe_return_url(
+                request, request.POST.get("next"), reverse("import_data")
+            )
+        )
+
+    result = undo_import_run(run, request.user)
+    total_deleted = result["items"]
+    total_reverted = result["reverted"]
+    play_count = result["plays"]
+    episode_count = result["episodes"]
+    pending_count = result["pending"]
 
     if (
         total_deleted
         or total_reverted
+        or play_count
         or episode_count
         or pending_count
     ):
@@ -4189,6 +4164,8 @@ def rollback_import_run(request, run_id):
             parts.append(f"removed {total_deleted} item(s)")
         if total_reverted:
             parts.append(f"reverted {total_reverted} play(s)")
+        if play_count:
+            parts.append(f"removed {play_count} play(s)")
         if episode_count:
             parts.append(f"removed {episode_count} episode play(s)")
         if pending_count:
