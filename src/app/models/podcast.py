@@ -11,6 +11,7 @@ from model_utils import FieldTracker
 
 from app.models.choices import ReviewVisibility, Sources, Status
 from app.models.media import Media
+from integrations.import_scope import ImportRunQuerySet
 
 
 class PodcastShow(models.Model):
@@ -355,6 +356,16 @@ class PodcastPlay(models.Model):
     entry_source = models.CharField(max_length=50, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    import_run = models.ForeignKey(
+        "integrations.ImportRun",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    objects = ImportRunQuerySet.as_manager()
 
     class Meta:
         """Meta options for PodcastPlay."""

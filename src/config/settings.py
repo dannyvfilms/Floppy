@@ -1782,6 +1782,7 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "app.tasks_local_archive",
+        "app.tasks_import_undo",
         "integrations.tasks._change_log",
         "integrations.tasks._jellyfin_collection",
         "integrations.tasks._jellyfin_pull",
