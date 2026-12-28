@@ -610,6 +610,11 @@ def paginate_list_items(request, user, user_list):
     An aggregated sort still has to rank every item before it can say which
     ones are on the page, so that path is unchanged.
     """
+    if user_list.user_can_edit(user):
+        from app.services.music import repair_album_list
+
+        repair_album_list(user, user_list)
+
     items = user_list.items.order_by(
         "customlistitem__date_added",
         "customlistitem__pk",

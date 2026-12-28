@@ -110,14 +110,58 @@ def _albums_for_stale_release_id(release_id):
     )
 
 
-def repair_stale_album_list_items(user, items, limit=3):
-    """Re-point list items saved under a replaced release id at the album's id.
+def album_media_id(album):
+    """Return the media id the album page saves its Item under."""
+    return (
+        album.musicbrainz_release_id
+        or album.musicbrainz_release_group_id
+        or f"album-{album.pk}"
+    )
 
-    Only items that no album row matches are looked up, and at most ``limit``
-    MusicBrainz requests are made per call, misses included. Returns the number
-    repaired.
+
+def _outdated_album_items(items):
+    """Split list items into known aliases and ids that no album row holds.
+
+    Both are read in bulk, so a list of current ids costs no per-item query.
     """
+    ids = [item.media_id for item in items]
+    current = set(
+        Album.objects.filter(musicbrainz_release_id__in=ids).values_list(
+            "musicbrainz_release_id", flat=True,
+        ),
+    )
+    # A group id is current until one of its albums gains a release id.
+    groups = {}
+    for group_id, release_id in Album.objects.filter(
+        musicbrainz_release_group_id__in=ids,
+    ).values_list("musicbrainz_release_group_id", "musicbrainz_release_id"):
+        groups[group_id] = groups.get(group_id, False) or bool(release_id)
+
+    aliases, unknown = [], []
+    for item in items:
+        media_id = str(item.media_id)
+        if media_id in current:
+            continue
+        if media_id.startswith("album-") or groups.get(media_id):
+            aliases.append(item)
+        elif media_id not in groups:
+            unknown.append(item)
+    return aliases, unknown
+
+
+def repair_stale_album_list_items(user, items, limit=3):
+    """Move list items saved under an old album id to the album page's id.
+
+    A list keeps the id the album had when it was added: its release group, or a
+    release it no longer points at. If the album's current id already has an
+    Item, the two are merged, so one album is one entry that can be removed.
+    At most ``limit`` MusicBrainz requests are made per call, misses included.
+    Returns the number repaired.
+    """
+    from django.core.cache import cache
+
     from app.models import MediaTypes, Sources
+    from app.services.item_merge import merge_item
 
     candidates = [
         item for item in items
@@ -125,54 +169,97 @@ def repair_stale_album_list_items(user, items, limit=3):
         and item.source == Sources.MUSICBRAINZ.value
         and item.season_number is None
         and item.episode_number is None
-        and not str(item.media_id).startswith("album-")
     ]
     if not candidates:
         return 0
-    ids = [item.media_id for item in candidates]
-    known = set(
-        Album.objects.filter(musicbrainz_release_id__in=ids).values_list(
-            "musicbrainz_release_id", flat=True,
-        ),
-    ) | set(
-        Album.objects.filter(musicbrainz_release_group_id__in=ids).values_list(
-            "musicbrainz_release_group_id", flat=True,
-        ),
-    )
-    from django.core.cache import cache
+    aliases, unknown = _outdated_album_items(candidates)
 
     repaired = 0
     lookups = 0
-    for item in candidates:
-        if item.media_id in known:
-            continue
+    unknown_ids = {item.pk for item in unknown}
+    for item in [*aliases, *unknown]:
         # Only a cold cache costs a MusicBrainz request, so only that counts
         # against the limit, whether the lookup then hits or misses. Recordings
         # on a list never match an album and must not each cost a request.
-        if cache.get(f"album_stale_release_group_{item.media_id}") is None:
+        if (
+            item.pk in unknown_ids
+            and cache.get(f"album_stale_release_group_{item.media_id}") is None
+        ):
             if lookups >= limit:
                 continue
             lookups += 1
         album = album_for_media_id(item.media_id, user=user)
-        new_id = album and (
-            album.musicbrainz_release_id or album.musicbrainz_release_group_id
-        )
+        new_id = album and album_media_id(album)
         if not new_id or new_id == item.media_id:
             continue
-        taken = Item.objects.filter(
+        keeper = Item.objects.filter(
             media_id=new_id,
             source=item.source,
             media_type=item.media_type,
             library_media_type=item.library_media_type,
             season_number=None,
             episode_number=None,
-        ).exists()
-        if taken:
-            continue
-        item.media_id = new_id
-        item.save(update_fields=["media_id"])
+        ).first()
+        if keeper:
+            # A fresh copy is deleted, so the caller's object keeps its id.
+            merge_item(loser=Item.objects.get(pk=item.pk), keeper=keeper)
+        else:
+            item.media_id = new_id
+            item.save(update_fields=["media_id"])
         repaired += 1
     return repaired
+
+
+def fold_album_media_id(user, media_id):
+    """Return the album page's id for ``media_id``, folding older entries in.
+
+    Any other id (a recording, an unknown release) is returned unchanged.
+    """
+    from app.models import MediaTypes, Sources
+
+    media_id = str(media_id)
+    # Only ids an album row holds: asking about anything else could cost a
+    # MusicBrainz request. A list page repairs the ids no row holds any more.
+    if not media_id.startswith("album-") and not Album.objects.filter(
+        models.Q(musicbrainz_release_id=media_id)
+        | models.Q(musicbrainz_release_group_id=media_id),
+    ).exists():
+        return media_id
+    album = album_for_media_id(media_id, user=user)
+    if album is None:
+        return media_id
+    current = album_media_id(album)
+    # A release another row holds is its own entry, not an older id.
+    if Album.objects.filter(musicbrainz_release_id=media_id).exists():
+        current = media_id
+    old_ids = {
+        media_id,
+        album.musicbrainz_release_group_id,
+        f"album-{album.pk}",
+    } - {None, "", current}
+    repair_stale_album_list_items(
+        user,
+        Item.objects.filter(
+            media_id__in=old_ids,
+            media_type=MediaTypes.MUSIC.value,
+            source=Sources.MUSICBRAINZ.value,
+        ),
+    )
+    return current
+
+
+def repair_album_list(user, custom_list):
+    """Repair one list's album entries before its items are queried."""
+    from app.models import MediaTypes, Sources
+
+    return repair_stale_album_list_items(
+        user,
+        Item.objects.filter(
+            customlistitem__custom_list=custom_list,
+            media_type=MediaTypes.MUSIC.value,
+            source=Sources.MUSICBRAINZ.value,
+        ),
+    )
 
 
 def album_trackers_for_list_items(user, items):
