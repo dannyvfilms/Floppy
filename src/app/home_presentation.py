@@ -37,7 +37,7 @@ def _entry_model(entry, row, user, request):
     if item is None:
         return None
     media = entry.media
-    surface = "up_next" if entry.next_episode else "home"
+    surface = "up_next" if entry.next_episode else row.get("card_surface") or "home"
     media_type = getattr(item, "media_type", None)
     values = {
         "video_landscape": bool(row.get("video_landscape")),

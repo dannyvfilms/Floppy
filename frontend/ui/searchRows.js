@@ -67,7 +67,9 @@ export function useStreamedRows({ rows = [], onlineSources = [], loadOnlineRow, 
         .then(() => loadOnlineRow(source))
         .then(result => {
           if (cancelled) return;
-          if (result?.row) setArrived(current => ({ ...current, [source.rowId]: withPersonCards(result.row) }));
+          // Built here, not while drawing: a row that cannot be read is noted, and the rest still shows.
+          const row = result?.row && withPersonCards(result.row);
+          if (row) setArrived(current => ({ ...current, [source.rowId]: row }));
           if (result?.unavailable) setFailed(current => [...current, result.unavailable]);
         })
         .catch(() => { if (!cancelled) setFailed(current => [...current, source.label]); })

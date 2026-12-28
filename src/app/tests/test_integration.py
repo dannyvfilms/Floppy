@@ -1571,9 +1571,16 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("radio")).to_have_count(0)
         self.expect_when(modal, "Just finished")
 
-        # From a text field, Escape closes the form once, as it always has.
+        # The form has edits, so Escape from a text field asks before closing it.
         modal.get_by_role("textbox", name="Notes").click()
         self.page.keyboard.press("Escape")
+        expect(self.page.get_by_text("Discard changes?")).to_be_visible()
+        self.page.get_by_role("button", name="Keep Editing").click()
+        self.expect_when(modal, "Just finished")
+
+        modal.get_by_role("textbox", name="Notes").click()
+        self.page.keyboard.press("Escape")
+        self.page.get_by_role("button", name="Discard Changes").click()
         expect(self.page.get_by_role("dialog")).to_have_count(0)
 
     @patch("app.models.Item.fetch_releases")

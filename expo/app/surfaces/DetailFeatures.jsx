@@ -611,6 +611,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), []);
   const trackRequest = useRef(false);
+  // The editor asks before it drops a draft, so the sheet's own close button goes through it.
+  const trackClose = useRef(null);
+  const [trackDirty, setTrackDirty] = useState(false);
   const closeTrack = useCallback(() => {
     if (!trackRequest.current) setTrack(EMPTY_TRACK);
   }, []);
@@ -1287,7 +1290,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const childrenSlot = seasonsSlot || issuesSlot || episodesSlot;
 
   const overlays = <>
-    <TrackPresentation open={track.open} busy={track.busy} onClose={closeTrack}
+    <TrackPresentation open={track.open} busy={track.busy} dirty={trackDirty} onClose={() => (trackClose.current || closeTrack)()}
       tabs={track.status === 'ready' ? track.tabs : []} activeTab={trackTab} onTabChange={setTrackTab}
       // New entry and Edit entry follow the web's add-versus-edit flow; a loading or failed form keeps "Tracking".
       title={track.status !== 'ready' ? 'Tracking' : track.tracked ? 'Edit Entry' : 'New Entry'}
@@ -1325,6 +1328,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onSaveAsNew={saveAsNewTrack}
       onDelete={track.tracked ? removeTrack : undefined}
       onClose={closeTrack}
+      closeRef={trackClose}
+      onDirtyChange={setTrackDirty}
       onRetry={() => openTrack(false, track.identity)}
       onRetryTabs={retryTabs}
       onTagToggle={toggleTrackTag}

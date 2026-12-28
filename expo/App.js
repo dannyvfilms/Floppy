@@ -204,7 +204,10 @@ export default function App({ playbackSession }) {
   const searchKey = active?.screen === 'Search' ? stack.length : undefined;
   const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
 
-  return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
+  // The header search shows what the Search page is showing and is empty on every other page, as on web.
+  const searchPage = { key: `${tab}:${stack.length}`, query: active?.screen === 'Search' ? active.params?.query || '' : '' };
+
+  return <AppFrame searchPage={searchPage} standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
       softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref || historyHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>

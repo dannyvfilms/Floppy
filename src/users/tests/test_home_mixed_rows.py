@@ -1,7 +1,8 @@
 """Display-level selection, mixed ranking, and bounded Home card loading."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -10,6 +11,8 @@ from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
+from app import media_card_model
+from app.home_presentation import row_presentation
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor, SortSpec
 from app.library_query.executor import order_rows
 from app.models import (
@@ -34,6 +37,7 @@ from app.models import (
     Tag,
 )
 from app.tests.card_props import card_text
+from events.models import Event
 from users import home_mixed_rows, home_screen
 from users.models import HomeScreenRow, HomeScreenRowTypeChoices
 
@@ -321,6 +325,104 @@ class MixedDisplayLevelTests(TestCase):
         self.assertEqual(
             [entry.item.title for entry in entries],
             ["Binge 3", "Binge 2", "Binge 1", "Movie G"],
+        )
+
+    def test_upcoming_preset_lists_only_titles_with_a_date_ahead(self):
+        """A show takes the soonest date of its seasons, tracked or not."""
+        filters = {
+            "media_types": ["movie", "tv"],
+            "status": ["Planning", "In progress", "Completed"],
+            "release": "upcoming",
+            "progress": "all",
+        }
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                {
+                    "rows": [
+                        {
+                            "media_type": "all",
+                            "row_type": "library_query",
+                            "custom_title": "Upcoming",
+                            "sort_by": "upcoming",
+                            "direction": "asc",
+                            "filters": filters,
+                        }
+                    ]
+                }
+            ),
+        )
+        row = HomeScreenRow.objects.get(user=self.user, media_type="all")
+        self.assertEqual(row.filters["release"], "upcoming")
+
+        def track(model, title, media_type, status=Status.PLANNING):
+            item = self.item(title, media_type)
+            model.objects.bulk_create([model(item=item, user=self.user, status=status)])
+            return item
+
+        def event(item, when, **extra):
+            Event.objects.create(item=item, datetime=when, **extra)
+
+        soon = self.now + timedelta(days=9)
+        event(track(Movie, "Film ahead", "movie"), soon)
+        event(track(Movie, "Film out", "movie"), self.now - timedelta(days=2))
+        event(
+            track(Movie, "Film undated", "movie"),
+            datetime(9999, 12, 31, 11, 59, 59, tzinfo=UTC),
+        )
+        event(track(Movie, "Film on disc", "movie"), soon, release_type="digital", region="US")
+        event(track(Movie, "Film dropped", "movie", Status.DROPPED), soon)
+        track(Movie, "Film without dates", "movie")
+
+        show = track(TV, "Show ahead", "tv", Status.COMPLETED)
+        season = Item.objects.create(
+            title=show.title,
+            media_id=show.media_id,
+            source=show.source,
+            media_type="season",
+            season_number=2,
+        )
+        event(season, self.now + timedelta(days=11), content_number=2)
+        event(season, self.now + timedelta(days=4), content_number=1)
+        event(season, self.now - timedelta(days=4), content_number=9)
+        specials = track(TV, "Show with specials", "tv")
+        event(
+            Item.objects.create(
+                title=specials.title,
+                media_id=specials.media_id,
+                source=specials.source,
+                media_type="season",
+                season_number=0,
+            ),
+            soon,
+            content_number=1,
+        )
+
+        # setUp replaces this step; the dates are the point here.
+        manager = home_screen.BasicMedia.objects
+        with patch.object(
+            manager,
+            "_annotate_next_event",
+            partial(type(manager)._annotate_next_event, manager),
+        ):
+            entries, total = self.window(row)
+        self.assertEqual(
+            [entry.item.title for entry in entries], ["Show ahead", "Film ahead"]
+        )
+        self.assertEqual(total, 2)
+        self.assertEqual(entries[0].media.next_event.content_number, 1)
+        self.assertEqual(
+            media_card_model._event_label(entries[0].media, entries[0].media.next_event),
+            "S02E01",
+        )
+        cards = [
+            item["card"]
+            for item in row_presentation(
+                {"items": entries, "card_surface": "upcoming"}, self.user
+            )["items"]
+        ]
+        self.assertEqual(
+            [card["statusChip"]["label"] for card in cards], ["4 days", "9 days"]
         )
 
     def test_not_yet_rated_preset_round_trips_and_filters_at_the_displayed_level(self):

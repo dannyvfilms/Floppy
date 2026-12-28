@@ -21,9 +21,8 @@ import { createListTransport, listItemsFromPayload } from './listTransport.js';
 import { calendarModelFromPayload } from './calendarTransport.js';
 import {
   createDiscoverTransport,
-  discoverRowsFromPayload,
-  hiddenFromPayload,
 } from './discoverTransport.js';
+import { discoverRowsFromPayload, hiddenFromPayload } from './discoverTransportCore.js';
 import { createLibraryTransport, mediaRowsFromPayload } from './libraryTransport.js';
 import {
   createSearchTransport,
@@ -153,6 +152,20 @@ test('every type that accepts a source offers the Source field', async () => {
       const loaded = await loadTrack({ mediaType, source: 'igdb', mediaId: '1' });
       assert.ok(loaded.model.fields.some(field => field.name === 'entry_source'), mediaType);
     }
+  } finally { resetMediaCardTransport(); }
+});
+
+test('a new entry with a blank progress sends zero, which the server requires', async () => {
+  const { calls, session } = authFixture(path => path.endsWith('/state/') ? { tracked: false, consumptions: [] } : null);
+  configureMediaCardTransport({ auth: session });
+  try {
+    const identity = { mediaType: 'book', source: 'manual', mediaId: 'owned-book' };
+    const { model } = await loadTrack(identity);
+    await saveTrack(identity, model, initialTrackValues(model), false);
+    const created = calls.find(call => call.options.method === 'POST');
+    assert.equal(created.path, '/api/v1/media/book/');
+    assert.equal(created.options.body.progress, 0);
+    assert.equal(created.options.body.media_id, 'owned-book');
   } finally { resetMediaCardTransport(); }
 });
 

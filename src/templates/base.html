@@ -685,7 +685,7 @@
         });
         document.body.addEventListener('htmx:afterSettle', (evt) => {
           const target = evt.detail.target;
-          if (!target.classList || !target.classList.contains('media-card-progress')) return;
+          if (!target?.classList || !target.classList.contains('media-card-progress')) return;
           const op = target.dataset.lastOperation;
           if (!op) return;
           const selector = op === 'increase' ? '[hx-vals*="increase"]' : '[hx-vals*="decrease"]';
