@@ -6552,7 +6552,7 @@ main>.container, .preferences-page {
 .media-grid> :nth-child(3n), .detail-media-grid> :nth-child(3n) {
   animation-delay: 70ms;
 }
-main > .container:has(img[data-artwork-ready="true"]), :is(.media-grid, .detail-media-grid, .home-row-scrollbar-hidden) > :has(img[data-artwork-ready="true"]) {
+main > .container[data-entered], :is(.media-grid, .detail-media-grid, .home-row-scrollbar-hidden) > :has(img[data-artwork-ready="true"]) {
   animation: none;
 }
 .media-card-progress-bar {

@@ -957,6 +957,10 @@ def short_unit(media_type):
 @register.filter
 def long_unit(media_type):
     """Return the long unit for the media type."""
+    # A show's progress counts episodes. TV has no configured unit, because
+    # that would also prefix its calendar chips and history lines.
+    if media_type == MediaTypes.TV.value:
+        media_type = MediaTypes.SEASON.value
     try:
         return config.get_unit(media_type, short=False)
     except (KeyError, TypeError):
@@ -1886,8 +1890,14 @@ def next_episode_url(item, media):
 
 
 @register.simple_tag
-def media_view_url(view_name, media):
-    """Return the modal URL for both metadata and model object cases."""
+def media_view_url(view_name, media, instance=None):
+    """Return the modal URL for both metadata and model object cases.
+
+    Pass the tracked ``instance`` when the URL acts on that row by id: its
+    concrete type (``item.media_type``) then names the URL, because a grouped
+    anime show is a TV row and an "anime" URL would resolve the id against the
+    unrelated flat Anime table.
+    """
     is_dict = isinstance(media, dict)
     if not is_dict and not hasattr(media, "source"):
         return ""
@@ -1903,6 +1913,9 @@ def media_view_url(view_name, media):
             if is_dict
             else getattr(media, "route_media_type", None)
         )
+        instance_type = getattr(getattr(instance, "item", None), "media_type", None)
+        if instance_type:
+            route_media_type = instance_type
 
     # Build kwargs using either dict access or object attribute
     kwargs = {
@@ -2584,9 +2597,20 @@ def rails_row_props(context, row):
             "external": not bool(row.get("view_all_internal")),
         }
 
+    source_picker = None
+    if row.get("source_picker"):
+        viewer = getattr(context.get("request"), "user", None)
+        source_picker = {
+            "mediaType": row["source_picker"]["media_type"],
+            "scope": str(viewer.pk) if getattr(viewer, "is_authenticated", False) else "device",
+            "label": str(_("Recommendation source")),
+            "close": str(_("Close")),
+        }
+
     return {
         "id": f"rails-row-{uuid4().hex[:8]}",
         "props": {
+            "sourcePicker": source_picker,
             "rowId": str(row_id),
             "title": title_main,
             "titleDetail": title_detail,
@@ -2614,7 +2638,6 @@ def rails_row_props(context, row):
             "labels": {
                 "scrollLeft": str(_("Scroll left")),
                 "scrollRight": str(_("Scroll right")),
-                "toggleSection": str(_("Toggle section")),
                 "loadingMore": str(_("Loading more")),
             },
         },

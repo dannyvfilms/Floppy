@@ -55,6 +55,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
+from app.models.item import stored_bucket
 from app.models.tv import TERMINAL_PRODUCTION_STATUSES
 from app.release_years import prefill_display_release_years
 from app.request_timing import boundary
@@ -3627,7 +3628,9 @@ def _recently_unrated_episode_entries(user, media_type: str) -> list[HomeRowEntr
     episodes = (
         Episode.objects.filter(
             related_season__user=user.id,
-            related_season__item__library_media_type=media_type,
+            related_season__item__library_media_type=stored_bucket(
+                MediaTypes.SEASON.value, media_type
+            ),
             score__isnull=True,
             end_date__isnull=False,
             end_date__gte=cutoff,

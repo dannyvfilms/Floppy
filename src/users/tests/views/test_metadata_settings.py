@@ -87,50 +87,26 @@ class MetadataSettingsPageTests(TestCase):
             )
         )
 
-    def test_provider_metadata_renders_shared_source_controls_and_tmdb_proxy(
-        self, _probe
-    ):
-        request = RequestFactory().get(
-            reverse("provider_detail", args=["tmdb"]) + "?tab=metadata",
-        )
-        request.user = self.user
-        context = metadata_context(self.user, "tmdb")
-        context.update(
-            user=self.user, provider={"slug": "tmdb", "metadata_role": "primary"}
-        )
-
-        html = render_to_string(
-            "users/components/provider_metadata.html",
-            context,
-            request=request,
-        )
-
-        self.assertIn(reverse("set_media_type_provider", args=["tv"]), html)
-        self.assertIn(reverse("set_media_type_provider", args=["anime"]), html)
-        self.assertIn(reverse("update_tmdb_proxy"), html)
-        self.assertIn("?tab=metadata", html)
+    def test_provider_metadata_offers_source_controls_and_the_tmdb_proxy(self, _probe):
+        """Everyone chooses their sources; only an administrator sees the instance-wide proxy."""
+        for user, proxy in ((self.user, False), (self.admin, True)):
+            self.client.force_login(user)
+            response = self.client.get(reverse("provider_detail", args=["tmdb"]), {"tab": "metadata"})
+            metadata = response.context["provider_detail"]["page"]["metadata"]
+            self.assertLessEqual({"tv", "anime"}, {source["key"] for source in metadata["sources"]})
+            self.assertEqual(bool(metadata["proxy"]), proxy)
 
     @override_settings(HARDCOVER_API="")
     def test_provider_connection_keeps_personal_credentials_private(self, _probe):
         credentials.set_user(
             "hardcover", self.user, {"api_key": "private-provider-key"}
         )
-        request = RequestFactory().get(
-            reverse("provider_detail", args=["hardcover"]) + "?tab=connection",
-        )
-        request.user = self.user
-        context = metadata_context(self.user, "hardcover")
-        context["user"] = self.user
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("provider_detail", args=["hardcover"]), {"tab": "connection"})
 
-        html = render_to_string(
-            "users/components/provider_connection.html",
-            context,
-            request=request,
-        )
-
-        self.assertIn(reverse("save_personal_credential", args=["hardcover"]), html)
-        self.assertNotIn("private-provider-key", html)
-        self.assertNotIn(reverse("save_personal_credential", args=["tmdb"]), html)
+        self.assertNotContains(response, "private-provider-key")
+        fields = response.context["provider_detail"]["credentials"]["personalFields"]
+        self.assertEqual([field["name"] for field in fields], ["api_key"])
 
     @override_settings(HARDCOVER_API="")
     def test_member_sees_inline_read_only_instance_and_personal_forms(self, _probe):
@@ -139,24 +115,11 @@ class MetadataSettingsPageTests(TestCase):
             reverse("provider_detail", args=["hardcover"]), {"tab": "connection"}
         )
 
-        soup = BeautifulSoup(response.content, "html.parser")
-        instance = soup.find("input", id="hardcover-api_key")
-        self.assertTrue(instance.has_attr("disabled"))
-        self.assertIsNotNone(soup.find("input", id="hardcover-personal-api_key"))
-        self.assertIsNotNone(
-            soup.find("button", attrs={"aria-label": "Read-only: explain instance credential access"})
-        )
-        self.assertIsNotNone(soup.find(attrs={"role": "dialog", "aria-modal": "true"}))
-        setup_trigger = soup.find("button", attrs={"x-ref": "setupInfoTrigger"})
-        self.assertIsNotNone(setup_trigger)
-        self.assertEqual(setup_trigger.get_text(strip=True), "Get a key from Hardcover")
-        setup_dialog = soup.find(
-            attrs={"role": "dialog", "aria-labelledby": "setup-info-title"}
-        )
-        self.assertIsNotNone(setup_dialog)
-        key_link = setup_dialog.find("a", href="https://hardcover.app/account/api")
-        self.assertIsNotNone(key_link)
-        self.assertNotContains(response, "Back to Providers")
+        model = response.context["provider_detail"]["credentials"]
+        self.assertFalse(model["editable"])
+        self.assertTrue(model["fields"][0]["disabled"])
+        self.assertEqual([field["name"] for field in model["personalFields"]], ["api_key"])
+        self.assertEqual(model["getKeyUrl"], "https://hardcover.app/account/api")
 
     @override_settings(HARDCOVER_API="")
     def test_hardcover_connection_page_documents_token_scopes(self, _probe):
@@ -177,18 +140,15 @@ class MetadataSettingsPageTests(TestCase):
             reverse("provider_detail", args=["igdb"]), {"tab": "connection"}
         )
 
-        soup = BeautifulSoup(response.content, "html.parser")
-        self.assertTrue(soup.find("input", id="igdb-client_id").has_attr("disabled"))
-        self.assertFalse(soup.find("input", id="igdb-client_secret").has_attr("disabled"))
-        self.assertEqual(soup.find("input", id="igdb-client_secret")["type"], "password")
-        self.assertContains(response, "IGDB_ID")
-        self.assertContains(response, "Twitch Developer Console")
+        model = response.context["provider_detail"]["credentials"]
+        fields = {field["name"]: field for field in model["fields"]}
+        self.assertTrue(fields["client_id"]["disabled"])
+        self.assertEqual(fields["client_id"]["setting"], "IGDB_ID")
+        self.assertFalse(fields["client_secret"]["disabled"])
+        self.assertTrue(fields["client_secret"]["secret"])
         self.assertNotContains(response, "environment-id")
-        setup_button = soup.find("button", attrs={"x-ref": "setupInfoTrigger"})
-        self.assertEqual(setup_button.get_text(strip=True), "Get a key from IGDB")
-        setup_dialog = soup.find(attrs={"role": "dialog", "aria-labelledby": "setup-info-title"})
-        self.assertIn("Twitch Developer Console", str(setup_dialog))
-        self.assertIsNotNone(setup_dialog.find("a", href="https://dev.twitch.tv/console/apps/create"))
+        self.assertEqual(model["getKeyUrl"], "https://dev.twitch.tv/console/apps/create")
+        self.assertIn("Twitch Developer Console", str(model["setupHint"]))
 
     def test_personal_credential_save_returns_to_local_provider_tab(self, _probe):
         self.client.force_login(self.user)
@@ -247,7 +207,8 @@ class MetadataSettingsPageTests(TestCase):
             reverse("provider_detail", args=["hardcover"]) + "?tab=connection"
         )
 
-        self.assertContains(response, "••••••••oken")
+        [field] = response.context["provider_detail"]["credentials"]["fields"]
+        self.assertEqual(field["maskedPreview"], "••••••••oken")
         self.assertNotContains(response, "stored-token")
 
     @override_settings(HARDCOVER_API="")
@@ -274,10 +235,10 @@ class MetadataSettingsPageTests(TestCase):
                     response = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "connection"})
                     self.assertContains(response, "Bundled default")
                     self.assertNotContains(response, secret)
-                    soup = BeautifulSoup(response.content, "html.parser")
-                    input_field = soup.select_one(f"#{slug}-{field}")
-                    self.assertEqual(input_field.get("placeholder") if user.is_superuser else input_field.get("value"), "••••••••" + secret[-4:])
-                    self.assertNotContains(response, "Remove stored credentials")
+                    model = response.context["provider_detail"]["credentials"]
+                    row = next(row for row in model["fields"] if row["name"] == field)
+                    self.assertTrue(row["usingDefault"])
+                    self.assertFalse(model["canClear"])
             directory = self.client.get(reverse("providers"), {"format": "json", "capability": "connection"}).json()
             items = {item["slug"]: item for item in directory["items"]}
             for slug in ("bgg", "comicvine"):
@@ -289,8 +250,8 @@ class MetadataSettingsPageTests(TestCase):
         credentials.set_user("hardcover", self.user, {"api_key": secret})
         self.client.force_login(self.user)
         response = self.client.get(reverse("provider_detail", args=["hardcover"]), {"tab": "connection"})
-        soup = BeautifulSoup(response.content, "html.parser")
-        self.assertIn("••••••••X9K2", soup.select_one("#hardcover-personal-api_key")["placeholder"])
+        [field] = response.context["provider_detail"]["credentials"]["personalFields"]
+        self.assertEqual(field["maskedPreview"], "••••••••X9K2")
         self.assertNotContains(response, secret)
 
     @override_settings(HARDCOVER_API="")
@@ -440,8 +401,9 @@ class MetadataSettingsPageTests(TestCase):
             reverse("provider_detail", args=["hardcover"]) + "?tab=connection"
         )
 
-        self.assertNotContains(response, "You are not a superuser")
-        self.assertNotContains(response, "promote_superuser")
+        model = response.context["provider_detail"]["credentials"]
+        self.assertTrue(model["superuser"])
+        self.assertNotIn("You are not a superuser", model["labels"])
 
     @patch("users.metadata_views.preflight.in_container", return_value=False)
     def test_a_source_install_is_told_to_run_manage_py(self, _in_container, _probe):

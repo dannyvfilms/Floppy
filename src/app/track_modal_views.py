@@ -1038,6 +1038,8 @@ def _render_standard_track_modal(
                 request.user,
                 media_type,
                 instance_id,
+                source=source,
+                media_id=media_id,
             )
         # An anime lookup falls back to TV, so either model can be the one missing.
         except ObjectDoesNotExist:
