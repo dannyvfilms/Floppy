@@ -24,7 +24,10 @@ function SheetDismissal({ onDismissed }) {
 const TOOLBAR_LINE = 44;
 const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
 
-// Android's native sheet offers half and full states rather than arbitrary detents.
+// Android's native sheet offers half and full states rather than arbitrary detents. A half-height
+// Material sheet cut forms such as Tracking off mid-row, so Android opens expanded (below the
+// status bar, rounded top corners, swipe down to close), as Material 3 does for task sheets.
+const DEFAULT_SNAP_POINTS = Platform.OS === 'android' ? ['full'] : ['half', 'full'];
 // children may be a function of { rail }: true when railItems sit in the system rail, so the
 // body can drop its own control for them.
 //
@@ -43,7 +46,7 @@ const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
 // modifiers mid-presentation rebuilds the host view and kills touch
 // handling in the body, which is worse than requiring the explicit Cancel.
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
-  subtitleColor = titleColor, snapPoints = ['half', 'full'],
+  subtitleColor = titleColor, snapPoints = DEFAULT_SNAP_POINTS,
   railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
   cancelLabel, primaryAction, actions, dismissGuarded = false, busy = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
