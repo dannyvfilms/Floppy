@@ -37,7 +37,7 @@ async function load(contents, os) {
 }
 
 const native = os => load(`import { createElement } from 'react';
-  import { renderToStaticMarkup } from 'react-dom/server.browser';
+  import { renderToStaticMarkup } from 'react-dom/server.edge';
   import { Button } from './frontend/ui/Button.jsx';
   import { IconButton } from './frontend/ui/IconButton.jsx';
   const read = element => JSON.parse(renderToStaticMarkup(element).replace(/<\\/?i>/g, '').replaceAll('~', '"'));
@@ -59,6 +59,34 @@ for (const [os, target] of [['ios', 44], ['android', 48]]) {
     assert.equal(small.height + 2 * small.hitSlop, target);
   });
 }
+
+test('browser card link actions keep a real anchor with the 36 px icon button target', async () => {
+  const { outputFiles } = await build({
+    stdin: { contents: `import { createElement } from 'react';
+      import { renderToStaticMarkup } from 'react-dom/server.edge';
+      import { MediaCard } from './frontend/ui/MediaCard.web.jsx';
+      export default model => renderToStaticMarkup(createElement(MediaCard, { model }));`, resolveDir: root, loader: 'jsx' },
+    bundle: true, write: false, format: 'esm', jsx: 'automatic', platform: 'browser', logLevel: 'error',
+    alias: { 'react-native': 'react-native-web' },
+    resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs'],
+    define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis' },
+  });
+  // The card measures title text on a canvas when its module loads.
+  globalThis.document = { createElement: () => ({ getContext: () => null }) };
+  const { default: render } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  delete globalThis.document;
+  const link = { kind: 'link', tone: 'amber', title: 'View your activity history', href: '/history?x=1' };
+  // The grid card draws these in its overlay; the list view draws them at the end of its row.
+  for (const layout of ['grid', 'row']) {
+    const html = render({ layout, title: 'Title', href: '/t', image: {}, shape: 'poster',
+      actions: { items: [link], external: layout === 'grid' } });
+    const anchor = html.match(/<a [^>]*href="\/history\?x=1"[^>]*>/)?.[0];
+    assert.ok(anchor, `${layout}: the action is an anchor`);
+    assert.match(anchor, /aria-label="View your activity history"/, layout);
+    assert.match(anchor, /style="[^"]*width:36px;[^"]*height:36px/, layout);
+    assert.equal(/target="_blank"/.test(anchor), layout === 'grid', layout);
+  }
+});
 
 test('browser buttons draw the sizes in buttonSize.js, and nothing else sets a height', async () => {
   const { buttonSize, TOUCH_TARGET } = await load(`import * as size from './frontend/ui/buttonSize'; export default size;`, 'web');

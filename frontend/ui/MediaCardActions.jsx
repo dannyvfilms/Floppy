@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 
 const FALLBACK_TONES = {
   indigo: '#4f46e5',
@@ -150,15 +151,11 @@ export function MediaCardActions({
       {ordering
         ? <View style={styles.ordering}>
           <View style={styles.row}>
-            {REORDER_STEPS.map(([step, text]) => <Pressable key={step}
-              accessibilityRole="button" accessibilityLabel={ordering.labels?.[step]}
-              onPress={() => onReorder?.(step)}
-              style={({ hovered, pressed, focused }) => [styles.orderButton, {
-                backgroundColor: colors.reorder,
-                opacity: hovered || pressed ? 0.85 : 1,
-              }, focused && colors.focusStyle]}>
-              <Text style={[styles.orderText, { color: colors.actionText }]}>{text}</Text>
-            </Pressable>)}
+            {REORDER_STEPS.map(([step, text]) => <IconButton key={step}
+              label={ordering.labels?.[step]} glyph={text} size={32} shape="square" hitSlop={0}
+              palette={{ surface: colors.reorder, surfaceHover: colors.reorder, text: colors.actionText, focusStyle: colors.focusStyle }}
+              style={{ width: 34, borderRadius: 6 }} glyphStyle={styles.orderText}
+              onPress={() => onReorder?.(step)} />)}
           </View>
           <DragHandle label={ordering.labels?.drag} hint={ordering.labels?.dragHint || labels.dragHint}
             position={ordering.position} count={ordering.count}

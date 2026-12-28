@@ -228,6 +228,9 @@ function SavedViewGroup({
   // their local order (a reorder is saved asynchronously) and take the
   // highlight from the latest model (#2294).
   const currentViewId = item.views?.find(view => view.current)?.id;
+  useEffect(() => {
+    if (currentViewId != null) setOpen(true);
+  }, [currentViewId]);
 
   const toggle = () => {
     const next = !open;
