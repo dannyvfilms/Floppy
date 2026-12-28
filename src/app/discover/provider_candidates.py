@@ -887,6 +887,81 @@ def _itunes_top_podcasts_candidates(
     return candidates[:limit]
 
 
+def _listenbrainz_top_recordings_candidates(
+    *,
+    row_key: str,
+    stats_range: str,
+    limit: int = 100,
+) -> list[CandidateItem]:
+    """Return the most played recordings on ListenBrainz (public, no key)."""
+    endpoint = "/1/stats/sitewide/recordings"
+    params = {"range": stats_range, "count": min(max(limit, 1), 100)}
+
+    def fetcher() -> list[dict]:
+        response = services.api_request(
+            "LISTENBRAINZ",
+            "GET",
+            f"https://api.listenbrainz.org{endpoint}",
+            params=params,
+        )
+        recordings = (response.get("payload") or {}).get("recordings") or []
+        return [row for row in recordings if isinstance(row, dict)]
+
+    recordings = _api_cached_results(
+        Sources.MUSICBRAINZ.value,
+        endpoint,
+        params,
+        ttl_seconds=PROVIDER_DISCOVER_TTL_SECONDS,
+        fetcher=fetcher,
+    )
+
+    candidates: list[CandidateItem] = []
+    for recording in recordings:
+        mbid = str(recording.get("recording_mbid") or "").strip()
+        title = str(recording.get("track_name") or "").strip()
+        if not mbid or not title:
+            continue
+        artist_name = str(recording.get("artist_name") or "").strip()
+        release_mbid = str(recording.get("caa_release_mbid") or "").strip()
+        candidates.append(
+            CandidateItem(
+                media_type=MediaTypes.MUSIC.value,
+                source=Sources.MUSICBRAINZ.value,
+                media_id=mbid,
+                title=f"{title} - {artist_name}" if artist_name else title,
+                image=(
+                    f"https://coverartarchive.org/release/{release_mbid}/front-250"
+                    if release_mbid
+                    else settings.IMG_NONE
+                ),
+                popularity=_safe_float(recording.get("listen_count")),
+                row_key=row_key,
+                source_reason="ListenBrainz most played",
+            ),
+        )
+
+    return candidates[:limit]
+
+
+def _music_chart_candidates(
+    *,
+    row_key: str,
+    source_reason: str,
+    stats_range: str,
+    limit: int = 100,
+) -> list[CandidateItem]:
+    """Use a supplied Last.fm key's chart, else ListenBrainz."""
+    return _lastfm_top_tracks_candidates(
+        row_key=row_key,
+        source_reason=source_reason,
+        limit=limit,
+    ) or _listenbrainz_top_recordings_candidates(
+        row_key=row_key,
+        stats_range=stats_range,
+        limit=limit,
+    )
+
+
 def _lastfm_top_tracks_candidates(
     *,
     row_key: str,
@@ -1237,9 +1312,10 @@ def _provider_row_candidates(media_type: str, row_key: str) -> list[CandidateIte
                 limit=100,
             )
         if media_type == MediaTypes.MUSIC.value:
-            return _lastfm_top_tracks_candidates(
+            return _music_chart_candidates(
                 row_key=row_key,
                 source_reason="Last.fm chart top tracks",
+                stats_range="week",
                 limit=100,
             )
 
@@ -1306,9 +1382,10 @@ def _provider_row_candidates(media_type: str, row_key: str) -> list[CandidateIte
                 limit=100,
             )
         if media_type == MediaTypes.MUSIC.value:
-            return _lastfm_top_tracks_candidates(
+            return _music_chart_candidates(
                 row_key=row_key,
                 source_reason="Last.fm chart top tracks",
+                stats_range="all_time",
                 limit=100,
             )
 
@@ -1407,9 +1484,10 @@ def _provider_row_candidates(media_type: str, row_key: str) -> list[CandidateIte
             )
             if candidates:
                 return candidates
-            return _lastfm_top_tracks_candidates(
+            return _music_chart_candidates(
                 row_key=row_key,
                 source_reason="Last.fm upcoming fallback",
+                stats_range="month",
                 limit=100,
             )
 

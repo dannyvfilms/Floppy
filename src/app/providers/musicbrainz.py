@@ -6,7 +6,7 @@ import time
 from collections import OrderedDict
 from http import HTTPStatus
 from typing import NoReturn
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import requests
 from django.conf import settings
@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 COVER_ART_BASE = "https://coverartarchive.org"
 WIKIPEDIA_API_BASE = "https://en.wikipedia.org/api/rest_v1/page/summary"
+WIKIDATA_API_BASE = "https://www.wikidata.org/w/api.php"
 LASTFM_API_BASE = "https://ws.audioscrobbler.com/2.0/"
 MIN_REQUEST_INTERVAL = 1.0  # MusicBrainz requires 1 req/sec for unauth requests
 DISCOGRAPHY_CACHE_VERSION = 2
@@ -125,7 +126,8 @@ def get_wikipedia_data(title):
 
     try:
         # Wikipedia API uses underscores for spaces in titles
-        url = f"{WIKIPEDIA_API_BASE}/{normalized_title}"
+        # A "/" in a title ("AC/DC") must not become a path separator.
+        url = f"{WIKIPEDIA_API_BASE}/{quote(normalized_title, safe='')}"
         response = requests.get(
             url,
             headers={"User-Agent": USER_AGENT},
@@ -218,6 +220,63 @@ def get_lastfm_bio(mbid):
     ttl = 60 * 60 * 24 * 7 if bio else 60 * 60 * 24
     cache.set(cache_key, bio, ttl)
     return bio
+
+
+def _wikidata_english_title(entity_id):
+    """Return the English Wikipedia article title a Wikidata item links to."""
+    cache_key = f"wikidata_enwiki_{entity_id}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached or None
+
+    try:
+        response = requests.get(
+            WIKIDATA_API_BASE,
+            params={
+                "action": "wbgetentities",
+                "ids": entity_id,
+                "props": "sitelinks",
+                "sitefilter": "enwiki",
+                "format": "json",
+            },
+            headers={"User-Agent": USER_AGENT},
+            timeout=10,
+        )
+        response.raise_for_status()
+        entity = response.json().get("entities", {}).get(entity_id, {})
+        title = entity.get("sitelinks", {}).get("enwiki", {}).get("title", "")
+    except (requests.RequestException, ValueError) as error:
+        logger.debug(
+            "Failed to fetch Wikidata item %s: %s",
+            entity_id,
+            exception_summary(error),
+        )
+        return None
+
+    cache.set(cache_key, title, 60 * 60 * 24 * (7 if title else 1))
+    return title or None
+
+
+def _linked_wikipedia_title(relations):
+    """Return the English article MusicBrainz editors linked to this artist.
+
+    Titles are never guessed from the artist's name: a guess can describe an
+    unrelated page with the same name (issue #979).
+    """
+    urls = {
+        rel.get("type"): rel.get("url", {}).get("resource", "")
+        for rel in relations
+        if rel.get("type") in {"wikipedia", "wikidata"}
+        and (
+            rel.get("type") == "wikidata"
+            or "//en.wikipedia.org/wiki/" in rel.get("url", {}).get("resource", "")
+        )
+    }
+    if "wikipedia" in urls:
+        return unquote(urls["wikipedia"].split("/wiki/", 1)[1])
+
+    match = re.search(r"/(Q\d+)$", urls.get("wikidata", ""))
+    return _wikidata_english_title(match.group(1)) if match else None
 
 
 def get_wikipedia_extract(artist_name):
@@ -1108,49 +1167,14 @@ def get_artist(artist_id):
     # Annotation from MusicBrainz (often just editor notes, not a bio)
     mb_annotation = response.get("annotation", "")
 
-    # Primary bio source: Last.fm's artist.getInfo, resolved by MusicBrainz ID.
-    # Unlike guessing a Wikipedia title from the artist name, this can't land
-    # on an unrelated same-named entity (e.g. "Tool" the band vs. the tool).
+    # An operator's or user's own Last.fm key is used when there is one;
+    # without it (the default) this makes no Last.fm request.
     artist_bio = get_lastfm_bio(artist_id)
     bio_image = None
-
-    # Try to get the Wikipedia article title from MusicBrainz relations
-    # This is more reliable than guessing (e.g., "Queen" -> "Queen_(band)")
-    wikipedia_title = None
     relations = response.get("relations", [])
-    for rel in relations:
-        if rel.get("type") == "wikipedia":
-            url = rel.get("url", {}).get("resource", "")
-            # Extract article title from Wikipedia URL
-            # e.g., "https://en.wikipedia.org/wiki/Queen_(band)" -> "Queen_(band)"
-            if "wikipedia.org/wiki/" in url:
-                wikipedia_title = url.split("/wiki/")[-1]
-                # Prefer English Wikipedia
-                if "en.wikipedia.org" in url:
-                    break
-
-    if not artist_bio and wikipedia_title:
-        # Next best: MusicBrainz has the exact Wikipedia URL
-        wiki_data = get_wikipedia_data(wikipedia_title)
-        artist_bio = wiki_data.get("extract")
-        bio_image = wiki_data.get("image")
-
-    if not artist_bio and artist_type == "Group":
-        # Try the standard Wikipedia disambiguation suffix for bands
-        wiki_data = get_wikipedia_data(f"{name}_(band)")
-        artist_bio = wiki_data.get("extract")
-        bio_image = wiki_data.get("image")
 
     if not artist_bio:
-        # Try artist name directly (works for "Kenny G", etc.)
-        wiki_data = get_wikipedia_data(name)
-        artist_bio = wiki_data.get("extract")
-        bio_image = wiki_data.get("image")
-
-    if not artist_bio and disambiguation:
-        # Last resort: try name with disambiguation (e.g., "Queen_(band)")
-        wiki_title_with_disambig = f"{name}_({disambiguation.replace(' ', '_')})"
-        wiki_data = get_wikipedia_data(wiki_title_with_disambig)
+        wiki_data = get_wikipedia_data(_linked_wikipedia_title(relations))
         artist_bio = wiki_data.get("extract")
         bio_image = wiki_data.get("image")
 
@@ -1238,7 +1262,7 @@ def get_artist(artist_id):
         "begin_date": begin_date,
         "end_date": end_date,
         "ended": ended,
-        "bio": artist_bio,  # Last.fm or Wikipedia extract, in that priority order
+        "bio": artist_bio,  # Last.fm (own key) or Wikipedia extract
         "image": bio_image,  # Image from whichever bio source was used
         "annotation": mb_annotation,  # MusicBrainz annotation (usually editor notes)
         "genres": genres[:10],  # Top 10 genres
