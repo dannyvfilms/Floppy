@@ -43,14 +43,14 @@ class ServiceWorkerViewTests(TestCase):
         self.assertEqual(response["Expires"], "0")
 
         body = response.content.decode()
-        self.assertIn('const CACHE_NAME = "floppy-v3";', body)
+        self.assertIn("const cachePrefix = `floppy:${scope.pathname}:`;", body)
         self.assertIn("const isSameOrigin = url.origin === self.location.origin;", body)
         self.assertIn(
             'const isHtmxRequest = request.headers.get("HX-Request") === "true";', body
         )
-        self.assertIn('!url.pathname.startsWith("/static/")', body)
+        self.assertIn("!url.pathname.startsWith(staticPath)", body)
         self.assertIn("if (networkResponse.ok) {", body)
-        self.assertIn("caches.match(request)", body)
+        self.assertIn("cache.match(request)", body)
 
     def test_service_worker_leaves_app_routes_to_the_browser(self):
         """App routes must fall through, not be repeated by the worker.

@@ -21,6 +21,7 @@ PUBLIC_LIST_PATHS: tuple[tuple[str, str], ...] = (
     ("/image-cache/", "cached cover art"),
     ("/covers/", "covers uploaded to this server"),
     ("/serviceworker.js", "service worker"),
+    ("/site.webmanifest", "installed app manifest"),
 )
 
 

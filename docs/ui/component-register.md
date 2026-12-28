@@ -169,7 +169,7 @@ can inform a focused completion pass.
 
 - Sidebar and ShellSlot use one Settings row for Account and its child pages. See SET-NAV for owner, rollout and verification.
 
-- Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the one Back button for a step inside a page (L-NAV.2). Consumer: `RatingSession`; the Expo `Screen` header reads the same `ShellBackContext`. The native shell says whether it already shows Back and hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, the edge swipe and Android's Back all end the step before the page. Carve-out: the iPhone Duo's rail shows Back, so nothing is drawn in the page there; phones, the Duo's top row pose, Android and the web have no Back on screen and keep it. Browser: Chromium desktop and phone width. iOS: Expo Go on the iPhone Duo simulator. Android: not run. The React-owned Expo app checks the live claim even on Home before returning an unhandled gesture to Android. Only RatingSession currently claims Back, so Home coverage uses a test claim.
+- Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the Back owner for a step inside a page (L-NAV.2). Consumers: `RatingSession` and `MusicScreen` album and track steps. Music retains its hero links through the claim-only mode, and uses the standard button when no hero link exists. The Expo `Screen` header reads the same `ShellBackContext`. The native shell hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, edge swipe and Android Back end the step before the page. The iPhone Duo's rail shows Back and suppresses the page control and hero Back links. Browser: Chromium desktop and phone width for the rating session. iOS: Expo Go on the iPhone Duo simulator for the rating session. Music: shell claim order covered by the focused React test. The app checks the live claim even on Home before returning an unhandled gesture to Android.
 
 - On the iOS rail, Statistics opts into the History grid branch's shared `ScrollEdgeBlur` and `FrostedSurface`. The screen reserves the measured inset at rest, and the progressive blur appears after scrolling. The ordinary iOS phone, Android and PWA shells keep their in-flow search bars.
 Restored adapter evidence: **web — Runtime**, PWA Home and Sidebar inspected beside Expo; browser source is unchanged. **iOS — Runtime**, Home, Sidebar, Search and populated library/provider Search Results inspected in Expo Go on the Duo. **Android — Runtime for Search preview only**, screenshot inspected; full Home, Sidebar and Search Results rendering remains unverified, with platform bundle and transport checks only. These checks do not establish complete interaction, theme or accessibility parity.
@@ -177,6 +177,14 @@ Restored adapter evidence: **web — Runtime**, PWA Home and Sidebar inspected b
 The shared React Sidebar remains the drawer owner. On iOS and Android, `App.js` delegates server links to `drawerHref.js`. Personal copies open CollectionScreen. Reopening the unfiltered drawer entry preserves local filters. A numeric IGDB collection link would open PeopleScreen. DetailScreen already passes that identity directly. Both screens keep their existing React views. Keep the adapter while the server emits web paths.
 
 The Expo adapter mounts the shared `Sidebar` directly in the drawer, preserving its full-height flex layout and the reviewed navigation spacing. Guided setup remains separate from the drawer; no setup banner is inserted above its rows. Account-backed pins, loading/retry, sign-out errors and onboarding remain adapter-owned. Shared Sidebar ownership stays fully React-owned with the existing coexisting web fallback and retirement conditions.
+
+The shared React `Sidebar` opens a saved-view group when its selected view changes. The user can still collapse the group. Expo's `ShellSlot` maps the app route for Home, Library and History to the connected server's mount before marking the parent and its saved view. Browser links use Django's published URL, including for the Home selection. The template fallback coexists until the signed-in shell and navigation retire it.
+
+The web adapter keeps the server model's link highlight while the address is the one Django rendered, so Settings stays lit across its section and a media type on its detail pages. If the path changes under a mounted sidebar, Settings matches its section and other links their own page. Web: logic tests only. Native `ShellSlot` behavior is unchanged.
+
+Native Search saves the scroll position on its navigation history entry when opening a result or a row. Returning restores the position after results load. The shared Screen accepts a scroll ref for this purpose; other screen consumers retain their existing behavior.
+
+The native drawer follows the query opened from its navigation entry. Local History and Library filter edits live on their screens. Native destination pins are in-memory per server and account. Browser destination pins use Django's pin endpoint. **Web — Runtime**, mounted Chromium Home and Library saved-view selection. **iOS — Runtime**, Expo Go iPhone 16 drawer selection. **Android — Runtime**, Expo Go emulator drawer selection.
 
 Sidebar retains the accepted text metrics and anchored menu presentation while platform keyboard/menu-layer behavior stays in adapters. Account-backed pins and the legacy local-storage adoption path remain. Ownership and fallback retirement conditions are unchanged; the integration does not establish new iOS or Android runtime acceptance.
 
@@ -328,6 +336,12 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ### ARTWORK-LOADING — Image loading and fallback
 
+The browser card and row use ArtworkImage for loaded, fallback and unavailable
+states. Image frames preserve their dimensions, and the web adapter forwards
+the frame class. Native uses its existing expo-image adapter. Home, Library,
+credits and search consume these cards. The legacy image fallback remains for
+server-rendered images until those surfaces mount ArtworkImage.
+
 - 2026-12-22: `ArtworkImage` on the web handles its own failed images; `image-fallback.js` skips any image with `data-artwork-state`. Both answered the same failure before, so Statistics and list rows showed a picture or a title at random. Every platform now draws `missingArtwork` (`missingArtwork.js`) and prints no words in the frame. C-ARTWORK asks for the media-type icon instead; that change belongs in `missingArtwork.js` once callers pass the type. Checked by `scripts/artworkImage.test.mjs`.
 - Purpose/usage: cards, rails, posters/backdrops and detail images.
 - Status: `Legacy`. Image loading is plain JavaScript (`artwork-loading.js`, lazySizes); no React component.
@@ -429,6 +443,20 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 - History music activity: the React-owned cards group listens by album and day, with a play count in the corner and one line for the time range. `HistoryRow` shows each distinct listen and its timestamp. Web uses `ModalHost` to open the standard Django `session_history_modal.html` used by media and album details. The server modal remains web-only for its HTMX and Alpine behavior. Native uses the shared `HistoryActivityDialog`. Retire the server modal when all of its consumers use the shared dialog.
 
 ### MEDIA-CARD — Canonical card and metadata lines
+
+Card selection is a single checkbox over the artwork on web, iOS and Android.
+While selecting, navigation and nested card actions are unavailable. The web
+adapter preserves real links outside selection and uses the shared IconButton
+for card commands, rating and quick status. Native cards retain their shared
+action row and system menus. Consumers include Home, Library, credits, Search,
+lists and detail cards. Status remains partial/coexisting while server card
+shells supply first paint; retire each shell when its page owns first paint.
+Web Chromium, iPhone 16 Pro and Android emulator runtime frames were reviewed
+separately. Menu-to-editor ownership remains in MediaCardSlot and its forms.
+Selection moves the status or type chip below the checkbox on web and shared
+native cards. Chromium was checked at 375px and 1280px after this adjustment.
+iPhone 16 Pro and Android emulator selection previews showed both controls
+separately. The native preview used fixture rows with selection enabled.
 
 The shared `CornerChip` also serves the video History list runtime badge. Its
 optional artwork overlay uses the passive black and white treatment.
@@ -732,6 +760,13 @@ GlobalSearch reports a picked media type through `onTypeChange`; the web adapter
 
 ### RAILS — Horizontal scrolling and load more
 
+The web Rail excludes card checkboxes from its drag gesture. RailTitle and
+WindowedRail remain owned by the shared rail and native windowing surfaces.
+Home and other shelf consumers retain web lazy images and native windowing.
+Chromium and Android rail scrolling were inspected independently; iOS Home
+rendered on iPhone 16 Pro. Existing server shelf fallbacks retire with their
+host page hydration.
+
 Rail retains optional per-item width and card windowing APIs. The Statistics Highlights rail uses the measured content width to fit two evenly sized cards and one gap on narrow layouts. It sets the end padding to zero to align the trailing card when scrolled to the end. Native Home/Search use WindowedRail to mount nearby cards; web retains its established DOM/image lazy-loading behavior. This native-specific mount policy is documented beside WindowedRail and is not a visual redesign. Existing ownership, web consumers and retirement conditions remain.
 
 - Purpose/usage: Home, cast, recommendations and related rows.
@@ -1029,6 +1064,10 @@ pending. These checks do not establish complete page parity.
 - Validation targets: `src/app/tests/views/test_episode_history_poll.py`, `test_episode_score_invalidation.py`, `test_season_status_pill_sync.py`.
 
 ### TRACKING — Add/edit/repeat/bulk logging
+
+**Pending tracking saves (#2425 D4).** React-owned `TrackDialog` routes request-close, backdrop and form Close through a pending guard. Expo's React-owned `MediaCardSlot` card action and `DetailFeatures` with `TrackPresentation` embed the same editor in `AdaptivePresentationSheet` and own its dismissal. The iOS tracking sheet keeps its dismissal modifier in place and changes its value with the pending state. All hosts allow idle dismissal. On Django web the `mountTrackForm` adapter owns the request and the React dialog handles dismissal while the server wrapper owns open state and fallback markup (`Partial / coexisting`). Retire that fallback after the server-hosted card, Detail and history callers migrate their open state and remaining tab content to React. The existing fields and registration cover both the standard editor and the episode/song variants that use this adapter.
+
+`MarkdownNotes` supplies the platform `MarkdownPreview` by default, including in the Expo detail notes sheet. The native preview opens absolute HTTP, HTTPS and mail links and renders unsupported destinations as text. Web retains its existing link renderer. Native runtime verification remains separate from browser verification.
 
 On a canonical movie or episode page, the ordinary Track dialog adds an edition choice when the viewer has more than one. Django and Expo use the shared TrackForm fields. Adding a completed watch retains the originating Floppy ID and chosen edition, and editing an existing entry still targets that viewer’s original tracker. For a movie marked Completed, clearing the end date saves the tracker without a dated play. Chromium verified both date choices. Both the iOS Simulator and Android Emulator saved a Completed movie with no end date and zero plays.
 
@@ -2204,3 +2243,9 @@ iOS and web use separate modal hosts and retain their existing ownership.
 
 - 2026-12-27, Netflix on the shared provider page (#2631): no new component. The Import tab shows the shared file import card and one `GroupedRow` with the number of plays that still need a title (`importReview` in `users/provider_payload.py`), on web and in the app. It replaces the server-only link and the app-only header button. `/import/netflix/pending` and `NetflixReviewScreen` are unchanged. Web: Expo Web + logic and Chromium. iOS and Android: compiled only.
 - 2026-12-27, Codex review of #2631: no new component. PlayStation's connect card asks about playtime before the first sync; Sync now / Schedule sync on the Import tab follows the schedule on screen (`ProviderImportPanel`); credential access, the setup hint, activity details and schedule editing use `RatingSheet` (platform sheet in the app, sheet or dialog on web), also on Settings > Activity. Web: browser tests. iOS and Android: compiled only.
+
+## Tracking sheet height
+
+`TrackPresentation` (Expo) reuses `AdaptivePresentationSheet` and owns the tracking sheet height rule (`trackSnapPoints`): full height on Android so the keyboard does not cover the score in the half-height sheet; iOS and web retain both detents. Consumers are the detail tracking editor (`TrackPresentation`), plus the media-card tracking editor (`MediaCardSlot`) and Music `TrackingModal`, which keep their own sheets and use the same rule. The library table's quick track dialog is a centred dialog and does not use it. The shared `TrackForm` remains React-owned. The platform carve-out can retire when the Android sheet reliably resizes its hosted form for the keyboard.
+
+2026-12-27: link actions on the browser `MediaCard` (grid overlay and list row, `MediaCard.web.jsx`) render through `IconButton` with `linkProps`: a real anchor with the same 36 px target and look as the other actions. The native card already draws links in the 36 pt `MediaCardActionButton`. Checked by `scripts/buttonSize.test.mjs`.

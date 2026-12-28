@@ -40,6 +40,18 @@ export function sameViewPath(firstHref, secondHref) {
   return normalize(firstHref) === normalize(secondHref);
 }
 
+// `item.active` is the server's answer for `serverHref` and knows more than the
+// address does (a detail page keeps its media type lit), so it wins until the
+// path changes. After that, a `section` link covers its sibling pages, as
+// Settings does in `sidebar_model()`; other links match their own page.
+export function sidebarLinkActive(item, currentHref, serverHref, { section = false } = {}) {
+  if (sameViewPath(currentHref, serverHref)) return Boolean(item.active);
+  if (!item.href) return false;
+  if (!section) return sameViewPath(item.href, currentHref);
+  const root = splitHref(item.href).path.replace(/[^/]+\/?$/, '');
+  return splitHref(currentHref).path.startsWith(root);
+}
+
 export function savedViewHrefMatches(viewHref, currentHref) {
   const view = splitHref(viewHref);
   const current = splitHref(currentHref);
