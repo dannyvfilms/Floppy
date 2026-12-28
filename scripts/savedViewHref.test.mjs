@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  markCurrentSavedViews, normalizedSavedViewPairs, sameViewPath, savedViewHrefMatches,
+  markCurrentSavedViews, normalizedSavedViewPairs, sameViewPath, savedViewHrefMatches, sidebarLinkActive,
 } from '../frontend/ui/savedViewHref.mjs';
 
 import { activeDrawerHref, openDrawerHref } from '../expo/app/data/drawerHref.js';
@@ -85,4 +85,26 @@ test('prefixed History links carry the saved filters into the native route', () 
   assert.ok(sameViewPath('/floppy/history', current));
   assert.equal(savedViewHrefMatches(href, current), true);
   assert.equal(savedViewHrefMatches('/floppy/history', current), false);
+});
+
+test('web sidebar links keep the server highlight and follow later path changes', () => {
+  for (const prefix of ['', '/floppy']) {
+    const settings = { href: `${prefix}/settings/account`, active: true };
+    const section = { section: true };
+    const preferences = `${prefix}/settings/preferences`;
+    assert.equal(sidebarLinkActive(settings, preferences, preferences, section), true);
+    // The path changed under a mounted sidebar: the section still matches.
+    assert.equal(sidebarLinkActive({ ...settings, active: false }, preferences, `${prefix}/history`, section), true);
+    assert.equal(sidebarLinkActive(settings, `${prefix}/history`, preferences, section), false);
+
+    // A detail page is not the library address, but the server marks its type.
+    const movies = { href: `${prefix}/medialist/movie/?status=All`, active: true };
+    const detail = `${prefix}/details/tmdb/movie/1/a-film`;
+    assert.equal(sidebarLinkActive(movies, detail, detail), true);
+    assert.equal(sidebarLinkActive(movies, `${prefix}/statistics`, detail), false);
+
+    // A saved view changes only the query, so the parent link stays lit.
+    const library = `${prefix}/medialist/movie/`;
+    assert.equal(sidebarLinkActive(movies, `${library}?status=Completed&saved_view=7`, `${library}?status=All`), true);
+  }
 });

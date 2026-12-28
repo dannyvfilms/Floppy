@@ -180,6 +180,8 @@ The Expo adapter mounts the shared `Sidebar` directly in the drawer, preserving 
 
 The shared React `Sidebar` opens a saved-view group when its selected view changes. The user can still collapse the group. Expo's `ShellSlot` maps the app route for Home, Library and History to the connected server's mount before marking the parent and its saved view. Browser links use Django's published URL, including for the Home selection. The template fallback coexists until the signed-in shell and navigation retire it.
 
+The web adapter keeps the server model's link highlight while the address is the one Django rendered, so Settings stays lit across its section and a media type on its detail pages. If the path changes under a mounted sidebar, Settings matches its section and other links their own page. Web: logic tests only. Native `ShellSlot` behavior is unchanged.
+
 Native Search saves the scroll position on its navigation history entry when opening a result or a row. Returning restores the position after results load. The shared Screen accepts a scroll ref for this purpose; other screen consumers retain their existing behavior.
 
 The native drawer follows the query opened from its navigation entry. Local History and Library filter edits live on their screens. Native destination pins are in-memory per server and account. Browser destination pins use Django's pin endpoint. **Web — Runtime**, mounted Chromium Home and Library saved-view selection. **iOS — Runtime**, Expo Go iPhone 16 drawer selection. **Android — Runtime**, Expo Go emulator drawer selection.
