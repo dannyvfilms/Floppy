@@ -76,9 +76,11 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         find_response=None,
         catalogue_conflict=False,
         catalogue_listed=False,
+        verified_tvdb_id="999999",
         method="post",
         endpoint="api_scrobble",
     ):
+
         catalogue = Mock()
         catalogue.revisions = []
         catalogue.identity.side_effect = (
@@ -130,7 +132,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
             ),
             patch(
                 "app.providers.tmdb.verified_tvdb_series_id",
-                return_value="999999",
+                return_value=verified_tvdb_id,
             ),
             patch(
                 "api.fork_views_playback.EpisodeCatalogue",
@@ -550,3 +552,22 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assert_recorded_on_tvdb_episode(response)
         self.episode_item.refresh_from_db()
         self.assertEqual(self.episode_item.provider_episode_id, "10862517")
+
+    def test_tvdb_coordinate_source_with_tmdb_id_falls_back_when_episode_cross_map_missing(
+        self,
+    ):
+        TV.objects.filter(user=self.user1, item__source="tmdb").delete()
+        response = self.request(
+            self.payload(
+                {"tvdb": "451479", "tmdb": "259140"},
+                coordinate_source="tvdb",
+            ),
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [],
+            },
+            catalogue_listed=True,
+            verified_tvdb_id="451479",
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)

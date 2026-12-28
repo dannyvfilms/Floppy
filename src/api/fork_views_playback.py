@@ -469,6 +469,28 @@ def _resume_episode_address_via_tmdb(
         and (ids.get("tmdb") or imdb_only)
         and translated[:2] != (season, episode)
     ):
+        if (
+            coordinate_source == "tvdb"
+            and not translated
+            and not (
+                user
+                and TV.objects.filter(
+                    user=user, item__source="tmdb", item__media_id=tmdb_id
+                ).exists()
+            )
+        ):
+            native_id, conflict = source.identity((season, episode))
+            if native_id and not conflict:
+                tvdb_revisions = tuple(r for r in revisions if r[0] == "tvdb")
+                return EpisodeAddress(
+                    official_tvdb,
+                    season,
+                    episode,
+                    native_id,
+                    official_tvdb,
+                    tvdb_revisions,
+                    source="tvdb",
+                )
         raise AmbiguousEpisode
     return EpisodeAddress(
         tmdb_id,

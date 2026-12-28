@@ -256,3 +256,65 @@ class CanonicalEpisodeWritePathTests(FloppyApiTestCase):
         for resolver in (resolve_show_tmdb_id, _resolve_live_playback_media_id):
             with self.subTest(resolver=resolver.__name__):
                 self.assertIsNone(resolver("episode", {"tvdb": "403245"}))
+
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_explicit_tmdb_coordinate_source_ignores_multi_hit_secondary_ids_on_stop(
+        self, find, seasons
+    ):
+        find.return_value = {
+            "tv_results": [{"id": 1095}, {"id": 999999}],
+            "tv_episode_results": [],
+        }
+        seasons.return_value = {
+            "media_id": "1095",
+            "title": "Ghost in the Shell: Stand Alone Complex",
+            "image": "",
+            "genres": [],
+            "tvdb_id": "73749",
+            "season/1": {"episodes": [{"episode_number": 1}]},
+        }
+        response = self.call_api(
+            "post",
+            "api_scrobble",
+            headers=self.auth_headers,
+            payload={
+                "action": "stop",
+                "media_type": "episode",
+                "ids": {"tmdb": "1095", "tvdb": "73749", "imdb": "tt0346314"},
+                "season_number": 1,
+                "episode_number": 1,
+                "completed": True,
+                "coordinate_source": "tmdb",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+
+    @patch("app.providers.tmdb.find")
+    def test_explicit_tmdb_coordinate_source_updates_now_playing_on_start_with_multi_hit_secondary_ids(
+        self, find
+    ):
+        from app import live_playback
+
+        find.return_value = {
+            "tv_results": [{"id": 1095}, {"id": 999999}],
+            "tv_episode_results": [],
+        }
+        response = self.call_api(
+            "post",
+            "api_scrobble",
+            headers=self.auth_headers,
+            payload={
+                "action": "start",
+                "media_type": "episode",
+                "ids": {"tmdb": "1095", "tvdb": "73749", "imdb": "tt0346314"},
+                "series_title": "Ghost in the Shell: Stand Alone Complex",
+                "season_number": 1,
+                "episode_number": 1,
+                "coordinate_source": "tmdb",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        state = live_playback.get_user_playback_state(self.user1.id)
+        self.assertIsNotNone(state)
+        self.assertEqual(str(state.get("media_id")), "1095")

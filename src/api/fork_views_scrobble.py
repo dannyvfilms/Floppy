@@ -493,22 +493,28 @@ def _scrobble_episode_address(data, user):
     episode_matches = set()
     direct_claims = []
     series_matches = {str(ids["tmdb"])} if ids.get("tmdb") else set()
+    explicit_tmdb = source == "tmdb" and bool(ids.get("tmdb"))
     for key in ("tvdb", "imdb"):
         if not ids.get(key):
             continue
         found = app.providers.tmdb.find(ids[key], f"{key}_id")
         episodes = found.get("tv_episode_results") or []
         shows = found.get("tv_results") or []
-        series_coordinate = (
-            source == "tvdb"
-            and key == "tvdb"
-            and not ids.get("tmdb")
-            and not ids.get("imdb")
-        )
+        series_coordinate = source == "tvdb" and key == "tvdb"
+
         if series_coordinate:
             episodes = []
         if len(episodes) + len(shows) > 1:
+            if explicit_tmdb:
+                matched_show_ids = {
+                    str(s["id"]) for s in shows if s.get("id") is not None
+                } | {
+                    str(e["show_id"]) for e in episodes if e.get("show_id") is not None
+                }
+                if not matched_show_ids or str(ids["tmdb"]) in matched_show_ids:
+                    continue
             raise fork_views_playback.AmbiguousEpisode
+
         if not episodes and not shows:
             continue
         if shows:
