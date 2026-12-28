@@ -1,5 +1,3 @@
-import { Title } from '../../../frontend/ui/Title';
-import { Modal, ModalCloseButton } from '../../../frontend/ui/Modal';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Linking,
@@ -15,6 +13,8 @@ import {
   normalizeIsbn,
   pickBarcodePhoto,
 } from '../../../frontend/ui/barcodeEntry';
+import { useKeyboardOverlap } from '../data/useKeyboardOverlap';
+import { AdaptivePresentationSheet } from './AdaptivePresentationSheet';
 import { palette, radius, spacing } from '../theme';
 
 const defaultLabels = {
@@ -52,6 +52,8 @@ export function BarcodeScannerModal({
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState('');
+  // The sheet shrinks for the keyboard; the camera gives up its height so the ISBN field and button stay above it.
+  const typing = useKeyboardOverlap() > 0;
   const scanned = useRef(false);
   const retryTimer = useRef(null);
   const requested = useRef(false);
@@ -123,25 +125,11 @@ export function BarcodeScannerModal({
 
   const permissionDenied = Boolean(permission && !permission.granted && !permission.canAskAgain);
 
-  return <Modal
-    visible={visible}
-    animationType="slide"
-    presentationStyle="fullScreen"
-    onRequestClose={onCancel}
-  >
-    <View style={styles.root}>
-      <View style={styles.header}>
-        <View style={styles.heading}>
-          <Title size="sheet" level={1} color={palette.text}>{labels.title}</Title>
-          <Text style={styles.help}>{labels.help}</Text>
-        </View>
-        <ModalCloseButton accessibilityRole="button" accessibilityLabel={labels.cancel}
-          onPress={onCancel} style={styles.close}>
-          <Text style={styles.closeText}>×</Text>
-        </ModalCloseButton>
-      </View>
-
-      <View style={styles.cameraFrame}>
+  return <AdaptivePresentationSheet isPresented={visible} title={labels.title} subtitle={labels.help}
+    titleColor={palette.text} subtitleColor={palette.textMuted} containerColor={palette.background}
+    snapPoints={['full']} onDismiss={onCancel} onClose={onCancel}>
+    <View style={[styles.root, typing && { paddingBottom: spacing.md }]}>
+      <View style={[styles.cameraFrame, typing && styles.cameraFrameTyping]}>
         {permission?.granted
           ? <CameraView
             style={StyleSheet.absoluteFill}
@@ -208,17 +196,13 @@ export function BarcodeScannerModal({
         </Pressable>
       </View>
     </View>
-  </Modal>;
+  </AdaptivePresentationSheet>;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: palette.background, paddingTop: 56, paddingBottom: 24, gap: spacing.md },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.lg },
-  heading: { flex: 1, gap: 4 },
-    help: { color: palette.textMuted, fontSize: 13, lineHeight: 18 },
-  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: palette.surface },
-  closeText: { color: palette.text, fontSize: 24, lineHeight: 26 },
+  root: { flex: 1, backgroundColor: palette.background, paddingTop: spacing.sm, paddingBottom: 24, gap: spacing.md },
   cameraFrame: { flex: 1, minHeight: 260, backgroundColor: palette.surface, overflow: 'hidden' },
+  cameraFrameTyping: { minHeight: 0 },
   reticle: {
     position: 'absolute',
     left: '10%',

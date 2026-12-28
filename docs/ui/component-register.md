@@ -168,6 +168,7 @@ can inform a focused completion pass.
 ### SHELL — Application and public shells
 
 - 2026-12-28 (#2426): Expo's `ShellSlot` gives the Android header the page's 16-point side margins, and the header search shows the Search page's query and is empty on every other page, as on web.
+- 2026-12-28 (#2426): `BarcodeScannerModal` (Expo only; the web picks a photo) now opens in `AdaptivePresentationSheet` instead of its own full-screen Modal, and the ISBN field and button stay above the keyboard. Run on iPhone 16 Pro and Android 15, including the live preview on Android.
 
 - Sidebar and ShellSlot use one Settings row for Account and its child pages. See SET-NAV for owner, rollout and verification.
 
