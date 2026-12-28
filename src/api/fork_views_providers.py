@@ -1157,7 +1157,7 @@ class MetadataMatchApplyView(drf_views.APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, item_id):
         """Body: {"destination_item_id", "token", "mapping": {rowId: destId}, "decisions", "note"}."""
-        from app.models import Item
+        from app.services.manual_access import openable_item
         from integrations.match_corrections import (
             apply_match_correction,
             preview_match_correction,
@@ -1172,7 +1172,7 @@ class MetadataMatchApplyView(drf_views.APIView):
         if source_item is None:
             return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
         body = _json_body(request)
-        destination = Item.objects.filter(pk=body.get("destination_item_id")).first()
+        destination = openable_item(request.user, body.get("destination_item_id"))
         if destination is None or not body.get("token"):
             return Response({"detail": "Refresh the correction preview before applying."}, status=HTTP.BAD_REQUEST)
         invalid, missing, stale = _correction_errors()

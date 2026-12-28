@@ -15,6 +15,9 @@ from .serializers import (
 class SyncItemSerializer(ItemSerializer):
     """Keep the provider coordinates and metadata needed by sync clients."""
 
+    def show_own_values(self, instance, data):
+        """Keep the catalog title: a sync client compares it with its own."""
+
     class Meta:
         """Declare the compact item fields."""
 

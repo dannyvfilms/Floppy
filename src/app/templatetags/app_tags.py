@@ -29,6 +29,7 @@ from app import (
     card_surfaces,
     checkin,
     config,
+    custom_metadata,
     helpers,
     image_cache,
     live_playback,
@@ -1059,6 +1060,18 @@ def display_title(item, user):
     preference = getattr(user, "title_display_preference", "localized")
     display, _ = _resolve_title_pair(item, preference)
     return display
+
+
+@register.filter
+def own_title(item, user):
+    """Return the title this viewer gave the item, or an empty string."""
+    return custom_metadata.own_display_value(item, user, "title") or ""
+
+
+@register.filter
+def item_cover(item, user):
+    """Return the viewer's own cover for the item, else the shared one."""
+    return custom_metadata.own_display_value(item, user, "image") or getattr(item, "image", "")
 
 
 @register.filter

@@ -49,8 +49,10 @@ class LocalPodcastResultsQueryTests(TestCase):
                 )
 
     def _queries(self, limit):
+        # Each request loads its own user, which holds that request's reads.
+        user = get_user_model().objects.get(pk=self.user.pk)
         with CaptureQueriesContext(connection) as ctx:
-            results, total = _local_podcast_results(self.user, "Dune", limit)
+            results, total = _local_podcast_results(user, "Dune", limit)
         return results, total, ctx
 
     def test_existing_items_query_count_is_constant(self):

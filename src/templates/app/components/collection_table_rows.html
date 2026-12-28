@@ -29,7 +29,7 @@
       {% endif %}>
     <td class="px-2 py-3">
       <a href="{{ entry.item|media_url }}" class="flex items-center gap-3">
-        <img data-media-artwork decoding="sync" src="{{ entry.item.image|default:IMG_NONE|image_url }}"
+        <img data-media-artwork decoding="sync" src="{{ entry.item|item_cover:user|default:IMG_NONE|image_url }}"
              class="w-10 h-14 object-cover bg-[var(--color-surface-alt)] rounded shrink-0"
              loading="lazy"
              alt="">

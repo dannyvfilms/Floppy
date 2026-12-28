@@ -216,7 +216,7 @@ MEDIA_EXISTING_SORTS = [
     "start_date",
     "end_date",
     "last_watched",
-] + [f.name for f in Item._meta.fields]
+] + [f.name for f in Item._meta.fields if f.name != "created_by"]
 
 MEDIA_SEASONS_ADDITIONAL_SORTS = [
     "progress",
@@ -957,9 +957,21 @@ def _validate_dates(filtered_body):
     return filtered_body, None
 
 
-def apply_image_url(item, image_url):
-    """Set an item's image from a client-supplied URL, if it changed."""
+def image_change_error(user, item, image_url):
+    """Say why this viewer may not set this image, or return None when they may."""
+    if image_url and item.image != image_url and not custom_metadata.may_set_image(item, user):
+        return custom_metadata.creator_only_message()
+    return None
+
+
+def apply_image_url(user, item, image_url):
+    """Set an item's image from a client-supplied URL, if it changed.
+
+    On a title someone else made, only this user's own view of it changes.
+    """
     if image_url and item.image != image_url:
+        if custom_metadata.save_personal_image(item, user, image_url):
+            return
         item.image = image_url
         item.save(
             update_fields=[

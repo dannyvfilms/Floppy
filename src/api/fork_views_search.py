@@ -108,6 +108,7 @@ class ManualEntryView(drf_views.APIView):
                 tracked.user = request.user
                 if item.media_type == MediaTypes.PODCAST.value:
                     show = PodcastShow.objects.create(
+                        created_by=request.user,
                         podcast_uuid=item.media_id, source=Sources.MANUAL.value,
                         title=item.title, image=item.image or "", description=item.synopsis or "",
                         rss_feed_url=form.cleaned_data.get("rss_feed_url") or "",

@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from api.authentication import APIKeyAuthentication, BearerAuthentication
 from api.errors import failure_response
 from app import cache_utils, history_cache, statistics_cache
-from app.models import Item
+from app.services.manual_access import openable_item
 from users import rating_scales
 from users.forms import NotificationSettingsForm
 from users.models import PLAYBACK_WEBHOOK_SECRET_MAX_LENGTH
@@ -652,7 +652,7 @@ class UserNotificationExclusionsView(drf_views.APIView):
 
     def post(self, request):
         """Exclude an item from notifications."""
-        item = Item.objects.filter(id=request.data.get("item_id")).first()
+        item = openable_item(request.user, request.data.get("item_id"))
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         request.user.notification_excluded_items.add(item)
@@ -660,10 +660,12 @@ class UserNotificationExclusionsView(drf_views.APIView):
 
     def delete(self, request):
         """Remove an item from the exclusion list."""
-        item = Item.objects.filter(id=request.data.get("item_id")).first()
+        item_id = request.data.get("item_id")
+        excluded = request.user.notification_excluded_items
+        item = excluded.filter(id=item_id).first() or openable_item(request.user, item_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-        request.user.notification_excluded_items.remove(item)
+        excluded.remove(item)
         return Response({"item_id": item.id, "excluded": False}, status=HTTP.OK)
 
 
