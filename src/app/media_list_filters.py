@@ -954,7 +954,7 @@ def progress_sort_value(media):
     if aggregated is not None:
         return aggregated
     item = getattr(media, "item", None)
-    if getattr(item, "media_type", None) == MediaTypes.TV.value:
+    if getattr(item, "media_type", None) in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
         return media.completed_episode_count
     return getattr(media, "progress", 0) or 0
 

@@ -342,6 +342,15 @@ class TvProgressTextTest(TestCase):
         )
         self.assertEqual(progress_sort_value(show), 623)
 
+    def test_progress_sort_ranks_a_season_by_watched_episodes(self):
+        """Only episode 117 watched is one episode, not 117."""
+        season = SimpleNamespace(
+            item=SimpleNamespace(media_type=MediaTypes.SEASON.value),
+            progress=117,
+            completed_episode_count=1,
+        )
+        self.assertEqual(progress_sort_value(season), 1)
+
     def test_aggregated_progress_is_unchanged(self):
         """Duplicate entries keep their summed value."""
         media = SimpleNamespace(
