@@ -278,12 +278,12 @@ class SyncProjectionTests(FloppyApiTestCase):
                         compact["results"][offset:offset + 2],
                     )
 
-    def test_episode_projection_ambiguous_identity(self):
-        """Publish permanent identities only for unambiguous coordinates."""
+    def test_episode_projection_publishes_the_requested_library(self):
+        """An anime copy keeps its own identity and is used only when asked for."""
         item, path, metadata = self.get_episode_projection_fixture()
         identities = {}
 
-        for bucket in (MediaTypes.EPISODE.value, MediaTypes.TV.value):
+        for bucket in (MediaTypes.EPISODE.value, MediaTypes.ANIME.value):
             stored_item = Item.objects.create(
                 media_id=item.media_id,
                 source=item.source,
@@ -291,7 +291,7 @@ class SyncProjectionTests(FloppyApiTestCase):
                 library_media_type=bucket,
                 season_number=item.season_number,
                 episode_number=1001,
-                title="Ambiguous episode",
+                title="Released episode",
             )
             identities[bucket] = self.create_floppy_identity(
                 stored_item, "episode",
@@ -299,7 +299,7 @@ class SyncProjectionTests(FloppyApiTestCase):
 
         self.assertNotEqual(
             identities[MediaTypes.EPISODE.value].pk,
-            identities[MediaTypes.TV.value].pk,
+            identities[MediaTypes.ANIME.value].pk,
         )
 
         with mock.patch(
@@ -313,8 +313,10 @@ class SyncProjectionTests(FloppyApiTestCase):
                         row["item"] for row in page["results"]
                         if row["item"]["episode_number"] == 1001
                     )
-                    self.assertNotIn("floppy_id", episode)
-                    self.assertNotIn("floppy_kind", episode)
+                    self.assertEqual(
+                        episode["floppy_id"],
+                        str(identities[MediaTypes.EPISODE.value].pk),
+                    )
 
                     for bucket, identity in identities.items():
                         page = self.get_page(

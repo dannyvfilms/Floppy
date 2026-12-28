@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Rail as SharedRail } from './Rail.jsx';
 
 const interactiveSelector = "button, input, select, textarea, [role='button']";
@@ -218,9 +218,20 @@ function useArtworkWarmup(ref, count) {
   }, [ref, count]);
 }
 
+// Carve-out: only the web can have either a mouse or a finger, so it asks. A touch screen
+// swipes the row and gets no arrows, however wide it is.
+const TOUCH = '(pointer: coarse)';
+const watchTouch = notify => {
+  const query = window.matchMedia(TOUCH);
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+};
+const isTouch = () => window.matchMedia(TOUCH).matches;
+
 export function Rail(props) {
+  const touch = useSyncExternalStore(watchTouch, isTouch, () => false);
   const scrollRef = useRef(null);
   useRailWebBehavior(scrollRef);
   useArtworkWarmup(scrollRef, props.items?.length || 0);
-  return <SharedRail {...props} scrollRef={scrollRef} />;
+  return <SharedRail {...props} showArrows={props.showArrows !== false && !touch} scrollRef={scrollRef} />;
 }

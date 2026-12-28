@@ -728,7 +728,7 @@ class ImportSimkl(TestCase):
             media_id="30991",
             source=Sources.TMDB.value,
             media_type=MediaTypes.TV.value,
-            library_media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
             title="Cowboy Bebop",
             image="https://image.tmdb.org/t/p/w500/test.jpg",
         )
@@ -793,7 +793,7 @@ class ImportSimkl(TestCase):
             media_id="30991",
             source=Sources.TMDB.value,
             media_type=MediaTypes.TV.value,
-            library_media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
             title="Cowboy Bebop",
             image="https://image.tmdb.org/t/p/w500/test.jpg",
         )

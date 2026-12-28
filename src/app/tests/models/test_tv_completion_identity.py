@@ -154,7 +154,7 @@ class TVCompletionIdentityTests(TestCase):
 
         anime_season = Season.objects.get(related_tv=tv)
         self.assertEqual(anime_season.item.library_media_type, MediaTypes.ANIME.value)
-        self.assertEqual(normal_season.item.library_media_type, MediaTypes.TV.value)
+        self.assertEqual(normal_season.item.library_media_type, MediaTypes.SEASON.value)
         self.assertEqual(Season.objects.filter(related_tv=normal_tv).count(), 1)
 
     def test_missing_target_item_converges_when_creation_is_interleaved(self):
