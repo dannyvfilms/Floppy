@@ -272,6 +272,9 @@ class SearchPageFilterTests(TestCase):
             row["items"][0]["person"]["href"],
             reverse("person_detail", args=[Sources.TMDB.value, "6384", "jane-star"]),
         )
+        # The shared person card reads each line as parts; any other shape blanks the page.
+        for line in row["items"][0]["person"]["cardLines"]:
+            self.assertTrue(all(part["text"] for part in line["parts"]), line)
 
     @patch("app.search_filters.tmdb.search_people")
     def test_people_failure_is_named_and_does_not_break_the_page(self, search_people):
