@@ -160,43 +160,52 @@ test('a provider that needs credentials is named on the error so a screen can li
   });
 });
 
-test('session sign-in sends CSRF and stores only the session cookies', async () => {
-  const storage = createStorage();
-  const routes = sessionRoutes();
-  routes.push({
-    match: url => url.endsWith('/api/v1/media/movie/'),
-    respond: () => response({ body: { id: 1 } }),
+for (const mount of ['', '/apps/floppy']) {
+  const origin = 'https://floppy.example:8443';
+  test(`session sign-in and writes send CSRF at ${mount || 'the root'} without putting the mount in Origin`, async () => {
+    const storage = createStorage();
+    const routes = sessionRoutes();
+    routes.push({
+      match: url => url.endsWith('/api/v1/media/movie/'),
+      respond: () => response({ body: { id: 1 } }),
+    });
+    const { fetchImpl, calls } = createFetch(routes);
+    const auth = createAuthTransport({ storage, fetchImpl });
+
+    const state = await auth.signIn({
+      serverUrl: `${origin}${mount}/`,
+      username: 'nova',
+      password: 'hunter2-do-not-store',
+    });
+    assert.equal(state.status, 'authenticated');
+    const csrfCall = calls.find(call => call.options.method === 'GET' && call.url.endsWith('/accounts/login/'));
+    assert.ok(csrfCall, 'session sign-in asks the all-auth login page for a CSRF cookie');
+    const loginCall = calls.find(call => call.options.method === 'POST');
+    const body = new URLSearchParams(callbody(loginCall));
+    assert.equal(body.get('login'), 'nova');
+    assert.equal(body.get('password'), 'hunter2-do-not-store');
+    assert.equal(body.get('csrfmiddlewaretoken'), 'csrf-1');
+    assert.match(loginCall.options.headers.Cookie, /csrftoken=csrf-1/);
+    assert.equal(loginCall.options.headers['X-CSRFToken'], 'csrf-1');
+    assert.equal(loginCall.url, `${origin}${mount}/accounts/login/`);
+    assert.equal(loginCall.options.headers.Origin, origin);
+    assert.equal(loginCall.options.headers.Referer, loginCall.url);
+
+    const stored = [...storage.values.values()].join('\n');
+    assert.match(stored, /sessionid=session-1/);
+    assert.equal(stored.includes('hunter2-do-not-store'), false);
+
+    await auth.request('/api/v1/media/movie/', { method: 'POST', body: { score: 8 } });
+    const requestCall = calls.at(-1);
+    assert.equal(requestCall.url, `${origin}${mount}/api/v1/media/movie/`);
+    assert.equal(requestCall.options.headers.Origin, origin);
+    assert.equal(requestCall.options.headers.Referer, `${origin}${mount}/`);
+    assert.match(requestCall.options.headers.Cookie, /sessionid=session-1/);
+    assert.match(requestCall.options.headers.Cookie, /csrftoken=csrf-2/);
+    assert.equal(requestCall.options.headers['X-CSRFToken'], 'csrf-2');
+    assert.equal(requestCall.options.credentials, 'omit', 'cookies are sent by hand, not by the iOS jar');
   });
-  const { fetchImpl, calls } = createFetch(routes);
-  const auth = createAuthTransport({ storage, fetchImpl });
-
-  const state = await auth.signIn({
-    serverUrl: 'https://floppy.example',
-    username: 'nova',
-    password: 'hunter2-do-not-store',
-  });
-  assert.equal(state.status, 'authenticated');
-  const csrfCall = calls.find(call => call.options.method === 'GET' && call.url.endsWith('/accounts/login/'));
-  assert.ok(csrfCall, 'session sign-in asks the all-auth login page for a CSRF cookie');
-  const loginCall = calls.find(call => call.options.method === 'POST');
-  const body = new URLSearchParams(callbody(loginCall));
-  assert.equal(body.get('login'), 'nova');
-  assert.equal(body.get('password'), 'hunter2-do-not-store');
-  assert.equal(body.get('csrfmiddlewaretoken'), 'csrf-1');
-  assert.match(loginCall.options.headers.Cookie, /csrftoken=csrf-1/);
-  assert.equal(loginCall.options.headers['X-CSRFToken'], 'csrf-1');
-
-  const stored = [...storage.values.values()].join('\n');
-  assert.match(stored, /sessionid=session-1/);
-  assert.equal(stored.includes('hunter2-do-not-store'), false);
-
-  await auth.request('/api/v1/media/movie/', { method: 'POST', body: { score: 8 } });
-  const requestCall = calls.at(-1);
-  assert.match(requestCall.options.headers.Cookie, /sessionid=session-1/);
-  assert.match(requestCall.options.headers.Cookie, /csrftoken=csrf-2/);
-  assert.equal(requestCall.options.headers['X-CSRFToken'], 'csrf-2');
-  assert.equal(requestCall.options.credentials, 'omit', 'cookies are sent by hand, not by the iOS jar');
-});
+}
 
 function callbody(call) {
   return call.options.body;
@@ -656,6 +665,8 @@ test('browser sign-in posts the login form, follows the redirect and verifies th
   const post = calls.find(call => call.options.method === 'POST');
   assert.equal(post.url, 'https://floppy.test/base/accounts/login/');
   assert.equal(post.options.headers['X-CSRFToken'], 'cookie-csrf');
+  assert.equal(post.options.headers.Origin, undefined);
+  assert.equal(post.options.headers.Referer, undefined);
   assert.equal(post.options.credentials, 'same-origin');
   assert.equal(post.options.redirect, undefined);
   assert.equal(storage.values.size, 0);

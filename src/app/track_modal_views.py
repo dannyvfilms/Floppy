@@ -485,6 +485,7 @@ def _track_form_labels():
         "retry": str(gettext("Try again")),
         "save": str(gettext("Save")),
         "saving": str(gettext("Saving")),
+        "saveFailed": str(gettext("The change could not be saved. Try again.")),
         "delete": str(gettext("Delete")),
         "required": str(gettext("%s is required.")),
         "invalidNumber": str(gettext("Enter a number.")),

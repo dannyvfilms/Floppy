@@ -6,7 +6,7 @@ import { createRemoteLibraryActions } from '../../expo/app/data/libraryTransport
 import { createWebRequest } from './webRequest.web';
 import { Sidebar } from './Sidebar';
 import { useSidebarEdge } from './useSidebarEdge.web';
-import { markCurrentSavedViews } from './savedViewHref.mjs';
+import { markCurrentSavedViews, sidebarLinkActive } from './savedViewHref.mjs';
 import { rootStyle } from './rootStyle.web';
 
 // Browser integration for the shared sidebar: theme tokens, HTMX boost, the
@@ -242,7 +242,8 @@ function SidebarView({ host, props }) {
   }), [pinned, decoratedLists, togglePin, unpinList]);
 
   const model = useMemo(() => {
-    const decorate = item => {
+    const decorate = (item, options) => {
+      const active = sidebarLinkActive(item, currentHref, props.currentUrl, options);
       const views = item.views
         ? markCurrentSavedViews(
           item.views.map(view => ({ ...view, platformProps: { href: view.href } })),
@@ -251,6 +252,7 @@ function SidebarView({ host, props }) {
         : item.views;
       return {
         ...item,
+        active,
         open: item.type === 'group'
           ? views.some(view => view.current) || readOpen(item.key) === '1'
           : item.type === 'lists'
@@ -258,17 +260,17 @@ function SidebarView({ host, props }) {
               ? rawLists.length > 0
               : readOpen('lists') === '1' || rawLists.some(entry => entry.url === pathname)
             : undefined,
-        platformProps: item.href ? { href: item.href } : undefined,
+        platformProps: item.href ? { href: item.href, 'aria-current': active ? 'page' : undefined } : undefined,
         views,
       };
     };
     return {
       ...props,
-      primary: props.primary.map(decorate),
-      secondary: props.secondary.map(decorate),
+      primary: props.primary.map(item => decorate(item)),
+      secondary: props.secondary.map(item => decorate(item)),
       bottom: {
         ...props.bottom,
-        settings: decorate(props.bottom.settings),
+        settings: decorate(props.bottom.settings, { section: true }),
         logoutPlatformProps: { href: props.bottom.logoutAction, 'data-hx-boost': 'false' },
       },
     };

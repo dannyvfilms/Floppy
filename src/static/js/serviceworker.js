@@ -1,10 +1,13 @@
-const CACHE_NAME = "floppy-v3";
+const scope = new URL(self.registration.scope);
+const cachePrefix = `floppy:${scope.pathname}:`;
+const CACHE_NAME = `${cachePrefix}v4`;
+const staticPath = new URL("static/", scope).pathname;
 const urlsToCache = [
-  "/static/css/main.css",
-  "/static/favicon/android-chrome-192x192.png",
-  "/static/favicon/android-chrome-512x512.png",
-  "/static/fonts/roboto-flex.woff2",
-];
+  "css/main.css",
+  "favicon/android-chrome-192x192.png",
+  "favicon/android-chrome-512x512.png",
+  "fonts/roboto-flex.woff2",
+].map((path) => staticPath + path);
 
 // Install event
 self.addEventListener("install", (event) => {
@@ -37,14 +40,15 @@ self.addEventListener("fetch", (event) => {
     request.method !== "GET" ||
     !isSameOrigin ||
     isHtmxRequest ||
-    !url.pathname.startsWith("/static/")
+    !url.pathname.startsWith(staticPath)
   ) {
     return;
   }
 
   // Cache-first for static assets only.
   event.respondWith(
-    caches.match(request).then((response) => {
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const response = await cache.match(request);
       if (response) {
         return response;
       }
@@ -53,7 +57,7 @@ self.addEventListener("fetch", (event) => {
         .then((networkResponse) => {
           if (networkResponse.ok) {
             const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+            cache.put(request, responseClone);
           }
           return networkResponse;
         })
@@ -64,9 +68,9 @@ self.addEventListener("fetch", (event) => {
           // version instead. A previous version is better than a page that
           // cannot load, except for the UI bundles: an old loader can keep
           // mounting retired components, so let that request fail.
-          const previousVersion = url.pathname.startsWith("/static/ui/")
+          const previousVersion = url.pathname.startsWith(`${staticPath}ui/`)
             ? null
-            : await caches.match(request, { ignoreSearch: true });
+            : await cache.match(request, { ignoreSearch: true });
           if (previousVersion) {
             return previousVersion;
           }
@@ -84,7 +88,10 @@ self.addEventListener("activate", (event) => {
       .then((cacheNames) =>
         Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== CACHE_NAME) {
+            if (
+              (cacheName.startsWith(cachePrefix) && cacheName !== CACHE_NAME) ||
+              (scope.pathname === "/" && cacheName === "floppy-v3")
+            ) {
               return caches.delete(cacheName);
             }
 

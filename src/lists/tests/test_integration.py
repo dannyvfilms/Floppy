@@ -121,25 +121,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.locator("#global-search")).to_be_visible()
 
     def click_card_lists_action(self):
-        """Click a media card's Lists action button.
-
-        Dispatched rather than clicked through the pointer. Once the poster
-        image has loaded, the browsers CI runs put that image on top of the
-        card's action overlay at the button's coordinates, so a real click -
-        and even a hover - is rejected with "subtree intercepts pointer
-        events" and retried until the timeout. This suite is here to cover the
-        lists modal flow, not the overlay's hit-testing, so address the button
-        directly and keep the assertions below meaningful.
-        """
-        # Search-result cards are owned by the search-results island rather
-        # than each having a standalone media-card mount. Wait for the action
-        # overlay itself, which is the user-visible interaction under test.
-        expect(self.page.locator(".media-card-overlay").first).to_be_attached()
-        button = (
-            self.page.locator(".media-card-overlay")
-            .first.locator(".relative > button:nth-child(2)")
-            .first
-        )
+        """Dispatch the shared card's Lists action without pointer hit testing."""
+        overlay = self.page.locator(".media-card-overlay").first
+        button = overlay.get_by_role("button", name="Add to custom lists", exact=True)
         button.scroll_into_view_if_needed()
         button.dispatch_event("click")
 
@@ -314,9 +298,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 """,
             )
 
-            page.locator(
-                '.media-card-overlay button[title="Add to custom lists"]',
-            ).first.dispatch_event("click")
+            page.locator(".media-card-overlay").first.get_by_role(
+                "button", name="Add to custom lists", exact=True
+            ).dispatch_event("click")
             modal = page.locator('[id^="lists-anime-437-"]')
             expect(modal).to_contain_text("Remove")
             toggle_button = modal.locator(

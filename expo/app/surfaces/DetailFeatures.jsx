@@ -610,6 +610,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [enabled, identity, isEpisode]);
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), []);
+  const trackRequest = useRef(false);
+  const closeTrack = useCallback(() => {
+    if (!trackRequest.current) setTrack(EMPTY_TRACK);
+  }, []);
   const coverItemId = tracking.catalogItemId;
   const loadCover = useCallback(() => loadCoverCandidates(coverItemId), [coverItemId]);
   const storeCover = useCallback(cover => saveCover(coverItemId, cover), [coverItemId]);
@@ -655,16 +659,20 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [identity, model?.floppy]);
 
   const runTrackMutation = useCallback(async (action, fallbackError, after) => {
-    if (!track.identity || !track.model) return;
+    if (!track.identity || !track.model || trackRequest.current) return;
+    trackRequest.current = true;
     setTrack(current => ({ ...current, busy: true, serverError: '' }));
     try {
       await action(track.identity, track.model);
-      after?.();
-      setTrack(EMPTY_TRACK);
-      reload();
     } catch (cause) {
       setTrack(current => ({ ...current, busy: false, serverError: cause?.message || fallbackError }));
+      return;
+    } finally {
+      trackRequest.current = false;
     }
+    after?.();
+    setTrack(EMPTY_TRACK);
+    reload();
   }, [reload, track.identity, track.model]);
 
   const submitTrack = useCallback(values => runTrackMutation(
@@ -1279,7 +1287,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const childrenSlot = seasonsSlot || issuesSlot || episodesSlot;
 
   const overlays = <>
-    <TrackPresentation open={track.open} onClose={() => setTrack(EMPTY_TRACK)}
+    <TrackPresentation open={track.open} busy={track.busy} onClose={closeTrack}
       tabs={track.status === 'ready' ? track.tabs : []} activeTab={trackTab} onTabChange={setTrackTab}
       // New entry and Edit entry follow the web's add-versus-edit flow; a loading or failed form keeps "Tracking".
       title={track.status !== 'ready' ? 'Tracking' : track.tracked ? 'Edit Entry' : 'New Entry'}
@@ -1316,7 +1324,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onSubmit={submitTrack}
       onSaveAsNew={saveAsNewTrack}
       onDelete={track.tracked ? removeTrack : undefined}
-      onClose={() => setTrack(EMPTY_TRACK)}
+      onClose={closeTrack}
       onRetry={() => openTrack(false, track.identity)}
       onRetryTabs={retryTabs}
       onTagToggle={toggleTrackTag}

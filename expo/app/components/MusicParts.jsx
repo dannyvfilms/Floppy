@@ -18,6 +18,7 @@ import { RatingSheet } from '../../../frontend/ui/RatingSheet';
 import { TrackForm } from '../../../frontend/ui/TrackForm';
 import { renderMonthYearWheels, renderTimeWheels } from '../surfaces/TrackDatePanels';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { trackSnapPoints } from '../surfaces/TrackPresentation';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { musicTrackRowModel, podcastEpisodeRowModel } from '../../../frontend/ui/cardModels';
 import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
@@ -374,7 +375,7 @@ export function TrackingModal({ open, title, subtitle, status, score, notes, onC
   }, [open, status, score, notes]);
   // Framed like the main Tracking sheet: TrackForm owns the scrolling and its own Cancel and Save.
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} titleColor={palette.text}
-    subtitleColor={palette.textMuted} containerColor={palette.sidebar} onDismiss={onClose} onClose={onClose}>
+    subtitleColor={palette.textMuted} containerColor={palette.sidebar} onDismiss={onClose} onClose={onClose} snapPoints={trackSnapPoints()}>
     <View style={styles.trackingBody}>
       <TrackForm model={musicTracking} embedded grouped showHeader={false} palette={palette}
         values={draft} onChange={(name, value) => setDraft(current => ({ ...current, [name]: value }))}
