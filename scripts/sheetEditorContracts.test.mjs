@@ -18,6 +18,7 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { Platform } from 'react-native';
       export { Button } from './frontend/ui/Button.native.jsx';
       export { Button as WebButton } from './frontend/ui/Button.web.jsx';
       export { Spinner } from './frontend/ui/Spinner';
@@ -68,7 +69,7 @@ async function loadRenderer() {
 }
 
 const {
-  React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListImportDialog, fixture, ListForm, CollectionCopyDialog,
+  React, act, createRoot, renderToStaticMarkup, Platform, Button, WebButton, Spinner, ListImportDialog, fixture, ListForm, CollectionCopyDialog,
   AdaptivePresentationSheet, ImageCacheCard, ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
   FilterBar, SystemMenuContext,
 } = await loadRenderer();
@@ -649,4 +650,19 @@ test('MDBList connection retains a failed draft, locks a delayed request and fin
   await act(async () => finish({ detail: 'Connected' }));
   assert.equal(done, 1);
   assert.equal(fixture.sheet.dismissGuarded, false);
+});
+
+// The iOS host sizes itself to a body in flow, so a long form grew past the screen and could not
+// scroll to its Save button. Out of flow, the body is held to the sheet's own height.
+test('an iOS sheet holds a tall body to the height of the sheet', t => {
+  const original = Platform.OS;
+  t.after(() => { Platform.OS = original; });
+  const render = os => {
+    Platform.OS = os;
+    return renderToStaticMarkup(React.createElement(AdaptivePresentationSheet, { title: 'Tracking', onClose() {} },
+      React.createElement('i', null, 'form')));
+  };
+  const outOfFlow = /<div class="(?=[^"]*r-position-u8s1d)(?=[^"]*r-top-ipm5af)(?=[^"]*r-bottom-1p0dtai)[^"]*"><i>form<\/i>/;
+  assert.match(render('ios'), outOfFlow);
+  assert.doesNotMatch(render('android'), outOfFlow);
 });
