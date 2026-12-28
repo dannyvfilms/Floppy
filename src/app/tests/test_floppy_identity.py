@@ -281,7 +281,7 @@ class PublishedAddresses(TestCase):
         self.assertIsNone(resolve_identity("movie", address.pk).item_id)
         self.assertEqual(identity_for_item(target).item_id, target.pk)
         first = item("seasons", "season", season_number=0)
-        stray = item("seasons", "season", season_number=0, library_media_type="tv")
+        stray = item("seasons", "season", season_number=0, library_media_type="anime")
         address = identity_for_item(stray)
         _merge_stray_season_item(first, stray)
         self.assertIsNone(resolve_identity("season", address.pk).item_id)
