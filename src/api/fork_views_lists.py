@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from app import image_cache, local_covers
 from app.models import Item, MediaTypes
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item_ids
 from lists import covers, metadata_refresh, smart_rules
 from lists.models import (
     CustomList,
@@ -251,7 +252,9 @@ class ListItemsBulkAddView(drf_views.APIView):
             return Response({"detail": "'item_ids' must contain at most 500 item ids."}, status=HTTP.BAD_REQUEST)
         with transaction.atomic():
             CustomListItem.objects.lock_custom_lists([custom_list.id])
-            items = Item.objects.select_related("floppy_identity").in_bulk({int(value) for value in item_ids})
+            items = Item.objects.select_related("floppy_identity").in_bulk(
+                openable_item_ids(request.user, {int(value) for value in item_ids}),
+            )
             new_items = new_manual_list_items(custom_list, items.values(), request.user)
             created = CustomListItem.objects.bulk_create([
                 CustomListItem(custom_list=custom_list, item=item, added_by=request.user)

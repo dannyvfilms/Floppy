@@ -13,9 +13,9 @@ from app.forms import get_form_class
 from app.models import BasicMedia, Item, MediaTypes, Sources
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.manual_access import may_use_manual_title
 from users.models import MediaStatusChoices
 
-from .fork_helpers import may_use_manual_title
 from .helpers import (
     MEDIA_TYPE_COMPLETE_MODEL_MAP,
     apply_image_url,

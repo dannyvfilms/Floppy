@@ -2327,6 +2327,10 @@ class MediaSeasonTests(FloppyApiTestCase):
 
     def test_season_sync_rejects_manual_source(self):
         """Season sync endpoint should reject manual source."""
+        item = Item.objects.create(
+            source=Sources.MANUAL.value, media_type=MediaTypes.TV.value, media_id="701", title="Mine",
+        )
+        TV.objects.create(user=self.user1, item=item)
         response = self.call_api(
             "post",
             "api_media_season_sync",

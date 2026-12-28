@@ -44,6 +44,7 @@ from app.models import (
     Tag,
 )
 from app.providers import services
+from app.services.manual_access import can_open_item
 from integrations import import_progress
 from integrations.imports import helpers
 from integrations.imports.helpers import MediaImportError
@@ -1217,12 +1218,20 @@ class CLZImporter:
         if not title:
             return None
         cover = self._stored_cover(self._get(record, "cover url"))
-        existing = Item.objects.filter(
-            source=Sources.MANUAL.value,
-            media_type=media_type,
-            library_media_type=media_type,
-            title=title,
-        ).first()
+        # Another person's title of the same name stays theirs.
+        existing = next(
+            (
+                item
+                for item in Item.objects.filter(
+                    source=Sources.MANUAL.value,
+                    media_type=media_type,
+                    library_media_type=media_type,
+                    title=title,
+                ).order_by("id")
+                if can_open_item(self.user, item)
+            ),
+            None,
+        )
         if existing is not None:
             if cover and not existing.image:
                 existing.image = cover

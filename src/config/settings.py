@@ -353,6 +353,7 @@ REST_FRAMEWORK = {
         # forgotten. Views that must stay public set ``permission_classes = []``.
         "api.authentication.HasScope",
         "api.authentication.CanWriteBoundList",
+        "api.authentication.CanOpenManualTitle",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "api.authentication.BearerAuthentication",
@@ -496,6 +497,9 @@ MIDDLEWARE = [
     "app.middleware.DemoAccountGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    # After sign-in is settled, so a signed-out visitor is asked to sign in
+    # instead of being told a title does not exist.
+    "app.middleware.ManualTitleAccessMiddleware",
     # Answer htmx requests with HX-Redirect instead of a followable 302 to the
     # login page, which htmx would otherwise swap into a fragment slot (#386)
     "app.middleware.HtmxAuthRedirectMiddleware",

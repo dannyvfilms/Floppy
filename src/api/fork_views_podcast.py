@@ -20,7 +20,6 @@ from app.models import (
     Podcast,
     PodcastEpisode,
     PodcastPlay,
-    PodcastShow,
     PodcastShowTracker,
     Status,
 )
@@ -32,6 +31,7 @@ from app.podcast_views import (
 )
 from app.providers import pocketcasts, services
 from app.services import podcast_import, podcast_plays
+from app.services.manual_access import can_open_podcast_show, openable_podcast_show
 from integrations import podcast_rss
 
 from .helpers import (
@@ -144,7 +144,7 @@ class PodcastShowsView(drf_views.APIView):
             )
 
         if show_id:
-            show = PodcastShow.objects.filter(id=show_id).first()
+            show = openable_podcast_show(request.user, show_id)
             if show is None:
                 return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         else:
@@ -294,12 +294,9 @@ class PodcastLookupView(drf_views.APIView):
 class PodcastShowDetailView(drf_views.APIView):
     """Show detail with the caller's tracker; PATCH/DELETE act on the tracker."""
 
-    def _get_show(self, show_id):
-        return PodcastShow.objects.filter(id=show_id).first()
-
     def get(self, request, show_id):
         """Return the show and the caller's tracker."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -317,7 +314,7 @@ class PodcastShowDetailView(drf_views.APIView):
 
     def patch(self, request, show_id):
         """Update the caller's tracker (creates one if missing)."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -338,7 +335,7 @@ class PodcastShowDetailView(drf_views.APIView):
 
     def delete(self, request, show_id):
         """Remove the caller's tracker (mirrors podcast_show_delete)."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -367,7 +364,7 @@ class PodcastShowEpisodesView(drf_views.APIView):
 
     def get(self, request, show_id):
         """Return catalog episodes with play state (limit/offset params)."""
-        if not PodcastShow.objects.filter(id=show_id).exists():
+        if openable_podcast_show(request.user, show_id) is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
 
         limit, offset, err = parse_limit_offset(request)
@@ -444,7 +441,7 @@ class PodcastMarkAllPlayedView(drf_views.APIView):
 
     def post(self, request, show_id):
         """Mark all episodes played; returns the number marked."""
-        show = PodcastShow.objects.filter(id=show_id).first()
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         created_count = fork_services_podcast.mark_all_episodes_played(
@@ -466,7 +463,7 @@ class PodcastEpisodeNotesView(drf_views.APIView):
             .filter(id=episode_id)
             .first()
         )
-        if episode is None:
+        if episode is None or not can_open_podcast_show(request.user, episode.show):
             return Response({"detail": "Episode not found."}, status=HTTP.NOT_FOUND)
         if "notes" not in request.data:
             return Response(
@@ -572,7 +569,7 @@ class PodcastEpisodePlayView(drf_views.APIView):
                 {"detail": "'show_id' is required."},
                 status=HTTP.BAD_REQUEST,
             )
-        show = PodcastShow.objects.filter(id=show_id).first()
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
 

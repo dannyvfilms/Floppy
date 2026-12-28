@@ -16,6 +16,7 @@ from app.models import (
     MediaTypes,
     MetadataFieldOverride,
     MetadataObservation,
+    Movie,
     Season,
     Sources,
     Status,
@@ -993,6 +994,10 @@ class ArtworkAndScoresTests(FloppyApiTestCase):
 
     def test_artwork_unavailable_for_manual_source(self):
         """Sources without a gallery answer with no gallery rather than an error."""
+        item = Item.objects.create(
+            source=Sources.MANUAL.value, media_type=MediaTypes.MOVIE.value, media_id="m1", title="Mine",
+        )
+        Movie.objects.create(user=self.user1, item=item)
         response = self.client.get("/api/v1/media/movie/manual/m1/detail/gallery/")
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertIsNone(response.json()["gallery"])
@@ -1031,7 +1036,7 @@ class ActivityTimelineTests(FloppyApiTestCase):
     def test_untracked_title_is_empty(self):
         """No tracked rows means no days."""
         self.client.force_login(self.user1)
-        body = self.client.get("/api/v1/media/movie/manual/nothing/activity-timeline/").json()
+        body = self.client.get("/api/v1/media/movie/tmdb/nothing/activity-timeline/").json()
         self.assertEqual(body["days"], [])
 
 

@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from app import helpers
 from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes, Sources
+from app.services.manual_access import openable_podcast_show_or_404
 from app.templatetags import app_tags
 from app.track_modal_views import (
     _DummyPodcastWrapper,
@@ -742,18 +743,14 @@ def podcast_show_detail(request, show_id):
     listen, so a long show took many seconds. The detail page shows the
     same show a page of episodes at a time.
     """
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     return redirect(podcast_show_url(show))
 
 
 @require_GET
 def podcast_show_track_modal(request, show_id):
     """Return the tracking form modal for a podcast show."""
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     return _render_podcast_show_track_modal(request, show)
 
 
@@ -763,9 +760,9 @@ def podcast_episodes_api(request, show_id):
 
     Returns HTML fragments for infinite scroll if format=html, otherwise JSON.
     """
-    from app.models import Podcast, PodcastShow
+    from app.models import Podcast
 
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     format_type = request.GET.get("format", "json")
 
     try:
@@ -936,10 +933,10 @@ def podcast_episodes_api(request, show_id):
 def podcast_show_save(request):
     """Save a podcast show tracker - mirrors artist_save."""
     from app.forms import PodcastShowTrackerForm
-    from app.models import Podcast, PodcastShow, PodcastShowTracker
+    from app.models import Podcast, PodcastShowTracker
 
     show_id = request.POST.get("show_id")
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.PODCAST.value,
@@ -1006,10 +1003,10 @@ def podcast_show_save(request):
 @require_POST
 def podcast_show_delete(request):
     """Delete a podcast show tracker - mirrors artist_delete."""
-    from app.models import PodcastShow, PodcastShowTracker
+    from app.models import PodcastShowTracker
 
     show_id = request.POST.get("show_id")
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.PODCAST.value,
@@ -1040,9 +1037,7 @@ def podcast_mark_all_played(request, show_id):
     Episodes not yet imported from Pocket Casts are not included — run a Pocket Casts
     import first to fetch the full episode list.
     """
-    from app.models import PodcastShow
-
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
 
     # FORK: mark-all-played core shared with the REST API.
     from app import fork_services_podcast
@@ -1081,7 +1076,7 @@ def podcast_mark_all_played(request, show_id):
 @require_POST
 def podcast_save(request):
     """Handle adding a play for a podcast episode - mirrors song_save for music."""
-    from app.models import Podcast, PodcastEpisode, PodcastShow
+    from app.models import Podcast, PodcastEpisode
 
     episode_uuid = request.POST.get("episode_uuid")
     show_id = request.POST.get("show_id")
@@ -1092,7 +1087,7 @@ def podcast_save(request):
         fallback_media_type=MediaTypes.PODCAST.value,
     )
 
-    show = get_object_or_404(PodcastShow, id=show_id)
+    show = openable_podcast_show_or_404(request.user, show_id)
     episode = get_object_or_404(PodcastEpisode, id=episode_id) if episode_id else None
 
     # A blank date means "now" and is resolved in the service. A date that was

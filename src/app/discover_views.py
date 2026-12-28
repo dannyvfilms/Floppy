@@ -9,7 +9,7 @@ from django.apps import apps
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import render
 from django.urls import reverse
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.providers import credentials, services
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item_or_404
 from app.signals import suppress_media_cache_change_signals
 from app.templatetags import app_tags
 
@@ -1041,7 +1042,7 @@ def discover_toggle_hidden(request):
     if action not in {"hide", "unhide"}:
         return HttpResponseBadRequest("Invalid Discover visibility action.")
 
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
 
     if action == "hide":
         DiscoverFeedback.objects.update_or_create(

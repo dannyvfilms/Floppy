@@ -71,6 +71,7 @@ from app.models import (
 )
 from app.providers import credentials, tmdb
 from app.services.import_undo import count_import_run_rows, undo_import_run
+from app.services.manual_access import library_items, openable_item_or_404
 from app.signals import bulk_media_delete
 from app.tasks_import_undo import BACKGROUND_ROWS, undo_import_run_in_background
 from app.templatetags import app_tags
@@ -958,8 +959,9 @@ def search_items(request):
 
     # Search for items that match the query
     items = (
-        Item.objects.filter(
-            Q(title__folded__contains=query),
+        library_items(
+            request.user,
+            Item.objects.filter(title__folded__contains=query),
         )
         .exclude(
             id__in=request.user.notification_excluded_items.values_list(
@@ -981,7 +983,7 @@ def search_items(request):
 def exclude_item(request):
     """Exclude an item from notifications."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     request.user.notification_excluded_items.add(item)
 
     # Return the updated excluded items list
@@ -998,8 +1000,9 @@ def exclude_item(request):
 def include_item(request):
     """Remove an item from the exclusion list."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
-    request.user.notification_excluded_items.remove(item)
+    excluded = request.user.notification_excluded_items
+    item = excluded.filter(id=item_id).first() or openable_item_or_404(request.user, item_id)
+    excluded.remove(item)
 
     # Return the updated excluded items list
     excluded_items = request.user.notification_excluded_items.all()

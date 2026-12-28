@@ -77,7 +77,7 @@ from users.appearance import resolved_detail_layouts
 from users.templatetags.ui_tags import _people_cast_props
 from users.templatetags.user_tags import detail_layout_family, user_date_format
 
-from .authentication import HasScope
+from .authentication import CanOpenManualTitle, HasScope
 from .contract_serializers import DetailErrorSerializer
 from .fork_serializers import CollectionEntrySerializer
 from .fork_views_metadata import (
@@ -572,7 +572,7 @@ def _gallery_slide(gallery, name):
 class DetailPageView(drf_views.APIView):
     """Project provider detail metadata and the caller's own tracking state."""
 
-    permission_classes = [PublicDetailRead]
+    permission_classes = [PublicDetailRead, CanOpenManualTitle]
 
     @extend_schema(
         parameters=[
@@ -1297,7 +1297,7 @@ class DetailPageView(drf_views.APIView):
 class DetailGalleryView(drf_views.APIView):
     """Resolve deferred detail-gallery media without returning HTML."""
 
-    permission_classes = [PublicDetailRead]
+    permission_classes = [PublicDetailRead, CanOpenManualTitle]
 
     @extend_schema(
         parameters=[OpenApiParameter("season_number", int), OpenApiParameter("episode_number", int),
