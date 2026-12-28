@@ -44,6 +44,7 @@ CENTER_COLUMNS = {
     "album_status",
     "artist_score",
     "artist_status",
+    "audience_rating",
     "critic_rating",
     "episodes_left",
     "last_watched",
@@ -80,6 +81,7 @@ LABELS = {
     "channel": "Channel",
     "media_type": "Media Type",
     "score": "Score",
+    "audience_rating": "Audience Rating",
     "critic_rating": "Critic Rating",
     "progress": "Progress",
     "episodes_left": "Episodes Left",
@@ -88,7 +90,7 @@ LABELS = {
     "runtime": "Runtime",
     "time_watched": "Time Watched",
     "popularity": "Popularity",
-    "user_rating": "User Rating",
+    "user_rating": "Audience Rating",
     "platform": "Platform",
     "last_watched": "Last Watched",
     "genres": "Genres",
@@ -366,8 +368,8 @@ def cell_for_column(
         value = _attr(item, name="igdb_user_rating")
         return {"kind": "text", "text": f"{value:.1f}" if value is not None else "-", "muted": value is None}
 
-    if key == "critic_rating":
-        value = _attr(item, name="provider_rating")
+    if key in ("audience_rating", "critic_rating"):
+        value = _attr(item, name=key)
         return {"kind": "text", "text": f"{value:.1f}" if value is not None else "-", "muted": value is None}
 
     if key == "platform":

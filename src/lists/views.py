@@ -25,6 +25,7 @@ from app.library_query.spec import STATUS_MATCH_ANY
 from app.media_list_filters import parse_media_list_filters
 from app.media_list_views import MEDIA_LIST_NO_STATUS, MEDIA_LIST_NO_STATUS_LABEL
 from app.models import Item, MediaTypes
+from app.models.item import critic_rating_media_types
 from app.providers import (
     services,  # noqa: F401 — kept so legacy test patches on lists.views.services still work
 )
@@ -337,8 +338,16 @@ def list_detail(request, list_reference):
         (
             choice
             for choice in ListDetailSortChoices.choices
-            if choice[0] != ListDetailSortChoices.PLATFORM
-            or current_media_type == MediaTypes.GAME.value
+            if (
+                choice[0] != ListDetailSortChoices.PLATFORM
+                or current_media_type == MediaTypes.GAME.value
+            )
+            # Not every media type has a critic source.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or any(entry["value"] in critic_rating_media_types()
+                       for entry in media_type_breakdown)
+            )
         ),
         key=lambda x: x[1],
     )

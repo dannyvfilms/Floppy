@@ -796,6 +796,8 @@ LIST_SORT_KEYS = {
     ListDetailSortChoices.TITLE: "title",
     ListDetailSortChoices.MEDIA_TYPE: "type",
     ListDetailSortChoices.RATING: "score",
+    ListDetailSortChoices.AUDIENCE_RATING: "audience_rating",
+    ListDetailSortChoices.CRITIC_RATING: "critic_rating",
     ListDetailSortChoices.PROGRESS: "progress",
     ListDetailSortChoices.STATUS: "status",
     ListDetailSortChoices.RELEASE_DATE: "release_date",

@@ -967,8 +967,8 @@ def _sort_value(entry, sort, next_episode):
     if sort == "score":
         score = getattr(media, "aggregated_score", None)
         return score if score is not None else getattr(media, "score", None)
-    if sort == "critic_rating":
-        return getattr(item, "provider_rating", None)
+    if sort in {"audience_rating", "critic_rating"}:
+        return getattr(item, sort, None)
     if sort == "popularity":
         return getattr(item, "trakt_popularity_rank", None)
     if sort in {"progress", "plays"}:
