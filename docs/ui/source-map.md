@@ -2219,5 +2219,6 @@ boundary.
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
 - Audience and Critic Rating list sorts (#2671): web order in `src/lists/views_helpers.py` `LIST_SORT_KEYS`; app order in `expo/app/screens/ListDetailScreen.jsx` (`src/api/helpers.py`); card note in `frontend/ui/ListResults.jsx`.
 - Grouped sort rows (#2671): `sortRows` in `frontend/ui/FilterBar.jsx`; labels `rating` and `userRating` from `src/app/filter_bar.py`.
+- Library rating sorts in the app (#2671): `AUDIENCE_MEDIA_TYPES` and `CRITIC_MEDIA_TYPES` in the Expo library screen; grouped Games ordering is server-side.
 
 2026-12-27: link actions on the browser `MediaCard` (grid overlay and list row, `MediaCard.web.jsx`) render through `IconButton` with `linkProps`: a real anchor with the same 36 px target and look as the other actions. The native card already draws links in the 36 pt `MediaCardActionButton`. Checked by `scripts/buttonSize.test.mjs`.

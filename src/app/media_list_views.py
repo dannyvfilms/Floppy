@@ -285,6 +285,7 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
                 # until then a tracked member game's poster is the fallback.
                 "image": "",
                 "scores": [],
+                "ratings": [],
             },
         )
         group["entries"].append(entry)
@@ -354,6 +355,10 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             score = getattr(media, "score", None)
         if score is not None:
             group["scores"].append(float(score))
+        if sort_key in RATING_SORTS:
+            rating = getattr(item, sort_key)
+            if rating is not None:
+                group["ratings"].append(rating)
     for group in groups.values():
         group["game_count"] = len(group["entries"])
         group["lane_entries"] = group["entries"][:GROUP_LANE_LIMIT]
@@ -451,8 +456,11 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             return group["last_ended"] or group["last_played"]
         if sort_key == "release_date":
             return group["last_release"]
-        if sort_key in {"score", *RATING_SORTS}:
+        if sort_key == "score":
             return group["average_score"]
+        if sort_key in RATING_SORTS:
+            ratings = group["ratings"]
+            return sum(ratings) / len(ratings) if ratings else None
         if group_by == "status":
             return _STATUS_GROUP_ORDER.get(group["key"], len(_STATUS_GROUP_ORDER))
         return group["name"].casefold()

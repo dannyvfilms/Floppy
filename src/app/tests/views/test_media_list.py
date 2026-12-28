@@ -4634,6 +4634,29 @@ class GameGroupingViewTests(TestCase):
         self.assertEqual(group["average_score"], 7.0)
         self.assertNotIn("media-card-rate-button", response.content.decode())
 
+    def test_group_rating_sorts_use_the_selected_source(self):
+        """Audience and critic sorts ignore the viewer's own ratings."""
+        for media_id, franchise, own, audience, critic in (
+            (1, ("10", "Loved by others"), 2, 9.0, 90.0),
+            (2, ("20", "Loved by me"), 8, 3.0, 30.0),
+        ):
+            self._game(media_id, franchise[1], score=own, franchise=franchise)
+            Item.objects.filter(media_id=str(media_id), media_type="game").update(
+                igdb_user_rating=audience,
+                opencritic_score=critic,
+            )
+
+        for sort in ("audience_rating", "critic_rating"):
+            response = self.client.get(
+                self.url,
+                {"group_by": "franchise", "sort": sort, "direction": "desc"},
+            )
+
+            self.assertEqual(
+                [group["name"] for group in response.context["media_groups"]],
+                ["Loved by others", "Loved by me"],
+            )
+
     def test_group_release_subtitle_is_a_year_range(self):
         self._game(
             1,

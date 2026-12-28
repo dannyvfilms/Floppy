@@ -51,6 +51,7 @@ from app.models import (
     Tag,
     Video,
 )
+from app.models.item import RATING_SORTS, rating_expression
 from app.services import video_game_associations
 from app.services.youtube_game_watch import cached_watched_for_games
 from lists import views_list_actions
@@ -788,7 +789,12 @@ class LibraryGameGroupsView(drf_views.APIView):
         candidates = engine.filtered
         if engine._needs_scan:
             candidates = candidates.filter(pk__in=engine.ids())
+        rating = (
+            {"rating": Avg(rating_expression(filters.sort))}
+            if filters.sort in RATING_SORTS else {}
+        )
         groups = candidates.order_by().annotate(group_key=key).exclude(group_key="").values("group_key").annotate(
+            **rating,
             name=Min(f"{stem}_name"), representative=Min("pk"), game_count=Count("pk"),
             score=Avg(sorts.sort_def("score").sql(ctx, 0)),
             progress=Sum(sorts.sort_def("progress").sql(ctx, 0)),
@@ -797,7 +803,7 @@ class LibraryGameGroupsView(drf_views.APIView):
             first_started=Min(sorts.sort_def("start_date").sql(ctx, 0)),
             last_ended=Max(sorts.sort_def("last_watched").sql(ctx, 0)),
         )
-        sort_field = {"score": "score", "critic_rating": "score", "audience_rating": "score", "progress": "progress", "time_watched": "progress",
+        sort_field = {"score": "score", "critic_rating": "rating", "audience_rating": "rating", "progress": "progress", "time_watched": "progress",
                       "date_added": "first_added", "start_date": "first_started", "end_date": "last_ended", "release_date": "last_release"}.get(filters.sort, "name")
         value = Lower("name") if sort_field == "name" else F(sort_field)
         order = value.desc(nulls_last=True) if filters.direction == "desc" else value.asc(nulls_last=True)
