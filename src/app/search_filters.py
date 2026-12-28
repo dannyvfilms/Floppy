@@ -21,7 +21,7 @@ from app import helpers
 from app.filter_bar import _options, _section, adult_section
 from app.media_list_filters import MEDIA_LIST_NO_STATUS
 from app.models import ItemPersonCredit, MediaTypes, Sources
-from app.models.manager import item_ids_with_json_array_value_ci, release_year_q
+from app.models.manager import JsonArrayHasCI, release_year_q
 from app.providers import services, tmdb
 from app.text_search import fold_text
 from users.models import MediaStatusChoices
@@ -163,9 +163,7 @@ def library_q(filters):
     """Return the item condition that applies the filters to your library."""
     query = Q()
     if filters.genre:
-        query &= Q(
-            pk__in=item_ids_with_json_array_value_ci("genres", filters.genre.lower()),
-        )
+        query &= Q(JsonArrayHasCI("genres", filters.genre.lower()))
     if filters.year:
         query &= release_year_q(int(filters.year))
     if filters.certification:
