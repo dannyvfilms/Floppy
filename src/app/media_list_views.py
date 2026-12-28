@@ -65,7 +65,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
-from app.models.item import RATING_SORTS
+from app.models.item import RATING_SORTS, critic_rating_media_types
 from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
@@ -1372,7 +1372,7 @@ AUTHOR_MEDIA_TYPES = (
 # A video's channel is stored as its author, so videos filter, sort and show by
 # it too. Formats stay with the reading types.
 AUTHOR_FILTER_MEDIA_TYPES = (*AUTHOR_MEDIA_TYPES, MediaTypes.VIDEO.value)
-CRITIC_RATING_MEDIA_TYPES = {MediaTypes.GAME.value}
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
 AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,

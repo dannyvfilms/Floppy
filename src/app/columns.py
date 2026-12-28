@@ -7,6 +7,7 @@ from typing import Any
 from django.utils.translation import gettext_noop
 
 from app.models import MediaTypes
+from app.models.item import critic_rating_media_types
 
 TableType = str
 VisibilityRule = Callable[[str, str, Any], bool]
@@ -76,7 +77,7 @@ def _show_popularity(media_type: str, _current_sort: str, _user: Any) -> bool:
 
 
 def _show_critic_rating(media_type: str, _current_sort: str, _user: Any) -> bool:
-    return media_type == MediaTypes.GAME.value
+    return media_type in critic_rating_media_types()
 
 
 def _show_audience_rating(media_type: str, _current_sort: str, _user: Any) -> bool:

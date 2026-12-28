@@ -55,7 +55,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
-from app.models.item import stored_bucket
+from app.models.item import critic_rating_media_types, stored_bucket
 from app.models.tv import TERMINAL_PRODUCTION_STATUSES
 from app.release_years import prefill_display_release_years
 from app.request_timing import boundary
@@ -160,7 +160,7 @@ HOME_PROGRESS_MEDIA_TYPES = {
     MediaTypes.ANIME.value,
 }
 HOME_PROGRESS_FILTER_MEDIA_TYPES = {*HOME_PROGRESS_MEDIA_TYPES, HOME_ALL_MEDIA_TYPE}
-CRITIC_RATING_MEDIA_TYPES = {MediaTypes.GAME.value}
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
 AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,

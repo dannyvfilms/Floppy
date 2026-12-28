@@ -2427,6 +2427,11 @@ CELERY_BEAT_SCHEDULE = {
         # Only spends quota in the hour before the daily reset; other runs no-op.
         "schedule": crontab(minute="*/20"),
     },
+    "backfill_rottentomatoes_scores": {
+        "task": "Backfill Rotten Tomatoes scores",
+        # One rate-limited batch; does nothing when ROTTEN_TOMATOES is off.
+        "schedule": crontab(minute="7,22,37,52"),
+    },
 }
 
 IS_PROD = not any(cmd in sys.argv for cmd in ("runserver", "test"))

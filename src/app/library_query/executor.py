@@ -74,10 +74,16 @@ _UNRANKED_ITEM_COLUMNS = (
     "provider_franchise_id",
     "provider_franchise_name",
     "narrators",
+    "rt_tomatometer",
+    "rt_popcornmeter",
+    "rt_url",
+    "rt_checked_at",
 )
 _GROUPING_COLUMNS = ("provider_franchise_id", "provider_franchise_name")
 # A rating sort ranked in Python reads these; deferring them is a query per item.
-_RATING_COLUMNS = ("imdb_rating", "mal_rating", "opencritic_score")
+_RATING_COLUMNS = (
+    "imdb_rating", "mal_rating", "opencritic_score", "rt_tomatometer",
+)
 DEFAULT_BATCH_SIZE = 256
 ASC = "asc"
 DESC = "desc"

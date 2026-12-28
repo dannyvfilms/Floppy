@@ -1963,6 +1963,7 @@ class ListDetailViewTests(TestCase):
                     "status",
                     "score",
                     "audience_rating",
+                    "critic_rating",
                     "runtime",
                     "time_watched",
                     "popularity",

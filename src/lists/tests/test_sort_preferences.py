@@ -7,7 +7,7 @@ for one list, for all lists, or clearing an override back to the global.
 import json
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from app.models import Item, MediaTypes, Sources
@@ -304,8 +304,21 @@ class ListRatingSortTests(TestCase):
         _, titles = self.page_titles("?sort=audience_rating")
         self.assertEqual(titles, ["Loved by players", "Loved by critics"])
 
-    def test_critic_rating_is_not_offered_without_games(self):
-        """Films and shows have no critic score to sort by."""
+    def test_shows_sort_by_their_tomatometer(self):
+        """A show's critic order comes from the stored Tomatometer."""
+        Item.objects.filter(title="Low").update(rt_tomatometer=95)
+        Item.objects.filter(title="High").update(rt_tomatometer=40)
+
+        response, titles = self.page_titles("?sort=critic_rating")
+
+        self.assertIn(
+            "critic_rating", [value for value, _ in response.context["sort_choices"]]
+        )
+        self.assertEqual(titles, ["Low", "High", "Unrated"])
+
+    @override_settings(ROTTEN_TOMATOES=False)
+    def test_critic_rating_is_not_offered_without_a_critic_source(self):
+        """With Rotten Tomatoes off, shows have no critic score to sort by."""
         response, _ = self.page_titles("")
         self.assertNotIn(
             "critic_rating", [value for value, _ in response.context["sort_choices"]]

@@ -72,6 +72,9 @@ const SERVER_SORTS = {
   critic_rating: 'critic_rating',
 };
 
+// Media types with a critic source (games, and films and shows via Rotten Tomatoes).
+const CRITIC_MEDIA_TYPES = ['game', 'movie', 'tv', 'season', 'anime'];
+
 // The sorts this screen can apply; a saved web-only pick (platform, tier)
 // leaves the screen's own default in place until the user chooses here.
 const NATIVE_LIST_SORTS = [
@@ -473,8 +476,8 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       sorts: [
         // The web lists its sort choices alphabetically by label.
         { value: 'audience_rating', label: 'Audience Rating' },
-        // Only games have critic scores.
-        ...(mediaTypes.some(entry => entry.value === 'game')
+        // Not every media type has a critic source.
+        ...(mediaTypes.some(entry => CRITIC_MEDIA_TYPES.includes(entry.value))
           ? [{ value: 'critic_rating', label: 'Critic Rating' }] : []),
         { value: 'custom', label: 'Custom' },
         { value: 'date_added', label: 'Date Added' },

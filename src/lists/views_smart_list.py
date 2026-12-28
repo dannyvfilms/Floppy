@@ -28,6 +28,7 @@ from app.library_query import FilterValues
 from app.library_query.alphabet import normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY
 from app.models import Item, MediaTypes
+from app.models.item import critic_rating_media_types
 from app.release_years import prefill_display_release_years
 from app.table_browser import build_table_browser_props, table_json_url
 from lists import smart_rules
@@ -276,10 +277,10 @@ def _smart_list_detail_response(
                 choice[0] != ListDetailSortChoices.PLATFORM
                 or current_media_type == MediaTypes.GAME.value
             )
-            # Only games have critic scores.
+            # Not every media type has a critic source.
             and (
                 choice[0] != ListDetailSortChoices.CRITIC_RATING
-                or MediaTypes.GAME.value in filtered_media_types
+                or critic_rating_media_types().intersection(filtered_media_types)
             )
         ),
         key=lambda x: x[1],

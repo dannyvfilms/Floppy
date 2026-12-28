@@ -254,6 +254,19 @@ class ItemQuerySet(models.QuerySet):
 RATING_SORTS = ("audience_rating", "critic_rating")
 
 
+def critic_rating_media_types():
+    """Return the media types with a critic source on this server."""
+    types = {MediaTypes.GAME.value}
+    if settings.ROTTEN_TOMATOES:
+        types |= {
+            MediaTypes.MOVIE.value,
+            MediaTypes.TV.value,
+            MediaTypes.SEASON.value,
+            MediaTypes.ANIME.value,
+        }
+    return types
+
+
 def rating_expression(sort, prefix=""):
     """Return the SQL form of ``Item.audience_rating`` or ``critic_rating``."""
     def column(name):
@@ -269,8 +282,13 @@ def rating_expression(sort, prefix=""):
             Q(**{f"{prefix}source": Sources.IGDB.value}),
             then=column("provider_rating"),
         ))
+        tomatometer = ExpressionWrapper(
+            column("rt_tomatometer") / Value(10.0),
+            output_field=FloatField(),
+        )
         return Case(
             When(game, then=Coalesce(opencritic, igdb)),
+            default=tomatometer,
             output_field=FloatField(),
         )
     others = [column("mal_rating"), column("imdb_rating"), column("trakt_rating")]
@@ -474,6 +492,28 @@ class Item(CalendarTriggerMixin, models.Model):
         null=True,
         blank=True,
         help_text="User rating count from IGDB metadata",
+    )
+    rt_tomatometer = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes critic score (0-100)",
+    )
+    rt_popcornmeter = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes audience score (0-100)",
+    )
+    # Nullable so SQLite only adds a column instead of rebuilding the table.
+    rt_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes page the scores came from",
+    )
+    rt_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Rotten Tomatoes was last asked about this title",
     )
     opencritic_id = models.PositiveIntegerField(
         null=True,
@@ -1378,9 +1418,14 @@ class Item(CalendarTriggerMixin, models.Model):
 
     @property
     def critic_rating(self):
-        """Return the critics' average on 0-10, which only games have."""
+        """Return the critics' score on 0-10, or None.
+
+        Games use OpenCritic or IGDB; films and shows use the Tomatometer.
+        """
         if self.media_type != MediaTypes.GAME.value:
-            return None
+            if self.rt_tomatometer is None:
+                return None
+            return self.rt_tomatometer / 10
         if self.opencritic_score:
             return self.opencritic_score / 10
         return self.provider_rating if self.source == Sources.IGDB.value else None
