@@ -45,14 +45,18 @@ not what the archive uses.
 
 `ArchiveEntry`, `ArchiveAsset` and `ArchiveAssetUrl` in the database are the
 durable manifest. Each tracked entity owns artwork roles (cover, game logo,
-game backdrop, and an already-cached detail backdrop). `ArchiveAsset` records
+game backdrop, and the movie or show detail backdrop, which a reconcile
+fetches if nobody has viewed it). A cover whose cards use a smaller provider
+size also keeps that size (`card_cover`, see `app/artwork_sizes.py`). `ArchiveAsset` records
 the last good provider URL and the bytes; `ArchiveAssetUrl` maps a URL that has
 been seen, including one whose replacement failed, to the asset that should
 answer it. Rewriting an approved image URL prefers a retained asset and serves
 it through `/local-archive/<signed token>`, so a provider URL change does not
 lose the last good poster when the replacement is unavailable.
 The manifest also supplies retained detail backdrops when their Redis hints
-expire. A failed replacement records its URL and failure reason separately
+expire, and when the gallery request fails the detail page shows that backdrop
+alone. Title logos, extra gallery photos and trailers for movies and shows are
+not archived. A failed replacement records its URL and failure reason separately
 from the last good bytes. Permanent failures are reconsidered after an explicit
 retry or a URL change.
 

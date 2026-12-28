@@ -14,7 +14,8 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from app import backdrops, image_cache, local_archive
+from app import backdrops, carousel, image_cache, local_archive
+from app.artwork_sizes import card_image_url
 from app.models import (
     TV,
     ArchiveAsset,
@@ -28,10 +29,11 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers.services import ProviderAPIError
 
 User = get_user_model()
-POSTER = "https://image.tmdb.org/t/p/original/poster.jpg"
-POSTER_2 = "https://image.tmdb.org/t/p/original/poster-2.jpg"
+POSTER = "https://image.tmdb.org/t/p/w500/poster.jpg"
+POSTER_2 = "https://image.tmdb.org/t/p/w500/poster-2.jpg"
 
 
 def _png_bytes():
@@ -261,6 +263,67 @@ class LocalArchiveTests(TestCase):
         self.assertTrue(image_cache.rewrite_image_url(asset.url).startswith("/local-archive/"))
         with override_settings(LOCAL_ARCHIVE=False):
             self.assertIsNone(backdrops.cached_backdrop(item))
+
+    def test_card_sized_cover_is_served_from_the_archive(self):
+        cases = {
+            "tmdb": "https://image.tmdb.org/t/p/original/still.jpg",
+            "igdb": "https://images.igdb.com/igdb/image/upload/t_original/co1.jpg",
+        }
+        for name, url in cases.items():
+            self._track(self._item(media_id=name, image=url))
+        with self._archive():
+            local_archive.reconcile()
+
+        for url in cases.values():
+            card_url = card_image_url(url)
+            self.assertNotEqual(card_url, url)
+            for shown in (url, card_url):
+                self.assertTrue(
+                    image_cache.rewrite_image_url(shown).startswith("/local-archive/"),
+                    shown,
+                )
+
+    def test_reconcile_downloads_a_backdrop_nobody_has_viewed(self):
+        item = self._item()
+        item.source = Sources.TMDB.value
+        item.save(update_fields=["source"])
+        self._track(item)
+        with (
+            self._archive(),
+            patch("app.tasks_metadata_cache._fetch_item_metadata", return_value={}),
+            patch(
+                "app.providers.services.api_request",
+                return_value={"backdrop_path": "/backdrop.jpg"},
+            ),
+        ):
+            local_archive.reconcile()
+
+        asset = ArchiveAsset.objects.get(role="detail_backdrop")
+        self.assertEqual(asset.status, ArchiveAsset.Status.READY)
+
+        # Offline, with the provider caches long expired.
+        cache.clear()
+        offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+        with patch("app.providers.services.api_request", side_effect=offline):
+            gallery = carousel.resolve_carousel_media(
+                MediaTypes.MOVIE.value,
+                Sources.TMDB.value,
+                item.media_id,
+            )
+        self.assertTrue(gallery["hero"]["url"].startswith("/local-archive/"))
+        self.assertEqual(gallery["photos"][0]["url"], gallery["hero"]["url"])
+
+    def test_offline_gallery_without_an_archived_backdrop_still_errors(self):
+        offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+        with (
+            patch("app.providers.services.api_request", side_effect=offline),
+            self.assertRaises(ProviderAPIError),
+        ):
+            carousel.resolve_carousel_media(
+                MediaTypes.MOVIE.value,
+                Sources.TMDB.value,
+                "never-archived",
+            )
 
     def test_metadata_repair_preserves_populated_fields(self):
         item = self._item(image="")

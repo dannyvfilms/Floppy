@@ -32,6 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app import image_cache
+from app.artwork_sizes import card_image_url
 from app.models import (
     TV,
     Album,
@@ -408,8 +409,12 @@ def _release_assets(entry: ArchiveEntry) -> None:
     entry.assets.update(retained=False)
 
 
-def _entry_image_urls(entry: ArchiveEntry) -> list[tuple[str, str]]:
-    """Return ``(role, url)`` pairs this entry can archive from stored rows."""
+def _entry_image_urls(
+    entry: ArchiveEntry,
+    *,
+    allow_network: bool,
+) -> list[tuple[str, str]]:
+    """Return ``(role, url)`` pairs this entry needs, including the card size."""
     roles: list[tuple[str, str]] = []
     if entry.kind == ArchiveEntry.Kind.ITEM and entry.item_id:
         item = (
@@ -432,7 +437,7 @@ def _entry_image_urls(entry: ArchiveEntry) -> list[tuple[str, str]]:
             if item.media_type in _VIDEO_ART_TYPES:
                 from app import backdrops
 
-                backdrop = backdrops.resolve_backdrop(item, allow_network=False)
+                backdrop = backdrops.resolve_backdrop(item, allow_network=allow_network)
                 if backdrop and backdrop != settings.IMG_NONE:
                     roles.append(("detail_backdrop", backdrop))
     elif entry.kind == ArchiveEntry.Kind.ARTIST:
@@ -459,6 +464,11 @@ def _entry_image_urls(entry: ArchiveEntry) -> list[tuple[str, str]]:
         ).only("image").first()
         if episode:
             roles.append(("cover", episode.image or ""))
+    # Cards ask the provider for a smaller file than the stored cover, which is
+    # a different URL, so offline grids need their own copy of it.
+    for role, url in list(roles):
+        if role == "cover" and card_image_url(url) != url:
+            roles.append(("card_cover", card_image_url(url)))
     return roles
 
 
@@ -830,7 +840,7 @@ def _process_entry(
         return counts
 
     _process_metadata(entry, allow_network=allow_network)
-    roles = _entry_image_urls(entry)
+    roles = _entry_image_urls(entry, allow_network=allow_network)
     for role, url in roles:
         result = _process_asset(entry, role, url)
         if result in counts:
