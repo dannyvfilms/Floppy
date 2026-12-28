@@ -2794,7 +2794,7 @@ class MediaListViewTests(TestCase):
             media_id="tv-next-episode-duplicate-row",
             source=Sources.TMDB.value,
             media_type=MediaTypes.SEASON.value,
-            library_media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
             title="Duplicate Row TV Season 2",
             image="http://example.com/tv-next-episode-season2.jpg",
             season_number=2,
