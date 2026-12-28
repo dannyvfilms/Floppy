@@ -169,6 +169,21 @@ class CLZImportTests(TestCase):
         self.assertEqual(counts["collection"], 3)
         self.assertEqual(CollectionEntry.objects.filter(user=self.user).count(), 3)
 
+    def test_another_users_title_of_the_same_name_stays_theirs(self):
+        """A record that matches by name makes its own item, and finds it again."""
+        self.run_import("clz-comics.csv", COMICS_CSV)
+        theirs = set(CollectionEntry.objects.values_list("item_id", flat=True))
+        first_user = self.user
+        self.user = get_user_model().objects.create_user(username="second", password="x")
+
+        for _ in range(2):
+            self.run_import("clz-comics.csv", COMICS_CSV)
+        mine = CollectionEntry.objects.filter(user=self.user).values_list("item_id", flat=True)
+
+        self.assertFalse(theirs & set(mine))
+        self.assertEqual(len(set(mine)), len(theirs))
+        self.assertEqual(CollectionEntry.objects.filter(user=first_user).count(), 3)
+
     def test_comics_attach_to_individual_issues(self):
         """Each issue gets its own item rather than collapsing to the series."""
         self.run_import("clz-comics.csv", COMICS_CSV)
