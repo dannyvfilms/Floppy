@@ -2202,7 +2202,7 @@ uses the same drawer through `Modal.web.jsx`, which has no Android window flags.
 `ShellSlot.jsx` uses `NativeShell.ios.jsx` for its navigation rail and drawer.
 The shared drawer remains React-owned with the existing web fallback.
 
-- Tracking sheet height: `expo/app/surfaces/TrackPresentation.jsx` supplies the detents to `AdaptivePresentationSheet` for `DetailFeatures` and `MediaCardSlot`. Android uses the full detent because the Compose sheet does not resize the hosted form for the keyboard. iOS and web retain both detents. Android emulator runtime verified score entry and save. Web and iOS routing checked structurally; their runtime behavior was not recaptured. Retire the carve-out when Android reliably resizes for the keyboard.
+- Tracking sheet height: `trackSnapPoints` in `expo/app/surfaces/TrackPresentation.jsx` supplies the detents to `AdaptivePresentationSheet` for `DetailFeatures` (through `TrackPresentation`), `MediaCardSlot` (tracking only; Lists keeps the default) and `TrackingModal` in `expo/app/components/MusicParts.jsx`. Android uses the full detent because the Compose sheet does not resize the hosted form for the keyboard. iOS and web retain both detents. Android emulator runtime verified score entry and save on the detail editor; the media-card and Music sheets are checked by tests only. Web and iOS routing checked structurally; their runtime behavior was not recaptured. Retire the carve-out when Android reliably resizes for the keyboard.
 
 MediaCard owns bulk selection on web, iOS and Android.
 MediaCard.web uses IconButton for card commands and retains real navigation

@@ -24,7 +24,7 @@ import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
-import { trackRailItems } from './TrackPresentation';
+import { trackRailItems, trackSnapPoints } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
 import HomeProgress from './HomeProgress';
 import { emitMediaCardChange, subscribeMediaCardChange } from './mediaCardEvents';
@@ -622,6 +622,8 @@ export default function MediaCardSlot({
   const [trackTabs, setTrackTabs] = useState([]);
   const [trackTab, setTrackTab] = useState('general');
   const trackRail = useMemo(() => trackRailItems(trackTabs), [trackTabs]);
+  // Which form the shared sheet last showed, so its height holds while it closes.
+  const [sheetModal, setSheetModal] = useState(null);
   const itemKeys = items.map(item => item.key);
   const orderKey = itemKeys.join('|');
   const [order, setOrder] = useState(itemKeys);
@@ -693,7 +695,7 @@ export default function MediaCardSlot({
       (onOpenLink || onOpenDetail)?.(action.href);
       return;
     }
-    if (['track', 'lists'].includes(action.modal)) setSheetMounted(true);
+    if (['track', 'lists'].includes(action.modal)) { setSheetMounted(true); setSheetModal(action.modal); }
     // Each Tracking sheet opens on General, with no sections until its form loads.
     if (action.modal === 'track') { setTrackTabs([]); setTrackTab('general'); }
     setPendingAction({ ...action, mediaTitle });
@@ -853,6 +855,7 @@ export default function MediaCardSlot({
   const isTracking = pendingAction?.modal === 'track';
   const host = <>
     {sheetMounted && <AdaptivePresentationSheet isPresented={['track', 'lists'].includes(pendingAction?.modal)}
+      snapPoints={sheetModal === 'track' ? trackSnapPoints() : undefined}
       onDismiss={closeAction} onClose={closeAction} dismissGuarded={isTracking && trackBusy}
       // iOS keeps the modifier in place while allowing idle dismissal.
       stableDismissGuard={isTracking}
