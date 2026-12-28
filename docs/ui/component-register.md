@@ -1279,6 +1279,8 @@ their presentation is unchanged. Status: React-owned shared rows and feed,
 with the existing web grid adapter and server fallback coexisting. Retire the
 fallback when the web feed has an equivalent no-script replacement.
 
+History list rows (`HistoryRow`, Django island, PWA and Expo) end their date line with the time spent for every media type except video, which prints its own watch time. A repeats game or board game play kept within one day shows its saved end time; an entry with no time of day shows the date only. The web line is built by `_history_row_date_line`, the native one by `rowDateLine` in `HistoryScreen`. The date line may wrap to two lines.
+
 Video list entries use the shared React Native `HistoryRow` on web, iOS and
 Android. The row owns the channel, date and watch labels and reuses
 `MediaCard`'s `CornerChip` for reliable runtime. The web and Expo transports
