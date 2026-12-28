@@ -749,11 +749,11 @@ test('the next search page is added once, after what is shown', () => {
   assert.deepEqual(rows.map(row => row.id), ['a', 'b', 'c']);
 });
 
-test('carries the critic rating for the list sort', () => {
+test('carries the audience rating for the list sort', () => {
   const [rated, unrated] = listItemsFromPayload({ items: { results: [
-    { item_id: 'a', item: { media_type: 'tv', provider_rating: 7.8 } },
-    { item_id: 'b', item: { media_type: 'tv', provider_rating: null } },
+    { item_id: 'a', item: { media_type: 'tv', audience_rating: 7.8 } },
+    { item_id: 'b', item: { media_type: 'tv', audience_rating: null } },
   ] } });
-  assert.equal(rated.criticRating, 7.8);
-  assert.equal(unrated.criticRating, null);
+  assert.equal(rated.audienceRating, 7.8);
+  assert.equal(unrated.audienceRating, null);
 });

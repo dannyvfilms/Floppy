@@ -1235,11 +1235,11 @@ class MediaListViewTests(TestCase):
         labels = [str(label) for _value, label in response.context["sort_choices"]]
         self.assertEqual(labels, sorted(labels, key=str.lower))
 
-    def test_supported_media_sort_dropdown_includes_critic_rating_option(self):
+    def test_supported_media_sort_dropdown_includes_audience_rating_option(self):
         response = self.client.get(reverse("medialist", args=[MediaTypes.MOVIE.value]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "toggleSort('critic_rating')")
+        self.assertContains(response, "toggleSort('audience_rating')")
 
     def test_non_game_sort_hides_time_to_beat_option_and_falls_back(self):
         response = self.client.get(
@@ -1277,15 +1277,15 @@ class MediaListViewTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.book_sort, "title")
 
-    def test_non_supported_critic_rating_sort_hides_option_and_falls_back(self):
+    def test_non_supported_audience_rating_sort_hides_option_and_falls_back(self):
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.PODCAST.value])
-            + "?sort=critic_rating",
+            + "?sort=audience_rating",
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["current_sort"], "title")
-        self.assertNotContains(response, "toggleSort('critic_rating')")
+        self.assertNotContains(response, "toggleSort('audience_rating')")
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.podcast_sort, "title")
@@ -2473,7 +2473,7 @@ class MediaListViewTests(TestCase):
         self.assertContains(response, "Popularity")
         self.assertContains(response, "#7")
 
-    def test_movie_table_renders_critic_rating_column(self):
+    def test_movie_table_renders_audience_rating_column(self):
         self._create_movie_critic_rating_entry(
             "critic-column-movie",
             "Critic Column Movie",
@@ -2487,8 +2487,8 @@ class MediaListViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         column_keys = [column.key for column in response.context["resolved_columns"]]
-        self.assertIn("critic_rating", column_keys)
-        self.assertContains(response, "Critic Rating")
+        self.assertIn("audience_rating", column_keys)
+        self.assertContains(response, "Audience Rating")
         self.assertContains(response, "8.7")
 
     def test_movie_sort_by_runtime_orders_shortest_first(self):
@@ -2552,7 +2552,7 @@ class MediaListViewTests(TestCase):
             ["Popularity Rank One", "Popularity Rank Two", "Popularity Rank Missing"],
         )
 
-    def test_movie_sort_by_critic_rating_orders_highest_first(self):
+    def test_movie_sort_by_audience_rating_orders_highest_first(self):
         self._create_movie_critic_rating_entry(
             "critic-sort-movie-1",
             "Critic Rating Low",
@@ -2571,11 +2571,11 @@ class MediaListViewTests(TestCase):
 
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.MOVIE.value])
-            + "?layout=grid&search=Critic+Rating&sort=critic_rating",
+            + "?layout=grid&search=Critic+Rating&sort=audience_rating",
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["current_sort"], "critic_rating")
+        self.assertEqual(response.context["current_sort"], "audience_rating")
         self.assertEqual(response.context["current_direction"], "desc")
         self.assertEqual(
             [
@@ -3932,7 +3932,7 @@ class MediaListViewTests(TestCase):
                 "order": [
                     "status",
                     "score",
-                    "critic_rating",
+                    "audience_rating",
                     "runtime",
                     "time_watched",
                     "popularity",
@@ -4003,7 +4003,7 @@ class MediaListViewTests(TestCase):
             [
                 "score",
                 "start_date",
-                "critic_rating",
+                "audience_rating",
                 "runtime",
                 "time_watched",
                 "popularity",
@@ -4030,7 +4030,7 @@ class MediaListViewTests(TestCase):
                 "title",
                 "score",
                 "start_date",
-                "critic_rating",
+                "audience_rating",
                 "runtime",
                 "time_watched",
                 "popularity",
@@ -4099,7 +4099,7 @@ class MediaListViewTests(TestCase):
                 "Status",
                 "Score",
                 "Start Date",
-                "Critic Rating",
+                "Audience Rating",
                 "Runtime",
                 "Time Watched",
                 "Popularity",
@@ -4142,7 +4142,7 @@ class MediaListViewTests(TestCase):
                 "Start Date",
                 "End Date",
                 "Status",
-                "Critic Rating",
+                "Audience Rating",
                 "Runtime",
                 "Time Watched",
                 "Popularity",
@@ -4178,7 +4178,7 @@ class MediaListViewTests(TestCase):
                 [column["key"] for column in column_config],
                 second_order
                 + [
-                    "critic_rating",
+                    "audience_rating",
                     "runtime",
                     "time_watched",
                     "popularity",
@@ -4202,7 +4202,7 @@ class MediaListViewTests(TestCase):
                 "start_date",
                 "end_date",
                 "status",
-                "critic_rating",
+                "audience_rating",
                 "runtime",
                 "time_watched",
                 "popularity",
@@ -4326,7 +4326,7 @@ class MediaListViewTests(TestCase):
             ["Grouped Anime Low Rank", "Grouped Anime High Rank"],
         )
 
-    def test_grouped_anime_sort_by_critic_rating_uses_provider_rating(self):
+    def test_grouped_anime_sort_by_audience_rating_uses_provider_rating(self):
         grouped_low = Item.objects.create(
             media_id="9350140",
             source=Sources.TVDB.value,
@@ -4361,11 +4361,11 @@ class MediaListViewTests(TestCase):
 
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.ANIME.value])
-            + "?search=Grouped+Anime&sort=critic_rating",
+            + "?search=Grouped+Anime&sort=audience_rating",
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["current_sort"], "critic_rating")
+        self.assertEqual(response.context["current_sort"], "audience_rating")
         self.assertEqual(
             [
                 media.item.title

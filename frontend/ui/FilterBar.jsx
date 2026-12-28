@@ -221,7 +221,7 @@ const isDateSort = (option) =>
 
 // The viewer's own score (`score` in a library, `rating` in a list) and the provider's.
 const isUserRatingSort = (option) => option.value === 'score' || option.value === 'rating';
-const isRatingSort = (option) => isUserRatingSort(option) || option.value === 'critic_rating';
+const isRatingSort = (option) => isUserRatingSort(option) || ['audience_rating', 'critic_rating'].includes(option.value);
 
 // The sorts as menu rows: each family sits under one row, the rest keep their own.
 function sortRows(sorts, groups) {
@@ -480,7 +480,7 @@ export function FilterBar({
       return rank(a) - rank(b);
     });
   const ratingSorts = hasRatingGroup
-    ? [...sortOptions.filter(isUserRatingSort), ...sortOptions.filter((option) => option.value === 'critic_rating')]
+    ? [...sortOptions.filter(isUserRatingSort), ...['audience_rating', 'critic_rating'].flatMap((key) => sortOptions.filter((option) => option.value === key))]
     : [];
   // A family's row stands where `anchor` was: the first date sort, and the viewer's rating.
   const sortGroups = [

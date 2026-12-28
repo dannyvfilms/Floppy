@@ -6,8 +6,18 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.db import connection, models, transaction
-from django.db.models import CheckConstraint, Q, UniqueConstraint
-from django.db.models.functions import Coalesce
+from django.db.models import (
+    Case,
+    CheckConstraint,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    Q,
+    UniqueConstraint,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import translation
 from unidecode import unidecode
 
@@ -239,6 +249,43 @@ class ItemQuerySet(models.QuerySet):
             finally:
                 del self._sync_deleting_item_ids
 
+
+
+RATING_SORTS = ("audience_rating", "critic_rating")
+
+
+def rating_expression(sort, prefix=""):
+    """Return the SQL form of ``Item.audience_rating`` or ``critic_rating``."""
+    def column(name):
+        return F(f"{prefix}{name}")
+
+    game = Q(**{f"{prefix}media_type": MediaTypes.GAME.value})
+    if sort == "critic_rating":
+        opencritic = ExpressionWrapper(
+            NullIf(column("opencritic_score"), Value(0.0)) / Value(10.0),
+            output_field=FloatField(),
+        )
+        igdb = Case(When(
+            Q(**{f"{prefix}source": Sources.IGDB.value}),
+            then=column("provider_rating"),
+        ))
+        return Case(
+            When(game, then=Coalesce(opencritic, igdb)),
+            output_field=FloatField(),
+        )
+    others = [column("mal_rating"), column("imdb_rating"), column("trakt_rating")]
+    return Case(
+        When(
+            game & Q(**{f"{prefix}source": Sources.IGDB.value}),
+            then=column("igdb_user_rating"),
+        ),
+        When(
+            Q(**{f"{prefix}source": Sources.TVDB.value}),
+            then=Coalesce(*others, column("provider_rating")),
+        ),
+        default=Coalesce(column("provider_rating"), *others),
+        output_field=FloatField(),
+    )
 
 class Item(CalendarTriggerMixin, models.Model):
     """Model to store basic information about media items."""
@@ -1311,3 +1358,29 @@ class Item(CalendarTriggerMixin, models.Model):
             )
         else:
             event_tasks.reload_calendar(item_ids=item_ids_to_process)
+
+    @property
+    def audience_rating(self):
+        """Return the public's average on 0-10, or None.
+
+        IGDB games use IGDB users (their ``provider_rating`` is the critics');
+        other game sources, such as VNDB, publish a player average.
+        TVDB's number can be a popularity score, so real ratings from the
+        other sources come first. Mirrored in SQL by ``rating_expression``.
+        """
+        game = self.media_type == MediaTypes.GAME.value
+        if game and self.source == Sources.IGDB.value:
+            return self.igdb_user_rating
+        values = [self.mal_rating, self.imdb_rating, self.trakt_rating]
+        position = len(values) if self.source == Sources.TVDB.value else 0
+        values.insert(position, self.provider_rating)
+        return next((value for value in values if value is not None), None)
+
+    @property
+    def critic_rating(self):
+        """Return the critics' average on 0-10, which only games have."""
+        if self.media_type != MediaTypes.GAME.value:
+            return None
+        if self.opencritic_score:
+            return self.opencritic_score / 10
+        return self.provider_rating if self.source == Sources.IGDB.value else None

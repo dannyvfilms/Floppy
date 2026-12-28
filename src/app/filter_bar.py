@@ -327,9 +327,10 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
     sort_choices = context.get("sort_choices") or []
     # A list's view already decides its sorts; these two gates are the library's.
     if surface != "list":
-        if not context.get("supports_critic_rating_sort"):
-            sort_choices = [(value, label) for value, label in sort_choices
-                            if value != "critic_rating"]
+        for kind in ("audience_rating", "critic_rating"):
+            if not context.get(f"supports_{kind}_sort"):
+                sort_choices = [(value, label) for value, label in sort_choices
+                                if value != kind]
         if not filter_data.get("show_authors"):
             sort_choices = [(value, label) for value, label in sort_choices
                             if value != "author"]

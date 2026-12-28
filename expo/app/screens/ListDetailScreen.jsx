@@ -68,13 +68,14 @@ const BULK_STATUSES = ['Completed', 'In progress', 'Paused', 'Planning', 'Droppe
 // The list API sorts these fields on the server; the rest sort on the loaded
 // items, which is complete once every page has arrived.
 const SERVER_SORTS = {
-  title: 'title', score: 'score', release_date: 'release_datetime', critic_rating: 'provider_rating',
+  title: 'title', score: 'score', release_date: 'release_datetime', audience_rating: 'audience_rating',
+  critic_rating: 'critic_rating',
 };
 
 // The sorts this screen can apply; a saved web-only pick (platform, tier)
 // leaves the screen's own default in place until the user chooses here.
 const NATIVE_LIST_SORTS = [
-  'critic_rating', 'custom', 'date_added', 'end_date', 'media_type', 'progress', 'score',
+  'audience_rating', 'critic_rating', 'custom', 'date_added', 'end_date', 'media_type', 'progress', 'score',
   'release_date', 'start_date', 'status', 'title',
 ];
 
@@ -148,12 +149,13 @@ function sortItems(rows, filters) {
         return compareListDateAdded(a, b, filters.direction);
       case 'score':
         return direction * ((a.score ?? -1) - (b.score ?? -1));
-      case 'critic_rating':
+      case 'audience_rating':
+      case 'critic_rating': {
         // Unrated titles go last in both directions, as on the web.
-        if (a.criticRating == null || b.criticRating == null) {
-          return (a.criticRating == null) - (b.criticRating == null);
-        }
-        return direction * (a.criticRating - b.criticRating);
+        const key = filters.sort === 'critic_rating' ? 'criticRating' : 'audienceRating';
+        if (a[key] == null || b[key] == null) return (a[key] == null) - (b[key] == null);
+        return direction * (a[key] - b[key]);
+      }
       case 'progress':
         return direction * String(a.progressLabel || '').localeCompare(String(b.progressLabel || ''));
       case 'status':
@@ -470,7 +472,10 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       statuses,
       sorts: [
         // The web lists its sort choices alphabetically by label.
-        { value: 'critic_rating', label: 'Critic Rating' },
+        { value: 'audience_rating', label: 'Audience Rating' },
+        // Only games have critic scores.
+        ...(mediaTypes.some(entry => entry.value === 'game')
+          ? [{ value: 'critic_rating', label: 'Critic Rating' }] : []),
         { value: 'custom', label: 'Custom' },
         { value: 'date_added', label: 'Date Added' },
         { value: 'end_date', label: 'End Date' },

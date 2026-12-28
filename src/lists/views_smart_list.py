@@ -276,6 +276,11 @@ def _smart_list_detail_response(
                 choice[0] != ListDetailSortChoices.PLATFORM
                 or current_media_type == MediaTypes.GAME.value
             )
+            # Only games have critic scores.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or MediaTypes.GAME.value in filtered_media_types
+            )
         ),
         key=lambda x: x[1],
     )

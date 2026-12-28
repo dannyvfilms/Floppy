@@ -333,8 +333,16 @@ def list_detail(request, list_reference):
         (
             choice
             for choice in ListDetailSortChoices.choices
-            if choice[0] != ListDetailSortChoices.PLATFORM
-            or current_media_type == MediaTypes.GAME.value
+            if (
+                choice[0] != ListDetailSortChoices.PLATFORM
+                or current_media_type == MediaTypes.GAME.value
+            )
+            # Only games have critic scores.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or any(entry["value"] == MediaTypes.GAME.value
+                       for entry in media_type_breakdown)
+            )
         ),
         key=lambda x: x[1],
     )

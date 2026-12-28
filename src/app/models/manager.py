@@ -37,7 +37,7 @@ import events
 import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
-from app.models.item import Item, stored_bucket
+from app.models.item import RATING_SORTS, Item, rating_expression, stored_bucket
 from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
@@ -2226,11 +2226,12 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             )
             return queryset.order_by(order, models.functions.Lower("item__title"))
 
-        if sort_filter == "critic_rating":
+        if sort_filter in RATING_SORTS:
+            rating = rating_expression(sort_filter, "item__")
             order = (
-                models.F("item__provider_rating").asc(nulls_last=True)
+                rating.asc(nulls_last=True)
                 if direction == "asc"
-                else models.F("item__provider_rating").desc(nulls_last=True)
+                else rating.desc(nulls_last=True)
             )
             return queryset.order_by(order, models.functions.Lower("item__title"))
 

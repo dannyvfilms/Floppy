@@ -797,7 +797,7 @@ class LibraryGameGroupsView(drf_views.APIView):
             first_started=Min(sorts.sort_def("start_date").sql(ctx, 0)),
             last_ended=Max(sorts.sort_def("last_watched").sql(ctx, 0)),
         )
-        sort_field = {"score": "score", "critic_rating": "score", "progress": "progress", "time_watched": "progress",
+        sort_field = {"score": "score", "critic_rating": "score", "audience_rating": "score", "progress": "progress", "time_watched": "progress",
                       "date_added": "first_added", "start_date": "first_started", "end_date": "last_ended", "release_date": "last_release"}.get(filters.sort, "name")
         value = Lower("name") if sort_field == "name" else F(sort_field)
         order = value.desc(nulls_last=True) if filters.direction == "desc" else value.asc(nulls_last=True)

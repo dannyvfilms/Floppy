@@ -450,6 +450,7 @@ MEDIA_LIST_FILTER_PARAMS = [
         location=OpenApiParameter.QUERY,
         enum=[
             "score",
+            "audience_rating",
             "critic_rating",
             "title",
             "author",
