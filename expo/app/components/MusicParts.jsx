@@ -19,6 +19,7 @@ import { TrackForm } from '../../../frontend/ui/TrackForm';
 import { renderMonthYearWheels, renderTimeWheels } from '../surfaces/TrackDatePanels';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { trackSnapPoints } from '../surfaces/TrackPresentation';
+import { draftKey } from '../../../frontend/ui/trackWhen';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { musicTrackRowModel, podcastEpisodeRowModel } from '../../../frontend/ui/cardModels';
 import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
@@ -370,17 +371,25 @@ const musicTracking = {
 
 export function TrackingModal({ open, title, subtitle, status, score, notes, onClose, onSave }) {
   const [draft, setDraft] = useState({ status, score, notes });
+  const [discarding, setDiscarding] = useState(false);
   useEffect(() => {
     if (open) setDraft({ status, score, notes });
+    setDiscarding(false);
   }, [open, status, score, notes]);
+  const dirty = open && draftKey(draft) !== draftKey({ status, score, notes });
+  const requestClose = () => (dirty ? setDiscarding(true) : onClose());
   // Framed like the main Tracking sheet: TrackForm owns the scrolling and its own Cancel and Save.
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} titleColor={palette.text}
-    subtitleColor={palette.textMuted} containerColor={palette.sidebar} onDismiss={onClose} onClose={onClose} snapPoints={trackSnapPoints()}>
+    subtitleColor={palette.textMuted} containerColor={palette.sidebar} onDismiss={requestClose} onClose={requestClose} snapPoints={trackSnapPoints()}
+    dismissGuarded={dirty} stableDismissGuard>
     <View style={styles.trackingBody}>
       <TrackForm model={musicTracking} embedded grouped showHeader={false} palette={palette}
         values={draft} onChange={(name, value) => setDraft(current => ({ ...current, [name]: value }))}
-        onClose={onClose} MarkdownRenderer={MarkdownPreview} renderSelectPicker={renderSelectRowPicker}
+        onClose={requestClose} MarkdownRenderer={MarkdownPreview} renderSelectPicker={renderSelectRowPicker}
         onSubmit={values => onSave({ ...values, score: values.score == null || values.score === '' ? null : Number(values.score) })} />
+      <ConfirmDialog systemAlert visible={discarding} title="Discard changes?" message="Your changes have not been saved."
+        confirmLabel="Discard Changes" cancelLabel="Keep Editing" palette={palette}
+        onCancel={() => setDiscarding(false)} onConfirm={() => { setDiscarding(false); onClose(); }} />
     </View>
   </AdaptivePresentationSheet>;
 }

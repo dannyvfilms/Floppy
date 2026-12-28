@@ -2,7 +2,8 @@ import { Modal } from './Modal';
 import React, { useEffect, useState, useRef } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { TrackForm } from './TrackForm';
-import { changeValue, chooseWhen, lateRuntime, openWhen } from './trackWhen';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { changeValue, chooseWhen, draftKey, lateRuntime, openWhen } from './trackWhen';
 import { themePalette } from './themePalette';
 
 const DEFAULT_PALETTE = themePalette(['background', 'surface', 'border', 'text', 'textMuted'], {
@@ -59,6 +60,10 @@ export function TrackDialog({
   onDelete,
   onRetry,
   onClose: suppliedOnClose,
+  // For a host whose sheet has its own close button: it closes through `closeRef.current()` and holds its
+  // swipe while `onDirtyChange` last said true.
+  closeRef,
+  onDirtyChange,
   onRetryTabs,
   onTagToggle,
   onTagCreate,
@@ -98,6 +103,9 @@ export function TrackDialog({
   const latest = useRef(when);
   const current = useRef(values);
   current.current = values;
+  // The answers as the form opened, which closing may drop without asking.
+  const [opened, setOpened] = useState(null);
+  const [discarding, setDiscarding] = useState(false);
   // The rows a choice changed for the person, so the form can point them out.
   const [changed, setChanged] = useState([]);
 
@@ -114,6 +122,8 @@ export function TrackDialog({
     if (!open || !model) return;
     setActiveTab('general');
     apply(openWhen(model, values, now()));
+    setOpened(draftKey(current.current));
+    setDiscarding(false);
     setChanged([]);
     // Start over only when a different form is opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,7 +133,10 @@ export function TrackDialog({
   useEffect(() => {
     if (!open || !runtime) return;
     const late = lateRuntime(latest.current, model, current.current);
-    if (Object.keys(late.patch).length) apply(late);
+    if (!Object.keys(late.patch).length) return;
+    const untouched = draftKey(current.current) === opened;
+    apply(late);
+    if (untouched) setOpened(draftKey(current.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime]);
 
@@ -133,7 +146,21 @@ export function TrackDialog({
   const repeatActions = repeatActionsFor(
     model, onSaveAsNew, onRewatch, onSecondaryAction,
   );
-  const onClose = suppliedOnClose ? () => { if (!busy) suppliedOnClose(); } : undefined;
+  const dirty = Boolean(open && model && status === 'ready' && opened !== null && draftKey(values) !== opened);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty]);
+  const onClose = suppliedOnClose ? () => {
+    if (busy) return;
+    if (dirty) setDiscarding(true);
+    else suppliedOnClose();
+  } : undefined;
+  if (closeRef) closeRef.current = onClose;
+  useEffect(() => () => { if (closeRef) closeRef.current = null; onDirtyChange?.(false); }, []);
+  const discard = <ConfirmDialog systemAlert visible={discarding}
+    title={labels.discardTitle || 'Discard changes?'}
+    message={labels.discardMessage || 'Your changes have not been saved.'}
+    confirmLabel={labels.discardConfirm || 'Discard Changes'} cancelLabel={labels.keepEditing || 'Keep Editing'}
+    onCancel={() => setDiscarding(false)}
+    onConfirm={() => { setDiscarding(false); suppliedOnClose?.(); }} />;
 
   const form = <TrackForm
     model={model}
@@ -175,9 +202,9 @@ groupedContent={groupedContent}
     renderTimeWheels={renderTimeWheels}
     renderNumberWheel={renderNumberWheel} renderSheet={renderSheet} />;
 
-  if (embedded) return form;
+  if (embedded) return <>{form}{discard}</>;
 
-  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+  const frame = <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
     <View style={styles.root}>
       <Pressable accessible={false} accessibilityLabel={labels.close || 'Close'} onPress={onClose}
         style={[StyleSheet.absoluteFill, { backgroundColor: palette.backdrop }]} />
@@ -187,6 +214,8 @@ groupedContent={groupedContent}
       </View>
     </View>
   </Modal>;
+
+  return <>{frame}{discard}</>;
 }
 
 const styles = StyleSheet.create({

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeValue, chooseWhen, lateRuntime, openWhen, WHEN_LABELS, whenNote, whenOptions } from '../frontend/ui/trackWhen.js';
+import { changeValue, chooseWhen, lateRuntime, openWhen, WHEN_LABELS, whenNote, whenOptions, draftKey } from '../frontend/ui/trackWhen.js';
 import { SHARED_NOTES, sharedNote } from '../frontend/ui/watchTogetherApi.js';
 import { durationToMinutes } from '../frontend/ui/trackDuration.js';
 
@@ -146,4 +146,13 @@ test('time played places a missing start before an end that is already there', (
 
 test('a minutes field takes a plain number as minutes and works out a typed duration', () => {
   assert.deepEqual(['90', '1h 30m', '2:05', '', '1h 3'].map(durationToMinutes), ['90', '90', '125', '', '']);
+});
+
+test('a draft counts as changed only while its answers differ', () => {
+  const opened = draftKey({ status: 'Planning', score: '', notes: null, watched_with: [] });
+  assert.equal(draftKey({ notes: '', status: 'Planning' }), opened);
+  assert.equal(draftKey({ status: 'Planning', score: null, watched_with: [], notes: 'x'.slice(1) }), opened);
+  assert.notEqual(draftKey({ status: 'Planning', notes: 'Great' }), opened);
+  assert.notEqual(draftKey({ status: 'Planning', watched_with: [{ id: 3, name: 'Ana' }] }), opened);
+  assert.equal(draftKey({ score: 8 }), draftKey({ score: '8' }));
 });
