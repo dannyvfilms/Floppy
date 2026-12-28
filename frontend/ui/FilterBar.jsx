@@ -53,6 +53,8 @@ const defaultLabels = {
   releaseStatus: 'Release status',
   startDate: 'Start date',
   airDate: 'Air date',
+  rating: 'Rating',
+  userRating: 'User Rating',
   statusHeading: 'Status',
   range: 'Range',
   ascending: 'ascending',
@@ -217,6 +219,21 @@ function filterSummary(filters, options, copy = defaultLabels) {
 const isDateSort = (option) =>
   /date/.test(String(option.value)) || option.value === 'activity_or_release';
 
+// The viewer's own score (`score` in a library, `rating` in a list) and the provider's.
+const isUserRatingSort = (option) => option.value === 'score' || option.value === 'rating';
+const isRatingSort = (option) => isUserRatingSort(option) || option.value === 'critic_rating';
+
+// The sorts as menu rows: each family sits under one row, the rest keep their own.
+function sortRows(sorts, groups) {
+  const rows = [];
+  sorts.forEach((option) => {
+    const group = groups.find((entry) => entry.options.some((item) => item.value === option.value));
+    if (!group) rows.push({ option });
+    else if (option.value === group.anchor) rows.push({ group });
+  });
+  return rows;
+}
+
 function optionLabel(options, value) {
   const match = (options || []).find((item) => item.value === value);
   return match ? match.label : value;
@@ -251,6 +268,11 @@ export function FilterBar({
   const { width } = useWindowDimensions();
   const compact = width < 720;
   const copy = mergeLabels(labels);
+  // Beside the critic score, the viewer's own reads "User Rating".
+  const hasRatingGroup = (options.sorts || []).filter(isRatingSort).length > 1;
+  const sortOptions = hasRatingGroup
+    ? options.sorts.map((option) => (isUserRatingSort(option) ? { ...option, label: copy.userRating } : option))
+    : options.sorts;
   const colors = { ...defaultPalette, ...(palette || {}) };
   const styles = useMemo(() => createStyles(colors, compact, width < 360), [colors, compact, width < 360]);
   const menuPalette = { ...colors, surfaceMuted: colors.surfaceMuted || colors.surfaceHover };
@@ -268,7 +290,7 @@ export function FilterBar({
   const views = options.views || [];
   const isDisabled = disabled || (busy && !toolbar);
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
-  const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
+  const sortValue = `${optionLabel(sortOptions, filters.sort)} ${directionLabel}`;
   const viewValue = optionLabel(options.views, filters.view);
   // Group By lives in the Filters menu; picking a grouping or style reloads the page.
   const groupChoices = options.groupBy || [];
@@ -394,7 +416,7 @@ export function FilterBar({
   const sortDefault = options.sortDefault || null;
   const currentDirection = filters.direction === 'asc' ? 'asc' : 'desc';
   const pairLabel = (pair) => (pair
-    ? `${optionLabel(options.sorts, pair.sort)} ${pair.direction === 'asc' ? '↑' : '↓'}`
+    ? `${optionLabel(sortOptions, pair.sort)} ${pair.direction === 'asc' ? '↑' : '↓'}`
     : '');
   const pairMatchesCurrent = (pair) => Boolean(pair)
     && pair.sort === filters.sort
@@ -457,6 +479,16 @@ export function FilterBar({
       const rank = (option) => (dateSortOrder.includes(option.value) ? dateSortOrder.indexOf(option.value) : dateSortOrder.length);
       return rank(a) - rank(b);
     });
+  const ratingSorts = hasRatingGroup
+    ? [...sortOptions.filter(isUserRatingSort), ...sortOptions.filter((option) => option.value === 'critic_rating')]
+    : [];
+  // A family's row stands where `anchor` was: the first date sort, and the viewer's rating.
+  const sortGroups = [
+    { key: 'date', label: copy.date, options: dateSorts, anchor: (sortOptions || []).find(isDateSort)?.value },
+    { key: 'rating', label: copy.rating, options: ratingSorts, anchor: ratingSorts[0]?.value },
+  ].filter((group) => group.options.length);
+  const panelGroup = sortGroups.find((group) => panel === `sortGroup:${group.key}`);
+  const chosenIn = (group) => group.options.find((item) => item.value === filters.sort)?.label;
   const rootRanges = ranges.filter((range) => !['releaseDate', 'completedDate', 'dateAdded'].includes(range.key));
 
   function textSectionRows(section) {
@@ -605,16 +637,9 @@ export function FilterBar({
   const sortItems = () => {
     const sortItem = (option) => ({ key: option.value, label: option.label, checked: filters.sort === option.value,
       disabled: option.disabled, onPress: () => chooseSingle('sort', option.value) });
-    let dateShown = false;
-    const rows = [];
-    (options.sorts || []).forEach((option) => {
-      if (!isDateSort(option)) rows.push(sortItem(option));
-      else if (!dateShown) {
-        dateShown = true;
-        rows.push({ key: 'date', label: copy.date, detail: dateSorts.find((item) => item.value === filters.sort)?.label,
-          items: dateSorts.map(sortItem) });
-      }
-    });
+    const rows = sortRows(sortOptions || [], sortGroups).map(({ option, group }) => (group
+      ? { key: group.key, label: group.label, detail: chosenIn(group), items: group.options.map(sortItem) }
+      : sortItem(option)));
     if (sortDefault || reorder?.available) rows.push(separator('actions'));
     if (sortDefault) {
       rows.push({ key: 'default', label: copy.saveAsDefault, detail: pairLabel(sortDefault.saved), items: [
@@ -679,11 +704,11 @@ export function FilterBar({
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
       </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={[styles.sortControl, chips && styles.chip]}>
-        {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
-          optionLabel(options.sorts, filters.sort), sortItems(), { caret: directionless, boxed: false }) : <Trigger
+        {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(sortOptions, filters.sort)}`,
+          optionLabel(sortOptions, filters.sort), sortItems(), { caret: directionless, boxed: false }) : <Trigger
           chip={chips} boxed={false}
-          label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
-          value={optionLabel(options.sorts, filters.sort)}
+          label={`${copy.sort}: ${optionLabel(sortOptions, filters.sort)}`}
+          value={optionLabel(sortOptions, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
           caret={directionless}
@@ -703,7 +728,7 @@ export function FilterBar({
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
         </Pressable>}
       </View> : <Trigger
-        label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)} ${filters.direction === 'asc' ? copy.ascending : copy.descending}`}
+        label={`${copy.sort}: ${optionLabel(sortOptions, filters.sort)} ${filters.direction === 'asc' ? copy.ascending : copy.descending}`}
         value={sortValue}
         expanded={openSheet === 'sort'}
         disabled={isDisabled}
@@ -837,7 +862,7 @@ export function FilterBar({
           <DropdownBackItem label={copy.saveAsDefault} palette={menuPalette} onPress={goBack} />
           <DropdownSeparator palette={menuPalette} />
           <DropdownHeading palette={menuPalette}>
-            {`${optionLabel(options.sorts, filters.sort)} · ${currentDirection === 'asc' ? copy.ascending : copy.descending}`}
+            {`${optionLabel(sortOptions, filters.sort)} · ${currentDirection === 'asc' ? copy.ascending : copy.descending}`}
           </DropdownHeading>
           <DropdownItem accessibilityRole="menuitem" selectionGutter label={copy.saveForThisList} palette={menuPalette}
             checked={pairMatchesCurrent(sortDefault.override)} detail={pairLabel(sortDefault.override)}
@@ -850,44 +875,30 @@ export function FilterBar({
             disabled={!sortDefault.override} detail={pairLabel(sortDefault.global)}
             onPress={() => saveSortDefault('clear')} />
           <DropdownSeparator palette={menuPalette} />
-          <DropdownItem label={savedStatusLabel} disabled palette={menuPalette}
+          <DropdownItem label={savedStatusLabel} selectionGutter disabled palette={menuPalette}
             detail={pairLabel(sortDefault.saved)} />
         </> : null}
-        {menu?.key === 'sort' && panel === 'sortDate' ? <>
-          <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
+        {menu?.key === 'sort' && panelGroup ? <>
+          <DropdownBackItem label={panelGroup.label} palette={menuPalette} onPress={goBack} />
           <DropdownSeparator palette={menuPalette} />
-          {dateSorts.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
+          {panelGroup.options.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
             checked={filters.sort === option.value} disabled={option.disabled} palette={menuPalette}
             onPress={() => { chooseSingle('sort', option.value); setMenu(null); }} />)}
         </> : null}
-        {menu?.key === 'sort' && !panel ? (() => {
-          // The date-based sorts sit under one Date row, in the place of the first of them.
-          let dateShown = false;
-          const rows = [];
-          (options.sorts || []).forEach((option) => {
-            if (isDateSort(option)) {
-              if (!dateShown) {
-                dateShown = true;
-                rows.push(<DropdownItem key="date" label={copy.date} chevron palette={menuPalette}
-                  detail={dateSorts.find((item) => item.value === filters.sort)?.label}
-                  onPress={() => setMenu(current => ({ ...current, panel: 'sortDate' }))} />);
-              }
-              return;
-            }
-            rows.push(<DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
-              checked={filters.sort === option.value} disabled={option.disabled} palette={menuPalette}
-              onPress={() => { chooseSingle('sort', option.value); setMenu(null); }} />);
-          });
-          return rows;
-        })() : null}
+        {menu?.key === 'sort' && !panel ? sortRows(sortOptions || [], sortGroups).map(({ option, group }) => (group
+          ? <DropdownItem key={group.key} label={group.label} selectionGutter chevron palette={menuPalette}
+            detail={chosenIn(group)} onPress={() => setMenu(current => ({ ...current, panel: `sortGroup:${group.key}` }))} />
+          : <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
+            checked={filters.sort === option.value} disabled={option.disabled} palette={menuPalette}
+            onPress={() => { chooseSingle('sort', option.value); setMenu(null); }} />)) : null}
       </ScrollView>
       {/* Outside the scroll area: a short screen scrolls the sorts, never these actions out of sight. */}
       {menu?.key === 'sort' && !panel && (reorder?.available || sortDefault) ? <>
         <DropdownSeparator palette={menuPalette} />
-        {sortDefault ? <DropdownItem label={copy.saveAsDefault} chevron palette={menuPalette}
+        {sortDefault ? <DropdownItem label={copy.saveAsDefault} selectionGutter chevron palette={menuPalette}
           detail={pairLabel(sortDefault.saved)}
           onPress={() => setMenu(current => ({ ...current, panel: 'sortDefault' }))} /> : null}
-        {reorder?.available ? <DropdownItem label={copy.editOrder} palette={menuPalette}
+        {reorder?.available ? <DropdownItem label={copy.editOrder} selectionGutter palette={menuPalette}
           onPress={() => { setMenu(null); emit({ type: 'reorder', value: true }); }} /> : null}
       </> : null}
     </DropdownMenu> : null}
@@ -922,7 +933,7 @@ export function FilterBar({
 
         {openSheet === 'sort' ? <SortSheet
           filters={filters}
-          options={options}
+          options={{ ...options, sorts: sortOptions }}
           copy={copy}
           styles={styles}
           palette={menuPalette}

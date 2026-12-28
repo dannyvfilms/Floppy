@@ -2179,3 +2179,4 @@ renders nothing takes no gap, and with the carousel Studios starts level with th
 right column, as the server-rendered headings did.
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
 - List sort by Critic Rating (#2671): web order in `src/lists/views_helpers.py` `LIST_SORT_KEYS`; app order in `expo/app/screens/ListDetailScreen.jsx` over `sort=provider_rating` (`src/api/helpers.py`); card note in `frontend/ui/ListResults.jsx`.
+- Grouped sort rows (#2671): `sortRows` in `frontend/ui/FilterBar.jsx`; labels `rating` and `userRating` from `src/app/filter_bar.py`.
