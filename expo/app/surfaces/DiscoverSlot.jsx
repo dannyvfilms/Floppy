@@ -1,5 +1,5 @@
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
 import { Icon } from '../../../frontend/ui/Icon';
@@ -11,26 +11,21 @@ import WindowedRail from './WindowedRail';
 import AnimeSeasonRow from './AnimeSeasonRow';
 import { defaultLabels } from '../../../frontend/discover/DiscoverScreen';
 import { mediaCardPalette, palette } from '../theme';
-import { usePoller } from '../../../frontend/ui/usePoller';
+import { useDiscoverPage } from '../../../frontend/pages/useDiscoverPage';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { listsFromPayload } from '../data/listTransportCore';
 import {
   createDiscoverTransport,
   discoverMediaOptionsFromPayload,
-  discoverRowsFromPayload,
-  hiddenFromPayload,
+  loadDiscoverPage,
 } from '../data/discoverTransport';
-
-const STATUS_POLL_MS = 4000;
-
-const STATUS_POLL_LIMIT = 30;
 
 export const surface = {
   id: 'DISCOVER',
   title: 'Discover rows, tabs and feedback',
   where: 'Discover',
   status: 'in_progress',
-  note: 'The shared DiscoverView owns the page heading and its actions, media-type chips, recommendation shelves, hidden grid and empty/loading/error states; the screen floats the shared result toast. Rows, the media-type chips and the rebuilding flag come from /api/v1/discover/; the hidden grid (with artwork) from /api/v1/discover/hidden/. Refresh queues /api/v1/discover/refresh/ and polls /api/v1/discover/status/ until the rebuild finishes, then reloads. Planning posts the candidate to /api/v1/media/{type}/ and its undo deletes that entry. Hide sends the candidate identity to /api/v1/discover/hidden/ and undo unhides the returned item id; unhide undo hides it again. The screen follows sign-in changes. Browser interaction and iOS/Android runtime passes were not run.',
+  note: 'The shared DiscoverView owns the page heading and its actions, media-type chips, recommendation shelves, hidden grid and empty/loading/error states; the screen floats the shared result toast. Rows, the media-type chips and the rebuilding flag come from /api/v1/discover/; the hidden grid (with artwork) from /api/v1/discover/hidden/. The page state is the shared useDiscoverPage. Refresh queues /api/v1/discover/refresh/ and polls /api/v1/discover/status/ until the rebuild finishes, then reloads. Planning posts the candidate to /api/v1/media/{type}/ and its undo deletes that entry. Hide sends the candidate identity to /api/v1/discover/hidden/ and undo unhides the returned item id; unhide undo hides it again. The screen follows sign-in changes. Browser interaction and iOS/Android runtime passes were not run.',
 };
 
 const labels = defaultLabels;
@@ -43,135 +38,31 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     [injectedTransport, session],
   );
   const serverMode = transport.mode === 'server';
-  const [selectedMedia, setSelectedMedia] = useState('all');
-  const [showMore, setShowMore] = useState(false);
-  const [rawRows, setRows] = useState([]);
+  const pageTransport = useMemo(() => ({
+    load: tab => loadDiscoverPage(transport, tab),
+    status: tab => transport.loadStatus(tab).then(status => ({ refreshing: !!status?.is_refreshing })),
+    refresh: tab => transport.refresh(tab),
+  }), [transport]);
+  const { page, act, showToast, dropCard, toastProps, viewProps } = useDiscoverPage({
+    transport: pageTransport, enabled: serverMode, labels,
+    unavailable: 'Sign in to your Floppy server to load Discover.',
+  });
   const { width } = useWindowDimensions();
   const mobileGridLayout = useMobileGridLayout();
   const display = useAccountDisplay();
   // The web card hides its year and match line on a compact phone grid.
   const bare = width <= 768 && display.compact;
   const rows = useMemo(() => (bare
-    ? rawRows.map(row => ({ ...row, items: row.items.map(item => ({ ...item, lines: [] })) }))
-    : rawRows), [rawRows, bare]);
-  const [hidden, setHidden] = useState([]);
-  const [loading, setLoading] = useState(serverMode);
-  const [building, setBuilding] = useState(false);
-  const [error, setError] = useState('');
-  const [reloadToken, setReloadToken] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshStatus, setRefreshStatus] = useState({ visible: false, message: '' });
-  const [toast, setToast] = useState({ visible: false, message: '', undoToken: '' });
-  const [mediaOptions, setMediaOptions] = useState(discoverMediaOptionsFromPayload());
+    ? page.rows.map(row => ({ ...row, items: row.items.map(item => ({ ...item, lines: [] })) }))
+    : page.rows), [page.rows, bare]);
   const [listPicker, setListPicker] = useState(null);
-  const undoAction = useRef(null);
-  const announceDone = useRef(false);
-  const statusTimer = useRef(null);
-  const toastTimer = useRef(null);
-  const apiMedia = selectedMedia === 'hidden' ? 'all' : selectedMedia;
 
-  useEffect(() => {
-    if (!serverMode) {
-      setRows([]);
-      setHidden([]);
-      setLoading(false);
-      setError('Sign in to your Floppy server to load Discover.');
-      return undefined;
-    }
-    let active = true;
-    setLoading(true);
-    setError('');
-    Promise.all([
-      transport.loadRows({ mediaType: apiMedia, showMore }),
-      transport.loadHidden(),
-    ]).then(([rowsPayload, hiddenPayload]) => {
-      if (!active) return;
-      setRows(discoverRowsFromPayload(rowsPayload));
-      setHidden(hiddenFromPayload(hiddenPayload));
-      setMediaOptions(discoverMediaOptionsFromPayload(rowsPayload));
-      setBuilding(!!rowsPayload?.loading);
-      setLoading(false);
-    }).catch(cause => {
-      if (!active) return;
-      setRows([]);
-      setHidden([]);
-      setError(cause?.message || 'Discover could not be loaded from the server.');
-      setLoading(false);
-    });
-    return () => { active = false; };
-  }, [transport, serverMode, apiMedia, showMore, reloadToken]);
-
-  // The server rebuilds a tab in the background; poll its status like the web
-  // page does, then reload once the rows are ready.
-  function finishBuilding() {
-    setBuilding(false);
-    if (announceDone.current) {
-      announceDone.current = false;
-      setRefreshStatus({ visible: true, message: labels.refreshDone });
-      clearTimeout(statusTimer.current);
-      statusTimer.current = setTimeout(dismissRefreshStatus, 5000);
-    }
-    setReloadToken(current => current + 1);
-  }
-
-  usePoller(async ({ isCurrent }) => {
-    const status = await transport.loadStatus({ mediaType: apiMedia, showMore });
-    if (!isCurrent()) return false;
-    if (status?.is_refreshing) return true;
-    finishBuilding();
-    return false;
-  }, {
-    enabled: serverMode && building,
-    restartKey: `${apiMedia}|${showMore}`,
-    intervalMs: STATUS_POLL_MS,
-    maxChecks: STATUS_POLL_LIMIT,
-    onLimit: finishBuilding,
-  });
-
-  useEffect(() => () => {
-    clearTimeout(statusTimer.current);
-    clearTimeout(toastTimer.current);
-  }, []);
-
-  function dismissRefreshStatus() {
-    clearTimeout(statusTimer.current);
-    setRefreshStatus({ visible: false, message: '' });
-  }
-
-  function dismissToast() {
-    clearTimeout(toastTimer.current);
-    undoAction.current = null;
-    setToast({ visible: false, message: '', undoToken: '' });
-  }
-
-  function showToast(message, undo) {
-    clearTimeout(toastTimer.current);
-    undoAction.current = undo || null;
-    setToast({ visible: true, message, undoToken: undo ? undo.kind : '' });
-    toastTimer.current = setTimeout(dismissToast, 8000);
-  }
-
-  function reload() {
-    setReloadToken(current => current + 1);
-  }
-
-  function refresh() {
-    if (refreshing || !serverMode) return;
-    setRefreshing(true);
-    setError('');
-    transport.refresh({ mediaType: apiMedia, showMore })
-      .then(() => {
-        announceDone.current = true;
-        setBuilding(true);
-      })
-      .catch(cause => setError(cause?.message || 'Discover could not be refreshed.'))
-      .finally(() => setRefreshing(false));
-  }
-
-  function removeFromRows(cardItem) {
-    setRows(current => current
-      .map(row => ({ ...row, items: row.items.filter(item => item.cardKey !== cardItem.cardKey) }))
-      .filter(row => row.items.length));
+  // The card leaves its shelf at once; a failure reads the shelves again.
+  function change(cardItem, request, describe, failure) {
+    dropCard(cardItem.cardKey);
+    act(() => request().then(describe, cause => {
+      throw Object.assign(new Error(cause?.message || failure), { reload: true });
+    }));
   }
 
   function runAction(cardItem, action) {
@@ -181,65 +72,30 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
       return;
     }
     const identity = cardItem.identity || {};
+    const { title, itemId } = cardItem;
+    const image = identity.image || cardItem.image?.src;
     if (action.action === 'lists') {
       openListPicker(cardItem);
-      return;
-    }
-    if (action.action === 'planning') {
-      removeFromRows(cardItem);
-      transport.plan({
-        mediaType: identity.mediaType || cardItem.mediaType,
-        source: identity.source,
-        mediaId: identity.mediaId,
-        title: cardItem.title,
-        image: identity.image || cardItem.image?.src,
-      }).then(() => {
-        showToast(`Added "${cardItem.title}" to Planning.`, {
-          kind: 'plan',
-          mediaType: identity.mediaType || cardItem.mediaType,
-          source: identity.source,
-          mediaId: identity.mediaId,
-        });
-      }).catch(cause => {
-        reload();
-        showToast(cause?.message || `Could not add "${cardItem.title}" to Planning.`);
-      });
-      return;
-    }
-    if (action.action === 'dismiss') {
-      if (!cardItem.itemId && !identity.mediaId) {
+    } else if (action.action === 'planning') {
+      const entry = { mediaType: identity.mediaType || cardItem.mediaType, source: identity.source, mediaId: identity.mediaId };
+      change(cardItem, () => transport.plan({ ...entry, title, image }),
+        () => ({ message: `Added "${title}" to Planning.`, undo: () => transport.unplan(entry) }),
+        `Could not add "${title}" to Planning.`);
+    } else if (action.action === 'dismiss') {
+      if (!itemId && !identity.mediaId) {
         showToast('This Discover row does not expose an item identity, so it cannot be hidden.');
         return;
       }
-      removeFromRows(cardItem);
-      transport.hide({
-        itemId: cardItem.itemId,
-        identity,
-        title: cardItem.title,
-        image: identity.image || cardItem.image?.src,
-      }).then(result => {
-        showToast(`Hidden "${cardItem.title}" from Discover.`, {
-          kind: 'hide',
-          itemId: result?.item_id ?? cardItem.itemId,
-        });
-      }).catch(cause => {
-        reload();
-        showToast(cause?.message || `Could not hide "${cardItem.title}".`);
-      });
-      return;
-    }
-    if (action.action === 'unhide') {
-      setHidden(current => current.filter(item => item.cardKey !== cardItem.cardKey));
-      transport.unhide({ itemId: cardItem.itemId }).then(() => {
-        showToast(`Unhid "${cardItem.title}" from Discover.`, {
-          kind: 'unhide',
-          itemId: cardItem.itemId,
-        });
-        reload();
-      }).catch(cause => {
-        reload();
-        showToast(cause?.message || `Could not unhide "${cardItem.title}".`);
-      });
+      change(cardItem, () => transport.hide({ itemId, identity, title, image }),
+        result => ({
+          message: `Hidden "${title}" from Discover.`,
+          undo: () => transport.unhide({ itemId: result?.item_id ?? itemId }),
+        }),
+        `Could not hide "${title}".`);
+    } else if (action.action === 'unhide') {
+      change(cardItem, () => transport.unhide({ itemId }),
+        () => ({ message: `Unhid "${title}" from Discover.`, undo: () => transport.hide({ itemId }) }),
+        `Could not unhide "${title}".`);
     }
   }
 
@@ -271,45 +127,18 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     });
   }
 
-  function undo() {
-    const pending = undoAction.current;
-    dismissToast();
-    if (!pending || !serverMode) return;
-    let request;
-    if (pending.kind === 'plan') request = transport.unplan(pending);
-    else if (pending.kind === 'hide') request = transport.unhide({ itemId: pending.itemId });
-    else request = transport.hide({ itemId: pending.itemId });
-    request
-      .catch(cause => showToast(cause?.message || 'Could not undo that change.'))
-      .finally(reload);
-  }
-
   return {
-    mediaOptions,
-    selectedMediaType: selectedMedia,
-    onSelectMedia: setSelectedMedia,
-    lead: selectedMedia === 'anime' ? <AnimeSeasonRow navigate={navigate} /> : null,
-    showMore,
-    onToggleShowMore: () => setShowMore(current => !current),
-    onRefresh: refresh,
-    refreshing: refreshing || building,
-    refreshStatus,
-    toast,
+    ...viewProps,
+    ...toastProps,
+    mediaOptions: viewProps.mediaOptions.length ? viewProps.mediaOptions : discoverMediaOptionsFromPayload(),
+    lead: viewProps.shownMediaType === 'anime' ? <AnimeSeasonRow navigate={navigate} /> : null,
     rows,
-    hidden: {
-      entries: hidden,
-      count: hidden.length,
-      countLabel: `${hidden.length} ${hidden.length === 1 ? 'item' : 'items'}`,
-    },
     mobileGridLayout,
     itemWidth: shelfCardWidth(width, mobileGridLayout),
     railComponent: WindowedRail,
     // Material filter chips are outlined at rest; iOS and web fill them.
     outlineChips: Platform.OS === 'android',
-    loading: loading || (building && !rows.length),
     labels,
-    error,
-    onRetry: reload,
     palette: { ...palette, ...mediaCardPalette, arrow: palette.textSecondary, arrowDisabled: palette.surfaceMuted, loading: palette.accent, focus: palette.accent },
     renderActionIcon: action => {
       const spec = action.action === 'planning' ? actionIcons.bookmarkPlus
@@ -319,9 +148,6 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     },
     onOpenCard: (href, model) => navigate?.('Detail', { item: model }),
     onAction: runAction,
-    onUndo: undo,
-    onDismissRefreshStatus: dismissRefreshStatus,
-    onDismissToast: dismissToast,
     children: <DiscoverListPicker picker={listPicker} onChoose={chooseList}
       onRetry={() => openListPicker(listPicker.card)} onClose={() => setListPicker(null)} />,
   };
