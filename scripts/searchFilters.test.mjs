@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { build } from 'esbuild';
 import { applySearchFilter, personOptions, searchFilterParams } from '../frontend/ui/searchFilters.js';
 
 const bar = () => ({
@@ -55,4 +56,18 @@ test('statuses combine, and the default sort is whichever the server lists first
   assert.deepEqual(searchFilterParams(applySearchFilter(two, { type: 'toggle', key: 'statuses', value: 'Completed' })),
     { status: 'Dropped', sort: 'popularity' });
   assert.deepEqual(searchFilterParams(applySearchFilter(two, { type: 'clear' })), { sort: 'popularity' });
+});
+
+test('a person found by name shows what they are known for', async () => {
+  const { outputFiles: [{ text }] } = await build({
+    stdin: { contents: "export { withPersonCards } from './frontend/ui/searchRows';", resolveDir: process.cwd() },
+    bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', loader: { '.js': 'jsx' },
+    alias: { 'react-native': 'react-native-web' },
+  });
+  const { withPersonCards } = await import(`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`);
+  const { items } = withPersonCards({ items: [{ id: 'person:1', person: {
+    name: 'Jane Star', cardLines: [{ parts: [{ text: 'Acting' }], dormant: true }, { parts: [{ text: 'Alpha' }] }],
+  } }] });
+  assert.equal(items[0].card.title, 'Jane Star');
+  assert.deepEqual(items[0].card.lines.map(line => [line.parts[0].text, line.dormant]), [['Acting', true], ['Alpha', false]]);
 });

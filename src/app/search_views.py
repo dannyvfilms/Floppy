@@ -1984,8 +1984,8 @@ def _people_row(query):
                 "imageFallback": settings.IMG_NONE,
                 # The department stays visible, to tell people with one name apart.
                 "cardLines": [
-                    {"text": person["known_for_department"], "dormant": True},
-                    *({"text": title} for title in person["known_for"][:1]),
+                    {"parts": [{"text": person["known_for_department"]}], "dormant": True},
+                    *({"parts": [{"text": title}]} for title in person["known_for"][:1]),
                 ],
             },
         }
