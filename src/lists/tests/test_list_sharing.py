@@ -292,10 +292,11 @@ class UnlistedLinkTest(TestCase):
             with self.subTest(name=name):
                 by_link = reverse(name, args=[self.custom_list.public_slug])
                 by_number = reverse(name, args=[self.custom_list.pk])
-                self.assertContains(
-                    self.client.get(self.custom_list.get_absolute_url() + "?layout=table"),
-                    by_link,
+                page = self.client.get(
+                    self.custom_list.get_absolute_url() + "?layout=table",
                 )
+                self.assertContains(page, by_link)
+                self.assertNotContains(page, by_number)
                 self.assertLess(self.client.post(by_link, data).status_code, 400)
                 self.assertEqual(self.client.post(by_number, data).status_code, 404)
 
