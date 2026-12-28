@@ -673,8 +673,11 @@ main>.container,
   animation-delay: 70ms;
 }
 
-/* Cached posters must not replay the page/card entrance on every navigation. */
-main > .container:has(img[data-artwork-ready="true"]),
+/* Cached posters must not replay the page/card entrance on every navigation.
+   The page is marked once (artwork-loading.js) and stays marked. Asking whether it
+   holds a warm image right now replayed the whole page's fade each time React took
+   over a refreshed fragment and that image left the page (#2649). */
+main > .container[data-entered],
 :is(.media-grid, .detail-media-grid, .home-row-scrollbar-hidden) > :has(img[data-artwork-ready="true"]) {
   animation: none;
 }

@@ -811,7 +811,8 @@
     },
     "frontend/ui/DetailRelated.jsx": {
       "components": [
-        "DetailRelated"
+        "DetailRelated",
+        "RecommendationSourceMenu"
       ],
       "register": "DETAIL-RELATED",
       "verification": {
@@ -5241,6 +5242,29 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/recommendationSources.js": {
+      "components": [
+        "RECOMMENDATION_SOURCES",
+        "recommendationModeKey",
+        "pickRecommendationSource",
+        "recommendationSources"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/recommendationSources.test.mjs covers the selection rules."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same logic module on native."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same logic module; no Android runtime pass."
+        }
+      }
+    },
     "frontend/ui/ratingPrecision.js": {
       "components": [
         "setRatingDecimals",
@@ -9106,6 +9130,14 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/menuPalette.web.js": {
+      "register": "TOKENS",
+      "purpose": "Reads the theme's CSS variables into the palette the shared header dropdown takes. Web-only: native palettes are JavaScript tokens."
+    },
+    "frontend/ui/relatedModeStorage.web.js": {
+      "register": "DETAIL-RELATED",
+      "purpose": "localStorage read and merge-write of the per-account Related Titles and recommendation source choices. Web-only: native keeps them in relatedTitlePreferences files."
+    },
     "frontend/ui/useCreditAge.web.js": {
       "register": "PEOPLE",
       "purpose": "Web cast cards ask for their age label when they scroll near (IntersectionObserver)."
@@ -9449,6 +9481,10 @@
     "frontend/ui/PlaybackTheme.web.jsx": {
       "register": "PLAYBACK",
       "purpose": "Resolve browser theme tokens and hand the shared Now Playing card and detail check-in state their stop/cancel and action intents while htmx owns the server fragments."
+    },
+    "frontend/ui/playbackRefresh.web.mjs": {
+      "register": "PLAYBACK",
+      "purpose": "Hand each Now Playing check to the cards already mounted instead of swapping the row. Web-only because native has no htmx fragment; PlaybackSlot updates its cards from JSON."
     },
     "frontend/ui/mountPlaybackCard.jsx": {
       "register": "PLAYBACK",
