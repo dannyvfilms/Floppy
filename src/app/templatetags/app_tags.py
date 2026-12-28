@@ -435,11 +435,23 @@ def episode_queue_label(media):
     if queue["released"]:
         return f"{media.episodes_left} {_('Behind')}"
     days = queue.get("days_until")
-    if days is None:
-        return _("Upcoming")
+    return _("Upcoming") if days is None else _days_label(days)
+
+
+def _days_label(days):
+    """Say how far off a date is: Today, 1 day, 4 days."""
     if days == 0:
         return _("Today")
     return f"{days} {ngettext('day', 'days', days)}"
+
+
+def event_countdown(event, user):
+    """Return the days until an event, or its date when that is far off."""
+    day = timezone.localtime(event.datetime).date()
+    days = (day - timezone.localdate()).days
+    if days < 100:  # noqa: PLR2004  # three digits read worse than a date
+        return _days_label(max(days, 0))
+    return user_date_format(event.datetime, user)
 
 
 @register.filter
