@@ -7,17 +7,14 @@ from django.db import transaction
 from django.db.models import (
     BigIntegerField,
     Case,
-    Count,
     Exists,
     F,
-    Max,
     OuterRef,
     Q,
     Subquery,
     When,
-    Window,
 )
-from django.db.models.functions import Coalesce, RowNumber
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -84,16 +81,46 @@ def effective_play_item(fallback):
     )
 
 
+# Bounded batches stay below the estimated cost at which PostgreSQL compiles a query.
+_PLAY_BATCH = 250
+
+
+def _reachable_play_ids(plays, *, item_ids, identity_ids, fallback="item_id"):
+    """Return the plays that could resolve to these items or identities.
+
+    One small indexed read per column ``effective_play_item`` can resolve to.
+    Applying the exact rules to every play a viewer owns instead reads their
+    whole history to show one title, which takes a slow disk a minute (#2649).
+    """
+    reachable = set()
+    for route in (
+        Q(**{f"{fallback}__in": item_ids}),
+        Q(source_event__source_item_id__in=item_ids),
+        Q(source_event__reference__corrected_item_id__in=item_ids),
+        Q(addressed_identity_id__in=identity_ids),
+    ):
+        reachable.update(plays.filter(route).order_by().values_list("pk", flat=True))
+    return reachable
+
+
 def _addressed_play_queryset(queryset, members, *, fallback):
     from integrations.external_references import source_playback_item_id
 
-    return queryset.annotate(
-        effective_source_item_id=source_playback_item_id(fallback=fallback)
-    ).filter(
-        Q(addressed_identity_id__in=members.values("pk"))
-        | Q(
-            addressed_identity__isnull=True,
-            effective_source_item_id__in=members.values("item_id"),
+    members = list(members.order_by().values_list("pk", "item_id"))
+    identity_ids = [pk for pk, _ in members]
+    item_ids = [item_id for _, item_id in members if item_id]
+    reachable = _reachable_play_ids(
+        queryset, item_ids=item_ids, identity_ids=identity_ids, fallback=fallback
+    )
+    return (
+        queryset.filter(pk__in=reachable)
+        .annotate(effective_source_item_id=source_playback_item_id(fallback=fallback))
+        .filter(
+            Q(addressed_identity_id__in=identity_ids)
+            | Q(
+                addressed_identity__isnull=True,
+                effective_source_item_id__in=item_ids,
+            )
         )
     )
 
@@ -166,53 +193,48 @@ def _grouped_episode_watches(viewer, *, exclude_rating_only=False):
 
 def episode_watch_summary(viewer, item_ids, *, include_latest=False):
     """Count exact completed plays in the visible episode groups on this page."""
+    items = Item.objects.filter(pk__in=item_ids)
     groups = dict(
-        Item.objects.filter(pk__in=item_ids)
-        .annotate(history_group=identity_group_expression(viewer))
-        .values_list("pk", "history_group")
+        items.annotate(history_group=identity_group_expression(viewer)).values_list(
+            "pk", "history_group"
+        )
     )
     if not groups:
         return {}
-    rows = _grouped_episode_watches(viewer, exclude_rating_only=True).filter(
-        history_group__in=set(groups.values())
+    members = list(
+        group_member_identities(items, viewer).values_list("pk", "item_id")
     )
-    if include_latest:
-        grouping = {"partition_by": F("history_group")}
-        latest = (
-            rows.annotate(
-                total=Window(Count("pk"), **grouping),
-                position=Window(
-                    RowNumber(),
-                    **grouping,
-                    order_by=[
-                        F("end_date").desc(nulls_last=True),
-                        F("created_at").desc(),
-                        F("pk").desc(),
-                    ],
-                ),
-            )
-            .filter(position=1)
-            .annotate(has_notes=~Q(notes=""))
+    viewer_id = viewer if isinstance(viewer, int) else viewer.pk
+    candidates = _reachable_play_ids(
+        Episode.objects.filter(related_season__user_id=viewer_id),
+        item_ids=set(groups) | {item_id for _, item_id in members if item_id},
+        identity_ids=[pk for pk, _ in members],
+    )
+    wanted = set(groups.values())
+    plays = defaultdict(list)
+    completed = _grouped_episode_watches(viewer, exclude_rating_only=True)
+    for batch in batched(candidates, _PLAY_BATCH):
+        for group, *play in completed.filter(pk__in=batch).values_list(
+            "history_group", "end_date", "created_at", "pk", "start_date", "notes"
+        ):
+            if group in wanted:
+                plays[group].append(play)
+    summaries = {}
+    for group, rows in plays.items():
+        # Latest dated play first; an undated one counts only when none has a date.
+        end, _created, _pk, start, notes = max(
+            rows, key=lambda row: (row[0] is not None, row[0] or row[1], *row[1:3])
         )
-        summaries = {
-            group: {
-                "count": count,
+        summaries[group] = (
+            {
+                "count": len(rows),
                 "end_date": end,
                 "start_date": start,
-                "notes": has_notes,
+                "notes": notes != "",
             }
-            for group, count, end, start, has_notes in latest.values_list(
-                "history_group", "total", "end_date", "start_date", "has_notes"
-            )
-        }
-    else:
-        totals = rows.values("history_group").annotate(
-            watch_count=Count("pk"), last_watched_at=Max("end_date")
+            if include_latest
+            else (len(rows), end)
         )
-        summaries = {
-            row["history_group"]: (row["watch_count"], row["last_watched_at"])
-            for row in totals
-        }
     return {
         item_id: summaries[group]
         for item_id, group in groups.items()
@@ -228,23 +250,18 @@ def _show_watches(tv, target_items, target_ids):
     )
     item_ids = target_ids | {item_id for _, item_id in members if item_id}
     plays = Episode.objects.filter(related_season__user_id=viewer_id).order_by()
-    # Every column effective_play_item can resolve to, each read through its index.
-    # The exact rules then run on these few plays only.
-    candidates = set()
-    for reachable in (
-        Q(related_season__related_tv_id=tv.pk),
-        Q(item_id__in=item_ids),
-        Q(source_event__source_item_id__in=item_ids),
-        Q(source_event__reference__corrected_item_id__in=item_ids),
-        Q(addressed_identity_id__in=[pk for pk, _ in members]),
-    ):
-        candidates.update(plays.filter(reachable).values_list("pk", flat=True))
+    # The exact rules run only on the few plays that could count for this show.
+    candidates = _reachable_play_ids(
+        plays, item_ids=item_ids, identity_ids=[pk for pk, _ in members]
+    )
+    candidates.update(
+        plays.filter(related_season__related_tv_id=tv.pk).values_list("pk", flat=True)
+    )
     watched_groups, retained_items = set(), set()
     completed = _grouped_episode_watches(viewer_id).filter(
         Q(watched_item_id__isnull=False) | Q(addressed_identity__isnull=False)
     )
-    # Bounded batches stay below the estimated cost at which PostgreSQL compiles a query.
-    for batch in batched(candidates, 250):
+    for batch in batched(candidates, _PLAY_BATCH):
         for group, item_id, watched_item_id, tv_id in completed.filter(
             pk__in=batch
         ).values_list(

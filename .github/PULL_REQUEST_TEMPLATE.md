@@ -2,6 +2,10 @@
 Write for someone who uses and maintains Floppy but has not read the code.
 Show the improvement; this is not a list of the work you did.
 A small change can be a few sentences. Delete any section that adds nothing.
+
+A draft is a good way to show you are working on something. The maintainer will
+not touch or change it. When you want a review, mark this one
+"Ready for review" (see CONTRIBUTING.md, "Draft and ready for review").
 -->
 
 ## What this changes

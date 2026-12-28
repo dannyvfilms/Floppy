@@ -228,8 +228,9 @@ thumbnails and other hand-built artwork use `data-media-artwork` to share this p
 Recently used URLs stay at the end of the bounded history rather than being evicted
 just because they were first encountered early in the session.
 
-Warm images carry `data-artwork-ready="true"`, which suppresses the containing page's
-and grid card's entrance animations. Otherwise an already-cached poster still fades
+Warm images carry `data-artwork-ready="true"`, which suppresses the grid card's
+entrance animation and marks the containing page `data-entered`. A page is also marked
+when its entrance ends, so it plays once: a later swap or React mount cannot restart it. Otherwise an already-cached poster still fades
 in with a stagger on every navigation or appended page. No image fetch or decode is
 awaited before swapping the page. The login-response guard
 checks an actual meta element; matching raw response text would match the guard's
@@ -259,6 +260,11 @@ the proxy keeps a second, much smaller file for a picture that is also shown ful
 On a sample of IGDB covers the card file averaged 64 KB against 730 KB for the original,
 so a picture opened in Detail costs about 9% more disk, and one only seen on cards
 about 90% less.
+
+Trakt prohibits hotlinking its artwork, so `media.trakt.tv` and `walter-r2.trakt.tv`
+are exact approved image-cache hosts and are always proxied, even when general image
+caching is disabled. The detail template and structured detail API both send Trakt
+recommendation images through `/image-cache/`; redirects must remain within the approved hosts.
 
 On native, `ArtworkImage.native.jsx` draws through `expo-image` (memory and disk cache,
 no fade-in) behind the shared `ArtworkImage` fallback chain, so a card that scrolls

@@ -63,6 +63,14 @@ export function playbackCardsFromPayload(payload) {
     .filter(Boolean);
 }
 
+// One failed check says nothing about what is playing, so the row stays as it was.
+// Emptying it on the first failure made the card vanish and come back (#2649).
+const LASTING_FAILURES = 3;
+
+export function playbackFailureIsLasting(failures) {
+  return failures >= LASTING_FAILURES;
+}
+
 export function createPlaybackTransport({ auth } = {}) {
   const session = auth || getActiveAuthSession();
   if (!session || typeof session.request !== 'function') return null;
