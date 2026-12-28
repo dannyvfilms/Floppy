@@ -128,6 +128,9 @@ export default function App({ playbackSession }) {
     setTab(next);
   };
   const active = stack[stack.length - 1];
+  // A saved History view initializes its filters from the drawer query.
+  const historyHref = active?.screen === 'History' ? `/history${active.params?.savedQuery || ''}` : '';
+  const historyViewKey = historyHref && active.params?.savedQuery !== undefined ? stack.length : undefined;
   const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
 
   const back = () => {
@@ -198,14 +201,15 @@ export default function App({ playbackSession }) {
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
   // Filtered links initialize their own search. Reopening the ordinary drawer
   // entry keeps the user's current Collection state.
+  const searchKey = active?.screen === 'Search' ? stack.length : undefined;
   const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
 
   return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
-      softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
+      softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref || historyHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
     {active
-      ? <ActiveScreen key={collectionKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
+      ? <ActiveScreen key={collectionKey ?? historyViewKey ?? searchKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
       : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
   </AppFrame>;
 }

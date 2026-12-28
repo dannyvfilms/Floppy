@@ -3,8 +3,10 @@ import re
 from pathlib import Path
 
 from django.conf import settings
-from django.test import SimpleTestCase
-from django.urls import resolve
+from django.test import RequestFactory, SimpleTestCase
+from django.urls import get_script_prefix, resolve, set_script_prefix
+
+from app.views import web_manifest
 
 
 class WebManifestTests(SimpleTestCase):
@@ -71,6 +73,27 @@ class WebManifestTests(SimpleTestCase):
         self.assertEqual(self.manifest["display_override"], ["standalone"])
         self.assertEqual(self.manifest["theme_color"], "#181a1b")
         self.assertEqual(self.manifest["background_color"], "#212529")
+
+    def test_served_manifest_preserves_root_and_prefixes_every_address(self):
+        original = get_script_prefix()
+        request = RequestFactory().get("/site.webmanifest")
+        try:
+            set_script_prefix("/")
+            self.assertEqual(json.loads(web_manifest(request).content), self.manifest)
+            set_script_prefix("/review/")
+            response = web_manifest(request)
+            manifest = json.loads(response.content)
+            self.assertEqual(response["Content-Type"], "application/manifest+json")
+            for key in ("id", "start_url", "scope"):
+                self.assertEqual(manifest[key], "/review/")
+            for icon in manifest["icons"]:
+                self.assertTrue(icon["src"].startswith("/review/static/"))
+            for shortcut in manifest["shortcuts"]:
+                self.assertTrue(shortcut["url"].startswith("/review/"))
+                for icon in shortcut["icons"]:
+                    self.assertTrue(icon["src"].startswith("/review/static/"))
+        finally:
+            set_script_prefix(original)
 
     def test_manifest_icon_files_match_their_declared_sizes(self):
         from PIL import Image

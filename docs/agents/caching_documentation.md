@@ -293,7 +293,8 @@
 - `src/static/js/serviceworker.js` caches a small list of static assets and additional static GETs.
 - Does not cache HTML navigation or `/api/*` requests (keeps cache-status real-time and avoids serving authenticated dynamic HTML from a cross-session browser cache).
 - Offline support from this worker is limited to static assets. Full offline tracked-data use needs app-owned local state plus queued, idempotent replay/reconciliation; it must not be implemented by caching authenticated route responses indiscriminately.
-- Versioned via `CACHE_NAME` and clears older caches on activate.
+- Cache names include the worker's deployment scope. Activation clears older caches for that scope and leaves other applications and prefixes alone.
+- Static paths are resolved from the worker's scope, including when Floppy is mounted below a URL prefix. The installed app manifest uses the same prefix for its identity, start URL, icons and shortcuts.
 
 ## Provider/API caches (Redis-backed)
 Default TTL is `CACHE_TIMEOUT` unless specified.

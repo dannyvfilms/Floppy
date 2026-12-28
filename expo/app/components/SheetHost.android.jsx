@@ -39,7 +39,7 @@ function resolvePadding(contentPadding, showDragIndicator) {
   return fallback;
 }
 
-export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, modifiers, dismissGuarded = false, preventInteractiveDismiss = false, shouldDismissOnBackPress, shouldDismissOnClickOutside, scrimColor, contentPadding, containerColor, contentColor, ...props }) {
+export function SheetContainer({ children, isPresented, onDismiss, showDragIndicator = true, snapPoints, testID, modifiers, dismissGuarded = false, preventInteractiveDismiss = false, stableDismissGuard, shouldDismissOnBackPress, shouldDismissOnClickOutside, scrimColor, contentPadding, containerColor, contentColor, ...props }) {
   const insideNativeTree = useContext(InsideNativeTreeContext);
   const sheetRef = useRef(null);
   const [mount, setMount] = useState(isPresented);
