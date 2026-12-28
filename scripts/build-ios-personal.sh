@@ -11,6 +11,13 @@ trap 'rm -f "$log"' EXIT
 
 build() {
   npx expo prebuild --platform ios --no-install --no-clean || return $?
+  # Personal Team profiles expire after 7 days. Expo lets Xcode create new ones
+  # only when it picks the team itself, so clear the team saved by the last run.
+  for project in ios/*.xcodeproj/project.pbxproj; do
+    [[ -f "$project" ]] || continue
+    sed -i.bak '/DEVELOPMENT_TEAM = /d' "$project" || return $?
+    rm "$project.bak"
+  done
   npx expo run:ios "$@" 2>&1 | tee "$log"
 }
 

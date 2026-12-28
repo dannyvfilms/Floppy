@@ -39,20 +39,20 @@ test('directory mapping keeps the shared model and drops malformed items', () =>
   assert.deepEqual(directoryFromPayload(null).items, []);
 });
 
-test('detail mapping forces native ownership and preserves browser account status', () => {
+test('detail mapping keeps the page model and preserves browser account status', () => {
   const detail = detailFromPayload({
     slug: 'jellyfin',
-    page: { tab: 'connection', contentOwner: 'server', labels: { A: 'B' } },
-    connection: { mode: 'form', account: { fields: [] }, canSchedule: false },
+    page: { tab: 'connection', labels: { A: 'B' } },
+    connection: { mode: 'form', account: { fields: [] } },
     guides: [{ title: 'Guide' }],
     guideCopy: { webhook: 'https://x.test/webhook/jellyfin/tok' },
   });
-  assert.equal(detail.page.contentOwner, 'react');
+  assert.deepEqual(detail.page.labels, { A: 'B' });
   assert.deepEqual(detail.settingsModel.account, { fields: [] });
   assert.equal(detail.settingsModel.setupGuides.length, 1);
   const browser = detailFromPayload({ slug: 'trakt', page: { tab: 'connection' }, connection: { mode: 'browser', account: { fields: [] } } });
   assert.deepEqual(browser.settingsModel.account, { fields: [] });
-  assert.deepEqual(detailFromPayload(undefined).schedules, []);
+  assert.deepEqual(detailFromPayload(undefined).statusGroups, []);
 });
 
 test('import body trims the username and defaults to a one-time import', () => {
@@ -82,7 +82,9 @@ test('remote actions call the provider endpoints', async () => {
   await actions.test('jellyfin');
   await actions.sync('radarr', 3);
   await actions.importNow('mal', { username: 'a' });
-  await actions.deleteSchedule('mal', 'Import from MAL');
+  await actions.importUpload('tvtime', [{ field: 'tvtime_shows_csv', name: 's.csv', content: 'a' }], { mode: 'new' });
+  await actions.activityAction('/import/schedule/delete', { task_name: 'Import from MAL' });
+  await actions.catalogs('stremio');
   assert.deepEqual(calls.map(call => `${call.options?.method || 'GET'} ${call.path}`), [
     'GET /api/v1/providers/',
     'GET /api/v1/providers/mal/',
@@ -94,10 +96,13 @@ test('remote actions call the provider endpoints', async () => {
     'POST /api/v1/providers/jellyfin/test/',
     'POST /api/v1/providers/radarr/sync/',
     'POST /api/v1/providers/mal/import/',
-    'DELETE /api/v1/providers/mal/schedules/',
+    'POST /api/v1/providers/tvtime/file-import/',
+    'POST /api/v1/imports/activity/',
+    'GET /api/v1/providers/stremio/catalogs/',
   ]);
   assert.deepEqual(calls[0].options.query, { q: 'x', media: 'movie' });
   assert.deepEqual(calls[8].options.body, { instance_id: 3 });
+  assert.deepEqual(calls[10].options.body, { files: [{ field: 'tvtime_shows_csv', name: 's.csv', content: 'a' }], values: { mode: 'new' } });
 });
 
 test('local actions resolve with the signed-out reason', async () => {
@@ -130,6 +135,8 @@ test('option forms and file imports post to their own routes and details carry t
   assert.deepEqual(Object.keys(detail.forms), ['plex_usernames']);
   assert.equal(detail.fileImport.fileField, 'f');
   assert.deepEqual(detailFromPayload({}).forms, {});
+  assert.equal(detailFromPayload({ checkOnOpen: true }).checkOnOpen, true);
+  assert.equal(detailFromPayload({}).checkOnOpen, false);
 });
 
 

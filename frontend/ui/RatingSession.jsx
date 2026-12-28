@@ -14,7 +14,7 @@ import { Tabs } from './controls/Navigation';
 import { PageBack } from './PageBack';
 import { useInlineNumbers } from './inlineNumbers';
 import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
-import { COMPARE_GAP, COMPARE_MIDDLE, compareSuggestion, comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
+import { COMPARE_GAP, COMPARE_MIDDLE, comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
 
 export const ratingSessionLabels = {
   back: 'Back',
@@ -33,9 +33,7 @@ export const ratingSessionLabels = {
   more: 'This one',
   less: 'That one',
   same: 'About the same',
-  adjust: 'Adjust',
   forget: "Don't remember",
-  useScore: score => `Use ${score}`,
 };
 
 const REFERENCE_WIDTH = 110;
@@ -57,24 +55,36 @@ function facts(row) {
     .filter(Boolean).join(' · ');
 }
 
-function Stars({ criterion, label, value, size, palette, renderStar, onSelect }) {
+function Stars({ criterion, label, value, size, palette, renderStar, onSelect, step }) {
   const colors = { lit: '#facc15', unlit: palette.surfaceMuted, muted: palette.textMuted, focusStyle: palette.focusStyle };
   return <RatingStars scaleMax={Number(criterion.max)} value={value} label={label} showLabels={false}
-    onSelect={onSelect} renderStar={lit => renderStar(lit, size, colors)} palette={colors} />;
+    step={step} onSelect={onSelect} renderStar={lit => renderStar(lit, size, colors)} palette={colors} />;
 }
 
 /** One score for the whole title, on the viewer's own scale. */
-function ScoreEditor({ state, palette, text, renderStar, compact }) {
+function ScoreEditor({ state, palette, text, renderStar, compact, centered, inline }) {
   const { scale } = state;
   const shown = toDisplay(state.score, scale);
-  return <View style={styles.scoreEditor}>
-    <Text accessibilityLiveRegion="polite" style={[styles.score, { color: shown == null ? palette.textMuted : palette.text }]}>
+  return <View style={inline ? styles.scoreInline : [styles.scoreEditor, centered && styles.scoreCentered]}>
+    <Text accessibilityLiveRegion="polite" style={[styles.score, inline && styles.scoreSmall, { color: shown == null ? palette.textMuted : palette.text }]}>
       {shown == null ? text.notRated : `${scoreLabel(state.score, scale)} / ${scale.max}`}
     </Text>
-    <View style={{ maxWidth: scale.max * 42 }}>
-      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={compact ? 26 : 32} palette={palette}
+    <View style={{ width: centered ? scale.max * 26 : inline ? scale.max * 22 : undefined, maxWidth: scale.max * 42 }}>
+      <Stars renderStar={renderStar} criterion={{ min: 1, max: scale.max }} label={text.rating} value={shown} size={inline ? 22 : compact || centered ? 26 : 32} palette={palette}
         onSelect={value => state.change(setOverall(state.draft, fromDisplay(value, scale), scale))} />
     </View>
+  </View>;
+}
+
+/** The rating being worked out, open to correction where the comparison happens. */
+function CompareTarget({ state, palette, text, renderStar, between }) {
+  const { scale, draft, score } = state;
+  if (!scale.custom) {
+    return <ScoreEditor state={state} palette={palette} text={text} renderStar={renderStar} centered={between} inline={!between} />;
+  }
+  return <View style={styles.scoreCentered}>
+    <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
+      onChange={next => state.change(setOverall(draft, next === '' ? null : next, scale))} />
   </View>;
 }
 
@@ -116,7 +126,7 @@ function CriteriaColumns({ state, palette, text, renderStar, showActive, facts: 
           <Text numberOfLines={2} style={[styles.partName, { color: palette.text }]}>{criterion.name}</Text>
           {usesStars(criterion) ? <>
             <View style={{ width: Number(criterion.max) * STAR }}>
-              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)}
+              <Stars renderStar={renderStar} criterion={criterion} step={0.5} label={criterion.name} value={value === '' ? null : Number(value)}
                 size={22} palette={active ? { ...palette, surfaceMuted: palette.border } : palette} onSelect={set} />
             </View>
             <Text style={[styles.partValue, { color: palette.textSecondary }]}>{value === '' ? '' : formatScore(Number(value))}</Text>
@@ -146,7 +156,7 @@ function CriteriaRows({ state, palette, text, renderWheel, renderStar }) {
           ? <GroupedRow key={criterion.id} label={label} wrap palette={palette} accessibilityLabel={criterion.name}>
             {/* The stars get a line of their own, so every row matches and each star is easier to hit. */}
             <View style={styles.criterionStars}>
-              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)} size={24}
+              <Stars renderStar={renderStar} criterion={criterion} step={0.5} label={criterion.name} value={value === '' ? null : Number(value)} size={24}
                 palette={palette} onSelect={next => { state.setActive(index); set(next); }} />
             </View>
           </GroupedRow>
@@ -171,7 +181,7 @@ function References({ state, palette, Rail, newTab, onOpen }) {
   const { similar, scale, score, row } = state;
   const near = scoreLabel(similar.score ?? score, scale);
   // One line stands in for the row while there is nothing to show, at the same height, so rating never moves the buttons.
-  const note = score == null ? 'Pick a rating to see what else you rated around it.'
+  const note = score == null ? `${state.mode === 'compare' ? 'Answer' : 'Pick a rating'} to see what else you rated around it.`
     : similar.status === 'error' ? 'Your similar ratings could not load.'
       : similar.status === 'ready' && !similar.rows.length ? `You have not rated anything else around ${near} yet.` : null;
   return <View style={styles.references}>
@@ -236,12 +246,8 @@ export function RatingSession({
   </View>;
   const comparing = state.mode === 'compare';
   const size = comparisonSize({ width: available || viewport - 32, height });
-  const settled = !comparing || state.compare.status === 'done';
-  const commit = settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg"
-    disabled={state.score == null} onPress={state.confirm} />
-    : state.compare.asked > 0 && state.compare.status !== 'none' ? <Button tone="surface" size="lg"
-      label={text.useScore(scoreLabel(compareSuggestion(state.compare, scale), scale))}
-      disabled={state.compare.status !== 'asking'} onPress={state.settleNow} /> : null;
+  const commit = <Button label={state.unchanged ? text.keep : text.confirm} size="lg"
+    disabled={state.score == null} onPress={state.confirm} />;
   const actions = <View style={[styles.footer, comparing && size.wide && { width: size.poster * 2 + COMPARE_MIDDLE + COMPARE_GAP * 2, alignSelf: 'center' },
     // The row ends where the stars do.
     !comparing && wide && !scale.custom && styles.footerStars]}>
@@ -249,7 +255,6 @@ export function RatingSession({
       <View style={styles.asides}>
         {undo}
         {aside(text.skip, state.skip)}
-        {comparing && settled ? aside(text.adjust, state.adjust) : null}
       </View>
       {commit}
     </View>
@@ -281,11 +286,12 @@ export function RatingSession({
       </View>
     </View>
     {comparing ? <>
-      <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size} />
+      <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size}
+        target={<CompareTarget state={state} palette={palette} text={text} renderStar={renderStar} between={size.wide} />} />
       {actions}
     </> : wide ? <View style={styles.wide}>{art}<View style={[styles.wideBody, beside ? styles.wideBeside : { maxWidth: 640 }]}>{heading}{editor}</View></View>
       : <><View style={styles.narrow}>{art}<View style={styles.narrowHeading}>{heading}</View></View>{editor}</>}
-    {!comparing ? <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} /> : null}
+    <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} />
   </View>;
 }
 
@@ -309,7 +315,11 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, lineHeight: 17 },
   editor: { gap: 16, minWidth: 0 },
   scoreEditor: { gap: 12 },
+  scoreCentered: { alignSelf: 'center', alignItems: 'center' },
+  // Phones: the score and its stars share one line under the confidence bar.
+  scoreInline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   score: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  scoreSmall: { fontSize: 20, lineHeight: 26 },
   criteria: { gap: 12 },
   criterionStars: { width: '100%', paddingBottom: 8 },
   columns: { gap: 14 },

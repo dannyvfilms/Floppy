@@ -10,6 +10,7 @@ from django.db.models.functions import Cast, Coalesce, Concat, Replace
 from django.urls import reverse
 
 from app.models import FloppyIdentity, FloppyIdentityDecision, FloppyIdentityMembership
+from app.models.item import SHOW_MEDIA_TYPES
 from app.services import sync_lock
 from app.services.sync_lock import (
     lock_identity_graph,
@@ -103,7 +104,12 @@ def source_identities(
         season_number=season_number,
         episode_number=episode_number,
     )
-    if library_media_type is not None:
+    if library_media_type is not None and media_type in SHOW_MEDIA_TYPES:
+        # A published address keeps the bucket it was issued under, and older
+        # seasons and episodes were issued under their show's.
+        anime = Q(library_media_type="anime")
+        rows = rows.filter(anime if library_media_type == "anime" else ~anime)
+    elif library_media_type is not None:
         rows = rows.filter(library_media_type=library_media_type)
     return rows.order_by("original_item_id", "pk")
 
@@ -175,10 +181,12 @@ def member_identities(identity, viewer):
     )
     shared = Q(shared_group_id=root) | Q(pk=root, shared_group__isnull=True)
     if owner_id := _owner(viewer):
-        private = FloppyIdentityMembership.objects.filter(
-            owner_id=owner_id, identity_id=OuterRef("pk")
+        memberships = FloppyIdentityMembership.objects.filter(owner_id=owner_id)
+        # Listed ids, not a correlated test: that read every identity in the catalog.
+        joined = list(memberships.filter(group_id=root).values_list("identity_id", flat=True))
+        shared = (shared & ~Exists(memberships.filter(identity_id=OuterRef("pk")))) | Q(
+            pk__in=joined
         )
-        shared = (shared & ~Exists(private)) | Exists(private.filter(group_id=root))
     return FloppyIdentity.objects.filter(shared).order_by("original_item_id", "pk")
 
 

@@ -719,8 +719,8 @@ class CollectionHelpersTest(TestCase):
             media_id=self.tv_item.media_id,
             source=self.tv_item.source,
             media_type=MediaTypes.TV.value,
-            library_media_type=MediaTypes.SEASON.value,
-            title="Test TV (stray season bucket)",
+            library_media_type=MediaTypes.ANIME.value,
+            title="Test TV (anime copy)",
             image="http://example.com/tv-stray.jpg",
         )
         season_item = Item.objects.create(
@@ -761,8 +761,8 @@ class CollectionHelpersTest(TestCase):
             media_id=self.tv_item.media_id,
             source=self.tv_item.source,
             media_type=MediaTypes.TV.value,
-            library_media_type=MediaTypes.SEASON.value,
-            title="Test TV (stray season bucket)",
+            library_media_type=MediaTypes.ANIME.value,
+            title="Test TV (anime copy)",
             image="http://example.com/tv-stray.jpg",
         )
         season_item = Item.objects.create(
