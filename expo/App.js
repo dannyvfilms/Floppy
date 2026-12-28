@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollVi
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
 import { openDrawerHref, settingsHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
+import { ensureLocalNetworkAccess } from './app/data/localNetworkAccess';
 import { consumePlaybackLink } from './app/data/incomingLinks';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
@@ -172,7 +173,11 @@ export default function App({ playbackSession }) {
   // same instead of showing a demo library that looks like real data.
   useEffect(() => {
     const unsubscribe = subscribeAuthSession(setSession);
-    restoreAuthSession().catch(() => {}).finally(() => setRestoring(false));
+    ensureLocalNetworkAccess()
+      .catch(() => {})
+      .then(() => restoreAuthSession())
+      .catch(() => {})
+      .finally(() => setRestoring(false));
     return unsubscribe;
   }, []);
 
