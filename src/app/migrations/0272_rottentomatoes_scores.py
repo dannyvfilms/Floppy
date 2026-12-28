@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0269_item_one_copy_per_show"),
+        ("app", "0271_backfill_takeout_import_run"),
     ]
 
     operations = [
