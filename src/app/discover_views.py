@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 from app import discover
 from app.discover import tab_cache as discover_tab_cache
 from app.discover_presentation import page_props
+from app.helpers import wants_json
 from app.models import (
     TV,
     AlbumTracker,
@@ -194,11 +195,6 @@ def _apply_discover_response_headers(
     return response
 
 
-def _wants_json(request) -> bool:
-    """Tell the shared Discover page's requests from the debug page's htmx ones."""
-    return "application/json" in request.headers.get("Accept", "")
-
-
 def _discover_page_props(request, rows_context):
     """Return the shared Discover page's data for one tab."""
     return page_props(
@@ -224,7 +220,7 @@ def _render_discover_rows_fragment(
     )
     response = (
         JsonResponse({"page": _discover_page_props(request, context)})
-        if _wants_json(request)
+        if wants_json(request)
         else render(request, "app/components/discover_rows.html", context)
     )
     return _apply_discover_response_headers(
@@ -967,7 +963,7 @@ def discover_action(request):
 
     render_started = time.monotonic()
     updated_row = None
-    if row_key and not _wants_json(request):
+    if row_key and not wants_json(request):
         updated_row = next((row for row in rows if row.key == row_key), None)
 
     if updated_row is not None:
