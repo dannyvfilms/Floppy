@@ -925,7 +925,8 @@ def request_reconcile(*, retry: bool = False) -> bool:
         return False
     if retry:
         retry_unavailable()
-    key = "local_archive:reconcile_queued"
+    # A full pass has its own key: a queued single batch must not swallow it.
+    key = f"local_archive:reconcile_queued:{'full' if retry else 'batch'}"
     if not cache.add(key, True, RECONCILE_DEDUPE_SECONDS):
         return False
     from app.tasks_local_archive import reconcile_local_archive

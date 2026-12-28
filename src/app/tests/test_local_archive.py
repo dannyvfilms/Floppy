@@ -359,6 +359,17 @@ class LocalArchiveTests(TestCase):
             local_archive.request_reconcile(retry=True)
         self.assertEqual(queued.call_args.kwargs["kwargs"], {"full": True})
 
+    def test_button_press_is_not_lost_behind_a_queued_single_batch(self):
+        with patch("app.tasks_local_archive.reconcile_local_archive.apply_async") as queued:
+            local_archive.request_reconcile()
+            self.assertTrue(local_archive.request_reconcile(retry=True))
+            self.assertFalse(local_archive.request_reconcile(retry=True))
+
+        self.assertEqual(
+            [call.kwargs["kwargs"] for call in queued.call_args_list],
+            [{}, {"full": True}],
+        )
+
     def test_offline_detail_page_gets_an_empty_gallery_not_an_error(self):
         self.client.force_login(self.user)
         for media_id, path in (("550", "movie/550/x"), ("1421", "tv/1421/x/season/1")):
