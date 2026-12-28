@@ -67,6 +67,13 @@ By default Floppy works on two to four requests at a time. A held connection
 (server-sent events, long polling) would keep one of those places busy for every
 open tab. An unchanged check takes about two milliseconds.
 
+## Applying the answer
+
+A check must not rebuild what has not changed: replacing a card reloads its
+artwork and the page flashes. Now Playing hands each answer to the cards already
+mounted (`frontend/ui/playbackRefresh.web.mjs`) and swaps the row only when a
+card starts or ends. A single failed check leaves the page as it was.
+
 ## What enforces it
 
 - `scripts/poller.test.mjs`: the timer rules.
