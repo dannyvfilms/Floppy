@@ -7,12 +7,16 @@ from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import discover
 from app.discover import tab_cache as discover_tab_cache
+from app.discover_presentation import page_props
 from app.models import (
     TV,
     AlbumTracker,
@@ -190,6 +194,19 @@ def _apply_discover_response_headers(
     return response
 
 
+def _wants_json(request) -> bool:
+    """Tell the shared Discover page's requests from the debug page's htmx ones."""
+    return "application/json" in request.headers.get("Accept", "")
+
+
+def _discover_page_props(request, rows_context):
+    """Return the shared Discover page's data for one tab."""
+    return page_props(
+        {**rows_context, "user": request.user, "request": request},
+        csrf_token=get_token(request),
+    )
+
+
 def _render_discover_rows_fragment(
     request,
     *,
@@ -198,16 +215,17 @@ def _render_discover_rows_fragment(
     discover_debug: bool,
     rows,
 ):
-    response = render(
+    context = _discover_rows_context(
         request,
-        "app/components/discover_rows.html",
-        _discover_rows_context(
-            request,
-            selected_media_type=selected_media_type,
-            show_more=show_more,
-            discover_debug=discover_debug,
-            rows=rows,
-        ),
+        selected_media_type=selected_media_type,
+        show_more=show_more,
+        discover_debug=discover_debug,
+        rows=rows,
+    )
+    response = (
+        JsonResponse({"page": _discover_page_props(request, context)})
+        if _wants_json(request)
+        else render(request, "app/components/discover_rows.html", context)
     )
     return _apply_discover_response_headers(
         response,
@@ -243,6 +261,16 @@ def _render_discover_row_fragment(
         show_more=show_more,
         discover_debug=discover_debug,
     )
+
+
+def _announce_discover_action(response, feedback):
+    """Attach an action's result: in the JSON body, and as the htmx event."""
+    if isinstance(response, JsonResponse):
+        response.content = json.dumps(
+            {**json.loads(response.content), "feedback": feedback},
+        )
+    response["HX-Trigger"] = json.dumps({"discoverActionComplete": feedback})
+    return response
 
 
 def _discover_response_rows(
@@ -431,6 +459,19 @@ def discover_page(request):
         rows=rows,
     )
     context["discover_media_options"] = _discover_media_options(request.user)
+    if not discover_debug:
+        context["discover_page_props"] = {
+            **_discover_page_props(request, context),
+            "mediaOptions": [
+                {"value": option["value"], "label": str(gettext(option["label"]))}
+                for option in context["discover_media_options"]
+            ],
+            "urls": {
+                "rows": reverse("discover_rows"),
+                "refresh": reverse("refresh_discover"),
+                "action": reverse("discover_action"),
+            },
+        }
     return render(request, "app/discover.html", context)
 
 
@@ -502,8 +543,8 @@ def refresh_discover(request):
 def _discover_provider_error_response(error, title, active_media_type):
     """Report a provider failure as a toast, leaving the rows as they are.
 
-    htmx does not swap 4xx/5xx bodies, so the card stays put while HX-Trigger
-    still fires the page's existing toast.
+    The shared page reads ``detail``. htmx (the debug page) does not swap 4xx/5xx
+    bodies, so its card stays put while HX-Trigger still announces the result.
     """
     label = title or "this title"
     if error.status_code == HTTPStatus.NOT_FOUND:
@@ -515,7 +556,7 @@ def _discover_provider_error_response(error, title, active_media_type):
             "Please try again."
         )
         status = HTTPStatus.BAD_GATEWAY
-    response = HttpResponse(status=status)
+    response = JsonResponse({"detail": message}, status=status)
     response["HX-Trigger"] = json.dumps(
         {
             "discoverActionComplete": {
@@ -633,13 +674,9 @@ def discover_action(request):
             discover_debug=discover_debug,
             rows=rows,
         )
-        response["HX-Trigger"] = json.dumps(
-            {
-                "discoverActionComplete": {
-                    "action": "undo",
-                    "message": "Discover action undone.",
-                },
-            },
+        _announce_discover_action(
+            response,
+            {"action": "undo", "message": "Discover action undone."},
         )
         logger.info(
             "discover_action_complete request_id=%s user_id=%s action=undo active_media_type=%s "
@@ -930,7 +967,7 @@ def discover_action(request):
 
     render_started = time.monotonic()
     updated_row = None
-    if row_key:
+    if row_key and not _wants_json(request):
         updated_row = next((row for row in rows if row.key == row_key), None)
 
     if updated_row is not None:
@@ -957,11 +994,7 @@ def discover_action(request):
     }
     if undo_token:
         trigger_payload["undo_token"] = undo_token
-    response["HX-Trigger"] = json.dumps(
-        {
-            "discoverActionComplete": trigger_payload,
-        },
-    )
+    _announce_discover_action(response, trigger_payload)
     logger.info(
         "discover_action_complete request_id=%s user_id=%s action=%s active_media_type=%s "
         "candidate_media_type=%s source=%s media_id=%s row_key=%s rows=%s undo=%s "

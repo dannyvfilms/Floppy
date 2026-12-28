@@ -423,7 +423,7 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         response = self.client.get(reverse("discover"), {"media_type": "anime"})
 
         self.assertContains(response, reverse("anime_season_row"))
-        self.assertContains(response, "data-discover-header-root", count=1)
+        self.assertContains(response, "data-discover-page-root", count=1)
 
         other = self.client.get(reverse("discover"), {"media_type": "movie"})
         self.assertNotContains(other, reverse("anime_season_row"))
