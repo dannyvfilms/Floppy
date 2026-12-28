@@ -1021,7 +1021,7 @@ def _render_music_album_details(request, artist, album):
     """Render a music album through the shared media details template."""
     from app.helpers import get_album_collection_metadata
     from app.models import AlbumTracker
-    from app.services.music import album_has_musicbrainz_id
+    from app.services.music import album_has_musicbrainz_id, album_media_id
 
     if album.artist_id and artist and album.artist_id != artist.id:
         return redirect(_music_album_detail_url(album))
@@ -1122,11 +1122,7 @@ def _render_music_album_details(request, artist, album):
     detail_item = Item.objects.filter(
         media_type=MediaTypes.MUSIC.value,
         source=Sources.MUSICBRAINZ.value,
-        media_id=(
-            album.musicbrainz_release_id
-            or album.musicbrainz_release_group_id
-            or f"album-{album.id}"
-        ),
+        media_id=album_media_id(album),
     ).first()
     album_genres = _album_display_genres(album)
     detail_tag_sections = build_detail_tag_sections(
@@ -1148,11 +1144,7 @@ def _render_music_album_details(request, artist, album):
         "media": {
             "media_type": MediaTypes.MUSIC.value,
             "source": album.source,
-            "media_id": (
-                album.musicbrainz_release_id
-                or album.musicbrainz_release_group_id
-                or f"album-{album.id}"
-            ),
+            "media_id": album_media_id(album),
             "title": album.title,
             "image": album_display_image,
             "synopsis": "",

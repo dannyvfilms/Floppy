@@ -2980,12 +2980,10 @@ class ImportTrakt(TestCase):
         self.assertEqual(tv_obj.status, Status.IN_PROGRESS.value)
 
     def test_get_or_create_item_reuses_item_across_library_buckets(self):
-        """Episode existing under two library buckets must not crash the lookup.
+        """An episode also stored as grouped anime must not crash the lookup.
 
-        Marking a season complete creates episode items inheriting the season's
-        ``library_media_type`` ('season'), while the importer creates them as
-        'episode'. Both rows are valid under the unique constraints, so a lookup
-        that ignores ``library_media_type`` previously raised
+        Both rows are valid under the unique constraints, so a lookup that
+        ignores ``library_media_type`` previously raised
         ``MultipleObjectsReturned``.
         """
         common = {
@@ -2998,7 +2996,7 @@ class ImportTrakt(TestCase):
             "image": "img.jpg",
         }
         Item.objects.create(library_media_type=MediaTypes.EPISODE.value, **common)
-        Item.objects.create(library_media_type=MediaTypes.SEASON.value, **common)
+        Item.objects.create(library_media_type=MediaTypes.ANIME.value, **common)
 
         trakt_importer = TraktImporter("testuser", self.user, "new")
         metadata = {"title": "Taskmaster", "image": "img.jpg"}

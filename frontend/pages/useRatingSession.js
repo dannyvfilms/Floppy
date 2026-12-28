@@ -34,6 +34,9 @@ export function useRatingSession({ request, session, onEnd }) {
   // The questions already answered for this title, so undo can go back one.
   const [trail, setTrail] = useState([]);
   const asking = useRef(0);
+  // Set once the person picks the rating themselves. Kept apart from `compare`, which a
+  // question still loading replaces with what it knew before the pick.
+  const own = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const chain = useRef(Promise.resolve());
   const loading = useRef(false);
@@ -85,6 +88,7 @@ export function useRatingSession({ request, session, onEnd }) {
     setMode(chosenMode.current);
     setActive(0);
     asking.current += 1;
+    own.current = false;
     setTrail([]);
     setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
   }, []);
@@ -110,6 +114,7 @@ export function useRatingSession({ request, session, onEnd }) {
       setTrail(current => current.slice(0, -1));
       setDrafts(current => ({ ...current, [row.id]: back.draft }));
       setCompare(back.compare);
+      own.current = back.own;
       return;
     }
     const last = history[history.length - 1];
@@ -146,7 +151,7 @@ export function useRatingSession({ request, session, onEnd }) {
 
   // The rating on screen follows each answer, until the person sets it themselves.
   const suggest = useCallback((state, target) => {
-    if (state.own || !state.asked) return;
+    if (own.current || !state.asked) return;
     setDrafts(current => ({ ...current,
       [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(state, scale), scale) }));
   }, [scale]);
@@ -180,7 +185,7 @@ export function useRatingSession({ request, session, onEnd }) {
   const answer = useCallback(value => {
     if (compare.status !== 'asking') return;
     const { status, anchor, ...state } = compare;
-    setTrail(current => [...current, { compare, draft }]);
+    setTrail(current => [...current, { compare, draft, own: own.current }]);
     // Remembered so this title is offered less next time; missing it loses nothing.
     if (value === 'skip') {
       request('/api/v1/ratings/references/', { method: 'POST', body: { item_id: anchor.item_id } }).catch(() => {});
@@ -193,10 +198,11 @@ export function useRatingSession({ request, session, onEnd }) {
   const change = useCallback(next => {
     if (!row) return;
     setDrafts(current => ({ ...current, [row.id]: next }));
-    setCompare(current => ({ ...current, own: true }));
+    own.current = true;
   }, [row]);
   const chooseMode = useCallback(next => {
     asking.current += 1;
+    own.current = false;
     setTrail([]);
     setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
     chosenMode.current = next;

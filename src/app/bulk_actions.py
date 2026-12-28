@@ -54,6 +54,8 @@ def build_bulk_action_data(
     tag_url: str,
     select_all_url: str = "",
     delete_url: str = "",
+    remove_url: str = "",
+    list_id: int | None = None,
 ) -> dict:
     """Return JSON-serializable configuration for the bulk-action controller."""
     from lists.models import CustomList
@@ -68,6 +70,10 @@ def build_bulk_action_data(
         # manual list page would leave the row in the list, which reads as a
         # no-op, so the toolbar hides the action there.
         "deleteUrl": delete_url,
+        # Only manual list pages pass these: the action takes the selected
+        # items off that list and leaves the viewer's tracking alone.
+        "removeUrl": remove_url,
+        "listId": list_id,
         "csrfToken": get_token(request),
         "statuses": [
             {"value": value, "label": str(label)}

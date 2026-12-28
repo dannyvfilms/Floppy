@@ -538,6 +538,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/mountBulkActions.jsx` (mounted once from `base.html` for signed-in users; the job dock)
 - `src/app/bulk_action_views.py`, `src/app/services/bulk_show_plays.py` (endpoints and the Add Plays job; the shared `ActionMenu` lives in `frontend/ui/controls`)
 - Delete selected (#2295): library-only. Web: trash action in `mountBulkToolbar.jsx`/`BulkActionBar.web.jsx` opens the `ConfirmDialog` delete dialog in `mountBulkActions.jsx`, posting to `bulk_delete` (`src/app/bulk_actions.py` `apply_bulk_delete`, grouped by tracking model through `bulk_media_delete`). Native: danger-solid delete button on `BulkToolbar` (`BulkActions.jsx`) opens the same `ConfirmDialog` in `LibraryBulkActions.jsx`, posting via `bulkDelete` (`libraryTransportCore.js`) to `api_library_bulk_delete` (`fork_views_library.LibraryBulkDeleteView`, scope `watchlist:write`). List pages pass no `deleteUrl`, so the web action is hidden there; native ListDetail keeps remove-from-list. Verification: browser (Chromium, signed-in library); iOS Simulator and Android emulator (Expo Go, real `BulkToolbar`/`ConfirmDialog` via a no-auth preview route).
+- Remove from list (#2636): web manual list pages pass `removeUrl`/`listId` through `build_bulk_action_data` to `mountBulkToolbar.jsx`; `mountBulkActions.jsx` confirms and posts to `lists.views_list_actions.bulk_list_remove`. Native `ListDetailScreen` keeps its existing remove path.
 
 ## SEARCH
 
@@ -711,7 +712,15 @@ crew, seasons and recommendation rails use Home's responsive card width and wind
 rail, with `MediaCard` for people as well as media. Web detail cast and crew use
 the web media card; seasons and recommendations use Home's mounted rail and media
 cards. Ownership remains partial/coexisting until the web detail shell migrates.
-The Duo PWA and Expo Go rendered the changed rows; Android runtime is unverified.
+Trakt movie/TV recommendations are a second source for the one Recommendations row,
+offered only when a Trakt client ID is configured. When both sources have titles the
+header carries `RecommendationSourceMenu` in `frontend/ui/DetailRelated.jsx` (the Related Titles
+dropdown; rules in `recommendationSources.js`). Web: `mountRails.jsx` swaps the cards
+held in `_scrollable_row.html`'s inert `<template>`, lazy-loading the menu so other
+rows carry none of it; `menuPalette.web.js` and `relatedModeStorage.web.js` are shared
+with `DetailRelatedTheme.web.jsx`. Native and Expo Web: `DetailView.jsx`. The detail
+API keeps the two lists as separate sections. Both web and API rows proxy Trakt
+artwork through the shared image cache because Trakt prohibits hotlinking.
 Detail season card indicators are projected by the detail API using the Home card
 rules; the web season cards use the Home card surface. Detail recommendations use
 the Home card surface without the alternative-title control. The web rail owns
@@ -787,7 +796,10 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `expo/app/surfaces/detailIdentity.mjs`
 - `src/api/fork_views_detail.py`
 - `src/api/fork_urls.py`
-- `frontend/pages/DetailView.jsx`
+- `frontend/ui/menuPalette.web.js` (recommendation source picker)
+- `frontend/ui/recommendationSources.js` (recommendation source picker)
+- `frontend/ui/relatedModeStorage.web.js` (recommendation source picker)
+- `frontend/pages/DetailView.jsx` (shared detail composition and recommendation source picker)
 - `frontend/ui/DetailComposition.jsx`
 - `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 - 2026-12-15 (#2495): `frontend/ui/DetailPage.jsx` `EpisodeCard` collection control is `IconButton` (cube) instead of a text pill; consumed by `expo/app/surfaces/DetailFeatures.jsx`, which still supplies the `collection` action. No new owner or consumer.
