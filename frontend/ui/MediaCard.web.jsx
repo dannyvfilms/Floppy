@@ -320,9 +320,8 @@ function MediaRow({ model, slots, labels, actions, onAction, onOpen, readOnly })
           <Slot name="meta" node={slots?.meta} />
         </div>
         {shownActions ? <div className="relative flex items-center justify-center space-x-2.5">
-          {shownActions.items.map((action, index) => action.kind === 'link'
-            ? <a key={index} href={action.href} title={action.title} className={actionClass(action.tone)}><Icon spec={action.icon} className="w-4 h-4" /></a>
-            : <CardAction key={index} action={action} onPress={() => (onAction ? onAction(action) : openModal(action))} />)}
+          {shownActions.items.map((action, index) => <CardAction key={index} action={action}
+            onPress={action.kind === 'link' ? undefined : () => (onAction ? onAction(action) : openModal(action))} />)}
         </div> : <Slot name="actions" node={slots?.actions} />}
       </div>
     </div>
@@ -338,9 +337,13 @@ const tones = {
 const actionClass = (tone) => `${focusClass} inline-flex ${tones[tone]} text-white rounded-full hover:scale-110 transition-all duration-200 cursor-pointer`;
 const orderClass = `${focusClass} inline-flex min-w-9 h-9 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors cursor-pointer text-sm font-semibold`;
 
-function CardAction({ action, onPress, pressed }) {
+const newTab = { target: '_blank', rel: 'noopener noreferrer' };
+
+// A link action passes no `onPress`, so IconButton renders it as an anchor.
+function CardAction({ action, onPress, pressed, external }) {
   return <span title={action.title} className={actionClass(action.tone)}>
-    <IconButton label={action.title} toggled={pressed} size={36} palette={whiteControl} hitSlop={0} onPress={onPress}>
+    <IconButton label={action.title} toggled={pressed} size={36} palette={whiteControl} hitSlop={0} onPress={onPress}
+      linkProps={action.kind === 'link' ? { href: action.href, hrefAttrs: external ? newTab : undefined } : undefined}>
       <Icon spec={action.icon} className={`w-4 h-4${pressed ? ' fill-current' : ''}`} />
     </IconButton>
   </span>;
@@ -390,9 +393,9 @@ function CardOverlay({ actions, host, revealed, onAction }) {
 
   return <div className={`media-card-overlay media-card-react-overlay absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out${actions.clickable ? ' pointer-coarse:hidden' : ''}${revealed ? ' opacity-100 media-card-overlay-revealed' : ' opacity-0'}`}>
     {!editing && <div className="relative z-10 flex w-full max-w-full flex-wrap items-center justify-center gap-2.5 px-2">
-      {actions.items.map((action, index) => action.kind === 'pin' ? <PinButton key={index} action={action} /> : action.kind === 'link'
-        ? <a key={index} href={action.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} title={action.title} className={actionClass(action.tone)}><Icon spec={action.icon} className="w-4 h-4" /></a>
-        : <CardAction key={index} action={action} onPress={() => run(action)} />)}
+      {actions.items.map((action, index) => action.kind === 'pin' ? <PinButton key={index} action={action} />
+        : <CardAction key={index} action={action} external={actions.external}
+          onPress={action.kind === 'link' ? undefined : () => run(action)} />)}
     </div>}
     {editing && actions.ordering && <div className="relative z-10 flex flex-col items-center gap-2 w-full">
       <div className="flex flex-wrap items-center justify-center gap-2">

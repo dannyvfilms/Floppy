@@ -301,7 +301,16 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             card.locator(".media-card-art-link").tap()
             expect(page.get_by_role("button", name="Add to tracker")).to_be_visible()
             expect(page.get_by_role("button", name="Add to custom lists")).to_be_visible()
-            expect(page.get_by_role("link", name="View your activity history")).to_be_visible()
+            history = page.get_by_role("link", name="View your activity history")
+            expect(history).to_be_visible()
+            # The link keeps the same 36 px target as the button actions; a near
+            # miss around a smaller one would open the details instead.
+            for action in (history, page.get_by_role("button", name="Add to tracker")):
+                # offsetWidth ignores the hover scale.
+                self.assertEqual(
+                    action.evaluate("el => [el.offsetWidth, el.offsetHeight]"),
+                    [36, 36],
+                )
         finally:
             touch_context.close()
 

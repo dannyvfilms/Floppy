@@ -2247,3 +2247,5 @@ iOS and web use separate modal hosts and retain their existing ownership.
 ## Tracking sheet height
 
 `TrackPresentation` (Expo) reuses `AdaptivePresentationSheet` and owns the tracking sheet height rule (`trackSnapPoints`): full height on Android so the keyboard does not cover the score in the half-height sheet; iOS and web retain both detents. Consumers are the detail tracking editor (`TrackPresentation`), plus the media-card tracking editor (`MediaCardSlot`) and Music `TrackingModal`, which keep their own sheets and use the same rule. The library table's quick track dialog is a centred dialog and does not use it. The shared `TrackForm` remains React-owned. The platform carve-out can retire when the Android sheet reliably resizes its hosted form for the keyboard.
+
+2026-12-27: link actions on the browser `MediaCard` (grid overlay and list row, `MediaCard.web.jsx`) render through `IconButton` with `linkProps`: a real anchor with the same 36 px target and look as the other actions. The native card already draws links in the 36 pt `MediaCardActionButton`. Checked by `scripts/buttonSize.test.mjs`.
