@@ -569,7 +569,27 @@ def _year_sql(values: FilterValues, ctx: TypeContext):
     return None
 
 
+def _has_upcoming_date_q(ctx: TypeContext) -> Q:
+    """Match titles with a known date from now on; a show's dates sit on its seasons."""
+    from events.models import upcoming_events
+
+    if ctx.media_type != MediaTypes.TV.value:
+        return Q(Exists(upcoming_events().filter(item_id=OuterRef("pk"))))
+    return Q(
+        Exists(
+            upcoming_events().filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__season_number__gt=0,
+                item__media_id=OuterRef("media_id"),
+                item__source=OuterRef("source"),
+            ),
+        ),
+    )
+
+
 def _release_sql(values: FilterValues, ctx: TypeContext):
+    if values.release == "upcoming":
+        return _has_upcoming_date_q(ctx)
     released = Q(release_datetime__isnull=False, release_datetime__date__lte=ctx.today)
     if values.release == "released":
         return released
@@ -770,7 +790,7 @@ FILTERS: tuple[FilterDef, ...] = (
         sql=lambda v, ctx: _json_array_q("implied_genres", v.implied_genre),
     ),
     FilterDef("year", _text("year"), sql=_year_sql),
-    FilterDef("release", lambda v: v.release in ("released", "not_released"), sql=_release_sql),
+    FilterDef("release", lambda v: v.release in ("released", "not_released", "upcoming"), sql=_release_sql),
     FilterDef(
         "release_date",
         lambda v: bool(_date(v.release_date_from) or _date(v.release_date_to)),

@@ -1338,6 +1338,7 @@ Status: `Web Migrated`
 - Shared `DropdownMenu.jsx` (mapped under `FORM-CONTROLS`): optional `onRequestClose` so Escape can step up one menu level; other consumers unchanged.
 - Unified row filters (#2357): `HomeScreenEditor` draws one Filter chip per library row whose menu lists every `homeScreenModel.filterMenuFields` entry (Status included, server order) with its active value; `applyFilter` touches only the chosen field. Sort remains a separate chip. Same component on web (`mountHomeScreen`) and Expo (`HomeSettingsSlot`); no payload change.
 - Not Yet Rated preset (#2022): `HomeScreenEditor` Add Row menu (`not_yet_rated`, beside Last Watched) and `homeScreenModel.newRow` seed an ordinary `library_query` row (Movies/TV as enabled, Completed, Not Rated, Progress All, `end_date` desc, TV level Seasons, title from the server `notYetRated` label in `src/users/home_screen.py`). No new row type, setting or migration; existing rows untouched. Web menu verified in Chromium at desktop and phone widths, and the menu and added row verified in Expo Go on Android with a temporary fixture. iOS remains structurally verified.
+- Upcoming preset (#2471): `HomeScreenEditor` Add Row menu and `homeScreenModel.newRow` seed the row; `_has_upcoming_date_q` in `src/app/library_query/filters.py` limits it, `_annotate_upcoming` in `src/users/home_screen.py` dates shows, and `media_card_model._event_label` names the episode for `MediaCard`.
 - `src/templates/users/home_screen.html`: page shell, props and save form only.
 
 ## SET-PROVIDERS

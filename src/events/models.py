@@ -61,6 +61,8 @@ class ReleaseTypes(models.TextChoices):
 
 # Any release date before this year is a placeholder, not a real release.
 MIN_VALID_RELEASE_DATETIME = datetime(1900, 1, 1, tzinfo=UTC)
+# A release known to be coming, without a date, is stored in the year 9999.
+UNKNOWN_DATE_FROM = datetime(9999, 1, 1, tzinfo=UTC)
 
 
 class SentinelDatetime:
@@ -113,6 +115,17 @@ def released_q(field_name, now=None):
             _unknown_time_q(field_name)
             & Q(**{f"{field_name}__date__gte": timezone.localdate(now)})
         )
+    )
+
+
+def upcoming_events(now=None):
+    """Return events with a known date that has not passed yet."""
+    # Digital and physical dates are per region, so only the main release counts.
+    return Event.objects.filter(
+        ~released_q("datetime", now),
+        datetime__gte=MIN_VALID_RELEASE_DATETIME,
+        datetime__lt=UNKNOWN_DATE_FROM,
+        release_type="",
     )
 
 
