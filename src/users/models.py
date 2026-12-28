@@ -2086,6 +2086,17 @@ class User(AbstractUser):
 
         return enabled_types
 
+    def get_search_media_types(self):
+        """Return the enabled media types the search bar can search.
+
+        Seasons are found through their show, so either TV switch offers TV.
+        """
+        enabled_types = [
+            MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+            for media_type in self.get_enabled_media_types()
+        ]
+        return list(dict.fromkeys(enabled_types))
+
     def get_sidebar_media_types(self):
         """Return enabled media types in the user's preferred sidebar order."""
         enabled_types = [

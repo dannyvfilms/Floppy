@@ -71,6 +71,7 @@ from app.models import (
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from app.services.episode_scores import episode_scores_changed
+from integrations.import_scope import stamp_import_run
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
@@ -1766,6 +1767,13 @@ def keep_podcast_plays_in_step(sender, instance, created, **kwargs):
         return
     previous_end_date = None if created else instance.tracker.previous("end_date")
     podcast_plays.apply_tracker_edit(instance, previous_end_date)
+
+
+@receiver(pre_save)
+def record_import_run(sender, instance, raw, **kwargs):
+    """Tie every row an import creates to its run (see ``stamp_import_run``)."""
+    if not raw:
+        stamp_import_run([instance])
 
 
 @receiver(pre_save, sender=MoviePlay)
