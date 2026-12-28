@@ -167,6 +167,9 @@ can inform a focused completion pass.
 
 ### SHELL — Application and public shells
 
+- 2026-12-28 (#2426): Expo's `ShellSlot` gives the Android header the page's 16-point side margins, and the header search shows the Search page's query and is empty on every other page, as on web.
+- 2026-12-28 (#2426): `BarcodeScannerModal` (Expo only; the web picks a photo) now opens in `AdaptivePresentationSheet` instead of its own full-screen Modal, and the ISBN field and button stay above the keyboard. Run on iPhone 16 Pro and Android 15, including the live preview on Android.
+
 - Sidebar and ShellSlot use one Settings row for Account and its child pages. See SET-NAV for owner, rollout and verification.
 
 - Back inside a page: `PageBack` (`frontend/ui/PageBack.jsx`, universal, React-owned) is the Back owner for a step inside a page (L-NAV.2). Consumers: `RatingSession` and `MusicScreen` album and track steps. Music retains its hero links through the claim-only mode, and uses the standard button when no hero link exists. The Expo `Screen` header reads the same `ShellBackContext`. The native shell hands the next Back to the step (`claimBack` in `expo/app/surfaces/shellContext.js`), so the rail, edge swipe and Android Back end the step before the page. The iPhone Duo's rail shows Back and suppresses the page control and hero Back links. Browser: Chromium desktop and phone width for the rating session. iOS: Expo Go on the iPhone Duo simulator for the rating session. Music: shell claim order covered by the focused React test. The app checks the live claim even on Home before returning an unhandled gesture to Android.
@@ -1064,6 +1067,8 @@ pending. These checks do not establish complete page parity.
 - Validation targets: `src/app/tests/views/test_episode_history_poll.py`, `test_episode_score_invalidation.py`, `test_season_status_pill_sync.py`.
 
 ### TRACKING — Add/edit/repeat/bulk logging
+
+**Unsaved tracking edits (#2426).** `TrackDialog` compares the answers with those it opened with (`draftKey` in `trackWhen.js`) and asks "Discard changes?" before closing on Cancel, Close, Escape or the backdrop. A host with its own sheet passes `closeRef` and `onDirtyChange`: `MediaCardSlot` and `TrackPresentation` send their close button through the question and hold the swipe while there are edits. The music `TrackingModal` does the same around `TrackForm`. Untouched and saved forms close at once. On Android, Back asks too: `SheetHost.android.jsx` `askOnBack` lets the press through and brings the sheet back up, for every guarded sheet that is not saving. Web, iOS (iPhone 16 Pro) and Android 15 were run.
 
 **Pending tracking saves (#2425 D4).** React-owned `TrackDialog` routes request-close, backdrop and form Close through a pending guard. Expo's React-owned `MediaCardSlot` card action and `DetailFeatures` with `TrackPresentation` embed the same editor in `AdaptivePresentationSheet` and own its dismissal. The iOS tracking sheet keeps its dismissal modifier in place and changes its value with the pending state. All hosts allow idle dismissal. On Django web the `mountTrackForm` adapter owns the request and the React dialog handles dismissal while the server wrapper owns open state and fallback markup (`Partial / coexisting`). Retire that fallback after the server-hosted card, Detail and history callers migrate their open state and remaining tab content to React. The existing fields and registration cover both the standard editor and the episode/song variants that use this adapter.
 

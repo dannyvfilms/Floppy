@@ -34,6 +34,13 @@ export const WHEN_LABELS = {
   },
 };
 
+// Two drafts with the same key hold the same answers: a cleared field equals one never filled in.
+export function draftKey(values) {
+  return JSON.stringify(Object.keys(values || {}).sort()
+    .map(name => [name, Array.isArray(values[name]) ? values[name].map(entry => entry?.id ?? entry) : String(values[name] ?? '')])
+    .filter(([, value]) => value.length));
+}
+
 const field = (model, name) => (model?.fields || []).find(entry => entry.name === name);
 
 /** 'sitting', 'game' or 'long'; null when the form has no dates to set. */

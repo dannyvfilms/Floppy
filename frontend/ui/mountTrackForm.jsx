@@ -334,7 +334,12 @@ function Adapter({ host, props }) {
   }
 
   function requestClose() {
-    if (!pending.current) window.closeTrackModal?.(findPopup(host) || legacyForm() || host);
+    if (pending.current) return;
+    // The popup stays in the page, so a dropped draft must not be there when it opens again.
+    setValues(initialValues);
+    startCleared.current = false;
+    setServerError('');
+    window.closeTrackModal?.(findPopup(host) || legacyForm() || host);
   }
 
   function updateTagTab(nextTags) {
