@@ -128,7 +128,7 @@ flowchart TD
     R4 -->|yes| N4["Stale remote: we owe them a delivery"]
     R4 -->|no| R5{Local state unchanged since we last agreed?}
     R5 -->|yes| N5["Fast-forward: the remote change applies"]
-    R5 -->|no| N6["Diverged: a watch on either side wins, a remote unwatch opens a conflict"]
+    R5 -->|no| N6["Diverged: a watch on either side wins and a higher remote play count applies. Anything else, such as a remote unwatch, opens a conflict"]
 ```
 
 Divergence resolution is deliberately non-destructive:

@@ -46,6 +46,7 @@ flowchart TD
     B -->|compatible, nothing pending| S[Start services]
     B -->|migrations pending, no valid permit| C[Copy the database, verify the copy, write a permit]
     C --> M[Admit again, then migrate]
+    B -->|"migrations pending, no valid permit, FLOPPY_SQLITE_AUTO_SNAPSHOT=false"| P
     M --> S
     B -->|deadline passed| R[Retry admission once]
     R -->|passes| S

@@ -23,8 +23,7 @@ flowchart LR
         NG[nginx, also serves static files]
         GU[gunicorn running Django]
         CI[Celery worker, interactive queue]
-        CB[Celery worker, celery queue and beat]
-        CD[Celery worker, discover queue]
+        CB[Celery worker, celery and discover queues, and beat]
     end
     RD[(Redis: task broker and cache)]
     DB[(SQLite, or PostgreSQL when DB_HOST is set)]
@@ -39,13 +38,10 @@ flowchart LR
     GU -->|queue tasks, read cache| RD
     RD --> CI
     RD --> CB
-    RD --> CD
     CI --> DB
     CB --> DB
-    CD --> DB
     CI --> EXT
     CB --> EXT
-    CD --> EXT
 ```
 
 - The web process answers quickly and hands slow work to a worker. See
@@ -53,6 +49,8 @@ flowchart LR
 - The `interactive` queue is only for work a person is waiting on. Everything
   else goes on the `celery` queue. On the smallest hosts one worker reads every
   queue and task priority keeps the order.
+- The hosted MCP server is off by default. When it is switched on, it is one more
+  process in the container and nginx passes MCP requests to it, not to gunicorn.
 - The cache can be lost at any time. State that must survive is in the database
   ([statistics sync](statistics-sync.md), [watched-state sync](watched-state-sync.md)).
 
