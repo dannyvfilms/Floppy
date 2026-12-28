@@ -10,6 +10,15 @@ const round1 = value => Math.round((value + Number.EPSILON) * 10) / 10;
 export const toDisplay = (score, scale) => (score == null ? null : round1(score * (scale?.max || MAX) / MAX));
 export const fromDisplay = (value, scale) => (value == null ? null : round1(value * MAX / (scale?.max || MAX)));
 
+/** How much of star number `star` a value lights, from 0 to 1. */
+export const starFill = (star, value) => Math.min(1, Math.max(0, round1(value - star + 1)));
+
+/** The value a press picks `ratio` of the way across a star; off the star (a keyboard) is the whole star. */
+export function starPick(star, ratio, unit = 1) {
+  if (unit >= 1 || !(ratio >= 0 && ratio <= 1)) return star;
+  return round1(star - 1 + Math.max(1, Math.ceil(ratio / unit)) * unit);
+}
+
 /** A stored score as the viewer reads it; a custom scale's result always shows one decimal. */
 export function scoreLabel(score, scale) {
   if (score == null) return '';
@@ -101,7 +110,7 @@ export const toggleHalf = (criterion, current) => {
 // slip can be outvoted, and "about the same" says little until a better and a
 // worse title have been tried too.
 
-export const COMPARE_START = { answers: [], seen: [], asked: 0, middle: null, noAbove: false, noBelow: false };
+export const COMPARE_START = { answers: [], seen: [], asked: 0, middle: null, noAbove: false, noBelow: false, wide: 0 };
 
 const COMPARE_LIMIT = 10;
 const GRID = Array.from({ length: 41 }, (_, index) => index / 4);
@@ -118,6 +127,11 @@ const STEP = { more: 0.18, less: 0.18, same: 0.13 };
 const PROBE = 1;
 const PROBE_MIN = 0.4;
 const PROBE_MAX = 2;
+// After these many answers, ask about a title well away from the likely score,
+// so a few close questions cannot box the rating in.
+const WIDE_AT = [3, 6];
+const WIDE = 2.5;
+const WIDE_MIN = 1.5;
 
 const curve = value => 1 / (1 + Math.exp(-value));
 
@@ -145,7 +159,7 @@ export function compareAnswer(state, answer, anchor) {
   const next = { ...state, seen: [...state.seen, anchor.item_id] };
   if (answer === 'skip') return next;
   // The titles stay with their scores, so the result can show what it lies between.
-  return { ...next, asked: state.asked + 1, answers: [...state.answers, { value: answer, title: anchor }] };
+  return { ...next, asked: state.asked + 1, wide: state.wide + (state.probe === 'wide' ? 1 : 0), answers: [...state.answers, { value: answer, title: anchor }] };
 }
 
 /**
@@ -168,7 +182,20 @@ export function compareQuery(state) {
       return { probe: 'noBelow', score: Math.max(0, bottom - PROBE), high: round1(bottom - PROBE_MIN) };
     }
   }
-  return { score: round1(compareBelief(state).mean) };
+  const { mean } = compareBelief(state);
+  if (state.asked >= WIDE_AT[state.wide]) return wideQuery(state, mean);
+  return { score: round1(mean) };
+}
+
+/** A title well above or below the likely score, on the side tried less. */
+function wideQuery(state, mean) {
+  const above = state.answers.filter(({ title }) => title.score > mean).length;
+  let up = above <= state.answers.length - above;
+  if (mean + WIDE_MIN >= MAX) up = false;
+  else if (mean - WIDE_MIN <= 0) up = true;
+  return up
+    ? { probe: 'wide', score: round1(Math.min(MAX, mean + WIDE)), low: round1(mean + WIDE_MIN) }
+    : { probe: 'wide', score: round1(Math.max(0, mean - WIDE)), high: round1(mean - WIDE_MIN) };
 }
 
 /** How settled the rating is, from 0 to 1. Ties add less than clear answers, and no answer adds much. */
@@ -188,18 +215,27 @@ export function confidenceLabel(confidence) {
 /** Whether to stop asking. `exhausted` means there is no rated title left to compare with. */
 export function compareDone(state, exhausted = false) {
   if (!state.asked) return false;
-  return exhausted || state.asked >= COMPARE_LIMIT || compareConfidence(state) >= 0.995;
+  // Being sure only counts once a wider question has had the chance to upset it.
+  return exhausted || state.asked >= COMPARE_LIMIT
+    || ((state.wide > 0 || state.asked > WIDE_AT[0]) && compareConfidence(state) >= 0.995);
 }
 
-/** The score the answers point to, in half steps of the viewer's scale. */
+/**
+ * The score the answers point to, in the steps compare suggests: whole stars,
+ * tenths with decimals, and halves for the 0-10 result of a custom scale.
+ * Stars still take halves picked by hand; compare just never proposes one.
+ */
 export function compareSuggestion(state, scale) {
-  const step = MAX / (scale?.max || MAX) / 2;
+  const unit = scale?.custom ? 0.5 : scale?.decimals ? 0.1 : 1;
+  const step = MAX / (scale?.max || MAX) * unit;
   const scores = value => state.answers.filter(answer => answer.value === value).map(answer => answer.title.score);
   const low = Math.max(0, ...scores('more'));
   const high = Math.min(MAX, ...scores('less'));
   const nearest = Math.round(compareBelief(state).mean / step) * step;
-  // Rounding must not contradict answers that agree with each other.
-  return round1(low <= high ? Math.min(high, Math.max(low, nearest)) : Math.min(MAX, Math.max(0, nearest)));
+  // Rounding must not contradict answers that agree with each other, but stays on a step.
+  const first = Math.ceil(round1(low / step)) * step;
+  const last = Math.floor(round1(high / step)) * step;
+  return round1(first <= last ? Math.min(last, Math.max(first, nearest)) : Math.min(MAX, Math.max(0, nearest)));
 }
 
 /** The titles the rating sits beside: the best one it beat, one it matched, the least one that beat it. */
@@ -232,9 +268,9 @@ export function nextOffset(rows, saved, query) {
   }).length;
 }
 
-// The space between the two posters, and the column of other answers that fits there from BETWEEN up.
+// The space between the two posters, and the column (other answers, the rating, confidence) that fits there from BETWEEN up.
 export const COMPARE_GAP = 28;
-export const COMPARE_MIDDLE = 200;
+export const COMPARE_MIDDLE = 280;
 const BETWEEN = 640;
 
 /** How wide each poster can be so the whole question fits on screen, and the poster of the result. */
@@ -243,5 +279,5 @@ export function comparisonSize({ width, height }) {
   const across = wide ? (width - COMPARE_MIDDLE - COMPARE_GAP * 2) / 2 : (width - 12) / 2;
   // `used` is the height of everything else on the screen.
   const fit = (used, most) => Math.round(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
-  return { width, wide, poster: fit(wide ? 420 : 440, wide ? 340 : 260), result: fit(wide ? 480 : 410, wide ? 240 : 200) };
+  return { width, wide, poster: fit(wide ? 420 : 490, wide ? 340 : 260), result: fit(wide ? 480 : 460, wide ? 240 : 200) };
 }
