@@ -18,6 +18,8 @@ async function load() {
   const from = path => JSON.stringify(join(root, path));
   await writeFile(entry, `
     export { createElement } from 'react';
+    export { createRoot } from 'react-dom/client';
+    export { useRatingSession } from ${from('frontend/pages/useRatingSession.js')};
     export { renderToStaticMarkup } from 'react-dom/server';
     export { RatingSession } from ${from('frontend/ui/RatingSession.jsx')};
     export { ShellBackContext } from ${from('frontend/ui/PageBack.jsx')};
@@ -159,4 +161,28 @@ test('the shell Back leaves the step before the page', () => {
   release();
   assert.equal(ui.runClaimedBack(), false);
   assert.deepEqual(left, ['step']);
+});
+
+test('a rating picked while the next title loads is not overwritten by later answers', async () => {
+  const waiting = [];
+  const request = (path, options) => (options?.query?.compare
+    ? new Promise(resolve => waiting.push(resolve)) : Promise.resolve({ results: [] }));
+  const session = { scale: { max: 10, enabled: true }, query: {}, mode: 'compare', index: 0, total: 1, hasMore: false,
+    rows: [{ ...row, kind: 'movie', media_type: 'movie', item_id: 1 }] };
+  let state;
+  function Probe() { state = ui.useRatingSession({ request, session, onEnd: () => {} }); return null; }
+  const rootNode = ui.createRoot(document.createElement('div'));
+  // Not React's `act`: in a bundle it leaves message ports open, and the test never exits.
+  const step = async run => { run(); await new Promise(resolve => setTimeout(resolve, 50)); };
+  const offer = title => step(() => waiting.shift()({ results: [title], middle: 7 }));
+
+  await step(() => rootNode.render(ui.createElement(Probe)));
+  await offer(dune);
+  await step(() => state.answer('more'));
+  await step(() => state.change({ score: 9 }));
+  await offer(heat);
+  assert.equal(state.score, 9);
+  await step(() => state.answer('less'));
+  assert.equal(state.score, 9);
+  await step(() => rootNode.unmount());
 });
