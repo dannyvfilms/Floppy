@@ -73,6 +73,43 @@ class ExistingManualEntryTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(book.book_set.get().user, self.user1)
 
+    def state(self, media_type, media_id, headers=None):
+        return self.client.get(
+            reverse(
+                "api_media_state",
+                kwargs={
+                    "media_type": media_type,
+                    "source": "manual",
+                    "media_id": media_id,
+                },
+            ),
+            **(headers or self.auth_headers),
+        )
+
+    def test_a_collected_untracked_title_has_a_state_to_add_from(self):
+        book = Item.objects.create(
+            source="manual", media_id="book-1", media_type="book", title="Owned Book",
+        )
+        CollectionEntry.objects.create(user=self.user1, item=book)
+
+        response = self.state("book", "book-1")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(response.data["tracked"])
+        self.assertEqual(response.data["media"]["title"], "Owned Book")
+        self.assertEqual(response.data["consumptions"], [])
+        other = self.state("book", "book-1", self.auth_headers2)
+        unknown = self.state("book", "nope", self.auth_headers2)
+        self.assertEqual(other.status_code, 404)
+        self.assertEqual(other.data, unknown.data)
+
+    def test_collecting_another_users_title_does_not_reveal_its_state(self):
+        CollectionEntry.objects.create(user=self.user2, item=self.item)
+
+        response = self.state("movie", "mine-1", self.auth_headers2)
+
+        self.assertEqual(response.status_code, 404, response.data)
+
     def test_without_an_id_a_new_title_is_still_created(self):
         before = self.manual_items()
 
