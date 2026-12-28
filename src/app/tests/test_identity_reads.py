@@ -14,7 +14,12 @@ from app.history_cache_day_builder import build_history_day
 from app.history_cache_range_prefetch import HistoryRangePrefetch
 from app.history_cache_utils import history_day_key
 from app.models import TV, Episode, Item, Movie, Season
-from app.services.identity_watches import completed_addresses, episode_plays
+from app.services.floppy_identity import identity_for_item
+from app.services.identity_watches import (
+    completed_addresses,
+    episode_plays,
+    episode_watch_summary,
+)
 from app.statistics_aggregator import _group_catalog_statistics, _RangeAccumulators
 from app.statistics_day_builder import _movie_stat_rows
 from integrations.exports import generate_rows
@@ -97,6 +102,49 @@ class IdentityReadTests(TestCase):
             seen = episode_plays(address, self.viewer)
             self.assertEqual(set(seen.values_list("pk", flat=True)), individual)
             self.assertEqual(list(episode_plays(address, self.other)), [private])
+
+    def test_reading_one_episode_never_resolves_the_viewers_other_plays(self):
+        """The play rules cost seconds on a long history, so only candidates get them (#2649)."""
+        _, local = self.track("tmdb", self.viewer)
+        plays = {number: self.play("tmdb", number, local) for number in range(1, 9)}
+        addressed = identity_for_item(self.episodes["tmdb", 8])
+        reads = {
+            "episode page": (
+                lambda: list(episode_plays(addressed, self.viewer)), [plays[8]],
+            ),
+            "season rows": (
+                lambda: episode_watch_summary(self.viewer, [addressed.item_id]),
+                {addressed.item_id: (1, plays[8].end_date)},
+            ),
+        }
+        for name, (read, expected) in reads.items():
+            with self.subTest(name), CaptureQueriesContext(connection) as queries:
+                self.assertEqual(read(), expected)
+            resolving = [
+                query["sql"] for query in queries
+                if "CASE WHEN" in query["sql"] and 'FROM "app_episode"' in query["sql"]
+            ]
+            self.assertEqual(len(resolving), 1, name)
+            self.assertIn(f'"app_episode"."id" IN ({plays[8].pk})', resolving[0], name)
+
+    def test_watch_summary_reports_the_latest_dated_play(self):
+        _, local = self.track("tmdb", self.viewer)
+        older, latest, undated = (self.play("tmdb", 8, local) for _ in range(3))
+        Episode.objects.filter(pk=older.pk).update(
+            end_date=latest.end_date - timedelta(days=1), notes="older",
+        )
+        Episode.objects.filter(pk=undated.pk).update(end_date=None, notes="undated")
+        item_id = self.episodes["tmdb", 8].pk
+        self.assertEqual(
+            episode_watch_summary(self.viewer, [item_id], include_latest=True),
+            {item_id: {
+                "count": 3, "end_date": latest.end_date,
+                "start_date": latest.start_date, "notes": False,
+            }},
+        )
+        self.assertEqual(
+            episode_watch_summary(self.viewer, [item_id]), {item_id: (3, latest.end_date)},
+        )
 
     def test_progress_counts_episode_members_and_history_counts_plays(self):
         tv, local = self.track("tmdb", self.viewer)

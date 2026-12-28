@@ -62,6 +62,11 @@ urlpatterns = [
         views_list_actions.bulk_list_add,
         name="bulk_list_add",
     ),
+    path(
+        "list/bulk-remove",
+        views_list_actions.bulk_list_remove,
+        name="bulk_list_remove",
+    ),
     path("list/<slug:list_reference>", views.list_detail, name="list_detail"),
     path("list/<slug:list_reference>/rss", feeds.list_rss_feed, name="list_rss"),
     path("list/<slug:list_reference>/json", feeds.list_json, name="list_json"),
