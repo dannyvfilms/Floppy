@@ -183,6 +183,8 @@ def media_save(request):
                 request.user,
                 media_type,
                 instance_id,
+                source=source,
+                media_id=media_id,
             )
             if instance:
                 item = instance.item
@@ -277,6 +279,8 @@ def media_save(request):
             request.user,
             media_type,
             instance_id,
+            source=source,
+            media_id=media_id,
         )
     else:
         try:
@@ -747,6 +751,8 @@ def media_delete(request):
             request.user,
             media_type,
             instance_id,
+            source=request.POST.get("source"),
+            media_id=request.POST.get("media_id"),
         )
         if media_type == MediaTypes.EPISODE.value:
             episode_item = media.item

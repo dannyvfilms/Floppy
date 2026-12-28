@@ -603,28 +603,22 @@ class ConnectionCardPageTests(TestCase):
             {"tab": tab},
         )
         self.assertEqual(response.status_code, 200)
-        return response.content.decode()
+        return response.context["provider_detail"]
 
     def test_sync_tab_has_a_card_set_per_connection(self):
-        html = self._page("sync")
+        forms = self._page("sync")["forms"]
 
         for account in (self.first, self.second):
-            self.assertIn(f'id="form-jellyfin_sync_{account.id}"', html)
-            self.assertIn(f'id="form-jellyfin_push_{account.id}"', html)
-            self.assertIn(
-                f'<input type="hidden" name="account_id" value="{account.id}">',
-                html,
-            )
-        self.assertIn("Server 2", html)
-        self.assertNotIn("jellyfin-history-", html)
+            self.assertEqual(forms[f"jellyfin_sync_{account.id}"]["hidden"]["account_id"], account.id)
+            self.assertIn(f"jellyfin_push_{account.id}", forms)
+        self.assertIn("Server 2", forms[f"jellyfin_sync_{self.second.id}"]["title"])
 
     def test_import_tab_has_history_and_upload_cards_per_connection(self):
-        html = self._page("import")
+        uploads = self._page("import")["fileImports"]
 
-        for account in (self.first, self.second):
-            self.assertIn(f'id="import-preferences-jellyfin-pr-import-{account.id}"', html)
-            self.assertIn(f'id="file-import-jellyfin-pr-import-{account.id}"', html)
-        self.assertEqual(html.count('name="playback_reporting_file"'), 2)
+        self.assertEqual([upload["id"] for upload in uploads],
+                         [f"jellyfin-pr-import-{account.id}" for account in (self.first, self.second)])
+        self.assertTrue(all(upload["preferences"] for upload in uploads))
 
     def test_import_preferences_save_keeps_the_sync_toggles(self):
         """The shared preferences card posts the pull choice and carries the rest."""

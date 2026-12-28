@@ -79,7 +79,6 @@ from integrations import (
     pending_auth,
     plex,
     seerr_api,
-    stremio_catalog,
     tasks,
 )
 from integrations.imports import plex as plex_import
@@ -2143,40 +2142,6 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
-        "rating_scales": [
-            rating_scales.scale_payload(scale)
-            for scale in rating_scales.user_scales(request.user)
-        ],
-        "rating_scale_editor_props": {
-            "labels": {
-                "newTitle": gettext("Create Rating Scale"),
-                "editTitle": gettext("Edit Rating Scale"),
-                "subtitle": gettext(
-                    "Each criterion has its own range. Higher weights count more.",
-                ),
-                "name": gettext("Name"),
-                "namePlaceholder": gettext("Anime, Movies, Games"),
-                "criterionName": gettext("Criterion name"),
-                "range": gettext("Range"),
-                "to": gettext("to"),
-                "weight": gettext("Weight"),
-                "addCriterion": gettext("Add Criterion"),
-                "addTier": gettext("Add Weight Tier"),
-                "save": gettext("Save"),
-                "saving": gettext("Saving"),
-                "cancel": gettext("Cancel"),
-                "close": gettext("Close"),
-                "delete": gettext("Delete Rating Scale"),
-                "deleteHint": gettext(
-                    "Ratings already saved with this scale keep their scores.",
-                ),
-            },
-        },
-        "rating_scale_selected": (
-            f"custom:{request.user.custom_rating_scale_id}"
-            if request.user.custom_rating_scale_id
-            else request.user.rating_scale
-        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2236,16 +2201,6 @@ def repair_duplicate_anime_libraries(request):
         app_helpers.safe_return_url(
             request, request.POST.get("next"), reverse("metadata_settings")
         )
-    )
-
-
-@require_GET
-def integrations(request):
-    """Render the integrations settings page."""
-    return render(
-        request,
-        "users/integrations.html",
-        integrations_context(request, include_tokens=True),
     )
 
 
@@ -2402,39 +2357,6 @@ def integrations_context(
     return context
 
 
-STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
-
-
-@require_GET
-def stremio_catalog_status(request):
-    """Render the Stremio "Catalog Status" block for the integrations page.
-
-    Counting publishable titles reads every entry the catalogs cover, which
-    dominated the page's load time (about 5 s on a large library). The page
-    loads this block after first paint, and a short cache keeps a settings
-    visit from repeating the scan.
-    """
-    cache_key = f"stremio_catalog_status_{request.user.id}"
-    readiness = cache.get(cache_key)
-    if readiness is None:
-        readiness = stremio_catalog.catalog_readiness(request.user)
-        cache.set(cache_key, readiness, STREMIO_CATALOG_STATUS_CACHE_SECONDS)
-    return render(
-        request,
-        "users/components/stremio_catalog_status.html",
-        {
-            "stremio_catalog_readiness": [
-                {
-                    **catalog,
-                    "noun": gettext(catalog["noun"]),
-                    "list_name": gettext(catalog["list_name"]),
-                }
-                for catalog in readiness
-            ],
-        },
-    )
-
-
 def _decorate_plex_sections(sections, plex_account):
     """Annotate Plex sections with their audiobook hint and configured kind.
 
@@ -2479,6 +2401,7 @@ def import_data_context(request):
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
     bookorbit_account = getattr(user, "bookorbit_account", None)
+    vestigo_account = getattr(user, "vestigo_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2598,6 +2521,7 @@ def import_data_context(request):
         },
         "audiobookshelf_account": audiobookshelf_account,
         "bookorbit_account": bookorbit_account,
+        "vestigo_account": vestigo_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2770,47 +2694,39 @@ def import_data_activity(request):
     return response
 
 
-@require_GET
-def import_data_plex_status(request):
-    """Verify the stored Plex account without blocking the initial page render."""
-    plex_account = _get_stored_plex_account(request.user)
-    if not plex_account:
-        return JsonResponse(
-            {
-                "state": "disconnected",
-                "error": "",
-            },
-        )
-
+def plex_account_error(plex_account):
+    """Ask Plex whether the saved sign-in still works; return what to tell the person, or ""."""
     try:
         account_data = plex.fetch_account(plex_account.plex_token)
     except plex.PlexAuthError:
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Plex token expired or revoked. Please reconnect.",
-            },
-        )
+        return "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
         logger.warning("Plex account check failed: %s", exception_summary(exc))
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Could not verify the Plex account.",
-            },
-        )
+        return "Could not verify the Plex account."
 
     username = account_data.get("username")
     if username and username != plex_account.plex_username:
         plex_account.plex_username = username
         plex_account.save(update_fields=["plex_username"])
+    return ""
 
-    return JsonResponse(
-        {
-            "state": "connected",
-            "error": "",
-        },
-    )
+
+def check_plex_account(user):
+    """Verify the saved Plex sign-in and refresh stale libraries. Return None without an account."""
+    plex_account = _get_stored_plex_account(user)
+    if not plex_account:
+        return None
+    return plex_account_error(plex_account) or _refresh_cached_plex_sections(plex_account)[1] or ""
+
+
+@require_GET
+def import_data_plex_status(request):
+    """Verify the stored Plex account without blocking the initial page render."""
+    plex_account = _get_stored_plex_account(request.user)
+    if not plex_account:
+        return JsonResponse({"state": "disconnected", "error": ""})
+    error = plex_account_error(plex_account)
+    return JsonResponse({"state": "error" if error else "connected", "error": error})
 
 
 @require_GET
@@ -3111,12 +3027,6 @@ def mal_export_context(request, slug=None):
             }
         )
     return context
-
-
-@require_GET
-def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
-    return render(request, "users/mal_export.html", mal_export_context(request))
 
 
 def _managed_user_payload(member, current_user):
@@ -4758,7 +4668,7 @@ def update_jellyfin_webhook_events(request):
 @require_POST
 def update_group_scrobbled_anime(request):
     """Toggle converting flat MAL anime to per-episode tracking on scrobble."""
-    request.user.group_scrobbled_anime = request.POST.get("enabled") == "true"
+    request.user.group_scrobbled_anime = request.POST.get("enabled") in {"true", "on"}
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(

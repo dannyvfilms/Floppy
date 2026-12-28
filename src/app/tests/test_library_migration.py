@@ -265,8 +265,8 @@ class LibraryMigrationTests(TestCase):
         self.assertEqual(response.status_code, 204)
         for episode in (archived, rating):
             episode.refresh_from_db()
-            self.assertEqual(episode.item.library_media_type, MediaTypes.TV.value)
-            self.assertEqual(episode.related_season.item.library_media_type, MediaTypes.TV.value)
+            self.assertEqual(episode.item.library_media_type, MediaTypes.EPISODE.value)
+            self.assertEqual(episode.related_season.item.library_media_type, MediaTypes.SEASON.value)
         self.assertEqual(rating.score, 8)
 
     @patch("app.services.library_migration._episode_item")

@@ -17,8 +17,6 @@ const ALLOWED = {
   'frontend/ui/useDeferredYoutubeWatch.js': 'ends after 30 seconds',
   'src/static/js/date-range.js': 'ends with the Statistics refresh',
   'src/templates/app/components/_scrollable_row_js.html': 'progress bar on screen, no request',
-  'src/templates/users/components/provider_import.html': 'Storyteller sign-in on the pre-React page',
-  'src/templates/users/providers/mal_sync.html': 'ends with the MyAnimeList sync',
 };
 const LOOPS = [
   /\bsetInterval\(/,

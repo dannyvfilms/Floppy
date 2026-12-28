@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   comparisonSize, COMPARE_START, compareAnswer, compareConfidence, compareDone, compareNeighbours, compareQuery, compareSuggestion,
   confidenceLabel, draftBody, draftFor, draftScore, fromDisplay, mergeRows, nextOffset, previousBody, sameRating, scoreLabel, setCriterion, setOverall, toDisplay,
-  toggleHalf, typeDigit,
+  starFill, starPick, toggleHalf, typeDigit,
 } from '../frontend/ui/ratingSessionModel.js';
 
 const ten = { max: 10, custom: null };
@@ -82,11 +82,11 @@ function session(truth, scores = Array.from({ length: 160 }, (_, index) => 2 + (
       .sort((a, b) => Math.abs(a.score - query.score) - Math.abs(b.score - query.score));
     if (!anchor) {
       if (!query.probe) break;
-      state = { ...state, [query.probe]: true };
+      state = query.probe === 'wide' ? { ...state, wide: state.wide + 1 } : { ...state, [query.probe]: true };
       continue;
     }
     const gap = truth - anchor.score;
-    state = compareAnswer(state, gap > 0.5 ? 'more' : gap < -0.5 ? 'less' : 'same', anchor);
+    state = compareAnswer({ ...state, probe: query.probe }, gap > 0.5 ? 'more' : gap < -0.5 ? 'less' : 'same', anchor);
     confidence.push(compareConfidence(state));
   }
   return { state, confidence };
@@ -107,7 +107,8 @@ test('"about the same" on the first question is weak evidence, tested against so
   assert.equal(compareDone(state), false);
   assert.deepEqual(compareQuery(state), { probe: 'noBelow', score: 6, high: 6.6 });
   state = compareAnswer(state, 'more', titled(6));
-  assert.equal(compareQuery(state).probe, undefined);
+  // With the tie settled and three answers in, the next question reaches farther out.
+  assert.equal(compareQuery(state).probe, 'wide');
   assert.equal(compareSuggestion(state, ten), 7);
 });
 
@@ -121,7 +122,8 @@ test('a tie that does not hold up moves the rating instead of locking it', () =>
 test('ties in a row keep testing upwards and settle between them', () => {
   const state = after(['same', 7], ['same', 8]);
   assert.equal(compareQuery(state).score, 9);
-  assert.equal(compareSuggestion(state, ten), 7.5);
+  assert.ok([7, 8].includes(compareSuggestion(state, ten)));
+  assert.equal(compareSuggestion(state, { ...ten, decimals: true }), 7.5);
   assert.equal(compareDone(state), false);
 });
 
@@ -145,6 +147,16 @@ test('confidence fills in steps, never in a leap, and the rating ends close to t
   }
 });
 
+test('a few answers in, it asks about a title well above or below, then carries on', () => {
+  const state = after(['more', 6], ['less', 8], ['less', 7.5]);
+  const query = compareQuery(state);
+  assert.equal(query.probe, 'wide');
+  assert.ok(query.low >= compareSuggestion(state, ten) + 1 || query.high <= compareSuggestion(state, ten) - 1, JSON.stringify(query));
+  const answered = compareAnswer({ ...state, probe: 'wide' }, 'less', titled(query.score, 9));
+  assert.equal(answered.wide, 1);
+  assert.equal(compareQuery(answered).probe, undefined);
+});
+
 test('running out of titles ends it honestly, with low confidence', () => {
   const { state, confidence } = session(7, [7]);
   assert.equal(confidence.length, 1);
@@ -160,8 +172,15 @@ test('one answer that contradicts the rest does not break the rating', () => {
 
 test('the rating agrees with consistent answers and uses the viewer\'s steps', () => {
   const state = after(['more', 6], ['less', 8], ['less', 7]);
-  assert.equal(compareSuggestion(state, ten), 6.5);
-  assert.equal(compareSuggestion(state, five) % 1, 0);
+  // Whole stars by default, tenths with decimals, halves for a custom scale's result.
+  assert.equal(compareSuggestion(state, ten), 6);
+  assert.equal(compareSuggestion(state, five) % 2, 0);
+  // An answer about a title rated 7.5 never pulls a whole-star suggestion onto a half.
+  assert.equal(compareSuggestion(after(['more', 7.5]), ten) % 1, 0);
+  assert.equal(compareSuggestion(after(['less', 6.5]), ten) % 1, 0);
+  const tenth = compareSuggestion(state, { ...ten, decimals: true });
+  assert.ok(tenth > 6 && tenth < 7 && Math.round(tenth * 10) === tenth * 10, `${tenth}`);
+  assert.equal(compareSuggestion(state, custom), 6.5);
   const { below, match, above } = compareNeighbours(state, 6.5);
   assert.deepEqual([below.score, match, above.score], [6, null, 7]);
 });
@@ -183,7 +202,19 @@ test('the next page starts after the titles the server still lists', () => {
 
 test('a comparison fits a small phone screen without scrolling', () => {
   const duo = comparisonSize({ width: 363, height: 685 });
-  assert.ok(duo.poster >= 160 && duo.poster * 1.5 + 430 <= 685);
+  // The rating sits under the pair, so the closed Duo takes the smallest posters.
+  assert.ok(duo.poster >= 130 && duo.poster * 1.5 + 480 <= 685);
   assert.ok(duo.poster * 2 + 12 <= 363);
   assert.equal(comparisonSize({ width: 1300, height: 900 }).wide, true);
+});
+
+test('a star picks whole, or part of it with decimals, and fills to match', () => {
+  assert.equal(starPick(8, 0.1), 8);
+  assert.equal(starPick(8, 0.3, 0.1), 7.3);
+  assert.equal(starPick(8, 0, 0.1), 7.1);
+  assert.equal(starPick(8, 0.2, 0.5), 7.5);
+  // A keyboard press has no position on the star.
+  assert.equal(starPick(8, -20, 0.1), 8);
+  assert.equal(starPick(8, NaN, 0.1), 8);
+  assert.deepEqual([7, 8, 9].map(star => starFill(star, 7.3)), [1, 0.3, 0]);
 });
