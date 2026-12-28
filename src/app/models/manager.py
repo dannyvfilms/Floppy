@@ -35,7 +35,7 @@ import events
 import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
-from app.models.item import Item
+from app.models.item import Item, stored_bucket
 from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
@@ -3287,19 +3287,40 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         user,
         media_type,
         instance_id,
+        source=None,
+        media_id=None,
     ):
-        """Get user media object given the media type and item."""
+        """Get user media object given the media type and item.
+
+        An anime id can name a flat Anime row or a grouped TV row, and the two
+        tables share ids. Pass ``source`` and ``media_id`` when the request
+        names the title, so the row for that title wins.
+        """
         if media_type == MediaTypes.ANIME.value:
             Anime = apps.get_model("app", "Anime")
             TV = apps.get_model("app", "TV")
-            try:
-                return Anime.objects.get(id=instance_id, user=user)
-            except Anime.DoesNotExist:
-                return TV.objects.get(
-                    id=instance_id,
-                    user=user,
-                    item__library_media_type=MediaTypes.ANIME.value,
-                )
+            flat = (
+                Anime.objects.filter(id=instance_id, user=user)
+                .select_related("item")
+                .first()
+            )
+            grouped = TV.objects.filter(
+                id=instance_id,
+                user=user,
+                item__library_media_type=MediaTypes.ANIME.value,
+            )
+            if flat is None:
+                return grouped.get()
+            if (
+                not source
+                or not media_id
+                or (flat.item.source, flat.item.media_id) == (source, str(media_id))
+            ):
+                return flat
+            return (
+                grouped.filter(item__source=source, item__media_id=media_id).first()
+                or flat
+            )
 
         model = apps.get_model(app_label="app", model_name=media_type)
         params = self._get_media_params(
@@ -3419,7 +3440,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             if media_type != MediaTypes.ANIME.value:
                 if library_media_type:
                     item_queryset = item_queryset.filter(
-                        library_media_type=library_media_type,
+                        library_media_type=stored_bucket(media_type, library_media_type),
                     )
                 else:
                     item_queryset = item_queryset.exclude(
@@ -3459,7 +3480,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         ):
             if library_media_type:
                 queryset = queryset.filter(
-                    item__library_media_type=library_media_type,
+                    item__library_media_type=stored_bucket(media_type, library_media_type),
                 )
             else:
                 queryset = queryset.exclude(

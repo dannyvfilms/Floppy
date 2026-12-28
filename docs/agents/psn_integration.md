@@ -53,11 +53,11 @@ update sooner. Titles PSN leaves uncategorised need a store lookup to tell games
 
 ## The card
 
-The PlayStation card builds its fields from `users/components/game_sync_fields.html`: a
+The PlayStation card builds its fields from the `psn` form in `users/provider_forms.py`: a
 "Syncs automatically every N hours" line, the playtime choice above, and a read-only "Game Logging"
 line that shows the user's Repeats or Sessions style (`User.game_logging_style`). Each has its own
-short tooltip (`users/components/info_tip.html`). Xbox and Steam should include the same
-component when they move onto `PlaytimeSnapshot`, so every game source reads the same way.
+short tooltip. Xbox and Steam should use the same
+form when they move onto `PlaytimeSnapshot`, so every game source reads the same way.
 
 ## The result message
 

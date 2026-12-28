@@ -2,16 +2,10 @@
 // tests. All server access stays in detailTransport.js.
 import { METADATA_PROVIDER_ALIASES } from '../../../frontend/ui/floppyIdentity.js';
 import { formatUserDate, formatUserDateTime } from './userDate.js';
+import { resolveServerUrl } from '../../../frontend/ui/serverUrl.js';
 
-export function resolveServerUrl(path, serverUrl) {
-  if (!path || typeof path !== 'string') return path;
-  if (/^(?:https?:|data:|\/\/)/i.test(path) || !serverUrl) return path;
-  try {
-    return new URL(path.startsWith('/') ? path : `/${path}`, serverUrl).href;
-  } catch {
-    return `${String(serverUrl).replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`;
-  }
-}
+export { resolveServerUrl };
+
 
 export function normalizeApiIdentity(raw, extras = {}) {
   if (!raw) return null;
