@@ -486,7 +486,7 @@ class StillSharedTests(TwoPeopleTestCase):
             with self.subTest(visibility=visibility):
                 shared = self._list(visibility=visibility)
                 self.assertOpens()
-                page = self.client.get(reverse("list_detail", args=[shared.pk]))
+                page = self.client.get(shared.get_absolute_url())
                 self.assertContains(page, self.items["book"].title)
                 shared.delete()
 
