@@ -1415,16 +1415,14 @@ def get_search_media_types(user):
             if mt not in (MediaTypes.EPISODE.value, MediaTypes.SEASON.value)
         ]
     else:
-        enabled_types = user.get_enabled_media_types()
+        enabled_types = user.get_search_media_types()
 
-    # Filter and format the types for search
     search_types = [
         {
             "display": media_type_readable_plural(media_type),
             "value": media_type,
         }
         for media_type in enabled_types
-        if media_type != MediaTypes.SEASON.value
     ]
     if user and user.is_authenticated:
         # Library-wide search across every enabled type (#1160).
