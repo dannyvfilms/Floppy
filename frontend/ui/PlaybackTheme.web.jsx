@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { CheckInState, PlaybackCard } from './PlaybackCard';
+import { registerPlaybackCard } from './playbackRefresh.web.mjs';
 import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
@@ -67,6 +68,8 @@ function usePalette() {
 function Adapter({ props }) {
   const palette = usePalette();
   const [busy, setBusy] = useState(null);
+  // A server answer settles whichever button was waiting for it.
+  useEffect(() => setBusy(null), [props]);
 
   function post(control, key) {
     if (!control?.url || !window.htmx) return;
@@ -94,8 +97,11 @@ function Adapter({ props }) {
     busyAction={busy} />;
 }
 
-export function PlaybackCardTheme({ props }) {
-  return <Adapter props={props} />;
+export function PlaybackCardTheme({ host, props: initial }) {
+  const [props, setProps] = useState(initial);
+  useLayoutEffect(() => registerPlaybackCard(host, setProps), [host]);
+  // Another title is another card, so nothing carries over from the last one.
+  return <Adapter key={`${props.model?.href}|${props.model?.title}`} props={props} />;
 }
 
 function CheckInAdapter({ host, props }) {
