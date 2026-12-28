@@ -19,8 +19,8 @@ export function SheetContainer({ modifiers = [], dismissGuarded = false, prevent
   // toggling sheet modifiers mid-presentation rebuilds the host view and
   // breaks touch handling in the body under @expo/ui.
   // Tracking needs idle swipes. Keep the modifier in the same position when its value changes.
-  const guard = stableDismissGuard ? [interactiveDismissDisabled({ disabled: dismissGuarded || preventInteractiveDismiss })]
-    : dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled({ disabled: true })] : [];
+  const guard = stableDismissGuard ? [interactiveDismissDisabled(dismissGuarded || preventInteractiveDismiss)]
+    : dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled(true)] : [];
   return <BottomSheet {...props} modifiers={[horizontal, ...guard, ...modifiers]} />;
 }
 // A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.

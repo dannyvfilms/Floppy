@@ -99,3 +99,35 @@ test('media card and music tracking sheets follow the same height rule', async t
     assert.deepEqual(globalThis.trackSheet.snapPoints, tracking, `${platform} music`);
   }
 });
+
+// iOS ignores the whole modifier when it is given an object, so a swipe closed sheets mid-save.
+test('the iOS sheet turns off swipe to close with a plain boolean', async () => {
+  const root = resolve(import.meta.dirname, '..');
+  const names = ['Button', 'Host', 'NavigationStack', 'RNHostView', 'ScrollView', 'Toggle', 'Toolbar', 'ToolbarItem'];
+  const stubs = {
+    'react-native': `export const View = 'div';`,
+    '@expo/ui': `export const BottomSheet = ({ modifiers }) => JSON.stringify(modifiers.filter(item => 'guard' in item));`,
+    '@expo/ui/swift-ui': names.map(name => `export const ${name} = 'div';`).join(''),
+    '@expo/ui/swift-ui/modifiers': `export const interactiveDismissDisabled = guard => ({ guard });
+      export const ignoreSafeArea = () => ({}), disabled = ignoreSafeArea, toggleStyle = ignoreSafeArea;`,
+    'expo-status-bar': `export const useVerticalBarEdgeIOS = () => null;`,
+    '../data/useDevicePose': `export const useDevicePose = () => ({});`,
+    '../../../frontend/ui/SheetCard': `export const NavigableSheetScrollView = 'div';`,
+  };
+  const result = await build({
+    stdin: { contents: `export { SheetContainer } from './expo/app/components/SheetHost.ios.jsx';`, resolveDir: root, loader: 'jsx' },
+    bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic',
+    external: ['react', 'react/jsx-runtime'],
+    plugins: [{ name: 'ios-host', setup(build) {
+      build.onResolve({ filter: /.*/ }, args => (stubs[args.path] ? { path: args.path, namespace: 'ios-host' } : undefined));
+      build.onLoad({ filter: /.*/, namespace: 'ios-host' }, args => ({ loader: 'js', contents: stubs[args.path] }));
+    } }],
+  });
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
+  const guard = props => renderToStaticMarkup(React.createElement(module.exports.SheetContainer, props)).replaceAll('&quot;', '"');
+  assert.equal(guard({ stableDismissGuard: true, dismissGuarded: true }), '[{"guard":true}]');
+  assert.equal(guard({ stableDismissGuard: true, dismissGuarded: false }), '[{"guard":false}]');
+  assert.equal(guard({ dismissGuarded: true }), '[{"guard":true}]');
+  assert.equal(guard({}), '[]');
+});
