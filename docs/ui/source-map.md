@@ -2196,4 +2196,6 @@ uses the same drawer through `Modal.web.jsx`, which has no Android window flags.
 `ShellSlot.jsx` uses `NativeShell.ios.jsx` for its navigation rail and drawer.
 The shared drawer remains React-owned with the existing web fallback.
 
+- Tracking sheet height: `expo/app/surfaces/TrackPresentation.jsx` supplies the detents to `AdaptivePresentationSheet` for `DetailFeatures` and `MediaCardSlot`. Android uses the full detent because the Compose sheet does not resize the hosted form for the keyboard. iOS and web retain both detents. Android emulator runtime verified score entry and save. Web and iOS routing checked structurally; their runtime behavior was not recaptured. Retire the carve-out when Android reliably resizes for the keyboard.
+
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.

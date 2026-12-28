@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { trackTabItems } from '../../../frontend/ui/TrackFormTabs';
 
@@ -29,6 +29,8 @@ export function TrackPresentation({ open, busy, onClose, title, tabs, activeTab,
   containerColor, children }) {
   const railItems = useMemo(() => trackRailItems(tabs), [tabs]);
   return <AdaptivePresentationSheet isPresented={open} onDismiss={onClose} onClose={onClose} title={title}
+    // Android's separate sheet window can leave the keyboard covering a half-height editor.
+    snapPoints={Platform.OS === 'android' ? ['full'] : ['half', 'full']}
     titleColor={titleColor} containerColor={containerColor}
     dismissGuarded={busy}
     // iOS keeps the modifier in place while allowing idle dismissal.
