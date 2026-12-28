@@ -815,6 +815,43 @@ class AllTypeSearchTests(TestCase):
         self.assertEqual(search_types[0], {"display": "All", "value": "all"})
         self.assertIn(MediaTypes.MOVIE.value, [t["value"] for t in search_types])
 
+    def test_either_tv_switch_offers_tv_shows_once(self):
+        """Seasons are searched through their show (#2674)."""
+        for tv, season in ((False, True), (True, True), (True, False)):
+            with self.subTest(tv=tv, season=season):
+                self.user.tv_enabled = tv
+                self.user.season_enabled = season
+                values = [t["value"] for t in get_search_media_types(self.user)]
+
+                self.assertEqual(values.count(MediaTypes.TV.value), 1)
+                self.assertNotIn(MediaTypes.SEASON.value, values)
+
+        self.user.tv_enabled = self.user.season_enabled = False
+        values = [t["value"] for t in get_search_media_types(self.user)]
+        self.assertNotIn(MediaTypes.TV.value, values)
+
+    def test_all_type_finds_shows_when_only_seasons_are_enabled(self):
+        item = Item.objects.create(
+            media_id="90228",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Dune: Prophecy",
+            image="http://example.com/image.jpg",
+        )
+        TV.objects.bulk_create(
+            [TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)],
+        )
+        self.user.tv_enabled = False
+        self.user.season_enabled = True
+        self.user.save()
+
+        response = self.client.get(reverse("search") + "?media_type=all&q=dune")
+
+        self.assertIn(
+            MediaTypes.TV.value,
+            [g["media_type"] for g in response.context["local_groups"]],
+        )
+
     def test_suggestions_span_types_and_label_each_with_its_type(self):
         self._library()
 

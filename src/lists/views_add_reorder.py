@@ -72,7 +72,7 @@ def add_list_item_page(request, list_id):
         )
         return redirect("list_detail", custom_list.public_reference)
 
-    enabled_media_types = request.user.get_enabled_media_types()
+    enabled_media_types = request.user.get_search_media_types()
 
     initial_query = request.GET.get("q", "").strip()
     initial_media_type = request.GET.get("media_type") or enabled_media_types[0]

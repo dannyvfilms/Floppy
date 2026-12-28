@@ -1170,7 +1170,12 @@ class Movie(Media):
 
         if not self.plays.exists() and self.end_date:
             # lazily preserve the pre-existing watch so it isn't lost once plays start
-            MoviePlay.objects.create(movie=self, end_date=self.end_date)
+            preserved = MoviePlay(
+                movie=self, end_date=self.end_date, import_run_id=self.import_run_id,
+            )
+            # This watch was there before any running import: undo must keep it.
+            preserved.predates_import = True
+            preserved.save(force_insert=True)
 
         play = MoviePlay.objects.create(
             movie=self,
@@ -1247,6 +1252,14 @@ class MoviePlay(models.Model):
     end_date = models.DateTimeField(null=True, blank=True)
     external_id = models.CharField(max_length=255, null=True, blank=True)
     entry_source = models.CharField(max_length=50, blank=True, default="")
+    import_run = models.ForeignKey(
+        "integrations.ImportRun",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     objects = ImportScopedManager()
 
     class Meta:
