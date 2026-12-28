@@ -2192,4 +2192,4 @@ right column, as the server-rendered headings did.
 
 ## Tracking sheet height
 
-`TrackPresentation` (Expo) reuses `AdaptivePresentationSheet` and opens at full height on Android so the keyboard does not cover the score in the half-height sheet. iOS and web retain both detents. Consumers are the detail and media-card tracking editors. The shared `TrackForm` remains React-owned. The platform carve-out can retire when the Android sheet reliably resizes its hosted form for the keyboard.
+`TrackPresentation` (Expo) reuses `AdaptivePresentationSheet` and owns the tracking sheet height rule (`trackSnapPoints`): full height on Android so the keyboard does not cover the score in the half-height sheet; iOS and web retain both detents. Consumers are the detail tracking editor (`TrackPresentation`), plus the media-card tracking editor (`MediaCardSlot`) and Music `TrackingModal`, which keep their own sheets and use the same rule. The library table's quick track dialog is a centred dialog and does not use it. The shared `TrackForm` remains React-owned. The platform carve-out can retire when the Android sheet reliably resizes its hosted form for the keyboard.
