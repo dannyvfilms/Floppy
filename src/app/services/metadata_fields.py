@@ -172,7 +172,7 @@ def write_metadata_override(identity, viewer, field, value):
     elif (
         value
         and field in ARTWORK_FIELDS
-        and not (value == identity.item.image and local_covers.is_local(value))
+        and not local_covers.is_local(value)
     ):
         URLValidator(schemes=("https", "http"))(value)
         parsed = urlsplit(value)

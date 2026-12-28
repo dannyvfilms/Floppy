@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,7 +15,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from app import helpers
 from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes, Sources
-from app.services.manual_access import openable_podcast_show_or_404
+from app.services.manual_access import (
+    may_change_original_show,
+    openable_podcast_show_or_404,
+)
 from app.templatetags import app_tags
 from app.track_modal_views import (
     _DummyPodcastWrapper,
@@ -473,38 +476,38 @@ def podcast_episode_row(
 
 
 def manual_show_for_user_or_404(request, show_id):
-    """Return a manual podcast show the viewer tracks, or 404.
+    """Return a manual podcast show the viewer added, or 404.
 
-    Provider-backed shows keep their feed-owned catalog, and a manual show is
-    only manageable by someone who has it in their library.
+    Provider-backed shows keep their feed-owned catalog, and a manual show's
+    episodes are managed by the person who added it.
     """
     from app.models import PodcastShow
 
-    return get_object_or_404(
-        PodcastShow,
-        id=show_id,
-        source=Sources.MANUAL.value,
-        trackers__user=request.user,
-    )
+    show = get_object_or_404(PodcastShow, id=show_id, source=Sources.MANUAL.value)
+    if not may_change_original_show(request.user, show):
+        msg = "No PodcastShow matches the given query."
+        raise Http404(msg)
+    return show
 
 
 def manual_episode_for_user_or_404(request, episode_id):
-    """Return a manual episode on a show the viewer tracks, or 404."""
+    """Return a manual episode on a show the viewer added, or 404."""
     from app.models import PodcastEpisode
 
-    return get_object_or_404(
+    episode = get_object_or_404(
         PodcastEpisode.objects.select_related("show"),
         id=episode_id,
         show__source=Sources.MANUAL.value,
-        show__trackers__user=request.user,
     )
+    if not may_change_original_show(request.user, episode.show):
+        msg = "No PodcastEpisode matches the given query."
+        raise Http404(msg)
+    return episode
 
 
 def episode_manager_props(request, show):
     """Return the manual episode manager model for a show, when it applies."""
-    if show.source != Sources.MANUAL.value:
-        return None
-    if not show.trackers.filter(user=request.user).exists():
+    if not may_change_original_show(request.user, show):
         return None
 
     from django.urls import reverse

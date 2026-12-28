@@ -8,6 +8,7 @@ from datetime import date, datetime
 
 from django import forms
 from django.conf import settings
+from django.utils.translation import gettext
 
 from app import helpers, local_covers
 from app.models import MediaTypes
@@ -699,14 +700,17 @@ def field_specs_for_item(item) -> list[CustomMetadataFieldSpec]:
     return [spec for spec in specs if spec.name not in MUSIC_RELATION_FIELDS]
 
 
-def _music_relation_values(item) -> dict:
-    """Return the editor values of a Custom music entry's catalog links."""
+def _music_relation_values(item, viewer=None) -> dict:
+    """Return the editor values of a Custom music entry's catalog links.
+
+    The links belong to one person's entry; ``viewer`` picks theirs.
+    """
     from app.models import Music, Sources
 
     if item.media_type != MediaTypes.MUSIC.value or item.source != Sources.MANUAL.value:
         return {}
     music = (
-        Music.objects.filter(item=item)
+        Music.objects.filter(item=item, **({"user": viewer} if viewer else {}))
         .select_related("artist", "album", "track")
         .first()
     )
@@ -1051,6 +1055,69 @@ def private_field_names(item) -> dict[str, str]:
     }
 
 
+def edits_are_personal(item, viewer) -> bool:
+    """Return whether this viewer edits their own view of someone else's title."""
+    from app.services.manual_access import may_change_original
+
+    return not may_change_original(viewer, item)
+
+
+def personal_field_names(item) -> set[str]:
+    """Return the editor fields a person can change for themselves alone.
+
+    Videos keep private display values under their permanent address. A music
+    entry's artist, album and track position are already that person's own.
+    """
+    from app.services.floppy_identity import identity_for_item
+
+    names = {spec.name for spec in field_specs_for_item(item)}
+    if item.media_type == MediaTypes.MUSIC.value:
+        return names & MUSIC_RELATION_FIELDS
+    return names & private_field_names(item).keys() if identity_for_item(item) else set()
+
+
+def may_set_image(item, viewer) -> bool:
+    """Return whether this viewer can change the cover, for everyone or themselves."""
+    return not edits_are_personal(item, viewer) or IMAGE_FIELD_NAME in personal_field_names(item)
+
+
+def creator_only_message() -> str:
+    """Say why a change to someone else's title was refused."""
+    return gettext("Only the person who added this title can change that.")
+
+
+def personal_image(item, viewer):
+    """Return the viewer's own cover for someone else's title, or None."""
+    if not edits_are_personal(item, viewer):
+        return None
+    return _private_overrides(item, viewer).get(IMAGE_FIELD_NAME)
+
+
+def save_personal_image(item, viewer, value) -> bool:
+    """Store a cover for this viewer alone when the title is someone else's.
+
+    Returns False when the viewer may change the title itself, so the caller
+    saves it there. Raises ``ValidationError`` when neither is possible.
+    """
+    from django.core.exceptions import ValidationError
+
+    from app import local_covers
+    from app.services.floppy_identity import identity_for_item
+    from app.services.metadata_fields import write_metadata_override
+
+    if not edits_are_personal(item, viewer):
+        return False
+    if not may_set_image(item, viewer):
+        raise ValidationError(creator_only_message())
+    previous = personal_image(item, viewer)
+    if (previous or item.image) != value:
+        write_metadata_override(
+            identity_for_item(item), viewer, private_field_names(item)[IMAGE_FIELD_NAME], value,
+        )
+        local_covers.discard_if_unused(previous)
+    return True
+
+
 def _private_overrides(item, viewer) -> dict:
     """Return this viewer's private values, keyed by editor field name."""
     from app.models import MetadataFieldOverride
@@ -1091,6 +1158,12 @@ def editor_state(item, viewer) -> dict:
         spec.name: initial_value_for_field(item, spec.name)
         for spec in field_specs_for_item(item)
     }
+    if edits_are_personal(item, viewer):
+        # Someone else's title: only this viewer's own values are theirs to lock.
+        values.update(_music_relation_values(item, viewer))
+        private = _private_overrides(item, viewer)
+        lockable = item.media_type != MediaTypes.MUSIC.value
+        return {"values": values | private, "lockable": lockable, "locked": set(private)}
     values.update(_music_relation_values(item))
     lockable = not uses_custom_display(item, viewer)
     locked = set()
@@ -1179,8 +1252,11 @@ def is_list_field(name) -> bool:
 def editor_payload(item, viewer) -> dict:
     """Return the editable field specs and current values for API clients."""
     state = editor_state(item, viewer)
+    personal = personal_field_names(item) if edits_are_personal(item, viewer) else None
     fields = []
     for spec in field_specs_for_item(item):
+        if personal is not None and spec.name not in personal:
+            continue
         value = state["values"][spec.name]
         fields.append(
             {
@@ -1413,6 +1489,9 @@ class ManualMetadataForm(forms.Form):
         self.initial.update(state["values"])
         self.lockable = state["lockable"]
         self.locked_names = state["locked"]
+        if edits_are_personal(self.item, viewer):
+            for name in self.fields.keys() - personal_field_names(self.item):
+                del self.fields[name]
 
     def _clean_field_value(self, spec: CustomMetadataFieldSpec):
         value = self.cleaned_data.get(spec.name)
@@ -1516,6 +1595,12 @@ class ManualMetadataForm(forms.Form):
         if update_fields:
             self.item.save(update_fields=update_fields)
 
+        if self.save_music_relations(field_names, viewer):
+            update_fields.append("music_relationships")
+        return update_fields
+
+    def save_music_relations(self, field_names, viewer=None) -> bool:
+        """Link the viewer's own music entry to the artist, album and position."""
         if (
             self.item.media_type == MediaTypes.MUSIC.value
             and MUSIC_RELATION_FIELDS.intersection(field_names)
@@ -1561,8 +1646,8 @@ class ManualMetadataForm(forms.Form):
                 track_number=track_number,
                 disc_number=disc_number,
             )
-            update_fields.append("music_relationships")
-        return update_fields
+            return True
+        return False
 
     def _music_owner(self):
         from app.models import Music
@@ -1596,7 +1681,8 @@ def save_metadata_form_for_viewer(form, viewer):
                 message = "Enter a title for shared metadata."
                 raise ValidationError(message)
 
-        if uses_custom_display(item, viewer):
+        personal = edits_are_personal(item, viewer)
+        if uses_custom_display(item, viewer) and not personal:
             require_shared_title()
             return form.save(viewer=viewer)
 
@@ -1612,7 +1698,7 @@ def save_metadata_form_for_viewer(form, viewer):
         }
         private_names = private_field_names(item) if video else {}
         private = _private_overrides(item, viewer) if video else {}
-        locked = set(locked_fields(item)) | set(private)
+        locked = set(private) if personal else set(locked_fields(item)) | set(private)
         names = {spec.name for spec in field_specs_for_item(item)}
         raw = form.data.get(form.add_prefix(LOCKS_INPUT))
         if raw is None:
@@ -1629,7 +1715,10 @@ def save_metadata_form_for_viewer(form, viewer):
 
         def changed_by_viewer(name):
             spec = FIELD_SPECS[name]
-            current = private.get(name, _get_item_field_value(item, spec))
+            if personal and name in MUSIC_RELATION_FIELDS:
+                current = _music_relation_values(item, viewer).get(name)
+            else:
+                current = private.get(name, _get_item_field_value(item, spec))
             return form._clean_field_value(spec) != _normalize_stored_value(
                 current, spec
             )
@@ -1641,6 +1730,14 @@ def save_metadata_form_for_viewer(form, viewer):
         if not video and "title" in keep and not form.cleaned_data["title"]:
             message = "Enter a title for shared metadata."
             raise ValidationError(message)
+
+        if personal:
+            if set(keep) - personal_field_names(item):
+                raise ValidationError(creator_only_message())
+            if item.media_type == MediaTypes.MUSIC.value:
+                return (
+                    ["music_relationships"] if form.save_music_relations(keep, viewer) else []
+                )
 
         changed = []
         shared = []

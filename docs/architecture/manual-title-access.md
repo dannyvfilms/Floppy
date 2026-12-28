@@ -48,11 +48,34 @@ checked.
 second person and fails if one names, links or changes the first person's title. Add a case
 to `IdsInsideRequestsTests` for a new endpoint that reads an id from its body.
 
+## Who may change one
+
+The person who made a title changes the title itself, and everyone who has it sees the
+change. Anyone else who has it changes only their own view, the way a provider title works.
+
+| | The person who made it | Anyone else who has it |
+|---|---|---|
+| Name, description, cover, release date of a movie, show, season or episode | Changes for everyone | Changes for them alone. Unlocking the field returns the original |
+| Other details of those (genres, runtime and so on) | Changes for everyone | Not offered, and refused |
+| Books, games and other types without a permanent address | Changes for everyone | Not offered, and refused. Provider titles of these types have no personal edits either |
+| Artist, album and track position of a song | Changes their own entry | Changes their own entry |
+| Episodes of a manual podcast show | Adds, edits and deletes them | Listens only |
+
+`may_change_original` decides. The catalog does not record who made a title, so the maker is
+**the first person to add it among those who still have it**: the oldest tracking row, or the
+oldest collection copy when nobody tracks it. Row order is used because dates can be edited
+or imported. If the maker removes the title while someone else keeps it, that person
+becomes the one who can change it, so a title is never left without anyone.
+
+Personal values are `MetadataFieldOverride` rows. They show where a provider title's do: the
+details pages, the editor and the API's detail and metadata replies. Lists and cards show the
+original. A field someone has not changed keeps following the original. All cover routes go
+through `custom_metadata.save_personal_image`; a new route that writes a title's name, cover
+or details must ask `may_change_original` too. `src/app/tests/test_manual_title_edits.py`
+holds the rule.
+
 ## What stays shared
 
-- **The title itself.** Two people who both track one manual title share its name, cover and
-  details, and either may edit them. See "Who may change a cover, and who sees it" in
-  [local-covers.md](local-covers.md).
 - **Uploaded cover files.** `/covers/<sha256>` is served to anyone who has the full address.
   The name is a hash of the picture, so it cannot be guessed or listed.
 - **Published reviews** show the title they are about, because the writer published them.

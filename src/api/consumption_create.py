@@ -22,6 +22,7 @@ from .helpers import (
     check_source_type,
     check_valid_type,
     get_media_status,
+    image_change_error,
     resolve_item_queryset,
 )
 from .serializers import HistorySerializer, serialize_data
@@ -162,8 +163,11 @@ def create_provider_consumption(user, media_type, body):
             {"detail": "Invalid media data.", "errors": media_form.errors},
         )
 
+    image_url = media_form.cleaned_data.get("image_url")
+    if error := image_change_error(user, item, image_url):
+        raise ConsumptionError(HTTP.BAD_REQUEST, {"detail": error})
     media_form.save()
-    apply_image_url(item, media_form.cleaned_data.get("image_url"))
+    apply_image_url(user, item, image_url)
     provider_count_fields = metadata_utils.apply_provider_episode_count(item, metadata)
     provider_count_fields.extend(
         metadata_utils.apply_provider_volume_count(item, metadata),

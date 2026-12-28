@@ -78,6 +78,38 @@ def may_use_manual_title(user, media_type, media_id):
     )
 
 
+def _first_added_by(rows, field="user"):
+    # Row order, not a date: a person can edit or import dates.
+    return rows.order_by("pk").values_list(field, flat=True).first()
+
+
+def may_change_original(user, item):
+    """Whether this viewer's edit changes the title itself, for everyone who has it.
+
+    A manual title is its creator's: the first person to add it among those who
+    still have it, since the catalog records no creator. Anyone else edits their
+    own view of it. Provider titles keep their own rules and always answer True.
+    """
+    if item.source != Sources.MANUAL.value:
+        return True
+    if not _signed_in(user):
+        return False
+    owner = "related_season__user" if item.media_type == MediaTypes.EPISODE.value else "user"
+    creator = _first_added_by(
+        apps.get_model("app", item.media_type).objects.filter(item=item), owner,
+    ) or _first_added_by(CollectionEntry.objects.filter(item=item))
+    return creator is None or creator == user.pk
+
+
+def may_change_original_show(user, show):
+    """Whether this viewer manages the episodes of a manual podcast show."""
+    return (
+        show.source == Sources.MANUAL.value
+        and _signed_in(user)
+        and _first_added_by(show.trackers.all()) == user.pk
+    )
+
+
 def _shared_in_a_list(user, items, season_number, episode_number):
     """Whether a list this viewer can open holds the title, or what contains it.
 

@@ -135,6 +135,7 @@ from .helpers import (
     filter_item_bucket,
     get_item_lists,
     get_media_type_availability,
+    image_change_error,
     paginate_data,
     paginate_list_items,
     parse_limit_offset,
@@ -1355,7 +1356,7 @@ class MediaTypeListView(drf_views.APIView):
                 )
 
             media_form.save()
-            apply_image_url(item, media_form.cleaned_data.get("image_url"))
+            apply_image_url(request.user, item, media_form.cleaned_data.get("image_url"))
             BasicMedia.objects.annotate_episode_progress(
                 [media_form.instance],
                 media_type,
@@ -1817,6 +1818,9 @@ class MediaDetailView(drf_views.APIView):
             # image-only update: nothing to validate on the media row itself
             validated_body = {}
 
+        if error := image_change_error(request.user, media.item, image_url):
+            return Response({"detail": error}, status=HTTP.BAD_REQUEST)
+
         for field, value in validated_body.items():
             if hasattr(media, field):
                 setattr(media, field, value)
@@ -1833,7 +1837,7 @@ class MediaDetailView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        apply_image_url(media.item, image_url)
+        apply_image_url(request.user, media.item, image_url)
         media.refresh_from_db()
         BasicMedia.objects.annotate_episode_progress(user_medias, media_type)
 

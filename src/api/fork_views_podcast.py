@@ -21,6 +21,7 @@ from app.models import (
     PodcastEpisode,
     PodcastPlay,
     PodcastShowTracker,
+    Sources,
     Status,
 )
 from app.podcast_views import (
@@ -31,7 +32,11 @@ from app.podcast_views import (
 )
 from app.providers import pocketcasts, services
 from app.services import podcast_import, podcast_plays
-from app.services.manual_access import can_open_podcast_show, openable_podcast_show
+from app.services.manual_access import (
+    can_open_podcast_show,
+    may_change_original_show,
+    openable_podcast_show,
+)
 from integrations import podcast_rss
 
 from .helpers import (
@@ -85,6 +90,10 @@ def _serialize_show(show, tracker=None):
         # No rss_feed_url: shows are a shared catalog and an imported
         # feed URL can carry the importing user's private token.
         "website_url": show.website_url,
+        # Only the person who added a manual show edits its episodes.
+        "can_manage_episodes": show.source == Sources.MANUAL.value
+        and tracker is not None
+        and may_change_original_show(tracker.user, show),
         "tracker": tracker_payload,
     }
 

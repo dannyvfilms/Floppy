@@ -966,7 +966,7 @@ Status: `Legacy`
 
 Status: `Partial / coexisting`
 
-- `src/templates/app/components/cover_change_section.html`
+- `src/templates/app/components/cover_change_section.html` (the current cover comes from `current_cover`, which is the viewer's own on a title someone else made)
 - `src/templates/app/components/edition_picker_result.html`
 - `src/templates/app/components/edition_picker_results.html`
 - `src/templates/app/components/hardcover_edition_results.html`
