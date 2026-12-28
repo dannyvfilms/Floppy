@@ -1937,6 +1937,8 @@ class ImportRun(models.Model):
     remaining_estimate = models.PositiveIntegerField(null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # False only for runs from before every row they created named them.
+    rows_stamped = models.BooleanField(default=True, editable=False)
     cancel_requested = models.BooleanField(default=False)
     phase = models.CharField(max_length=24, blank=True, default="")
     prepared_state = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
