@@ -727,6 +727,8 @@ async function saveEntry(identity, model, values, tracked) {
   const { criteria, score_is_manual: manual, ...created } = body;
   const hasCriteria = criteria && (manual || Object.values(criteria).some(value => value !== null));
   if (hasCriteria && manual) created.score = body.score;
+  // The create route requires a number; the web form starts at 0.
+  if (created.progress === null) created.progress = 0;
   const saved = await request(`/api/v1/media/${encodeURIComponent(identity.mediaType)}/`, {
     method: 'POST',
     body: {

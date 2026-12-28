@@ -1297,7 +1297,16 @@ class MediaTypeListView(drf_views.APIView):
 
         source = body.get("source", Sources.MANUAL.value)
 
-        if source == Sources.MANUAL.value:
+        # A manual id names a title that exists: add to it like any catalogued
+        # one. Without an id (or for a new child of a parent) create the item.
+        adds_to_existing = (
+            body.get("media_id")
+            and media_type != MediaTypes.EPISODE.value
+            and not body.get("parent_tv")
+            and not body.get("parent_season")
+        )
+        if source == Sources.MANUAL.value and not adds_to_existing:
+            body["source"] = source
             form = ManualItemForm(body, user=request.user)
             if not form.is_valid():
                 return Response(

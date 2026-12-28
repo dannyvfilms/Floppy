@@ -156,6 +156,20 @@ test('every type that accepts a source offers the Source field', async () => {
   } finally { resetMediaCardTransport(); }
 });
 
+test('a new entry with a blank progress sends zero, which the server requires', async () => {
+  const { calls, session } = authFixture(path => path.endsWith('/state/') ? { tracked: false, consumptions: [] } : null);
+  configureMediaCardTransport({ auth: session });
+  try {
+    const identity = { mediaType: 'book', source: 'manual', mediaId: 'owned-book' };
+    const { model } = await loadTrack(identity);
+    await saveTrack(identity, model, initialTrackValues(model), false);
+    const created = calls.find(call => call.options.method === 'POST');
+    assert.equal(created.path, '/api/v1/media/book/');
+    assert.equal(created.options.body.progress, 0);
+    assert.equal(created.options.body.media_id, 'owned-book');
+  } finally { resetMediaCardTransport(); }
+});
+
 test('an untracked comic issue submits its required zero progress and date fields', async () => {
   const { calls, session } = authFixture(path => path.endsWith('/state/')
     ? { tracked: false, consumptions: [] }
