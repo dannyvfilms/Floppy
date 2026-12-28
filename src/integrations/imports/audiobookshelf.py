@@ -31,7 +31,8 @@ from app.models import (
     Status,
 )
 from app.providers import services
-from app.services.synced_status import keep_held_status
+from app.services.item_merge import merge_item
+from app.services.synced_status import keep_furthest, keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
 from integrations.imports.helpers import (
     SELF_HOSTED_SYNC_TIMEOUT,
@@ -39,12 +40,13 @@ from integrations.imports.helpers import (
     MediaImportError,
     UnreachableLimit,
     decrypt_or_raise,
+    is_same_audiobook,
     request_failure_class,
     retry_on_lock,
     save_tracked_entry,
     stamp_entry_source,
 )
-from integrations.models import AudiobookshelfAccount
+from integrations.models import AudiobookshelfAccount, BookOrbitBookLink
 from integrations.safe_fetch import send_to_self_hosted
 from lists.models import CustomList, CustomListItem
 from lists.smart_rules import sync_smart_lists_for_item
@@ -364,6 +366,7 @@ class AudiobookshelfImporter:
         finished_at = self._parse_datetime(progress_entry.get("finishedAt"))
         started_at = self._parse_datetime(progress_entry.get("startedAt"))
 
+        self._take_over_bookorbit_copy(item)
         existing = app.models.Book.objects.filter(user=self.user, item=item).first()
         defaults = keep_held_status(
             existing,
@@ -375,6 +378,8 @@ class AudiobookshelfImporter:
             },
             self._parse_datetime(progress_entry.get("lastUpdate")),
         )
+        if self._shared_with_bookorbit(item):
+            defaults = keep_furthest(existing, defaults)
         # The format note only seeds a new entry; later syncs keep the user's notes.
         media = save_tracked_entry(
             app.models.Book,
@@ -385,6 +390,40 @@ class AudiobookshelfImporter:
             {**defaults, "notes": "Format: Audiobook (Audiobookshelf)"},
         )
         return stamp_entry_source(media, ENTRY_SOURCE)
+
+    def _take_over_bookorbit_copy(self, item):
+        """Move a BookOrbit-only copy of this audiobook onto the ABS item.
+
+        BookOrbit makes its own item when it syncs a book first. Without this
+        the first ABS sync would list the book a second time. A book already
+        tracked on both is left for the user, so no entry is folded away.
+        """
+        if app.models.Book.objects.filter(user=self.user, item=item).exists():
+            return
+        links = BookOrbitBookLink.objects.filter(
+            user=self.user,
+            item__source=Sources.MANUAL.value,
+            item__format="audiobook",
+        ).select_related("item")
+        copies = {
+            link.item.pk: link.item
+            for link in links
+            if is_same_audiobook(item, link.item)
+        }
+        if len(copies) != 1:
+            return
+        copy = copies.popitem()[1]
+        # A merge moves every user's rows, so never merge a shared manual item.
+        if app.models.Book.objects.filter(item=copy).exclude(user=self.user).exists():
+            return
+        retry_on_lock(lambda: merge_item(loser=copy, keeper=item))
+
+    def _shared_with_bookorbit(self, item):
+        """Return whether BookOrbit also reports this user's copy of ``item``."""
+        return (
+            hasattr(self.user, "bookorbit_account")
+            and BookOrbitBookLink.objects.filter(user=self.user, item=item).exists()
+        )
 
     def _upsert_book_item(
         self,

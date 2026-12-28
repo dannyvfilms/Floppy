@@ -25,11 +25,12 @@ from app import cache_utils, local_covers
 from app.models import MediaTypes, Sources, Status
 from app.providers import services
 from app.services.metadata_fallback import has_synopsis
-from app.services.synced_status import keep_held_status
+from app.services.synced_status import keep_furthest, keep_held_status
 from integrations import import_progress
 from integrations.imports.helpers import (
     MediaImportError,
     retry_on_lock,
+    same_audio_length,
     save_tracked_entry,
 )
 from integrations.imports.reading_server import (
@@ -380,6 +381,8 @@ class BookOrbitImporter(ReadingServerImporter):
             return None
         finally:
             self._library_items = library
+        if is_audio and existing and not self._same_recording(existing, book):
+            existing = None
         if existing or not self.account.create_missing:
             return existing
 
@@ -391,6 +394,17 @@ class BookOrbitImporter(ReadingServerImporter):
         item.save(update_fields=["authors", "isbn", "format", "number_of_pages"])
         library.append(item)
         return item
+
+    def _same_recording(self, item, book):
+        """Return False when the running times show a different audiobook.
+
+        A title match alone takes "Dune Messiah" for "Dune".
+        """
+        if not item.runtime_minutes:
+            return True
+        audio = self.client.book(book["id"]).get("audioMetadata") or {}
+        minutes = int((audio.get("durationSeconds") or 0) // 60)
+        return same_audio_length(item.runtime_minutes, minutes)
 
     def _resolve_by_isbn(self, title, authors, isbn):
         """Match the library first, then ask providers for this ISBN's edition.
@@ -515,6 +529,8 @@ class BookOrbitImporter(ReadingServerImporter):
             defaults,
             parse_datetime(read_status.get("updatedAt")),
         )
+        if self._shared_with_audiobookshelf(item):
+            defaults = keep_furthest(existing, defaults)
         rating = book.get("ratingExact") or book.get("rating")
         if rating and (existing is None or existing.score is None):
             defaults["score"] = round(float(rating) * 2, 1)
@@ -535,6 +551,13 @@ class BookOrbitImporter(ReadingServerImporter):
             {**defaults, "entry_source": ENTRY_SOURCE},
         )
         return existing is None
+
+    def _shared_with_audiobookshelf(self, item):
+        """Return whether Audiobookshelf also reports this audiobook."""
+        return item.source == Sources.AUDIOBOOKSHELF.value and hasattr(
+            self.user,
+            "audiobookshelf_account",
+        )
 
     def _import_sessions(self, book_id, item):
         """Store an audiobook's dated listening sessions.
