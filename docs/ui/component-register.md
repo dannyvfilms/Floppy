@@ -2189,6 +2189,19 @@ sections. Verified on web at desktop and phone width.
 `mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
 renders nothing takes no gap, and with the carousel Studios starts level with the
 right column, as the server-rendered headings did.
+
+## Mobile navigation window
+
+`MobileNav` in `frontend/ui/Shell.jsx` remains the React-owned mobile drawer
+for Android and the web shell. Android reserves the status bar outside the
+modal window so the Navigation heading and close control remain visible.
+The iOS NativeShell owns its separate system rail and drawer. Web retains its
+existing modal adapter and server navigation fallback. Retire the fallback
+when all web navigation works without it.
+
+Android Runtime: emulator drawer before and after the window change inspected.
+iOS and web use separate modal hosts and retain their existing ownership.
+
 - 2026-12-27, Netflix on the shared provider page (#2631): no new component. The Import tab shows the shared file import card and one `GroupedRow` with the number of plays that still need a title (`importReview` in `users/provider_payload.py`), on web and in the app. It replaces the server-only link and the app-only header button. `/import/netflix/pending` and `NetflixReviewScreen` are unchanged. Web: Expo Web + logic and Chromium. iOS and Android: compiled only.
 - 2026-12-27, Codex review of #2631: no new component. PlayStation's connect card asks about playtime before the first sync; Sync now / Schedule sync on the Import tab follows the schedule on screen (`ProviderImportPanel`); credential access, the setup hint, activity details and schedule editing use `RatingSheet` (platform sheet in the app, sheet or dialog on web), also on Settings > Activity. Web: browser tests. iOS and Android: compiled only.
 - 2026-12-27, Critic Rating on list pages (#2671): no new component. `ListResults` (`frontend/ui/ListResults.jsx`) shows the score under each card when a list is sorted by Critic Rating, as it does for other sorts; consumer: Expo `ListDetailScreen`, which adds the sort to its existing `FilterBar`. Web list pages add it to the server-rendered sort menu. Unrated titles sort last. Verified on web and the iOS Simulator; Android not run.

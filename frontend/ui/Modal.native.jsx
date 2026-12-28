@@ -55,6 +55,9 @@ export function Modal({ visible = true, children, onRequestClose, onShow, ...pro
   return enabled ? null : <NativeModal {...props} visible={visible} onRequestClose={onRequestClose} onShow={onShow}>{children}</NativeModal>;
 }
 
+// Navigation must start below Android's status bar.
+export function NavigationModal(props) { return <Modal {...props} statusBarTranslucent={false} />; }
+
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);
   return rail?.enabled ? null : <Pressable {...props} />;
