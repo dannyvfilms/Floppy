@@ -464,7 +464,7 @@ def activity_sources(slug):
     """Map a canonical provider to the existing import-history vocabulary."""
     return {
         "mal": {"myanimelist", "mal"},
-        "jellyfin": {"jellyfin", "jellyfin_playback_reporting"},
+        "jellyfin": {"jellyfin", "jellyfin_library", "jellyfin_playback_reporting"},
         "yamtrack_native": {"yamtrack", "yamtrack_native"},
         "youtube": {"youtube", "youtube_history", "youtube_takeout"},
     }.get(slug, {slug})

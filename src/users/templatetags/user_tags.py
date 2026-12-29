@@ -76,6 +76,50 @@ def translate_import_notice(value):
     return gettext(value)
 
 
+def _jellyfin_library_summary(value):
+    """Render the library worker's stored progress, partial result or final counts."""
+    if progress := re.fullmatch(r"Checked (\d+) movies so far; continuing\.", value):
+        count = int(progress[1])
+        return ngettext(
+            "Checked %(count)s movie so far; continuing.",
+            "Checked %(count)s movies so far; continuing.",
+            count,
+        ) % {"count": count}
+    if stopped := re.fullmatch(
+        r"Jellyfin stopped answering after (\d+) movies\. "
+        r"What was already added is kept; run the import again\.", value,
+    ):
+        count = int(stopped[1])
+        return ngettext(
+            "Jellyfin stopped answering after %(count)s movie. What was already added is kept; run the import again.",
+            "Jellyfin stopped answering after %(count)s movies. What was already added is kept; run the import again.",
+            count,
+        ) % {"count": count}
+    summary = re.fullmatch(
+        r"Checked (\d+) movies: (\d+) new in your collection, (\d+) updated\."
+        r"(?: (\d+) had no TMDB, IMDb or TVDB match and were left out\.)?"
+        r"(?: (\d+) could not be looked up; run the import again\.)?",
+        value,
+    )
+    if not summary:
+        return None
+    checked, added, updated, unmatched, failed = summary.groups()
+    lines = [ngettext(
+        "Checked %(count)s movie: %(added)s new in your collection, %(updated)s updated.",
+        "Checked %(count)s movies: %(added)s new in your collection, %(updated)s updated.",
+        int(checked),
+    ) % {"count": checked, "added": added, "updated": updated}]
+    if unmatched:
+        lines.append(ngettext(
+            "%(count)s had no TMDB, IMDb or TVDB match and was left out.",
+            "%(count)s had no TMDB, IMDb or TVDB match and were left out.",
+            int(unmatched),
+        ) % {"count": unmatched})
+    if failed:
+        lines.append(gettext("%(count)s could not be looked up; run the import again.") % {"count": failed})
+    return " ".join(lines)
+
+
 @register.filter
 def translate_import_summary(value):
     """Localize legacy English import summaries stored by background tasks."""
@@ -100,6 +144,13 @@ def translate_import_summary(value):
     }
     if value in exact:
         return exact[value]
+
+    if (
+        isinstance(value, str)
+        and value.startswith(("Checked ", "Jellyfin stopped answering "))
+        and (summary := _jellyfin_library_summary(value))
+    ):
+        return summary
 
     if listens := re.fullmatch(r"Processed (\d+) new ListenBrainz listen\(s\)\.", str(value)):
         count = int(listens[1])
@@ -253,6 +304,10 @@ SOURCES_CONFIG = {
         "name": "Jellyfin",
         "logo": static("img/jellyfin-logo.svg"),
     },
+    "jellyfin_library": {
+        "name": gettext_noop("Jellyfin Library"),
+        "logo": static("img/jellyfin-logo.svg"),
+    },
     "emby": {
         "name": "Emby",
         "logo": static("img/emby-logo.png"),
@@ -400,14 +455,14 @@ SOURCES_CONFIG = {
 def source_name(slug):
     """Return a source's display name (e.g. "plex" -> "Plex") for plain-text use."""
     info = SOURCES_CONFIG.get(slug)
-    return info["name"] if info else slug
+    return gettext(info["name"]) if info else slug
 
 
 @register.simple_tag
 def source_display(source_name, label=None, heading_level=4):
     """Render the shared source identity, with a label fallback for catalog entries."""
     info = SOURCES_CONFIG.get(source_name)
-    name = label or (info["name"] if info else source_name)
+    name = label or (gettext(info["name"]) if info else source_name)
     heading = f"h{heading_level}" if heading_level in {2, 3, 4} else "span"
     if not info:
         return format_html('<{} class="font-medium min-w-0 break-words">{}</{}>', heading, name, heading)

@@ -269,6 +269,26 @@ class RussianPresentationTests(SimpleTestCase):
             english = anime_seasons_page_model(query, [], 0, None)
         self.assertEqual(english["season"]["label"], "Spring 2024")
 
+    def test_jellyfin_library_activity_keeps_counts_and_unknown_messages(self):
+        from users.templatetags.user_tags import source_name, translate_import_summary
+
+        result = (
+            "Checked 21 movies: 2 new in your collection, 3 updated. "
+            "4 had no TMDB, IMDb or TVDB match and were left out. "
+            "1 could not be looked up; run the import again."
+        )
+        with translation.override("ru"):
+            self.assertEqual(source_name("jellyfin_library"), "Медиатека Jellyfin")
+            summary = translate_import_summary(result)
+            self.assertIn("Проверен 21 фильм.", summary)
+            self.assertIn("Добавлено в коллекцию — 2, обновлено — 3.", summary)
+            self.assertIn("Пропущено 4 фильма", summary)
+            self.assertIn("Ошибок при поиске фильмов — 1.", summary)
+            self.assertIn("Проверено 12 фильмов", translate_import_summary("Checked 12 movies so far; continuing."))
+            self.assertEqual(translate_import_summary("Checked custom data."), "Checked custom data.")
+        with translation.override("en"):
+            self.assertEqual(translate_import_summary(result), result)
+
     def test_listenbrainz_activity_localizes_stored_counts(self):
         from users.templatetags.user_tags import translate_import_summary
 
@@ -508,6 +528,25 @@ class RussianPreferencesTests(TestCase):
         upload = detail["fileImport"]
         self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
         self.assertEqual(upload["fileField"], "netflix_csv")
+
+    def test_jellyfin_library_import_keeps_the_selected_connection(self):
+        from integrations.imports.helpers import encrypt
+        from integrations.models import JellyfinAccount
+
+        user = get_user_model().objects.create_user(username="ru-library", ui_language="ru")
+        self.client.force_login(user)
+        account = JellyfinAccount.objects.create(
+            user=user, base_url="https://example.invalid", api_key=encrypt("test-key"),
+            jellyfin_user_id="sample", server_id="server",
+        )
+        response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": "import"})
+        card = response.context["provider_detail"]["fileImports"][0]
+        self.assertEqual(card["cardTitle"], "Способ импорта")
+        library = next(row for row in card["sources"] if row["value"] == "library")
+        self.assertEqual(library["label"], "Медиатека Jellyfin")
+        self.assertEqual(library["model"]["submitLabel"], "Импортировать медиатеку")
+        self.assertEqual(library["model"]["hidden"]["account_id"], account.pk)
+        self.assertEqual(library["model"]["action"], reverse("jellyfin_library_import"))
 
     def test_listenbrainz_connection_and_stored_errors_follow_the_current_language(self):
         from integrations.models import ListenBrainzAccount

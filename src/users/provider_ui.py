@@ -33,6 +33,7 @@ from users.provider_catalog import (
 )
 from users.templatetags.user_tags import (
     SOURCES_CONFIG,
+    source_name,
     translate_import_notice,
     translate_import_summary,
     user_datetime_format,
@@ -454,6 +455,12 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             hidden=hidden, postFields=[], anyMode=True,
             native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
         )
+        library = _import_source(
+            request, preferences, action="jellyfin_library_import", submit=_("Import library now"),
+            description=_("Add the movies already on your server to your collection. Nothing is removed."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_library_{account.id}"},
+        )
         upload = {
             "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
             "next": request.get_full_path(), "hidden": hidden,
@@ -467,13 +474,14 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
         name = f": {account.display_name}" if several or account.name else ""
         cards.append({
             "id": f"jellyfin-pr-import-{account.id}",
-            "cardTitle": _("Import options") + name,
+            "cardTitle": pgettext("import source", "Import options") + name,
             "preferences": _jellyfin_preferences(
                 request, preferences, account, _("Import preferences") + name, interval,
                 (statuses or {}).get(account.id, "")),
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
+                ("library", _("Jellyfin library"), library),
                 ("file", _("TSV file"), upload),
             ]),
         })
@@ -911,7 +919,7 @@ def import_activity(user, page=1, *, sources=None, activity=None):
         "hasMore": len(activity["results"]) > ACTIVITY_PAGE_SIZE and page < MAX_ACTIVITY_PAGES,
         "active": active,
         "schedules": [{
-            "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
+            "source": row["source"], "sourceLabel": source_name(row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
             "id": row["task"].pk, "name": row["task"].name, "schedule": _(row["schedule"]),
             "username": row["username"], "mode": _(row["mode"]),
@@ -930,7 +938,7 @@ def import_activity(user, page=1, *, sources=None, activity=None):
             for option in activity.get("schedule_frequencies", [])
         ],
         "results": [{
-            "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
+            "source": row["source"], "sourceLabel": source_name(row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
             # An automatic Last.fm sync is listed without a task of its own.
             "id": row.get("task_id") or f"{row['source']}-{row['date']:%s}", "status": row["status"], "statusLabel": _status(row["status"]),
@@ -941,11 +949,12 @@ def import_activity(user, page=1, *, sources=None, activity=None):
                 if row["errors"] and row["status"] == states.SUCCESS else str(row["errors"] or "")
             ),
             "current": row.get("progress_current"), "total": row.get("progress_total"),
-            "progressLabel": row.get("progress_label"), "percent": row.get("progress_percent"),
+            "progressLabel": _("Jellyfin library") if row.get("progress_label") == "Jellyfin library" else row.get("progress_label"),
+            "percent": row.get("progress_percent"),
             "cancelAction": reverse("cancel_pending_import", args=[row["task_id"]]) if row["status"] == states.PENDING and row.get("task_id") else "",
         } for row in activity["results"][:ACTIVITY_PAGE_SIZE]],
         "runs": [{
-            "source": run.source, "sourceLabel": SOURCES_CONFIG.get(run.source, {}).get("name", run.source),
+            "source": run.source, "sourceLabel": source_name(run.source),
             "sourceLogo": SOURCES_CONFIG.get(run.source, {}).get("logo", ""),
             "id": run.pk, "status": run.status, "statusLabel": _status(run.status),
             "date": user_datetime_format(run.started_at, user), "created": run.created_count,
@@ -954,7 +963,7 @@ def import_activity(user, page=1, *, sources=None, activity=None):
             "action": reverse("cancel_import_run" if run.status == "running" else "rollback_import_run", args=[run.pk]),
         } for run in runs],
         "cleanup": [{
-            "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
+            "source": row["source"], "sourceLabel": source_name(row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
             "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": str(media_type_readable(row["media_type"]))}
                 + (" " + _("Artists and albums left with no tracks are removed from your library too.") if row["media_type"] == "music" else "")
