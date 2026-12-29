@@ -18,7 +18,9 @@ export function ProgressChanger({
   palette,
 }) {
   const showButtons = palette.showButtons !== false;
-  const text = `${value}${showMax && max !== null ? ` / ${max}` : ''}${unit ? ` ${unit}` : ''}`;
+  // The first space is non-breaking, so a long count wraps after the slash or
+  // before the unit and never leaves the slash on a line of its own.
+  const text = `${value}${showMax && max !== null ? `\u00a0/ ${max}` : ''}${unit ? ` ${unit}` : ''}`;
   function AdjustButton({ operation, label, enabled }) {
     const busy = busyOperation === operation;
     const color = enabled ? palette.icon : palette.disabledIcon;
@@ -49,7 +51,7 @@ export function ProgressChanger({
     {showButtons && <AdjustButton operation="decrease" label={decreaseLabel} enabled={canDecrease} />}
     <View accessibilityLiveRegion="polite" aria-atomic
       style={[styles.valueWrap, { minWidth: palette.minWidth }]}>
-      <Text numberOfLines={1} style={[styles.value, { color: palette.text, fontSize: palette.fontSize }]}>{text}</Text>
+      <Text numberOfLines={2} style={[styles.value, { color: palette.text, fontSize: palette.fontSize }]}>{text}</Text>
     </View>
     {showButtons && <AdjustButton operation="increase" label={increaseLabel} enabled={canIncrease} />}
   </View>;
@@ -64,10 +66,10 @@ function AdjustIcon({ operation, color, size }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, maxWidth: '100%' },
   rowCompact: { width: '100%', justifyContent: 'flex-start', gap: 8 },
   textOnly: { width: '100%' },
   button: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  valueWrap: { alignItems: 'center', justifyContent: 'center' },
+  valueWrap: { alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
   value: { fontWeight: '500', textAlign: 'center' },
 });
