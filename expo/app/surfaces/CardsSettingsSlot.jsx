@@ -41,6 +41,8 @@ function CardsForm({ transport, payload, onOpenPreferences }) {
     initialSaved={savedValues.saved}
     initialTouchActions={savedValues.touchActions}
     touchActions={values.touchActions}
+    collectionBadge={values.collectionBadge}
+    initialCollectionBadge={savedValues.collectionBadge}
     onChange={setValues}
     onSave={save}
     palette={settingsPalette}

@@ -3524,6 +3524,12 @@ html.light .theme-toggle-icon-moon {
   z-index: 6;
 }
 
+/* The collection chip is an icon until the card is hovered or focused. */
+.media-collection-chip { gap: 0; }
+.media-collection-label { max-width: 0; opacity: 0; transition: max-width .2s ease, opacity .2s ease, margin .2s ease; }
+.media-card:is(:hover, :focus-within) .media-collection-label { max-width: 160px; opacity: 1; margin-left: 6px; }
+@media (prefers-reduced-motion: reduce) { .media-collection-label { transition: none; } }
+
 /* Keep the selection checkbox and the status visible on narrow artwork. */
 .media-card-status-selecting :is(.media-status-chip, .media-type-chip) {
   top: 38px;

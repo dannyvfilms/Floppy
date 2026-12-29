@@ -1692,12 +1692,17 @@ def import_trakt_export_file(request):
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
+    options = helpers.trakt_export_options(request.POST)
     payloads = [
         (upload.name, path)
         for upload, path in zip(uploads, staged_files, strict=True)
     ]
 
     if len(payloads) == 1 and not _is_trakt_export_payload(*payloads[0]):
+        if options["preview"]:
+            discard_staged_upload(payloads[0][1])
+            messages.error(request, helpers.TRAKT_EXPORT_CSV_PREVIEW_MESSAGE)
+            return _integration_redirect(request, connected_slug="trakt")
         if _queue_staged_task_or_message(
             request,
             tasks.import_trakt_collection_csv,
@@ -1744,13 +1749,16 @@ def import_trakt_export_file(request):
         user_id=request.user.id,
         file=archive_path,
         mode=mode,
+        **{name: value for name, value in options.items() if value},
         **_picked_types("trakt_export", request.POST.getlist("media_types")),
         staged_paths=(archive_path,),
     ) is False:
         return _integration_redirect(request, connected_slug="trakt")
     messages.info(
         request,
-        "The task to import your Trakt data export has been queued.",
+        "The task to preview your Trakt data export has been queued."
+        if options["preview"]
+        else "The task to import your Trakt data export has been queued.",
     )
     return _integration_redirect(request, connected_slug="trakt")
 
