@@ -829,6 +829,25 @@ def episode_collection_button(context, episode):
 
 
 @register.simple_tag(takes_context=True)
+def detail_identity(context, media):
+    """Return the parent title and position line a type shows instead of its own."""
+    from app import detail_types
+
+    # Podcast pages pass a plain flag here, not the tracked rows.
+    entries = None if context.get("public_view") else context.get("user_medias")
+    reads = len(entries) if hasattr(entries, "__len__") else 0
+    return detail_types.identity(media, reads)
+
+
+@register.simple_tag
+def detail_track_label(media_type, instance):
+    """Return a type's own wording for the main tracking button."""
+    from app import detail_types
+
+    return detail_types.track_label(media_type, instance is not None and instance != "")
+
+
+@register.simple_tag(takes_context=True)
 def collection_add_button(context, media):
     """Render the + button in a detail page's Collection heading."""
     from users.templatetags.ui_tags import icon_button
@@ -3377,12 +3396,16 @@ def media_track_actions(context, media_type, instance):
     # so the stored type decides the actions, not the route type.
     item = getattr(instance, "item", None)
     stored_type = getattr(item, "media_type", None) or media_type
+    actions = track_actions.track_actions(
+        stored_type,
+        instance.status if instance else None,
+        phase,
+    )
+    own = detail_track_label(stored_type, instance)
+    if own and actions[0]["key"] == "edit":
+        actions = [{**actions[0], **own}, *actions[1:]]
     return {
-        "actions": track_actions.track_actions(
-            stored_type,
-            instance.status if instance else None,
-            phase,
-        ),
+        "actions": actions,
         "reload_ms": max(1, reload_in + checkin.SETTLE_DELAY_SECONDS) * 1000
         if reload_in is not None
         else None,

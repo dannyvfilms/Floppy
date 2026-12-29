@@ -8,8 +8,17 @@ native `DetailCollectionBlock` on Android. The + button stays in the heading.
 The server text remains only as the pre-mount fallback.
 
 The card's markup is `components/detail_collection.html`, included by
-`detail_secondary_content.html` and `comic_issue_details.html`, so both mount the
-same `collection` card.
+`detail_secondary_content.html`.
+
+## One detail page for every type
+
+Comic issues render through `media_details.html` like other media;
+`comic_issue_details.html` is retired. What differs per type lives in
+`src/app/detail_types.py`: a parent title and position line (the volume, issue
+number, date and read count) and the main tracking button's own wording ("Mark
+Read", "Read"). Add the next difference there, not as a new page. The
+`comic_issue` section-visibility group in settings still applies. Native already
+used the shared detail screen.
 
 ## Streaming rows
 
@@ -533,7 +542,7 @@ Shared MediaCard preserves the accepted status-specific icon shapes and colors, 
 - Purpose/usage: one host (`ModalHost.jsx`, mounted once from `base.html`) opens the popups that tracking actions need. Callers send a `floppy-open-modal` event with `{modal, url, vals, target, labels}`.
 - Implementation: `frontend/ui/ModalHost.web.jsx`, `ListsForm.jsx`, `modal-forms.css`; `lists_modal_spec` in `src/app/media_card_model.py`; the `lists_modal_click` template tag in `app_tags.py`.
 - Contract: `lists_modal` answers `?format=json` with a form model (item, lists with `hasItem` and tags, tag list, toggle URL, CSRF token); `list_item_toggle` with `format=json` answers `{success, hasItem}` or `{success:false, error}` (403 smart list, 404 stranger, 500/503 failure). Permissions, smart-list rule, retries, activity log and error text stay in the views. Labels travel in the open event, translated by the server. It also carries `createUrl` (`list_create`) and labels for an inline "Create list" action: a name field and a Cancel/Create footer matching the Collection and Tracking modals (shared `ListsFormView` `onCreate`; web posts the name to `createUrl` and reloads, Expo calls `createListTransport().create` and reloads). Web needed a `ui-button-tone-ghost` rule in `controls.css` for the Cancel button. Verification: browser (built-in, real create flow, empty state to new list row); iOS runtime (real Expo app in the iPhone 16 Pro simulator against a local server: the sheet uses the Collection sheet's structure, `RowGroup` rows and a Close/Cancel plus primary footer outside the scroll via the shared `embedded` prop; Create list, Name row, new list in the group, via the DetailFeatures surface); MediaCardSlot is structural (same shared form, build and JS tests pass); Android not verified.
-- Status: `Partial / coexisting`. The Add-to-lists form is React-owned (`ListsForm.jsx` with `SelectField`, `Button`, `Spinner`; its own overlay with `role=dialog`, Escape, overlay click, focus into the dialog and back). Consumers moved to the host: the card hover button (grid, History, Search row) and 10 legacy buttons (`detail_action_buttons`, `detail_row_actions`, `detail_music_album`, `detail_music_track_actions`, `music_album_detail`, `episode_details`, `comic_issue_details`, `podcast_episode_list`, `history_card`, `media_card_list`). Their private Alpine `listsOpen` popups are deleted. The Track form is still legacy (below).
+- Status: `Partial / coexisting`. The Add-to-lists form is React-owned (`ListsForm.jsx` with `SelectField`, `Button`, `Spinner`; its own overlay with `role=dialog`, Escape, overlay click, focus into the dialog and back). Consumers moved to the host: the card hover button (grid, History, Search row) and 10 legacy buttons (`detail_action_buttons`, `detail_row_actions`, `detail_music_album`, `detail_music_track_actions`, `music_album_detail`, `episode_details`, `podcast_episode_list`, `history_card`, `media_card_list`). Their private Alpine `listsOpen` popups are deleted. The Track form is still legacy (below).
 - Native readiness: `DOM`. Its presentation (`ListsForm.jsx`, `ModalHost.jsx`, 196 lines) is React DOM with CSS classes and has 25 browser-API references; a rewrite to `react-native` primitives is owed before native.
 - Island disposal: the Track popup's React dialog is portaled to `document.body`, and React removes the host without htmx, so the island mounter never disposed it. Pressing Escape while the form was still loading stranded the dialog and blocked later clicks. `ModalHost.web.jsx` now asks the mounter to dispose the islands inside a host when it unmounts (`htmx:beforeCleanupElement`, after the commit). Browser verification (Chromium via Playwright, Linux): `IntegrationTest.test_escape_while_track_form_loads_leaves_no_dialog` sweeps Escape timings against delayed form and bundle loads; it fails without the change (stranded dialog) and passes with it; `test_glass_and_custom_grid_modals_fill_viewport` passes. iOS verification: not performed. Android verification: not performed. Status and consumers unchanged.
 - Track form (`Deferred (blocker)`): not migrated. Blocker (evidence): the Track popup is not one form. `fill_track.html` is a seven-tab shell (General, Tags, Metadata, Collection, Episode plays, Status history, Discover) built from Django model forms that differ by media type, with three more variants (`fill_track_song.html` 13 KB, `fill_track_episode.html`, `fill_track_episode_bulk.html`), roughly 83 KB of included Alpine templates (date-time picker 11 KB, metadata panel 34 KB, collection fields, notes editor), a 1,461-line builder (`track_modal_views.py`) and 2,399 lines of tests. Its save views answer with htmx out-of-band fragments (status pill, score chip, progress card, notes) and `HX-Trigger` events, so a React form must keep posting through htmx. About 34 templates still own a `trackOpen` popup.
@@ -1084,7 +1093,7 @@ pending. These checks do not establish complete page parity.
 - Purpose/usage: episode/season/comic detail and child lists.
 - Status: `Partial / coexisting`. Season/episode/issue rows still use server templates and Alpine in the browser. Expo now renders the shared React Native `DetailChildren` with seasons, episodes/issues, pagination, TV watch/rating actions and related identity navigation. Spoiler obfuscation, full unwatch/drop/history/collection actions and browser scroll restoration remain server-owned.
 - Native readiness: `Primitives`. Expo renders the child rows through shared React Native components; runtime behavior on iOS and Android remains unverified.
-- Implementation: `src/templates/app/episode_details.html`, `comic_issue_details.html`, episode/issue/season/action/obfuscation/scroll fragments. The web episode page's provider score chips (TMDB, IMDb) stay legacy and now wrap in outbound links to the episode's page on each provider; the native episode page still shows no provider score (`DetailPage.jsx`).
+- Implementation: `src/templates/app/episode_details.html`, episode/issue/season/action/obfuscation/scroll fragments. The web episode page's provider score chips (TMDB, IMDb) stay legacy and now wrap in outbound links to the episode's page on each provider; the native episode page still shows no provider score (`DetailPage.jsx`).
 - Contract: ordering, watch/unwatch/drop, score/ownership/history, spoiler obfuscation and correct row/hero/scroll restoration.
 - Data: detail/save/score handlers and source/media/season/episode coordinates.
 - Reuse/blockers: shared row/actions; medium operations/order explicit. Depends on tracking/rating/collection parity.

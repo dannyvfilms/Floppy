@@ -8,6 +8,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.utils.translation import gettext, ngettext
 
+from app.detail_types import HIDDEN_FACT_KEYS
 from app.templatetags.app_tags import (
     country_code,
     detail_promoted_facts,
@@ -214,6 +215,7 @@ def project_details(metadata_details, media_type, viewer):
     details = metadata_details or {}
     if not isinstance(details, dict):
         details = {}
+    details = {key: value for key, value in details.items() if key not in HIDDEN_FACT_KEYS}
     display_details = {}
     for key, value in details.items():
         if key in {"first_air_date", "last_air_date"}:

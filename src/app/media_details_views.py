@@ -14,7 +14,7 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext, ngettext
+from django.utils.translation import ngettext
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET
 
@@ -25,6 +25,7 @@ from app import (
     config,
     credits,  # noqa: A004  # app.credits module, not the site builtin
     custom_metadata,
+    detail_types,
     helpers,
     metadata_utils,
     podcast_views,
@@ -185,33 +186,6 @@ def _enrich_comic_issues(issues, user, source):
                 entry["title"] = edited
         enriched.append(entry)
     return enriched
-
-
-def _issue_extra_details(media_metadata, authors_linked):
-    """Return (label, text) rows for comic issue details the template lacks.
-
-    Covers what the Metadata editor can set: authors (when none are linked),
-    publisher, format, country, languages and genres. Values may be a string
-    or a list, so both are flattened to one comma-separated line.
-    """
-    if not isinstance(media_metadata, dict):
-        return []
-    details = media_metadata.get("details") or {}
-    candidates = [
-        (gettext("Author"), None if authors_linked else details.get("author")),
-        (gettext("Publisher"), details.get("publisher")),
-        (gettext("Format"), details.get("format")),
-        (gettext("Country"), details.get("country")),
-        (gettext("Languages"), details.get("languages")),
-        (gettext("Genres"), media_metadata.get("genres")),
-    ]
-    rows = []
-    for label, value in candidates:
-        values = value if isinstance(value, (list, tuple)) else [value]
-        text = ", ".join(str(v).strip() for v in values if v and str(v).strip())
-        if text:
-            rows.append((label, text))
-    return rows
 
 
 def _metadata_episode_count(media_metadata):
@@ -1018,6 +992,7 @@ def media_details(
         and not render_secondary_only
         and detail_item is not None
         and detail_item.metadata_fetched_at is not None
+        and media_type not in detail_types.NEEDS_PROVIDER_DETAILS
         # Stored text has no locale provenance. An explicit TMDB language must
         # use its language-keyed provider cache while the upgrade repair runs.
         and not (
@@ -1919,7 +1894,7 @@ def media_details(
     item_id_for_polling = None
 
     if (
-        (render_secondary_only or media_type == MediaTypes.COMIC_ISSUE.value)
+        render_secondary_only
         and not public_view
         and media_type != MediaTypes.PODCAST.value
     ):
@@ -2244,11 +2219,6 @@ def media_details(
         "book_formats": book_formats,
         "book_formats_replaces": "format" if book_formats else "",
         "authors_linked": authors_linked,
-        "issue_extra_details": (
-            _issue_extra_details(media_metadata, authors_linked)
-            if media_type == MediaTypes.COMIC_ISSUE.value
-            else []
-        ),
         "author_detail_keys": author_detail_keys,
         "studios_linked": studios_linked,
         "franchises_linked": _game_groups["franchise"],
@@ -2396,9 +2366,7 @@ def media_details(
         if detail_item is not None and request.user.is_authenticated and not public_view and not request.user.is_demo
         else [],
     }
-    if media_type == MediaTypes.COMIC_ISSUE.value:
-        template = "app/comic_issue_details.html"
-    elif render_secondary_only:
+    if render_secondary_only:
         template = "app/components/detail_secondary_content.html"
     else:
         template = "app/media_details.html"

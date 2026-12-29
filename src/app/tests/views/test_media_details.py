@@ -1158,10 +1158,13 @@ class MediaDetailsViewTests(TestCase):
                     "title": "tracked-issue",
                 },
             ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "app/comic_issue_details.html")
+        self.assertTemplateUsed(
+            response, "app/components/detail_secondary_content.html"
+        )
         self.assertTrue(response.context["has_collection_data"])
         self.assertIsNotNone(response.context["collection_entry"])
         self.assertContains(response, "detail-sidebar-collection-heading")
@@ -1177,6 +1180,83 @@ class MediaDetailsViewTests(TestCase):
             ),
         )
         self.assertNotContains(response, "No collection data available")
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_comic_issue_uses_the_shared_page_with_its_volume_and_read_button(
+        self, mock_get_metadata
+    ):
+        """An issue is titled by its volume and offers Mark Read on the shared page."""
+        mock_get_metadata.return_value = {
+            "media_id": "114216",
+            "title": "Issue Title",
+            "media_type": MediaTypes.COMIC_ISSUE.value,
+            "source": Sources.COMICVINE.value,
+            "image": "http://example.com/issue3.jpg",
+            "max_progress": 1,
+            "details": {
+                "volume_id": "500",
+                "volume_name": "Test Volume",
+                "issue_number": "3",
+                "cover_date": "2026-01-01",
+            },
+        }
+        url = reverse(
+            "media_details",
+            kwargs={
+                "source": Sources.COMICVINE.value,
+                "media_type": MediaTypes.COMIC_ISSUE.value,
+                "media_id": "114216",
+                "title": "issue-title",
+            },
+        )
+
+        response = self.client.get(url)
+
+        self.assertTemplateUsed(response, "app/media_details.html")
+        self.assertContains(
+            response,
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.COMICVINE.value,
+                    "media_type": MediaTypes.COMIC.value,
+                    "media_id": "500",
+                    "title": "test-volume",
+                },
+            ),
+        )
+        self.assertContains(response, "Issue #3 • 2026-01-01")
+        self.assertContains(response, "Mark Read")
+        self.assertNotContains(response, "Add to tracker")
+
+        secondary = self.client.get(url, {"fragment": "secondary"})
+
+        self.assertTemplateUsed(
+            secondary, "app/components/detail_secondary_content.html"
+        )
+        Item.objects.update_or_create(
+            media_id="114216",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC_ISSUE.value,
+            defaults={"title": "Issue Title", "metadata_fetched_at": timezone.now()},
+        )
+
+        saved = self.client.get(url)
+
+        self.assertContains(saved, "Issue #3 • 2026-01-01")
+
+        ComicIssue.objects.create(
+            user=self.user,
+            item=Item.objects.get(media_id="114216"),
+            status=Status.COMPLETED.value,
+        )
+
+        tracked = self.client.get(url)
+
+        self.assertContains(tracked, "Issue #3 • 2026-01-01 • Read 1 time")
+        self.assertContains(tracked, ">Read</span>")
+        self.assertNotContains(secondary, "Volume Id")
+        self.assertNotContains(secondary, '"volume_id"')
 
     @patch("app.providers.services.get_media_metadata")
     def test_comic_issue_details_renders_collection_empty_state(
@@ -1207,6 +1287,7 @@ class MediaDetailsViewTests(TestCase):
                     "title": "untracked-issue",
                 },
             ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
@@ -13052,13 +13133,16 @@ class ManualComicIssueDetailsTests(TestCase):
                     "media_id": "manual-issue-details",
                     "title": "manual-issue",
                 },
-            )
+            ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Nova Press")
         self.assertContains(response, "Trade Paperback")
-        self.assertContains(response, "English, French")
-        self.assertContains(response, "Ada Writer, Ben Artist")
+        self.assertContains(response, "English")
+        self.assertContains(response, "French")
+        self.assertContains(response, "Ada Writer")
+        self.assertContains(response, "Ben Artist")
         self.assertContains(response, "Sci-Fi")
         self.assertContains(response, "2024-03-06")
