@@ -1313,8 +1313,7 @@ def _resolve_card_title(state, state_item):
         title = (state.get("title") or "").strip()
     if not title and state_item:
         title = state_item.title
-    # An episode Floppy has not saved yet has only the title the client sent.
-    return title or (state.get("title") or "").strip() or "Now Playing"
+    return title or "Now Playing"
 
 
 def _resolve_card_subtitle(state, title):
