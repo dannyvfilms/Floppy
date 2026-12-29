@@ -1694,6 +1694,7 @@ def import_trakt_export_file(request):
             user_id=request.user.id,
             file=payloads[0][1],
             mode=mode,
+            **_picked_types("trakt_collection", request.POST.getlist("media_types")),
             staged_paths=tuple(staged_files),
         ) is False:
             return _integration_redirect(request, connected_slug="trakt")
@@ -1786,6 +1787,7 @@ def import_wetrakr(request):
         user_id=request.user.id,
         file=archive_path,
         mode=request.POST["mode"],
+        **_picked_types("wetrakr", request.POST.getlist("media_types")),
         staged_paths=(archive_path,),
     ) is False:
         return _integration_redirect(request, connected_slug="wetrakr")
@@ -1910,6 +1912,7 @@ def import_netflix(request):
         user_id=request.user.id,
         file=staged_file,
         mode=mode,
+        **_picked_types("netflix", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="netflix")
@@ -2745,6 +2748,7 @@ def jellyfin_pull_now(request):
         messages.error(request, "Connect Jellyfin before importing history.")
         return redirect(redirect_target)
 
+    media_type_scope.remember(request.user, "jellyfin_playback_reporting", request.POST.getlist("media_types"))
     if _queue_task_or_message(
         request,
         tasks.pull_jellyfin_history,
@@ -2799,6 +2803,7 @@ def jellyfin_playback_reporting_import(request):
         request.user.id,
         "new",
         account.id,
+        **_picked_types("jellyfin_playback_reporting", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return redirect(redirect_target)
@@ -2926,6 +2931,7 @@ def import_audiobookshelf(request):
         messages.error(request, "Connect Audiobookshelf before importing.")
         return _integration_redirect(request)
 
+    media_type_scope.remember(request.user, "audiobookshelf", request.POST.getlist("media_types"))
     queued = _queue_task_or_message(request,
         tasks.import_audiobookshelf, user_id=request.user.id, mode="new"
     )
@@ -3008,6 +3014,7 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
         messages.error(request, f"Connect {service} before importing.")
         return redirect("import_data")
 
+    media_type_scope.remember(request.user, service.lower(), request.POST.getlist("media_types"))
     queued = _queue_task_or_message(
         request, import_task, user_id=request.user.id, mode="new"
     )
@@ -3733,6 +3740,7 @@ def import_wetrakr_account(request):
         messages.error(request, "Connect WeTrakr before importing.")
         return _integration_redirect(request)
 
+    media_type_scope.remember(request.user, "wetrakr", request.POST.getlist("media_types"))
     _start_console_import(
         request,
         "WeTrakr",

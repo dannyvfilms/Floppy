@@ -24,7 +24,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 import users
 from integrations import stremio_catalog, stremio_events, stremio_queue, tasks
-from integrations.imports import helpers, stremio
+from integrations.imports import helpers, media_types, stremio
 from integrations.models import StremioAccount
 from integrations.view_helpers import (
     _integration_redirect,
@@ -149,6 +149,7 @@ def import_stremio(request):
         messages.error(request, "Connect Stremio before importing.")
         return redirect("import_data")
 
+    media_types.remember(request.user, "stremio", request.POST.getlist("media_types"))
     queued = _queue_task_or_message(request, tasks.import_stremio, user_id=request.user.id, mode="new")
     _ensure_stremio_schedule(request.user)
     if queued is not False:

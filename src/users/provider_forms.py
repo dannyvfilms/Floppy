@@ -172,7 +172,7 @@ def _account_import_form(request, form_id, action, hidden=None, source=None):
          "options": [{"value": value, "label": _(label)} for value, label in IMPORT_FREQUENCIES]},
         {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
          "showWhen": {"name": "frequency", "not": "once"}},
-        *filter(None, [media_types.field(source)]),
+        *filter(None, [media_types.field(source, media_types.saved(user, source) if source else None)]),
     ], {"mode": user.import_mode, **(hidden or {})}, submit="Import")
 
 
@@ -565,7 +565,9 @@ def build(request, slug, tab, context):
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
-        forms["wetrakr_import"] = _account_import_form(request, "wetrakr-import", "import_wetrakr_account")
+        forms["wetrakr_import"] = _account_import_form(
+            request, "wetrakr-import", "import_wetrakr_account", source="wetrakr",
+        )
     elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
         # Rebuilt from this form when the native client submits the account source.
         forms["mangabaka_import"] = _account_import_form(request, "mangabaka-import", "import_mangabaka")

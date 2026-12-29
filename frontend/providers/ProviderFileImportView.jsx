@@ -60,7 +60,7 @@ function initialValues(model, preferences) {
     values[field.name] = preferences[field.key] ?? '';
   });
   if (model.mediaTypes?.length && model.mediaField) values[model.mediaField] = '';
-  if (model.mediaChoice) values[model.mediaChoice.name] = model.mediaChoice.options.map(option => option.value);
+  if (model.mediaChoice) values[model.mediaChoice.name] = model.mediaChoice.value;
   (model.textFields || []).forEach(field => {
     values[field.name] = field.value ?? '';
   });

@@ -29,7 +29,7 @@ from app.log_safety import exception_summary
 from app.models import MediaTypes, Sources, Status
 from app.providers import services, tmdb
 from integrations import connection_health, episode_orders, import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.matching import split_title_country, split_title_year, title_matches
 from integrations.models import ImportRun, TautulliAccount, TautulliImportedPlay
 from integrations.tautulli_api import (
@@ -182,6 +182,8 @@ class TautulliImporter:
             return
         media_type = row.get("media_type")
         if media_type not in {"movie", "episode"} or _int(row.get("live")):
+            return
+        if not media_types.selected(media_type):
             return
         finished = is_watched(row)
         key = self._key(row)
