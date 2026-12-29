@@ -1,5 +1,7 @@
 import { uiLabels } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
+import { NumberInput } from './NumberPickerRow';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -7,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -27,13 +28,12 @@ import {
   monthWeeks,
   nowParts,
   parseDateValue,
-  stepHour,
-  stepMinute,
-  stepSecond,
+  pad2,
   valueFromDate,
   weekdayLabels,
   yearPage,
 } from './dateTime';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = uiLabels({
   field: '',
@@ -61,12 +61,6 @@ const DEFAULT_LABELS = uiLabels({
   hour: 'Hour',
   minute: 'Minute',
   second: 'Second',
-  earlierHour: 'Earlier hour',
-  laterHour: 'Later hour',
-  earlierMinute: 'Earlier minute',
-  laterMinute: 'Later minute',
-  earlierSecond: 'Earlier second',
-  laterSecond: 'Later second',
   activity: 'View activity for',
   activityIntensity: '{activity} {date}, {level} {dots}, {value} {measure}',
   dot: 'dot',
@@ -75,23 +69,15 @@ const DEFAULT_LABELS = uiLabels({
   entries: 'entries',
 });
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'link', 'danger',
+], {
   radius: 10,
   radiusSmall: 6,
   fontSize: 14,
   smallFontSize: 12,
-};
+});
 
 function useNow(now) {
   const [tick, setTick] = useState(0);
@@ -115,37 +101,91 @@ function chunks(items, size) {
   return result;
 }
 
-function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, vertical }) {
-  return (
-    <View style={[styles.stepper, vertical && styles.verticalStepper]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={earlierLabel}
-        onPress={() => onStep(-1)}
-        style={({ pressed }) => [
-          styles.stepperButton, vertical && styles.verticalButton,
-          { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
-        ]}
-      >
-        <Text style={[styles.stepperGlyph, { color: palette.textSecondary }]}>-</Text>
-      </Pressable>
-      <View style={vertical ? styles.verticalValue : styles.stepperValue}>
-        <Text style={[styles.stepperLabel, { color: palette.textMuted }]}>{label}</Text>
-        <Text style={[styles.stepperNumber, { color: palette.text }]}>{value}</Text>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={laterLabel}
-        onPress={() => onStep(1)}
-        style={({ pressed }) => [
-          styles.stepperButton, vertical && styles.verticalButton,
-          { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
-        ]}
-      >
-        <Text style={[styles.stepperGlyph, { color: palette.textSecondary }]}>+</Text>
-      </Pressable>
-    </View>
-  );
+const ROW_HEIGHT = 40;
+
+// Keep a single input mounted as the wheel moves so typing, arrow keys and
+// assistive technology never lose focus. Only positioning waits for momentum.
+function TimeWheel({ label, value, min = 0, max, onChange, palette }) {
+  const list = useRef(null);
+  const settle = useRef(null);
+  const scrolling = useRef(null);
+  const original = useRef(value);
+  const typing = useRef(false);
+  const [draft, setDraft] = useState(null);
+  const count = max - min + 1;
+
+  function center(number) {
+    list.current?.scrollTo({ y: (number - min) * ROW_HEIGHT, animated: false });
+  }
+
+  useEffect(() => {
+    if (scrolling.current !== value) center(value);
+  }, [value, min]);
+  useEffect(() => () => clearTimeout(settle.current), []);
+
+  function scroll(event) {
+    // Android scrolls a focused input into view while typing. Only a user
+    // gesture should turn those intermediate offsets into a different time.
+    if (typing.current) return;
+    const offset = event.nativeEvent.contentOffset.y;
+    const next = Math.max(min, Math.min(max, min + Math.round(offset / ROW_HEIGHT)));
+    if (next !== value) {
+      setDraft(null);
+      scrolling.current = next;
+      onChange(next);
+    }
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      scrolling.current = null;
+      if (offset !== (next - min) * ROW_HEIGHT) center(next);
+    }, 100);
+  }
+
+  function select(number) {
+    clearTimeout(settle.current);
+    scrolling.current = null;
+    setDraft(null);
+    if (number !== value) onChange(number);
+    else center(number);
+  }
+
+  function type(text) {
+    typing.current = true;
+    const number = Number(text);
+    const valid = text !== '' && number >= min && number <= max;
+    select(valid ? number : original.current);
+    setDraft(text);
+  }
+
+  function keyPress(event) {
+    const key = event.nativeEvent.key;
+    if (key === 'Escape') select(original.current);
+    if (key !== 'ArrowUp' && key !== 'ArrowDown') return;
+    event.preventDefault();
+    const step = key === 'ArrowUp' ? 1 : -1;
+    select(min + (value - min + step + count) % count);
+  }
+
+  return <View style={styles.wheel}>
+    <Text style={[styles.wheelLabel, { color: palette.textMuted }]}>{label}</Text>
+    <ScrollView ref={list} style={styles.wheelList} contentContainerStyle={styles.wheelItems}
+      nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      onWheel={() => { typing.current = false; }}
+      onTouchStart={() => { typing.current = false; }}
+      onScrollBeginDrag={() => { typing.current = false; }}
+      onContentSizeChange={() => center(value)} onScroll={scroll} scrollEventThrottle={16}>
+      {Array.from({ length: count }, (_, index) => {
+        const number = min + index;
+        return <Text key={number} accessible={false} aria-hidden onPress={() => select(number)}
+          style={[styles.wheelValue, { color: palette.textMuted }]}>{number === value ? '' : pad2(number)}</Text>;
+      })}
+      <NumberInput label={label} palette={palette} digits={2} value={draft ?? pad2(value)}
+        onFocus={() => { original.current = value; }} onChange={type}
+        onKeyPress={keyPress} onSubmitEditing={() => setDraft(null)} onBlur={() => { typing.current = false; setDraft(null); center(value); }}
+        inputStyle={[styles.wheelValue, styles.wheelInput, { color: palette.text, top: (value - min + 1) * ROW_HEIGHT,
+          backgroundColor: palette.surfaceMuted, borderColor: palette.border }]} />
+    </ScrollView>
+  </View>;
 }
 
 // Same shapes as templates/app/icons/calendar.svg.
@@ -177,6 +217,9 @@ function CloseIcon({ color }) {
 export function DateTimePicker({
   value = '',
   onChange,
+  // A row that names the date and shows its own icon drops the field's calendar and chevron, so
+  // the value fits on the label's line.
+  compact = false,
   trackTime = false,
   use12Hour = false,
   weekStart = 'monday',
@@ -196,6 +239,8 @@ export function DateTimePicker({
   inline = false,
   timeOnly = false,
   presets = false,
+  // Inside a labelled row the row is the field: no border, fill or icon of its own.
+  plain = false,
   initialViewDate = '',
   selectableDays = null,
   onQuickAction,
@@ -355,12 +400,13 @@ export function DateTimePicker({
             backgroundColor: palette.surfaceStrong,
             borderRadius: palette.radius,
           },
+          plain && styles.plainField,
         ]}
       >
         {sheet && labels.mobileLabel ? (
           <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.mobileLabel}</Text>
         ) : null}
-        {labels.mobileLabel ? null : <View style={styles.fieldIcon}>
+        {labels.mobileLabel || plain || compact ? null : <View style={styles.fieldIcon}>
           <Icon spec={CALENDAR_ICON} color={palette.textMuted} size={16} />
         </View>}
         {hasValue ? (
@@ -369,15 +415,15 @@ export function DateTimePicker({
             accessibilityLabel={`${labels.picker}: ${displayText}`}
             accessibilityHint={labels.openPicker}
             onPress={() => setOpen(true)}
-            style={styles.fieldValue}
+            style={[styles.fieldValue, plain && styles.plainInset]}
           >
             <Text numberOfLines={1} style={[styles.fieldValueText, { color: palette.text }]}>
               {displayText}
             </Text>
           </Pressable>
         ) : (
-          <View style={styles.quickRow}>
-            <Text style={[styles.notSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
+          <View style={[styles.quickRow, plain && styles.plainInset]}>
+            <Text style={[styles.notSet, plain && styles.plainNotSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
             {quickActionButtons.map(action => (
               <Pressable
                 key={action.id}
@@ -397,17 +443,19 @@ export function DateTimePicker({
             ))}
           </View>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.openPicker}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            styles.iconButton,
-            { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
-          ]}
-        >
-          <ChevronIcon color={palette.textMuted} />
-        </Pressable>
+        {compact && hasValue ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={labels.openPicker}
+            onPress={() => setOpen(true)}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
+            ]}
+          >
+            <ChevronIcon color={palette.textMuted} />
+          </Pressable>
+        )}
         {hasValue ? (
           <Pressable
             accessibilityRole="button"
@@ -682,15 +730,14 @@ export function DateTimePicker({
                     >
                       <Text style={[styles.navGlyph, { color: palette.textMuted }]}>{'<'}</Text>
                     </Pressable>
-                    <TextInput
-                      accessibilityLabel={labels.year}
-                      keyboardType="number-pad"
-                      maxLength={4}
-                      onChangeText={changeYearInput}
+                    <NumberInput
+                      label={labels.year}
+                      digits={4}
+                      palette={palette}
+                      onChange={changeYearInput}
                       onSubmitEditing={applyYearInput}
                       value={yearInput}
-                      style={[
-                        styles.yearInput,
+                      inputStyle={[
                         {
                           color: palette.text,
                           borderColor: palette.border,
@@ -763,54 +810,15 @@ export function DateTimePicker({
                     {labels.time}
                   </Text>
                   <View style={styles.timeRow}>
-                    <Stepper vertical={timeOnly}
-                      label={labels.hour}
+                    <TimeWheel label={labels.hour} palette={palette} min={use12Hour ? 1 : 0} max={use12Hour ? 12 : 23}
                       value={displayHour(baseTime.hour, use12Hour)}
-                      earlierLabel={labels.earlierHour}
-                      laterLabel={labels.laterHour}
-                      palette={palette}
-                      onStep={amount =>
-                        changeTime({ hour: stepHour(baseTime.hour, amount, use12Hour) })
-                      }
-                    />
-                    <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper vertical={timeOnly}
-                      label={labels.minute}
-                      value={String(baseTime.minute).padStart(2, '0')}
-                      earlierLabel={labels.earlierMinute}
-                      laterLabel={labels.laterMinute}
-                      palette={palette}
-                      onStep={amount => changeTime({ minute: stepMinute(baseTime.minute, amount) })}
-                    />
-                    <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper vertical={timeOnly}
-                      label={labels.second}
-                      value={String(baseTime.second).padStart(2, '0')}
-                      earlierLabel={labels.earlierSecond}
-                      laterLabel={labels.laterSecond}
-                      palette={palette}
-                      onStep={amount => changeTime({ second: stepSecond(baseTime.second, amount) })}
-                    />
-                    {use12Hour ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={meridiem(baseTime.hour)}
-                        onPress={() =>
-                          changeTime({ hour: hour24FromDisplay(displayHour(baseTime.hour, true), baseTime.hour < 12) })
-                        }
-                        style={({ pressed }) => [
-                          styles.meridiem,
-                          {
-                            borderColor: palette.border,
-                            backgroundColor: pressed ? palette.surfaceMuted : palette.surface,
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.meridiemText, { color: palette.textSecondary }]}>
-                          {meridiem(baseTime.hour)}
-                        </Text>
-                      </Pressable>
-                    ) : null}
+                      onChange={hour => changeTime({ hour: use12Hour ? hour24FromDisplay(hour, baseTime.hour >= 12) : hour })} />
+                    <TimeWheel label={labels.minute} palette={palette} max={59} value={baseTime.minute}
+                      onChange={minute => changeTime({ minute })} />
+                    <TimeWheel label={labels.second} palette={palette} max={59} value={baseTime.second}
+                      onChange={second => changeTime({ second })} />
+                    {use12Hour ? <View style={{ paddingTop: 20 }}><Button size="sm" tone="surface" label={meridiem(baseTime.hour)}
+                      onPress={() => changeTime({ hour: (baseTime.hour + 12) % 24 })} /></View> : null}
                   </View>
                 </View>
               ) : null}
@@ -947,6 +955,10 @@ function PickerShell({ inline, open, close, children }) {
 
 const styles = StyleSheet.create({
   wrapper: { minWidth: 0 },
+  plainField: { borderWidth: 0, backgroundColor: 'transparent', minHeight: 32, flexGrow: 1 },
+  // The row owns the inset, so the value starts on the same line as its neighbours'.
+  plainInset: { paddingHorizontal: 0 },
+  plainNotSet: { fontSize: 14, paddingHorizontal: 0 },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1056,39 +1068,12 @@ const styles = StyleSheet.create({
   section: { borderTopWidth: 1, marginTop: 12, paddingTop: 12 },
   sectionLabel: { fontSize: 12, marginBottom: 6 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  timeColon: { fontSize: 16, fontWeight: '600' },
-  stepper: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  verticalStepper: { flexDirection: 'column-reverse' },
-  verticalButton: { width: '100%', minHeight: 48 },
-  verticalValue: { alignItems: 'center', paddingVertical: 8 },
-  stepperButton: {
-    width: 26,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0,
-  },
-  stepperGlyph: { fontSize: 14, fontWeight: '700' },
-  stepperValue: { flex: 1, alignItems: 'center', paddingVertical: 2 },
-  stepperLabel: { fontSize: 9, textTransform: 'uppercase' },
-  stepperNumber: { fontSize: 14, fontWeight: '600' },
-  meridiem: {
-    minWidth: 42,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderRadius: 6,
-  },
-  meridiemText: { fontSize: 12, fontWeight: '600' },
+  wheel: { flex: 1, minWidth: 0 },
+  wheelLabel: { fontSize: 12, textAlign: 'center', marginBottom: 4 },
+  wheelList: { height: ROW_HEIGHT * 3, flexGrow: 0, flexShrink: 0 },
+  wheelItems: { paddingVertical: ROW_HEIGHT },
+  wheelValue: { height: ROW_HEIGHT, lineHeight: ROW_HEIGHT, textAlign: 'center', fontSize: 17, fontVariant: ['tabular-nums'] },
+  wheelInput: { position: 'absolute', left: 0, right: 0, borderWidth: 1, borderRadius: 8, padding: 0, fontWeight: '600' },
   commonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   commonButton: {
     borderWidth: 1,

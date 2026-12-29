@@ -1,6 +1,7 @@
 import { uiText } from '../uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from '../themePalette';
 
 /**
  * Universal feature rows and media-type marks.
@@ -13,16 +14,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
  * palette.
  */
 
-const FALLBACK_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
+const FALLBACK_PALETTE = themePalette(['text', 'textSecondary', 'textMuted', 'success', 'warning', 'danger'], {
   info: '#818cf8',
   neutral: '#a1a1aa',
-};
+});
 
 const STATUS_GLYPHS = {
   success: '✓',

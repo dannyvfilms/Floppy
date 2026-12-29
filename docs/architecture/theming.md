@@ -21,6 +21,18 @@ the root element:
 Only `system` follows the operating system preference. Presets and the custom
 palette are explicit states. Any token change must be checked in every state.
 
+```mermaid
+flowchart TD
+    T[user.theme] --> Q{Which kind?}
+    Q -->|system| S[No class on the root element]
+    S --> OS{Operating system prefers light?}
+    OS -->|yes| L[Light tokens from the media query]
+    OS -->|no| D["Dark defaults from :root"]
+    Q -->|light or dark| E["html.light or html.dark tokens"]
+    Q -->|a preset| P[Preset class changes some tokens and inherits the dark defaults]
+    Q -->|custom| C["html.custom: dark defaults, plus the user's validated colours as inline variables"]
+```
+
 ## Tokens
 
 `src/static/css/input.css` declares the base tokens in four blocks:
@@ -146,6 +158,12 @@ the presets from `html.<preset>`, custom) into native colour tokens and
 `app/theme.js` exposes them as the `palette` getters. `ThemeRoot` applies the
 user's theme: CSS variables on the web, dynamic colours on iOS for system, light
 and dark, and a remount elsewhere. Only `system` follows the operating system.
+
+Shared components in `frontend/` never write these colours down. A component names the
+ones it uses, `themePalette(['text', 'surface', 'badgeText'])`, and reads them from the
+page's CSS variables on the web (`frontend/ui/theme.web.js`) or the registered app theme
+(`frontend/ui/theme.js`). `'background:surfaceStrong'` gives a theme colour the
+component's own name. `scripts/themeSource.test.mjs` enforces this.
 
 Surface borders, dim backgrounds and panels use separate `surfaceBorder`,
 `surfaceDim` and `panel` tokens, matching the corresponding web theme variables.

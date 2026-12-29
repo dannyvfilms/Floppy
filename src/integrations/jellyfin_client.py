@@ -11,10 +11,17 @@ logger = logging.getLogger(__name__)
 
 MAX_SQLITE_ROWID = 2**63 - 1
 LIBRARY_PAGE_SIZE = 500
+# Ids travel in the query string; 100 stays well inside server URL limits.
+ITEM_ID_BATCH_SIZE = 100
 REQUEST_TIMEOUT = 15
 # A recursive 500-item library page is the slowest call a busy server answers,
 # so it gets a longer read timeout than the point lookups.
 LIBRARY_TIMEOUT = (10, 60)
+
+
+def _guid_key(item_id) -> str:
+    """Compare Jellyfin ids with or without dashes, in either case."""
+    return str(item_id or "").replace("-", "").casefold()
 
 
 class JellyfinClientError(Exception):
@@ -107,8 +114,11 @@ class JellyfinClient:
                 return user
         return None
 
-    def iter_library_items(self):
-        """Yield Movie/Episode/Series items with provider ids and play state."""
+    def iter_library_items(self, **filters):
+        """Yield Movie/Episode/Series items with provider ids and play state.
+
+        ``filters`` are extra Jellyfin query parameters that narrow the listing.
+        """
         if not self.user_id:
             msg = "Jellyfin user id is not set"
             raise JellyfinClientError(msg)
@@ -124,6 +134,7 @@ class JellyfinClient:
                     "Fields": "ProviderIds",
                     "StartIndex": start_index,
                     "Limit": LIBRARY_PAGE_SIZE,
+                    **filters,
                 },
                 timeout=LIBRARY_TIMEOUT,
             ).json()
@@ -135,6 +146,38 @@ class JellyfinClient:
             total = payload.get("TotalRecordCount", start_index)
             if not items or start_index >= total:
                 break
+
+    def iter_items_by_id(self, item_ids):
+        """Yield the Movie/Episode/Series items with these ids.
+
+        Reads only what is asked for, so the cost does not grow with the library.
+        """
+        if not self.user_id:
+            msg = "Jellyfin user id is not set"
+            raise JellyfinClientError(msg)
+
+        ids = sorted({str(item_id) for item_id in item_ids if item_id})
+        for start in range(0, len(ids), ITEM_ID_BATCH_SIZE):
+            batch = ids[start : start + ITEM_ID_BATCH_SIZE]
+            requested = {_guid_key(item_id) for item_id in batch}
+            payload = self._request(
+                "GET",
+                f"/Users/{self.user_id}/Items",
+                params={
+                    "Ids": ",".join(batch),
+                    "Recursive": "true",
+                    "IncludeItemTypes": "Movie,Episode,Series",
+                    "Fields": "ProviderIds",
+                    "Limit": len(batch),
+                },
+                timeout=LIBRARY_TIMEOUT,
+            ).json()
+            for item in payload.get("Items") or []:
+                if _guid_key(item.get("Id")) not in requested:
+                    # A server that ignores Ids answers with some other page.
+                    msg = "Jellyfin ignored the item id filter"
+                    raise JellyfinClientError(msg)
+                yield item
 
     def find_item_by_provider_id(self, provider: str, provider_id: str):
         """Return the single item matching one provider id, or None.

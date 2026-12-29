@@ -47,10 +47,10 @@ class GetEpisodeItemBucketTests(TestCase):
         self.assertEqual(item.library_media_type, MediaTypes.EPISODE.value)
 
     def test_grouped_season_keeps_grouping_bucket(self):
-        """A grouped ('tv') season keeps episodes in the 'tv' bucket."""
-        season = self._make_season(MediaTypes.TV.value)
+        """A grouped anime season keeps episodes in the 'anime' bucket."""
+        season = self._make_season(MediaTypes.ANIME.value)
         item = season.get_episode_item(1, SEASON_METADATA)
-        self.assertEqual(item.library_media_type, MediaTypes.TV.value)
+        self.assertEqual(item.library_media_type, MediaTypes.ANIME.value)
 
     def test_authoritative_metadata_rejects_detached_episode(self):
         """A provider list cannot silently create an absent episode item."""

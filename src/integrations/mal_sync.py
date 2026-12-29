@@ -81,6 +81,7 @@ PREVIEW_FIELD_SORT_ORDER = {
     "Status": 0,
     "Episodes watched": 1,
     "Chapters read": 1,
+    "Volumes read": 1,
     "Score": 2,
 }
 
@@ -295,7 +296,11 @@ def fetch_username(user, access_token):
 
 
 def connect_account(user, code, code_verifier, redirect_uri):
-    """Exchange an auth code and create or refresh the user's MAL connection."""
+    """Connect the user's MAL account without enabling outgoing sync.
+
+    New connections stay read-only from Floppy's perspective until the user
+    separately enables outgoing sync. Reauthorization preserves that choice.
+    """
     token_response = exchange_code_for_tokens(user, code, code_verifier, redirect_uri)
 
     mal_account, _ = MALAccount.objects.get_or_create(
@@ -304,6 +309,7 @@ def connect_account(user, code, code_verifier, redirect_uri):
             "access_token": "",
             "refresh_token": "",
             "token_expires_at": timezone.now(),
+            "sync_enabled": False,
         },
     )
     _store_tokens(mal_account, token_response)
@@ -312,13 +318,11 @@ def connect_account(user, code, code_verifier, redirect_uri):
         fetch_username(user, decrypt(mal_account.access_token))
         or mal_account.mal_username
     )
-    mal_account.sync_enabled = True
     mal_account.connection_broken = False
     mal_account.last_error_message = ""
     mal_account.save(
         update_fields=[
             "mal_username",
-            "sync_enabled",
             "connection_broken",
             "last_error_message",
             "updated_at",
@@ -348,6 +352,10 @@ def status_payload(media, mal_account=None):
         "status": status_map[media.status],
         progress_field: media.progress,
     }
+    # A known volume count is sent even when it is zero; null means the viewer
+    # does not track volumes, so MAL's own value is left alone.
+    if not is_anime and media.progress_volumes is not None:
+        data["num_volumes_read"] = media.progress_volumes
     sync_ratings = mal_account is None or mal_account.sync_ratings_enabled
     # MAL has no rating of 0 (it means "no score"), so a Floppy 0 is left
     # out rather than raised to 1 or sent as a clear.
@@ -1031,6 +1039,14 @@ def _local_pull_updates(media_type, media, current, mal_account):
     ):
         updates["status"] = mapped_status
 
+    if media_type == MediaTypes.MANGA.value and pull_progress:
+        remote_volumes = current.get("num_volumes_read")
+        local_volumes = media.progress_volumes
+        if isinstance(remote_volumes, int) and (
+            local_volumes is None or remote_volumes > local_volumes
+        ):
+            updates["progress_volumes"] = remote_volumes
+
     # A grouped cour's rating only lands on seasons that feed it alone, or on
     # a show with no other cour (_set_grouped_rating), so without either
     # there's nothing to offer.
@@ -1286,6 +1302,10 @@ def pull_mal_entry(media, current, list_error=None):
     remote_progress = current.get(PROGRESS_RESPONSE_FIELDS[media_type][1])
     if isinstance(remote_progress, int):
         values["progress"] = remote_progress
+    if media_type == MediaTypes.MANGA.value:
+        remote_volumes = current.get("num_volumes_read")
+        if isinstance(remote_volumes, int):
+            values["progress_volumes"] = remote_volumes
     for field, value in values.items():
         setattr(media, field, value)
     media.save(update_fields=list(values))
@@ -1307,6 +1327,8 @@ def preview_full_sync(user, mal_account, mapping_issues=None, progress_callback=
         "status": "Status",
         "num_watched_episodes": "Episodes watched",
         "num_chapters_read": "Chapters read",
+        "num_volumes_read": "Volumes read",
+        "progress_volumes": "Volumes read",
         "score": "Score",
     }
     preview = []
@@ -1354,6 +1376,8 @@ def preview_full_sync(user, mal_account, mapping_issues=None, progress_callback=
                 desired["status"] = status_map[new_value]
             elif field == "progress":
                 desired[PROGRESS_RESPONSE_FIELDS[media_type][0]] = new_value
+            elif field == "progress_volumes":
+                desired["num_volumes_read"] = new_value
             elif field == "score" and mal_account.sync_ratings_enabled:
                 desired["score"] = mal_score(new_value)
         for field, new_value in desired.items():
@@ -1440,10 +1464,13 @@ def push_status(media, mal_account, clear_score=False):
         raise services.ProviderAPIError(Sources.MAL.value, error) from error
 
     sent_field, response_field = PROGRESS_RESPONSE_FIELDS[media_type]
+    response_fields = {sent_field: response_field}
+    if media_type == MediaTypes.MANGA.value:
+        response_fields["num_volumes_read"] = "num_volumes_read"
     mismatches = [
         field
         for field, value in data.items()
-        if response.get(response_field if field == sent_field else field) != value
+        if response.get(response_fields.get(field, field)) != value
     ]
     if mismatches:
         msg = (

@@ -53,7 +53,7 @@
         </div>
         <div class="pt-2">
           <button type="submit"
-                  class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Save Changes" %}
           </button>
@@ -190,7 +190,7 @@
 
         <div class="pt-2">
           <button type="submit"
-                  class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Update Password" %}
           </button>
@@ -336,7 +336,7 @@
           {% translate "Manage your connected third-party accounts for easier sign-in." %}
         </p>
         <a href="{% url 'socialaccount_connections' %}"
-           class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm">
+           class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm">
           {% include "app/icons/link.svg" with classes="w-4 h-4 mr-2" %}
           {% translate "Manage Account Connections" %}
         </a>

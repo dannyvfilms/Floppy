@@ -84,7 +84,7 @@
                       hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"{% if current_instance %}, "instance_id": "{{ current_instance.id }}"{% endif %}}'
                       hx-target="#{% component_id 'track' media %}"
                       hx-trigger="click once"
-                      class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if current_instance %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
+                      class="inline-flex w-full items-center justify-center gap-3 ui-corner px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if current_instance %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
                 {% if current_instance %}
                   {% include "app/icons/eye.svg" with classes="w-5 h-5 shrink-0" %}
                   <span class="font-medium">{% translate "Read" %}</span>
@@ -109,7 +109,7 @@
             {# Secondary icon buttons #}
             <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
               <div class="flex-1 sm:flex-none">
-                <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                         title="{% translate "Add to custom lists" %}"
                         {% lists_modal_click media detail_return_url %}>
                   {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
@@ -117,7 +117,7 @@
               </div>
 
               <div x-data="{ historyOpen: false }" class="flex-1 sm:flex-none">
-                <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                         title="{% translate "View your activity history" %}"
                         hx-get="{% media_view_url 'history_modal' media %}"
                         hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'
@@ -218,7 +218,7 @@
       <div class="flex items-center justify-between mb-2 mt-6">
         <h3 class="text-sm font-semibold text-[var(--color-text-muted)] tracking-wide">{% translate "COLLECTION" %}</h3>
         <div x-data="{ collectionOpen: false }">
-          <button class="p-1.5 text-white rounded-md bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+          <button class="p-1.5 text-white ui-corner bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
                   hx-get="{% media_view_url 'collection_modal' media %}"
                   hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'
                   hx-target="#{% component_id 'collection' media %}"

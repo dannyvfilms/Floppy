@@ -1,16 +1,16 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useDevicePose } from '../data/useDevicePose';
-import { Button, Divider, Host, HStack, Image, Menu, Picker, Text } from '@expo/ui/swift-ui';
+import { Button, Divider, Host, HStack, Image, Menu, Picker, Section, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityIdentifier, accessibilityLabel, buttonStyle, disabled, font, foregroundStyle,
   contentShape, fixedSize, frame, lineLimit, menuActionDismissBehavior, menuIndicator, menuOrder, padding, pickerStyle, shapes, tag,
 } from '@expo/ui/swift-ui/modifiers';
 
-const symbols = { calendar: 'calendar', funnel: 'line.3.horizontal.decrease' };
+const symbols = { calendar: 'calendar', funnel: 'line.3.horizontal.decrease', settings: 'gearshape' };
 const quickRanges = new Set(['Last 7 Days', 'This Month', 'This Year']);
 
 function groupRanges(items) {
@@ -30,7 +30,7 @@ export function useStatisticsRail() {
   return pose.hasHinge || edge ? StatisticsRailControls : null;
 }
 
-function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferences }) {
+function StatisticsRailControls({ range, media, exporter, refresh, palette, onOpenPreferences }) {
   const { primary, extra, custom } = groupRanges(range.items);
   // The native bottom toolbar closes the menu when the selection changes.
   // Reopening the filter shows the latest checkmarks for further selections.
@@ -54,6 +54,12 @@ function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferen
     <Stack.Toolbar.Menu icon={symbols.funnel} accessibilityLabel={media.accessibilityLabel} tintColor={palette.text}>
       {media.items.map(action)}
     </Stack.Toolbar.Menu>
+    {exporter ? (exporter.busy
+      ? <Stack.Toolbar.View><ActivityIndicator accessibilityLabel={exporter.accessibilityLabel} color={palette.text} /></Stack.Toolbar.View>
+      : <Stack.Toolbar.Menu icon="square.and.arrow.up" accessibilityLabel={exporter.accessibilityLabel} tintColor={palette.text}>
+        {exporter.items.map(item => <Stack.Toolbar.MenuAction key={item.value} disabled={item.disabled}
+          onPress={item.onPress}>{item.label}</Stack.Toolbar.MenuAction>)}
+      </Stack.Toolbar.Menu>) : null}
     {refresh.busy
       ? <Stack.Toolbar.View><ActivityIndicator accessibilityLabel={refresh.accessibilityLabel} color={palette.text} /></Stack.Toolbar.View>
       : <Stack.Toolbar.Button accessibilityLabel={refresh.accessibilityLabel} disabled={refresh.disabled}
@@ -73,6 +79,24 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
 
   const { extra: extraRanges, primary: primaryItems, custom: customRange } = id === 'range'
     ? groupRanges(items) : { extra: [], primary: items, custom: null };
+  // A system menu has no tooltip, so a grouped menu's explanation is a row that opens an alert.
+  const grouped = list => {
+    const sections = [];
+    list.forEach(item => {
+      if (item.heading) sections.push({ ...item, rows: [] });
+      else if (item.separator) sections.push({ value: item.value, divider: true, rows: [] });
+      else if (sections.length) sections[sections.length - 1].rows.push(item);
+      else sections.push({ value: item.value, rows: [item] });
+    });
+    return sections.map(section => <React.Fragment key={section.value}>
+      {section.divider ? <Divider /> : null}
+      {section.heading ? <Section title={section.heading}>
+        {section.rows.map(row)}
+        {section.info ? <Button label={section.infoLabel} systemImage="info.circle"
+          onPress={() => Alert.alert(section.infoLabel, section.info)} /> : null}
+      </Section> : section.rows.map(row)}
+    </React.Fragment>);
+  };
   const chipSize = compact && { width: Math.max(86, Math.min(154, label.length * 8 + 32)) };
   const menu = (
     <Host style={styles.host}>
@@ -91,7 +115,7 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
           onSelectionChange={value => items.find(item => item.value === value)?.onPress()}
           modifiers={[pickerStyle('inline')]}>
           {items.map(item => <Text key={item.value} modifiers={[tag(item.value)]}>{item.label}</Text>)}
-        </Picker> : primaryItems.map(row)}
+        </Picker> : grouped(primaryItems)}
         {extraRanges.length ? <Menu label="More ranges" modifiers={[menuOrder('fixed')]}>{extraRanges.map(row)}</Menu> : null}
         {customRange ? row(customRange) : null}
         {footer ? <Divider /> : null}

@@ -7,27 +7,12 @@ import { FormSaveBar } from '../ui/FormSaveBar';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger',
+]);
 
 const defaultLabels = uiLabels({
   title: 'Appearance',
@@ -127,7 +112,6 @@ export function AppearanceEditor({
   validate,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
 }) {
   const copy = { ...defaultLabels, ...labels };
@@ -374,7 +358,6 @@ export function AppearanceEditor({
       saveLabel={copy.save}
       labels={copy}
       palette={colors_}
-      buttonPalette={{ ...defaultButtonPalette, ...buttonPalette }}
     />
   </View>;
 }

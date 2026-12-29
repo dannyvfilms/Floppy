@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 import { actionIcons } from './actionIcons';
 
 // Adapters from other kinds of data to the one media card. A card that looks
@@ -16,24 +17,32 @@ const image = (src, fallback = '') => ({ src: src || null, fallback, source: 'pr
 
 const line = (text, extra = {}) => (text ? { clamp: true, join: 'plain', parts: [{ text }], ...extra } : null);
 
+// A credited person's lines: "Eric · Age 29". A part marked `age` is filled once the age has
+// loaded. It is short, so it keeps its room and the role shortens beside it.
+export function personLines(person = {}) {
+  const role = person.subtitle || person.role;
+  const saved = person.cardLines || [
+    { parts: [...(role ? [{ text: role }] : []), { age: true }] },
+    ...(person.lines || []).map(text => ({ parts: [{ text }] })),
+  ];
+  return saved.map(entry => ({
+    clamp: entry.parts.some(part => part.age),
+    dormant: !!(entry.dormant || person.subtitleAlways),
+    parts: entry.parts.map(part => (part.age ? { text: person.ageLabel, keep: true } : { text: part.text })).filter(part => part.text),
+  })).filter(entry => entry.parts.length);
+}
+
 // A cast or crew member. The server sends the lines the user's card settings
 // enable, each marked dormant (visible at rest) or hover-only.
 export function personCardModel(person = {}) {
-  const subtitle = person.subtitle || person.role;
-  const metaLines = person.cardLines
-    ? person.cardLines.map(entry => ({ text: entry.text, dormant: !!(entry.dormant || person.subtitleAlways) }))
-    : [
-      ...(subtitle ? [{ text: subtitle, dormant: false }] : []),
-      ...(person.lines || []).map(text => ({ text, dormant: false })),
-    ];
   return {
     shape: 'poster',
     hoverMetadata: true,
     href: person.href,
     recommend: !person.href,
     image: image(person.imageUrl, person.imageFallback),
-    title: person.name || 'Unknown Person',
-    lines: metaLines.map(entry => line(entry.text, { dormant: entry.dormant, clamp: false })).filter(Boolean),
+    title: person.name || uiText('Unknown Person'),
+    lines: personLines(person),
     statusChip: null,
     cornerChips: person.episodeCount
       ? [{ kind: 'text', position: 'top-right', text: `${person.episodeCount} ${person.episodeCount === 1 ? 'ep' : 'eps'}` }]
@@ -45,6 +54,8 @@ export function personCardModel(person = {}) {
 // A title in a person's credits: the role and the year and type underneath.
 export function creditCardModel(entry = {}) {
   const meta = [entry.year, entry.mediaTypeLabel].filter(Boolean).join(' · ');
+  const role = entry.role || entry.roleLine;
+  const credit = [role ? { text: role } : null, entry.ageLabel ? { text: entry.ageLabel, keep: true } : null].filter(Boolean);
   const chip = entry.watchedRuntimeLabel
     ? { kind: 'text', position: 'top-right', text: entry.watchedRuntimeLabel }
     : entry.voteAverage
@@ -55,7 +66,8 @@ export function creditCardModel(entry = {}) {
     href: entry.href,
     image: image(entry.imageUrl, entry.imageFallback),
     title: entry.title,
-    lines: [line(entry.role || entry.roleLine, { clamp: false }), line(meta, { dormant: true })].filter(Boolean),
+    accessibilityLabel: entry.ageLabel ? [entry.title, ...credit.map(part => part.text)].join(', ') : undefined,
+    lines: [credit.length ? { clamp: Boolean(entry.ageLabel), dormant: Boolean(entry.ageLabel), parts: credit } : null, line(meta, { dormant: true })].filter(Boolean),
     statusChip: null,
     cornerChips: chip ? [chip] : [],
     actions: null,
@@ -78,7 +90,7 @@ export function dlcCardModel(dlc = {}) {
     actions: {
       href: dlc.url,
       external: true,
-      items: [{ kind: 'link', tone: 'indigo', title: 'View on Steam', icon: actionIcons.externalLink, href: dlc.url }],
+      items: [{ kind: 'link', tone: 'indigo', title: uiText('View on Steam'), icon: actionIcons.externalLink, href: dlc.url }],
       ordering: null,
       clickable: false,
     },
@@ -106,30 +118,30 @@ const MONTHS = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.',
 
 function musicDate(value) {
   const [year, month, day] = String(value || '').split('-').map(Number);
-  if (!year || !month || !day) return value || 'No date';
+  if (!year || !month || !day) return value || uiText('No date');
   return `${MONTHS[month - 1]} ${day}, ${year}`;
 }
 
 const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 const group = (title, items) => ({ title, items, ordering: null, clickable: true });
 
-const trackActions = () => group('Track actions', [
-  { kind: 'action', key: 'listen', title: 'Add listen', icon: actionIcons.listAdd, tone: 'indigo' },
-  { kind: 'action', key: 'notes', title: 'Track notes', icon: actionIcons.edit, tone: 'surface' },
-  { kind: 'action', key: 'history', title: 'View your activity history', icon: actionIcons.history, tone: 'amber' },
+const trackActions = () => group(uiText('Track actions'), [
+  { kind: 'action', key: 'listen', title: uiText('Add listen'), icon: actionIcons.listAdd, tone: 'indigo' },
+  { kind: 'action', key: 'notes', title: uiText('Track notes'), icon: actionIcons.edit, tone: 'surface' },
+  { kind: 'action', key: 'history', title: uiText('View your activity history'), icon: actionIcons.history, tone: 'amber' },
 ]);
 
-const episodeActions = () => group('Episode actions', [
-  { kind: 'action', key: 'play', title: 'Add play', icon: actionIcons.listAdd, tone: 'indigo' },
-  { kind: 'action', key: 'notes', title: 'Episode notes', icon: actionIcons.edit, tone: 'surface' },
-  { kind: 'action', key: 'history', title: 'View your activity history', icon: actionIcons.history, tone: 'amber' },
+const episodeActions = () => group(uiText('Episode actions'), [
+  { kind: 'action', key: 'play', title: uiText('Add play'), icon: actionIcons.listAdd, tone: 'indigo' },
+  { kind: 'action', key: 'notes', title: uiText('Episode notes'), icon: actionIcons.edit, tone: 'surface' },
+  { kind: 'action', key: 'history', title: uiText('View your activity history'), icon: actionIcons.history, tone: 'amber' },
 ]);
 
 const scoreRating = score => ({
   label: score == null ? null : String(score),
   value: score,
   scaleMax: 10,
-  rateLabel: 'Rate',
+  rateLabel: uiText('Rate'),
 });
 
 // An album card. `labels` carries the singular and plural words (track, play, rate).
@@ -286,7 +298,7 @@ export function listCardModel(list = {}, { hideMetadata = false } = {}) {
       ? {
           href: null,
           items: [
-            { kind: 'link', tone: 'indigo', title: 'Settings', glyph: '⋯', icon: actionIcons.ellipsis, href: `${list.href}/edit` },
+            { kind: 'link', tone: 'indigo', title: uiText('Settings'), glyph: '⋯', icon: actionIcons.ellipsis, href: `${list.href}/edit` },
           ],
           ordering: null,
           modals: {},
@@ -295,5 +307,30 @@ export function listCardModel(list = {}, { hideMetadata = false } = {}) {
           title: list.name,
         }
       : null,
+  };
+}
+
+// ---- Ratings page -------------------------------------------------------------------------
+
+/**
+ * A title on the Ratings page. `scoreText` and `consensus` arrive already in the viewer's scale;
+ * `consensus` is the line comparing the two scores. `newTab` keeps a rating session open on the web.
+ */
+export function ratingCardModel(row = {}, { scoreText, consensus, newTab = false } = {}) {
+  const lines = [line(row.subtitle, { tooltip: row.subtitle }), line(consensus)].filter(Boolean);
+  return {
+    mediaType: row.media_type,
+    shape: 'poster',
+    href: row.url || undefined,
+    external: newTab,
+    image: image(row.image),
+    title: row.title,
+    scoreText: scoreText || null,
+    lines,
+    // The episode code or the two scores tell cards apart, so they never wait for a hover.
+    subtitleAlways: lines.length > 0,
+    statusChip: null,
+    cornerChips: [],
+    actions: null,
   };
 }

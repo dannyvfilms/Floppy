@@ -9,6 +9,7 @@ processors in integrations/webhooks/ (docs/architecture/webhook-write-rules.md).
 import hmac
 import json
 import logging
+import re
 import secrets
 
 from django.conf import settings
@@ -16,16 +17,71 @@ from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ObjectDoesNotExist
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 import users
+from app import live_playback
 from integrations import tasks
 from integrations.models import PlexWebhookShare
 from integrations.view_helpers import _queue_task_quietly
 from integrations.webhooks.plex import extract_plex_webhook_usernames
 
 logger = logging.getLogger(__name__)
+
+# Floppy's Jellyfin template before the if_exist guard printed nothing for a
+# missing season or episode number. Jellyfin 12 removes a deleted season or
+# show before it reports the episodes, so each of their ItemDeleted bodies has
+# an empty "ParentIndexNumber" and is not valid JSON.
+JELLYFIN_EMPTY_NUMBER = re.compile(
+    r'("(?:ParentIndexNumber|IndexNumber)"\s*:\s*)(?=[,}])'
+)
+
+
+def _repair_episode_delete(data):
+    """Return the old template's episode delete body with null numbers, else None."""
+    try:
+        text, repaired = JELLYFIN_EMPTY_NUMBER.subn(r"\1null", data.decode())
+        payload = json.loads(text) if repaired else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+    item = payload.get("Item") if isinstance(payload, dict) else None
+    if (
+        isinstance(item, dict)
+        and None in (item.get("ParentIndexNumber", 0), item.get("IndexNumber", 0))
+        and item.get("Type") == "Episode"
+        and payload.get("Event") == "ItemDeleted"
+    ):
+        return payload
+    return None
+
+
+# The event each server sends when playback stops. Scrobbles are left out: Plex
+# sends one at 90% while the title is still playing.
+_STOP_EVENTS = {
+    "jellyfin": {"Stop"},
+    "plex": {"media.stop"},
+    "emby": {"playback.stop"},
+    "kodi": {"stop", "end"},
+}
+
+
+def _note_saving(payload, provider, user_id, fields):
+    """Show a queued stop on the Now Playing card until the worker applies it."""
+    event = payload.get("event") or payload.get("Event")
+    if event not in _STOP_EVENTS[provider]:
+        return
+    metadata = payload.get("Metadata") or payload.get("Item") or {}
+    rating_key = None
+    if isinstance(metadata, dict):
+        rating_key = metadata.get("ratingKey") or metadata.get("Id")
+    live_playback.mark_playback_saving(
+        user_id,
+        event_id=fields["event_id"],
+        rating_key=str(rating_key).strip() if rating_key else None,
+        received_ts=parse_datetime(fields["received_at"]).timestamp(),
+    )
 
 
 def _webhook_request_fields(payload, provider, user_id):
@@ -82,15 +138,20 @@ def jellyfin_webhook(request, token):
     try:
         payload = json.loads(data)
     except (ValueError, UnicodeDecodeError):
-        return HttpResponse("Invalid JSON", status=400)
+        payload = _repair_episode_delete(data)
+        if payload is None:
+            logger.warning("Invalid JSON in Jellyfin webhook for user_id=%s", user.id)
+            return HttpResponse("Invalid JSON", status=400)
     if not isinstance(payload, dict):
         return HttpResponse("Invalid payload", status=400)
+    fields = _webhook_request_fields(payload, "jellyfin", user.id)
+    _note_saving(payload, "jellyfin", user.id, fields)
     if not _queue_task_quietly(
         tasks.process_webhook,
         "jellyfin",
         payload,
         user.id,
-        **_webhook_request_fields(payload, "jellyfin", user.id),
+        **fields,
     ):
         return HttpResponse(status=503)
     return HttpResponse(status=200)
@@ -128,6 +189,7 @@ def plex_webhook(request, token):
         return HttpResponse("Invalid payload", status=400)
 
     request_fields = _webhook_request_fields(payload, "plex", user.id)
+    _note_saving(payload, "plex", user.id, request_fields)
     queued = _queue_task_quietly(
         tasks.process_webhook,
         "plex",
@@ -182,12 +244,14 @@ def emby_webhook(request, token):
         return HttpResponse("Invalid JSON", status=400)
     if not isinstance(payload, dict):
         return HttpResponse("Invalid payload", status=400)
+    fields = _webhook_request_fields(payload, "emby", user.id)
+    _note_saving(payload, "emby", user.id, fields)
     if not _queue_task_quietly(
         tasks.process_webhook,
         "emby",
         payload,
         user.id,
-        **_webhook_request_fields(payload, "emby", user.id),
+        **fields,
     ):
         return HttpResponse(status=503)
     return HttpResponse(status=200)
@@ -311,12 +375,14 @@ def kodi_webhook(request, token):
         logger.warning("Invalid JSON payload in Kodi webhook request")
         return HttpResponse("Invalid JSON", status=400)
 
+    fields = _webhook_request_fields(payload, "kodi", user.id)
+    _note_saving(payload, "kodi", user.id, fields)
     if not _queue_task_quietly(
         tasks.process_webhook,
         "kodi",
         payload,
         user.id,
-        **_webhook_request_fields(payload, "kodi", user.id),
+        **fields,
     ):
         return HttpResponse(status=503)
     return HttpResponse(status=200)

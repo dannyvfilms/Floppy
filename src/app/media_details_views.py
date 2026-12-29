@@ -6,13 +6,15 @@ import time
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.humanize.templatetags.humanize import intcomma
 from django.core.cache import cache
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET
 
@@ -42,6 +44,7 @@ from app.activity_builders import (
 from app.db_retry import run_retryable_db_operation
 from app.detail_builders import (
     _apply_cached_hltb_link,
+    _build_backloggd_context,
     _build_detail_person_rows,
     _build_episode_graph_from_season_cache,
     _build_game_lengths_context,
@@ -57,6 +60,7 @@ from app.detail_builders import (
     build_plex_extras_url,
 )
 from app.detail_related import (
+    add_trakt_related_recommendations,
     drop_recommendations_if_hidden,
     enrich_detail_related_cards,
     enrich_detail_seasons,
@@ -77,9 +81,12 @@ from app.models import (
 )
 from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
+from app.services import backloggd_scores, metadata_resolution, opencritic_scores
 from app.services import media_associations as association_service
-from app.services import metadata_resolution, opencritic_scores
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import (
+    stored_metadata_fallback,
+    with_stored_book_details,
+)
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
@@ -113,6 +120,24 @@ PODCAST_DETAIL_RSS_REFRESH_SECONDS = 15 * 60
 # because a field is missing. When the provider has no such data, the refetch
 # returns the same gap, so without a limit every visit paid for a live call.
 DETAIL_FORCED_REFETCH_SECONDS = 24 * 60 * 60
+
+
+def _backloggd_chip_props(score):
+    """Return the shared score chip's props for a stored Backloggd score."""
+    if not score:
+        return None
+    count = score["rating_count"]
+    return {
+        "chip": {
+            "key": "backloggd",
+            "label": "Backloggd",
+            "value": f"{score['rating']:.1f}",
+            "count": ngettext("%(count)s rating", "%(count)s ratings", count)
+            % {"count": intcomma(count)},
+            "logo": static("img/backloggd-logo.svg"),
+            "url": score["url"],
+        },
+    }
 
 
 def _detail_refetch_allowed(reason, source, media_type, media_id):
@@ -152,6 +177,12 @@ def _enrich_comic_issues(issues, user, source):
         media_id = str(entry["media_id"])
         entry["history"] = history_by_media_id.get(media_id, [])
         entry["item"] = item_by_media_id.get(media_id)
+        if entry["item"] is not None:
+            # An issue title edited on top of the provider display wins over
+            # the provider's missing placeholder name in this list.
+            edited = custom_metadata.edited_title(entry["item"], user)
+            if edited:
+                entry["title"] = edited
         enriched.append(entry)
     return enriched
 
@@ -387,6 +418,51 @@ def _detail_skeleton_heights(
     return {"desktop": desktop, "mobile": mobile}
 
 
+def resolve_current_instance(user, media_id, media_type, source, item_id=None):
+    """Resolve the tracked rows and the score-bearing instance for a detail page.
+
+    Rows are ordered like the media list, and the latest rating is aggregated
+    onto the first row so the displayed score matches the media list. Shared
+    with the detail score poller, which must compare and re-render exactly
+    what the page shows.
+    """
+    user_medias = list(
+        BasicMedia.objects.filter_media_prefetch(
+            user,
+            media_id,
+            media_type,
+            source,
+            item_id=item_id,
+        ),
+    )
+    if user_medias:
+        user_medias.sort(key=helpers.current_entry_key, reverse=True)
+    current_instance = user_medias[0] if user_medias else None
+
+    # Apply the same rating aggregation logic as in the media list
+    if current_instance is not None and len(user_medias) > 1:
+        latest_rating = None
+        latest_activity = None
+
+        for user_media in user_medias:
+            if user_media.score is not None:
+                if user_media.end_date:
+                    entry_activity = user_media.end_date
+                elif user_media.progressed_at:
+                    entry_activity = user_media.progressed_at
+                else:
+                    entry_activity = user_media.created_at
+
+                if latest_activity is None or entry_activity > latest_activity:
+                    latest_activity = entry_activity
+                    latest_rating = user_media.score
+
+        if latest_rating is not None:
+            current_instance.score = latest_rating
+
+    return user_medias, current_instance
+
+
 @login_not_required
 @require_GET
 @stored_detail_metadata
@@ -436,10 +512,15 @@ def media_details(
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
-        carousel = carousel_media.resolve_carousel_media(
-            media_type, source, media_id,
-            cached_only=bool(field_selection and field_selection["stored_only"]),
-        )
+        try:
+            carousel = carousel_media.resolve_carousel_media(
+                media_type, source, media_id,
+                cached_only=bool(field_selection and field_selection["stored_only"]),
+            )
+        except services.ProviderAPIError:
+            # An empty answer lets the page drop its waiting-for-artwork layout;
+            # an error status leaves the title and buttons hidden.
+            carousel = None
         if field_selection:
             carousel = apply_carousel_fields(carousel, field_selection)
         html = render_to_string(
@@ -1079,6 +1160,7 @@ def media_details(
         if isinstance(media_metadata, dict):
             media_metadata.update(Item.title_fields_from_metadata(media_metadata))
 
+    media_metadata = with_stored_book_details(media_metadata, detail_item)
     identity_media_metadata = media_metadata
     rt_metadata = media_metadata
 
@@ -1370,6 +1452,15 @@ def media_details(
     opencritic_score = visible_rating(
         rating_selection, "opencritic", _build_opencritic_context(detail_item, media_type),
     )
+    backloggd_score = visible_rating(
+        rating_selection, "backloggd", _build_backloggd_context(detail_item, media_type),
+    )
+    if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "backloggd", True):
+        _best_effort_detail_followup(
+            lambda: backloggd_scores.queue_refresh(detail_item),
+            operation_name="Backloggd refresh enqueue",
+            fallback=False,
+        )
     rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
     if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "opencritic", True):
         _best_effort_detail_followup(
@@ -1535,7 +1626,24 @@ def media_details(
     ):
         media_metadata["image"] = detail_item.image
 
+    # Locked fields show on every render, including the first one that
+    # never resolves providers. A viewer's private values still win below.
+    if detail_item and isinstance(media_metadata, dict) and (
+        custom_metadata.locked_fields(detail_item)
+        and not custom_metadata.uses_custom_display(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_provider_overlay_metadata(
+            media_metadata, detail_item
+        )
     media_metadata = apply_detail_selection(request, media_metadata, field_selection)
+    if (
+        not public_view
+        and isinstance(media_metadata, dict)
+        and custom_metadata.has_item_overrides(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, detail_item, request.user
+        )
 
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
     if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value) and isinstance(
@@ -1606,18 +1714,13 @@ def media_details(
         user_medias = []
         current_instance = None
     else:
-        user_medias = list(
-            BasicMedia.objects.filter_media_prefetch(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                item_id=addressed_item.pk if addressed_item else None,
-            ),
+        user_medias, current_instance = resolve_current_instance(
+            request.user,
+            media_id,
+            media_type,
+            source,
+            item_id=addressed_item.pk if addressed_item else None,
         )
-        if user_medias:
-            user_medias.sort(key=helpers.current_entry_key, reverse=True)
-        current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
         _best_effort_detail_followup(
@@ -1664,27 +1767,6 @@ def media_details(
                     details.update(ordered_details)
                 else:
                     details["total_runtime"] = total_runtime_display
-
-    # Apply the same rating aggregation logic as in the media list
-    if user_medias and len(user_medias) > 1:
-        latest_rating = None
-        latest_activity = None
-
-        for user_media in user_medias:
-            if user_media.score is not None:
-                if user_media.end_date:
-                    entry_activity = user_media.end_date
-                elif user_media.progressed_at:
-                    entry_activity = user_media.progressed_at
-                else:
-                    entry_activity = user_media.created_at
-
-                if latest_activity is None or entry_activity > latest_activity:
-                    latest_activity = entry_activity
-                    latest_rating = user_media.score
-
-        if latest_rating is not None:
-            current_instance.score = latest_rating
 
     if (
         render_secondary_only
@@ -1742,6 +1824,14 @@ def media_details(
         public_view=public_view,
     )
 
+    if render_secondary_only:
+        add_trakt_related_recommendations(
+            media_metadata,
+            source=source,
+            media_type=media_type,
+            media_id=media_id,
+            user=request.user,
+        )
     drop_recommendations_if_hidden(request, media_metadata)
 
     # Enrich related items with user tracking data
@@ -2174,6 +2264,8 @@ def media_details(
         "imdb_score": imdb_score,
         "mal_score": mal_score,
         "opencritic_score": opencritic_score,
+        "backloggd_score": backloggd_score,
+        "backloggd_chip": _backloggd_chip_props(backloggd_score),
         "observed_rating_chips": observed_rating_chips(field_selection, exclude={
             display_provider if media_metadata.get("score_count") is not None else None,
             "trakt" if trakt_score else None, "imdb" if imdb_score else None,

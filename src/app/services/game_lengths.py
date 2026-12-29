@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote_plus
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 
 from app import helpers
@@ -56,6 +57,16 @@ GAME_LENGTH_SOURCE_HLTB = "hltb"
 GAME_LENGTH_SOURCE_IGDB = "igdb"
 GAME_LENGTHS_REFRESH_TTL = 60 * 15
 GAME_LENGTHS_REFRESH_STALE_SECONDS = 60 * 5
+# HLTB's host can answer any request with a JavaScript "Client Challenge" page
+# meant to keep automated clients out. We do not try to solve it: stop asking
+# for a while and use IGDB times.
+HLTB_CHALLENGE_MARKERS = ("/_fs-ch-", "<title>Client Challenge</title>")
+HLTB_BLOCKED_CACHE_KEY = "hltb_blocked_by_bot_check"
+HLTB_BLOCKED_TTL = 60 * 60
+
+
+class HLTBBlockedError(RuntimeError):
+    """HLTB answered with its bot check instead of data."""
 
 
 def refresh_game_lengths(
@@ -108,8 +119,18 @@ def refresh_game_lengths(
     )
 
     if fetch_hltb:
+        # A forced refresh is a person asking, so it may try again early.
+        blocked = not force and cache.get(HLTB_BLOCKED_CACHE_KEY)
         try:
-            candidate = resolve_hltb_candidate(metadata)
+            candidate = None if blocked else resolve_hltb_candidate(metadata)
+        except HLTBBlockedError:
+            cache.set(HLTB_BLOCKED_CACHE_KEY, True, HLTB_BLOCKED_TTL)
+            logger.warning(
+                "hltb_blocked_by_bot_check media_id=%s title=%s",
+                item.media_id,
+                metadata.get("title"),
+            )
+            candidate = None
         except Exception:
             logger.warning(
                 "hltb_resolver_failed media_id=%s title=%s",
@@ -296,8 +317,20 @@ def fetch_hltb_search(title: str) -> dict[str, Any]:
     return search_payload
 
 
+def _hltb_request(method: str, url: str, **kwargs):
+    """Send an HLTB request, raising if its bot check answered instead."""
+    response = provider_services.resilient_request(method, url, **kwargs)
+    content_type = str(response.headers.get("content-type", ""))
+    if "text/html" in content_type and any(
+        marker in response.text for marker in HLTB_CHALLENGE_MARKERS
+    ):
+        msg = "HLTB answered with its bot check"
+        raise HLTBBlockedError(msg)
+    return response
+
+
 def _fetch_hltb_search_auth() -> dict[str, str]:
-    response = provider_services.resilient_request(
+    response = _hltb_request(
         "GET",
         f"{HLTB_BASE_URL}/api/bleed/init",
         params={"t": int(timezone.now().timestamp() * 1000)},
@@ -325,7 +358,7 @@ def _fetch_hltb_search_auth() -> dict[str, str]:
 
 def _post_hltb_search(title: str, auth: dict[str, str]):
     payload = _build_hltb_search_payload(title, auth)
-    return provider_services.resilient_request(
+    return _hltb_request(
         "POST",
         f"{HLTB_BASE_URL}/api/bleed",
         json=payload,
@@ -380,7 +413,7 @@ def fetch_hltb_detail(hltb_id: int | str) -> dict[str, Any]:
         msg = f"Invalid HLTB id: {hltb_id!r}"
         raise ValueError(msg)
 
-    response = provider_services.resilient_request(
+    response = _hltb_request(
         "GET",
         f"{HLTB_BASE_URL}/game/{normalized_id}",
         headers=HLTB_HTML_HEADERS,

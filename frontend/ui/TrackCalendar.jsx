@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
-import { monthWeeks, weekdayLabels } from './dateTime';
+import { monthLabel, monthWeeks, weekdayLabels } from './dateTime';
 
 // The month calendar of the Tracking date rows, drawn at the size iOS Calendar uses (309 pt wide, 44 pt
 // rows and columns) so it never stretches or jumps the way the system picker does inside a sheet.
@@ -27,14 +27,7 @@ export function TrackCalendar({ date, onSelect, palette, renderMonthYear, locale
   const today = new Date();
   const weeks = monthWeeks(view.year, view.month, 'sunday').filter(week => week.some(cell => cell.inMonth));
   const weekdays = weekdayLabels('sunday', locale);
-  const title = (() => {
-    try {
-      return new Intl.DateTimeFormat(locale || undefined, { month: 'long', year: 'numeric' })
-        .format(new Date(view.year, view.month, 1));
-    } catch {
-      return `${view.year}-${view.month + 1}`;
-    }
-  })();
+  const title = monthLabel(view.year, view.month, locale);
   const step = amount => {
     const next = new Date(view.year, view.month + amount, 1);
     setView({ year: next.getFullYear(), month: next.getMonth() });

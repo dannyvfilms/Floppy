@@ -20,6 +20,17 @@
     "tracking": { "contracts": ["A-EDITOR", "C-ROW"], "foundations": ["F-PLAT", "F-SPACE"] }
   },
   "records": {
+    "back": {
+      "use": "Back out of a page, or out of a step inside one.",
+      "contracts": ["L-NAV"],
+      "foundations": ["F-PLAT.4"],
+      "terms": ["return", "leave", "rail back", "duo", "wizard step", "session", "chevron"],
+      "owners": {
+        "frontend/ui/PageBack.jsx": ["PageBack"],
+        "expo/app/components/Screen.jsx": ["Screen"],
+        "frontend/ui/RatingSession.jsx": ["RatingSession"]
+      }
+    },
     "typography": {
       "use": "Titles, body, labels and metadata: ask for a semantic role, not a size.",
       "contracts": ["F-TYPE"],
@@ -145,6 +156,19 @@
         "frontend/ui/ScrollEdgeBlur.jsx": ["ScrollEdgeBlur"],
         "frontend/ui/GroupedRows.jsx": ["GroupSurface"]
       }
+    },
+    "grouped-form": {
+      "use": "Grouped form fields, inline metadata editing and field help: RowGroup, GroupedTextRow and GroupedSelectRow rows with GroupNote or Explanation below a group.",
+      "contracts": ["C-ROW", "C-ACTION"],
+      "foundations": ["F-PLAT", "F-TYPE", "F-SURFACE", "F-SPACE", "F-SHAPE"],
+      "terms": ["form", "field", "input", "textarea", "select", "inline editor", "edit in place", "metadata editor", "metadata", "help", "explanation", "note", "grouped rows", "group note", "row help", "draft"],
+      "owners": {
+        "frontend/ui/GroupedRows.jsx": ["RowGroup", "GroupedRow", "GroupedTextRow", "GroupedSelectRow", "GroupNote", "Explanation"],
+        "frontend/ui/MetadataPanel.jsx": ["MetadataSection"],
+        "frontend/ui/TrackTabsGrouped.jsx": ["GroupedTabBody", "useMetadataEditor"],
+        "frontend/ui/TrackFormTabs.jsx": ["TrackTabs"],
+        "frontend/ui/MediaCardFormControls.jsx": ["FormTextField", "FormError", "FormStatus"]
+      }
     }
   },
   "layouts": {
@@ -243,7 +267,7 @@
       ]
     }
   },
-  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-DENSITY"],
+  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-COLUMNS", "L-DENSITY"],
   "sections": {
     "S-HEAD": ["C-HEADING"],
     "S-HEAD-SELECT": ["C-HEADING", "C-SELECT", "C-TOOLBAR"],

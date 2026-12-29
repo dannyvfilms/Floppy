@@ -51,13 +51,13 @@
       <form method="post" action="{% url 'onboarding_skip_service' slug=current_source.slug %}">
         {% csrf_token %}
         <button type="submit"
-                class="px-4 py-2 text-sm rounded-md text-[var(--color-text-secondary)] border border-[var(--color-surface-border)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer">
+                class="px-4 py-2 text-sm ui-corner text-[var(--color-text-secondary)] border border-[var(--color-surface-border)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer">
           {% translate "Skip for now" %}
         </button>
       </form>
       {% if not current_source.inline_supported %}
         <a href="{% url 'import_data' %}?open={{ current_source.slug }}&onboarding=1"
-           class="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transition-colors">
+           class="px-4 py-2 text-sm ui-corner bg-indigo-600 text-white hover:bg-indigo-700 transition-colors">
           {% blocktranslate with value1=current_source.slug|source_name %}Connect {{ value1 }}{% endblocktranslate %}
         </a>
       {% endif %}

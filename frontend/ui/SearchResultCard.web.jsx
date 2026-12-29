@@ -14,7 +14,7 @@ export function SearchResultCard({ model, labels, palette, actions, outline = tr
   const video = mediaType === 'video' ? ' video-card video-card-landscape' : '';
   return <div
     ref={host}
-    className={`media-card bg-[var(--color-surface)] rounded-lg overflow-hidden shadow-lg relative ${outline ? 'media-card-hover-outline transition-all' : ''} ${shape}${video} media-card-title-ellipsis media-card-title-bleed group`.replace(/\s+/g, ' ').trim()}
+    className={`media-card bg-[var(--color-surface)] rounded-lg overflow-hidden shadow-lg relative ${outline ? 'media-card-hover-outline transition-all' : ''} ${shape}${video} ${model.subtitleAlways ? 'media-card-subtitle-always' : ''} media-card-title-ellipsis media-card-title-bleed group`.replace(/\s+/g, ' ').trim()}
     style={{ '--card-title-rest-lines': 1, '--card-title-hover-lines': 3 }}
     data-media-type={mediaType}>
     <div>

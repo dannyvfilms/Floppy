@@ -1,16 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { NumberPickerRow } from './NumberPickerRow';
+import { themePalette } from './themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text)',
-  textMuted: 'var(--color-text-muted)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
+const palette = themePalette([
+  'text', 'textMuted', 'surfaceStrong', 'surfaceMuted', 'accent', 'textSecondary:text',
+], {
   inputBorder: 'var(--color-gray-600, #4b5563)',
-  accent: 'var(--color-accent)',
-};
+});
 
 function ScoreField({ host, transport, initialValue, max }) {
   const [value, setValue] = useState(initialValue);

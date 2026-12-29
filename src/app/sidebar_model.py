@@ -14,19 +14,7 @@ from django.utils.translation import pgettext
 from app.icon_specs import ICON_DIR, file_icon, icon_spec, type_icon  # noqa: F401
 from app.templatetags import app_tags
 
-PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "statistics", "tags"]
-SETTINGS_URLS = [
-    "account",
-    "notifications",
-    "sidebar",
-    "ui_preferences",
-    "preferences",
-    "home_screen",
-    "integrations",
-    "import_data",
-    "export_data",
-    "mal_export",
-]
+PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "ratings", "statistics", "tags"]
 
 
 def _link(label, href, icon, *, active, pin_key=None):
@@ -72,7 +60,8 @@ def _group(key, label, href, icon, views, *, active, request, pin_key=None):
 def sidebar_model(request, user, media_type):
     """Return the sidebar's links, groups, labels and the current user's ids."""
     path = request.path
-    primary = [_link(_("Home"), reverse("home"), file_icon("house"), active=path == "/")]
+    home = reverse("home")
+    primary = [_link(_("Home"), home, file_icon("house"), active=path == home)]
     if user.show_discover:
         discover = reverse("discover")
         primary.append(
@@ -116,10 +105,12 @@ def sidebar_model(request, user, media_type):
             "type": "lists",
         },
         secondary_link("progress", _("Progress"), "progress", file_icon("clock")),
+        secondary_link("ratings", _("Ratings"), "ratings", file_icon("star")),
         secondary_link("statistics", _("Statistics"), "statistics", file_icon("bars-pyramid")),
         secondary_link("tags", _("Tags"), "tag_index", file_icon("tag")),
     ]
-    settings_active = any(path == reverse(name) for name in SETTINGS_URLS)
+    # The shared drawer shows one Settings link for the whole section.
+    settings_active = request.path_info.startswith("/settings/")
     mono = user.is_authenticated and user.logo_style == "monochrome"
     return {
         "userId": str(user.pk),
@@ -162,9 +153,13 @@ def sidebar_model(request, user, media_type):
             "listOptions": _("List options"),
             "reorder": _("Reorder"),
             "delete": _("Delete"),
+            "cancel": _("Cancel"),
+            "deleteCopy": _("Your library and history will stay unchanged."),
+            "deleteError": _("Could not delete this view. Try again."),
             "done": _("Done"),
             "savedViews": _("Saved %(name)s views"),
             "viewOptions": _("Options for %(name)s"),
+            "resize": _("Resize sidebar"),
             "confirmDelete": _("Delete the saved view “%(name)s”?"),
         },
     }

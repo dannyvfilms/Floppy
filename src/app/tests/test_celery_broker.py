@@ -96,6 +96,10 @@ class CeleryTaskPriorityTests(SimpleTestCase):
 
     def test_priority_constants_are_ordered_for_redis(self):
         self.assertLess(
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
+            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+        )
+        self.assertLess(
             settings.CELERY_TASK_PRIORITY_INTERACTIVE,
             settings.CELERY_TASK_PRIORITY_FOLLOWUP,
         )
@@ -148,7 +152,12 @@ class CeleryDispatchRoutingTests(SimpleTestCase):
     """Exercise every non-eager dispatch path against the real route merge."""
 
     def setUp(self):
-        self.app = Celery("celery-priority-dispatch-test", broker="memory://")
+        # Taking over as the current app would hand every later test this one.
+        self.app = Celery(
+            "celery-priority-dispatch-test",
+            broker="memory://",
+            set_as_current=False,
+        )
         self.app.conf.update(
             task_always_eager=False,
             task_default_priority=settings.CELERY_TASK_DEFAULT_PRIORITY,
@@ -205,7 +214,7 @@ class CeleryDispatchRoutingTests(SimpleTestCase):
             (
                 "send_task",
                 lambda: self.app.send_task(self.interactive_task.name),
-                settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+                settings.CELERY_TASK_PRIORITY_WEBHOOK,
             ),
         )
 

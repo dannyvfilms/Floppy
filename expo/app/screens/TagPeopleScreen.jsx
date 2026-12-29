@@ -43,7 +43,7 @@ export default function TagPeopleScreen({ params, navigate, onBack }) {
     </Section> : null}
     {state.mode === 'error' ? <Section title="People could not load">
       <Text style={{ color: palette.textSecondary }}>{state.error}</Text>
-      <Button label="Try again" tone="surface" palette={palette} onPress={() => setAttempt(value => value + 1)} />
+      <Button label="Try again" tone="surface" onPress={() => setAttempt(value => value + 1)} />
     </Section> : null}
     {state.mode === 'ready' && !state.people.length ? <Section title={title}>
       <Text style={{ color: palette.textSecondary }}>No people have this tag yet. Add it from a person's page.</Text>

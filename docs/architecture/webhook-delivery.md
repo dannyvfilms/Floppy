@@ -4,6 +4,24 @@ What happens between a media server sending a webhook and Floppy saving the
 result, what delay is normal, and how to tell queue wait from processing time.
 The acceptance criteria for this contract come from issue #1708.
 
+```mermaid
+sequenceDiagram
+    participant S as Media server
+    participant W as Web worker
+    participant B as Redis broker
+    participant T as Interactive worker
+    participant D as Database and Now Playing cache
+    S->>W: webhook
+    W->>W: check the token, parse the body
+    W->>B: queue process_webhook with receipt time and event_id
+    W-->>S: 200 queued, or 503 if the broker refused
+    B->>T: deliver at priority 0
+    T->>T: resolve the title, apply the write rules
+    T->>D: update the card, save the play or progress
+    T-->>B: acknowledge after finishing
+    Note over B,T: A lost worker hands the message back. A provider error retries up to 3 times.
+```
+
 ## Synchronous: the HTTP request
 
 The receiver does only work that must be bounded by the request timeout:
@@ -34,6 +52,20 @@ Each attempt is bounded:
 
 A worker slot held by a wedged lookup is therefore recoverable, and a retry is
 visible in the worker log rather than looking like a mysterious late event.
+
+Waiting webhooks go ahead of everything else: they alone take priority 0
+(`CELERY_TASK_PRIORITY_WEBHOOK`), ahead of page refreshes and Statistics work.
+Priority does not interrupt a task that is already running.
+
+## The "saving" state
+
+A stop (not a scrobble) from Jellyfin, Plex, Emby or Kodi is noted by the
+receiver with one cache write. Until the task finishes, or fails for good, the
+Home Now Playing card for that title stays visible and reads "Saving to your
+library", even past the film's running time. Only the Home cards show it; the
+public now-playing API and the outgoing playback webhook are unchanged. A card
+Floppy never had (no play event processed) cannot be shown this way, and Plex
+webhook share recipients are not marked.
 
 ## Telemetry
 

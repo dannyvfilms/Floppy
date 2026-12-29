@@ -48,6 +48,15 @@ button read the model with `app.tests.card_props.card_model`, not the markup.
 legacy body, or a template draws `media-card` markup that is neither the tag nor
 listed in its `DOCUMENTED_EXCEPTIONS`.
 
+```mermaid
+flowchart LR
+    M["Card model, built by app/media_card_model.py"] --> T["Server sends the .media-card wrapper, a props script, and a first-paint poster and title"]
+    T --> W["MediaCard.web.jsx replaces the first paint on mount"]
+    W --> BS[Every browser surface]
+    M --> N["MediaCard.jsx, the React Native card"]
+    N --> NS[Native app and shared React Native surfaces]
+```
+
 ## Native card
 
 `frontend/ui/MediaCard.jsx` is the shared React Native card for native and the
@@ -148,6 +157,7 @@ untracked items keep the plain read-only rating. The score and save responses se
 | `search` | No release-year placeholder | Provider results are not saved items |
 | `search_modal` | Click previews, no hover actions, darker surface | Picking an item inside a modal |
 | `discover` | No status chip, Discover hover actions | Candidates are untracked by definition |
+| `invitation` | No status chip or rating; one always-visible subtitle says who and when | A title someone else logged with the viewer. Home adds its Add, Always add and Remove buttons, which answer the invitation |
 | `discover_hidden` | No status chip | The subtitle is the date it was hidden |
 
 The library alone shows a "No Status" chip on untracked entries. That comes from its
@@ -227,8 +237,9 @@ thumbnails and other hand-built artwork use `data-media-artwork` to share this p
 Recently used URLs stay at the end of the bounded history rather than being evicted
 just because they were first encountered early in the session.
 
-Warm images carry `data-artwork-ready="true"`, which suppresses the containing page's
-and grid card's entrance animations. Otherwise an already-cached poster still fades
+Warm images carry `data-artwork-ready="true"`, which suppresses the grid card's
+entrance animation and marks the containing page `data-entered`. A page is also marked
+when its entrance ends, so it plays once: a later swap or React mount cannot restart it. Otherwise an already-cached poster still fades
 in with a stagger on every navigation or appended page. No image fetch or decode is
 awaited before swapping the page. The login-response guard
 checks an actual meta element; matching raw response text would match the guard's
@@ -259,6 +270,11 @@ On a sample of IGDB covers the card file averaged 64 KB against 730 KB for the o
 so a picture opened in Detail costs about 9% more disk, and one only seen on cards
 about 90% less.
 
+Trakt prohibits hotlinking its artwork, so `media.trakt.tv` and `walter-r2.trakt.tv`
+are exact approved image-cache hosts and are always proxied, even when general image
+caching is disabled. The detail template and structured detail API both send Trakt
+recommendation images through `/image-cache/`; redirects must remain within the approved hosts.
+
 On native, `ArtworkImage.native.jsx` draws through `expo-image` (memory and disk cache,
 no fade-in) behind the shared `ArtworkImage` fallback chain, so a card that scrolls
 back or a grid opened again paints without a new download. The browser keeps its
@@ -275,6 +291,9 @@ a windowed `FlatList`; the web keeps server paging and document scroll.
 
 ## Card profiles
 
+A surface shows one subtitle by default (C-MEDIA-CARD). The profiles below are how a viewer
+adds more.
+
 Subtitle lines come from `User.card_metadata`, one profile per media type plus `person`.
 `src/users/card_metadata.py` is the registry. `card_context` resolves the profile for the
 shared card. The picker's properties are generated per type: a card-only field declares
@@ -285,6 +304,10 @@ Hand-rolled cards call `{% card_lines %}`. `display` is `hover` or `always`.
 Rows (episode rows, calendar rows) have no hover state, so their hover lines are always
 visible. Hand-rolled poster cards add the saved title treatment with `{% card_title_classes %}`,
 and only once the user has changed a title option, so unchanged cards keep their own clamps.
+Person credit cards can also carry an age ("Age 31", "Died at 28"), drawn by the
+Person card's `event_age` property. It is an ordinary line property, by default on
+the same line as the role; a long role shortens and the age stays whole.
+
 The poster progress bar follows the `progress` field. A zero score is hidden per type
 via `options.rating.hide_zero`.
 

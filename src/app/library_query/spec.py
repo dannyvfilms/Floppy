@@ -92,6 +92,9 @@ class FilterValues:
     # deriving it needs provider metadata per season, so the long lists read
     # the stored status.
     season_effective_status: bool = False
+    # Home's In Progress shelves leave out videos with nothing to resume: Shorts
+    # and livestream visits. The library itself still lists them.
+    skip_unresumable_videos: bool = False
 
 
 @dataclass(frozen=True)

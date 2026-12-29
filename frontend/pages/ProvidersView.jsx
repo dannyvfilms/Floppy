@@ -22,13 +22,12 @@ export function ProvidersView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
 }) {
   const copy = { ...providersCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
     {content || <>
-    <ProviderDirectoryView {...directory} labels={labels} palette={palette} buttonPalette={buttonPalette} />
+    <ProviderDirectoryView {...directory} labels={labels} palette={palette} />
     </>}
   </SettingsPage></View>;
 }
@@ -40,13 +39,12 @@ export function ProviderActivityPage({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
 }) {
   const copy = { ...providerActivityCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
     {content || <>
-    <ProviderActivityView {...activity} labels={labels} palette={palette} buttonPalette={buttonPalette} />
+    <ProviderActivityView {...activity} labels={labels} palette={palette} />
     </>}
   </SettingsPage></View>;
 }

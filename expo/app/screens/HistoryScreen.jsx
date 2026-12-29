@@ -33,7 +33,7 @@ import { getActiveAuthSession } from '../data/authSession';
 import { createListTransport } from '../data/listTransport';
 import { listsFromPayload } from '../data/listTransportCore';
 import { DiscoverListPicker } from '../surfaces/DiscoverListPicker';
-import { formatUserDate } from '../data/userDate';
+import { formatUserDate, formatUserDateTime, formatUserTime } from '../data/userDate';
 import { historyPalette } from '../theme';
 
 export const surface = {
@@ -65,14 +65,40 @@ const signedOutLabels = {
 
 // A phone-width compact grid prints the title only, like the web card; wider
 // layouts add the verb and date line the web card shows under the title.
+// A list row's line: when it happened and for how long. Mirrors the web's
+// `_history_row_date_line`.
+function rowDateLine(item, mode) {
+  const value = item.whenValue || item.date;
+  if (mode === 'release') return formatUserDate(item.date);
+  let when;
+  if (item.timeRange) {
+    when = `${formatUserDate(value)} ${item.timeRange}`;
+  } else {
+    // A repeats game entry is stamped midnight; a play kept within that day
+    // shows its saved end. Exact midnight otherwise means only the date is known.
+    const day = formatUserDate(value);
+    const played = (item.mediaType === 'game' || item.mediaType === 'boardgame')
+      && formatUserTime(value) === 'midnight' && item.endedAt
+      && [item.startedAt, item.endedAt].every(at => !at || formatUserDate(at) === day)
+      ? item.endedAt : value;
+    when = formatUserTime(played) === 'midnight' ? formatUserDate(played) : formatUserDateTime(played);
+  }
+  // A video row prints its own watch time under this line.
+  // Non-breaking, so a narrow row wraps before the duration, not inside it.
+  const duration = item.mediaType === 'video' ? '' : String(item.duration || '').replace(/ /g, '\u00a0');
+  return [when, duration].filter(Boolean).join(' · ');
+}
+
 function decorate(days, mode, captions) {
   return days.map(day => ({
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
     entries: day.entries.map(item => {
-      const entry = { ...item, dateLine: formatUserDate(item.date) };
+      const entry = { ...item, dateLine: rowDateLine(item, mode) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
+        : entry.musicGrouped ? { ...entry, verb: '', when: '' }
+        : entry.sessionCount ? { ...entry, verb: `${entry.sessionCount} ${entry.sessionCount === 1 ? 'session' : 'sessions'}`, when: entry.timeRange }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
       return captions ? base : { ...base, verb: '', when: '' };
     }),
@@ -80,7 +106,7 @@ function decorate(days, mode, captions) {
 }
 
 function filterParams(filters, queryFrom, queryTo, scope) {
-  // `artwork` brings the wide thumbnails the list layout shows, so switching layouts needs no reload.
+  // `artwork` brings the wide thumbnails the list layout shows.
   const params = { artwork: 'list' };
   if (scope && Object.keys(scope).length) params.scope = scope;
   if (queryFrom) params.from = queryFrom;
@@ -203,10 +229,10 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     writeLocalSetting(LAYOUT_SETTING, next);
   }
 
-  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey, queryFrom, queryTo, scope, serverOffset]);
+  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey, queryFrom, queryTo, scope, serverOffset, layout]);
   const requestedQuery = useMemo(() => ({
-    key: queryKey, mode, from, to, monthCursor, offset: serverOffset,
-  }), [queryKey, mode, from, to, monthCursor, serverOffset]);
+    key: queryKey, mode, from, to, monthCursor, offset: serverOffset, layout,
+  }), [queryKey, mode, from, to, monthCursor, serverOffset, layout]);
   const shownQuery = visibleQuery || requestedQuery;
   const visibleQueryKey = useRef(shownQuery.key);
   visibleQueryKey.current = shownQuery.key;
@@ -223,7 +249,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   }, [server, cache, queryKey, requestedQuery]);
 
   useEffect(() => {
-    if (!server) return undefined;
+    if (!server || !layout) return undefined;
     let active = true;
     if (!cache.has(queryKey)) setLoading(true);
     setLoadError('');
@@ -242,7 +268,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     );
     const request = mode === 'release'
       ? transport.loadRelease({ ...params, limit: SERVER_PAGE_DAYS, offset: serverOffset })
-      : transport.load({ ...params, limit: SERVER_PAGE_DAYS, offset: serverOffset, maxEntriesPerDay: SERVER_DAY_ENTRIES });
+      : transport.load({ ...params, layout, limit: SERVER_PAGE_DAYS, offset: serverOffset, maxEntriesPerDay: SERVER_DAY_ENTRIES });
     request
       .then(payload => {
         if (!active) return;
@@ -267,7 +293,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         setRefreshing(false);
       });
     return () => { active = false; };
-  }, [transport, cache, queryKey, requestedQuery, reloadToken, serverOffset, queryFrom, queryTo, mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey]);
+  }, [transport, cache, queryKey, requestedQuery, reloadToken, serverOffset, queryFrom, queryTo, mode, layout, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey]);
 
   // The server fetches missing backdrops in the background. While the list layout is
   // waiting on some, read the page once more so they appear without leaving it.
@@ -479,6 +505,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       const payload = await transport.loadDay({
         dayKey: day.key,
         offset: day.entries.length,
+        layout: shownQuery.layout,
         ...filterParams(filters, '', '', scope),
       });
       const [next] = payload?.day ? historyDaysFromPayload({ results: [payload.day] }) : [];
@@ -587,7 +614,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       filtersOpen={filtersOpen}
       onFiltersOpenChange={toggleFilters}
       Feed={HistoryFeed}
-      display={layout}
+      display={shownQuery.layout || layout}
       layoutChoice={!rail}
       externalFilters={nativeFilterSheet}
       model={model}
@@ -635,7 +662,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         onEdit={requestEdit}
         onDelete={requestDelete} />
       <HistoryEditDialog
-        entry={editingEntry}
+        entry={editingEntry} use12Hour={display.use12Hour}
         labels={labels}
         palette={historyPalette}
         onClose={() => setEditingEntry(null)}

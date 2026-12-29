@@ -206,7 +206,7 @@ def candidate_items(query, limit=10, user=None):
     if not query:
         return []
     rows = (
-        _visible_items(user).filter(media_type__in=TARGET_ITEM_TYPES, title__icontains=query)
+        _visible_items(user).filter(media_type__in=TARGET_ITEM_TYPES, title__folded__contains=query)
         .order_by("title")
         [:limit]
     )
@@ -227,7 +227,7 @@ def candidate_people(query, limit=10):
     query = (query or "").strip()
     if not query:
         return []
-    rows = Person.objects.filter(name__icontains=query).order_by("name")[:limit]
+    rows = Person.objects.filter(name__folded__contains=query).order_by("name")[:limit]
     return [
         {
             "target_type": "person",

@@ -27,7 +27,11 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api.sync_projection import serialize_sync_episodes
-from app import backdrops, history_cache, local_covers, metadata_utils
+from app import (
+    backdrops,
+    custom_metadata,
+    metadata_utils,
+)
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -50,18 +54,17 @@ from app.models import (
     MoviePlay,
     Sources,
 )
-from app.providers import services, tmdb
+from app.models.item import stored_bucket
+from app.providers import services
 from app.services import metadata_resolution
 from app.services.identity_watches import episode_watch_summary
 from app.services.metadata_observations import capture_provider_observations
 from app.services.metadata_sync import (
     catalog_sync_payload,
-    enrich_synced_item,
-    refresh_series_episode_titles,
-    refresh_synced_episodes,
-    season_sync_episode_items,
+    store_synced_metadata,
     sync_podcast_show_from_rss,
 )
+from app.services.sync_lock import state_transaction
 from app.statistics import (
     get_activity_data,
     get_media_type_distribution,
@@ -132,6 +135,7 @@ from .helpers import (
     filter_item_bucket,
     get_item_lists,
     get_media_type_availability,
+    image_change_error,
     paginate_data,
     paginate_list_items,
     parse_limit_offset,
@@ -1294,7 +1298,18 @@ class MediaTypeListView(drf_views.APIView):
 
         source = body.get("source", Sources.MANUAL.value)
 
-        if source == Sources.MANUAL.value:
+        # A manual id names a title that exists: add to it like any catalogued
+        # one. Without an id, with a title of its own, or for a new child of a
+        # parent, create the item.
+        adds_to_existing = (
+            body.get("media_id")
+            and not body.get("title")
+            and media_type != MediaTypes.EPISODE.value
+            and not body.get("parent_tv")
+            and not body.get("parent_season")
+        )
+        if source == Sources.MANUAL.value and not adds_to_existing:
+            body["source"] = source
             form = ManualItemForm(body, user=request.user)
             if not form.is_valid():
                 return Response(
@@ -1341,7 +1356,7 @@ class MediaTypeListView(drf_views.APIView):
                 )
 
             media_form.save()
-            apply_image_url(item, media_form.cleaned_data.get("image_url"))
+            apply_image_url(request.user, item, media_form.cleaned_data.get("image_url"))
             BasicMedia.objects.annotate_episode_progress(
                 [media_form.instance],
                 media_type,
@@ -1387,7 +1402,9 @@ class MediaTypeListView(drf_views.APIView):
 def _in_library_bucket(item, library_media_type):
     """Whether ``item`` is in the bucket ``filter_media`` would scope to."""
     if library_media_type:
-        return item.library_media_type == library_media_type
+        return item.library_media_type == stored_bucket(
+            item.media_type, library_media_type
+        )
     return item.library_media_type != MediaTypes.ANIME.value
 
 
@@ -1451,7 +1468,7 @@ class MediaDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 media_type,
@@ -1547,7 +1564,7 @@ class MediaDetailView(drf_views.APIView):
 
         library_media_type = request.query_params.get("library_media_type")
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 media_type,
@@ -1676,6 +1693,18 @@ class MediaDetailView(drf_views.APIView):
                 ).first()
             )
 
+        if (
+            top_level_item
+            and custom_metadata.locked_fields(top_level_item)
+            and not custom_metadata.uses_custom_display(top_level_item, user)
+        ):
+            media_metadata = custom_metadata.build_provider_overlay_metadata(
+                media_metadata, top_level_item
+            )
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, top_level_item, user
+        )
+
         data = {
             "media_metadata": media_metadata,
             "user_medias": user_medias,
@@ -1749,7 +1778,7 @@ class MediaDetailView(drf_views.APIView):
                 )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 media_type,
@@ -1792,6 +1821,9 @@ class MediaDetailView(drf_views.APIView):
             # image-only update: nothing to validate on the media row itself
             validated_body = {}
 
+        if error := image_change_error(request.user, media.item, image_url):
+            return Response({"detail": error}, status=HTTP.BAD_REQUEST)
+
         for field, value in validated_body.items():
             if hasattr(media, field):
                 setattr(media, field, value)
@@ -1808,7 +1840,7 @@ class MediaDetailView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        apply_image_url(media.item, image_url)
+        apply_image_url(request.user, media.item, image_url)
         media.refresh_from_db()
         BasicMedia.objects.annotate_episode_progress(user_medias, media_type)
 
@@ -1882,7 +1914,7 @@ class MediaChangesHistoryView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             media_type,
@@ -2245,7 +2277,14 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
         consumption._pending_entry_rating = pending_rating
 
         try:
-            consumption.save()
+            if isinstance(consumption, MoviePlay) and "end_date" in validated_body:
+                # The movie keeps its latest play's date, as in the web editor.
+                with state_transaction(request.user.pk):
+                    movie = consumption.movie
+                    movie.set_play_date(consumption, consumption.end_date)
+                    movie.save(update_fields=["end_date"])
+            else:
+                consumption.save()
         except Exception:
             logger.exception(HTTP.BAD_REQUEST.phrase)
             return Response(
@@ -2616,7 +2655,9 @@ class MediaSeasonsView(drf_views.APIView):
         season_bucket = request.query_params.get("library_media_type")
         if season_bucket:
             season_items_qs = season_items_qs.filter(
-                library_media_type=season_bucket,
+                library_media_type=stored_bucket(
+                    MediaTypes.SEASON.value, season_bucket
+                ),
             )
         else:
             season_items_qs = season_items_qs.exclude(
@@ -2807,31 +2848,17 @@ class MediaSyncView(drf_views.APIView):
                 language=language, item=item, user=request.user,
             )
 
-            item_fields = {
-                **Item.title_fields_from_metadata(metadata),
-                "image": metadata["image"],
-            }
-            if item is None:
-                item = Item.objects.create(
-                    media_id=media_id,
-                    source=source,
-                    media_type=media_type,
-                    library_media_type=library_media_type or "",
-                    **item_fields,
-                )
-            else:
-                item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
-                Item.objects.filter(pk=item.pk).update(**item_fields)
-                item.refresh_from_db()
-
-            sync_warnings, _preferred_provider_synced = enrich_synced_item(
+            item, sync_warnings, _preferred_provider_synced = store_synced_metadata(
                 item,
                 metadata,
+                media_id=media_id,
                 source=source,
                 route_media_type=media_type,
                 tracking_media_type=media_type,
                 season_number=None,
+                library_media_type=library_media_type,
                 user=request.user,
+                language=language,
             )
             for sync_warning in sync_warnings:
                 logger.warning(
@@ -2839,11 +2866,6 @@ class MediaSyncView(drf_views.APIView):
                     item.id,
                     sync_warning,
                 )
-
-            if media_type == MediaTypes.TV.value:
-                refresh_series_episode_titles(item, request.user, language=language)
-
-            item.fetch_releases(delay=False)
 
             return Response(
                 {"detail": "Metadata synced successfully."},
@@ -2894,7 +2916,7 @@ class MediaSeasonDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "season",
@@ -3004,7 +3026,7 @@ class MediaSeasonDetailView(drf_views.APIView):
 
         library_media_type = request.query_params.get("library_media_type")
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 "season",
@@ -3124,7 +3146,7 @@ class MediaSeasonDetailView(drf_views.APIView):
         body = request.data or {}
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "season",
@@ -3249,7 +3271,7 @@ class MediaSeasonChangesHistoryView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             "season",
@@ -3598,7 +3620,7 @@ class MediaSeasonConsumptionHistoryView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3677,7 +3699,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3734,7 +3756,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3802,7 +3824,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -4171,32 +4193,17 @@ class MediaSeasonSyncView(drf_views.APIView):
                 language=language, item=item, user=request.user,
             )
 
-            item_fields = {
-                **Item.title_fields_from_metadata(metadata),
-                "image": metadata["image"],
-            }
-            if item is None:
-                item = Item.objects.create(
-                    media_id=media_id,
-                    source=source,
-                    media_type="season",
-                    season_number=season_number,
-                    library_media_type=library_media_type or "",
-                    **item_fields,
-                )
-            else:
-                item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
-                Item.objects.filter(pk=item.pk).update(**item_fields)
-                item.refresh_from_db()
-
-            sync_warnings, _preferred_provider_synced = enrich_synced_item(
+            item, sync_warnings, _preferred_provider_synced = store_synced_metadata(
                 item,
                 metadata,
+                media_id=media_id,
                 source=source,
                 route_media_type=MediaTypes.SEASON.value,
                 tracking_media_type=MediaTypes.SEASON.value,
                 season_number=season_number,
+                library_media_type=library_media_type,
                 user=request.user,
+                language=language,
             )
             for sync_warning in sync_warnings:
                 logger.warning(
@@ -4204,56 +4211,6 @@ class MediaSeasonSyncView(drf_views.APIView):
                     item.id,
                     sync_warning,
                 )
-
-            metadata["episodes"] = tmdb.process_episodes(
-                metadata,
-                [],
-            )
-            existing_episodes = {
-                episode.episode_number: episode for episode in season_sync_episode_items(item).order_by("pk")
-            }
-
-            episodes_to_update = []
-            episode_item_ids_with_title_changes = set()
-
-            for episode_data in metadata["episodes"]:
-                episode_number = episode_data["episode_number"]
-                if episode_number in existing_episodes:
-                    episode_item = existing_episodes[episode_number]
-                    episode_title_fields = Item.title_fields_from_episode_metadata(
-                        episode_data,
-                    )
-                    if episode_title_fields["title"]:
-                        if any(
-                            getattr(episode_item, field) != value
-                            for field, value in episode_title_fields.items()
-                        ):
-                            episode_item_ids_with_title_changes.add(episode_item.pk)
-                        for field, value in episode_title_fields.items():
-                            setattr(episode_item, field, value)
-                    episode_item.image = local_covers.provider_image_update(episode_data["image"])
-                    episodes_to_update.append(episode_item)
-
-            if episodes_to_update:
-                Item.objects.bulk_update(
-                    episodes_to_update,
-                    ["title", "original_title", "localized_title", "image"],
-                    batch_size=100,
-                )
-                refresh_synced_episodes(episodes_to_update, request.user)
-
-            if episode_item_ids_with_title_changes:
-                history_user_ids = (
-                    Episode.objects.filter(
-                        item_id__in=episode_item_ids_with_title_changes,
-                    )
-                    .values_list("related_season__user_id", flat=True)
-                    .distinct()
-                )
-                for user_id in history_user_ids:
-                    history_cache.invalidate_history_cache(user_id, force=True)
-
-            item.fetch_releases(delay=False)
 
             return Response(
                 {"detail": "Metadata synced successfully."},
@@ -4326,7 +4283,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "episode",
@@ -4412,7 +4369,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
         episode = coordinate.episode
 
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 "episode",
@@ -4530,7 +4487,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
         body = request.data or {}
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "episode",
@@ -4699,7 +4656,7 @@ class MediaEpisodeChangesHistoryView(drf_views.APIView):
         if coordinate_error:
             return coordinate_error
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             "episode",
@@ -4782,7 +4739,7 @@ class MediaEpisodeConsumptionHistoryView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -4877,7 +4834,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -4956,7 +4913,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -5038,7 +4995,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",

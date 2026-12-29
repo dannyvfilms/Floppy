@@ -1,22 +1,27 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Title } from './Title';
 import { Icon } from './Icon';
-import { Modal } from './Modal';
+import { DialogHost } from './Modal';
 
 // Filter and sort toolbar for a person's filmography (status-free: rated,
-// collected, department, year, genre, sort and direction), the same controls
+// collected, adult mode, department, year, genre, sort and direction), the same controls
 // the web page's filter toolbar offers. Props only: the adapter owns the
 // request and passes back the chosen values through `onChange`.
 
-const copyDefaults = {
+const copyDefaults = uiLabels({
   sort: 'Sort',
   direction: 'Direction',
   asc: 'Ascending',
   desc: 'Descending',
   rating: 'Rating',
   collection: 'Collection',
+  adultFilter: 'Adult titles',
+  adultDefault: 'Any',
+  adultNoAdult: 'Hide',
+  adultOnly: 'Only',
   department: 'Department',
   year: 'Year',
   genre: 'Genre',
@@ -26,7 +31,7 @@ const copyDefaults = {
   collected: 'Collected',
   notCollected: 'Not Collected',
   any: 'Any',
-};
+});
 
 function Group({ label, options, value, onSelect, palette }) {
   if (!options.length) return null;
@@ -63,27 +68,27 @@ export function PeopleToolbar({ filters, labels = {}, palette = {}, onChange, te
   const sortChoices = filters.sortChoices || [];
   const sortLabel = sortChoices.find(choice => choice.value === filters.sort)?.label || copy.sort;
   const active = ['rating', 'collection'].filter(key => filters[key] && filters[key] !== 'all').length
-    + ['department', 'year', 'genre'].filter(key => filters[key]).length;
+    + ['department', 'year', 'genre'].filter(key => filters[key]).length
+    + (filters.showAdultFilter && filters.adultMode && filters.adultMode !== 'default' ? 1 : 0);
   const trigger = (key, label) => <Pressable accessibilityRole="button"
     accessibilityLabel={label} accessibilityState={{ expanded: open === key }}
     onPress={() => setOpen(key)} style={styles.trigger}>
     <Text numberOfLines={1} style={[styles.triggerText, { color: palette.textSecondary }]}>{label}</Text>
     <Icon spec={actionIcons.chevronDown} color={palette.textSecondary} size={14} />
   </Pressable>;
-  const sheet = (key, title, children) => <Modal visible={open === key} transparent
-    animationType="fade" onRequestClose={() => setOpen(null)}>
-    <View style={[styles.overlay, { backgroundColor: palette.overlay || 'rgba(0,0,0,0.55)' }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={copy.close || 'Close'}
-        onPress={() => setOpen(null)} style={styles.backdrop} />
+  const sheet = (key, title, children) => <DialogHost open={open === key} onClose={() => setOpen(null)}>
+    {requestClose => <View style={[styles.overlay, { backgroundColor: palette.overlay || 'rgba(0,0,0,0.55)' }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={copy.close || uiText('Close')}
+        onPress={requestClose} style={styles.backdrop} />
       <View style={[styles.sheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <Title color={palette.text}>{title}</Title>
         <ScrollView contentContainerStyle={styles.sheetBody}>{children}</ScrollView>
       </View>
-    </View>
-  </Modal>;
+    </View>}
+  </DialogHost>;
   return <View style={styles.root} testID={testID}>
     <View style={styles.row}>
-      {trigger('filters', active ? `${copy.filters || 'Filters'} (${active})` : copy.all)}
+      {trigger('filters', active ? `${copy.filters || uiText('Filters')} (${active})` : copy.all)}
       {trigger('sort', `${sortLabel} ${filters.direction === 'asc' ? '\u2191' : '\u2193'}`)}
     </View>
     {sheet('sort', copy.sort, <>
@@ -94,7 +99,7 @@ export function PeopleToolbar({ filters, labels = {}, palette = {}, onChange, te
         options={[{ value: 'desc', label: copy.desc }, { value: 'asc', label: copy.asc }]}
         onSelect={choose('direction')} />
     </>)}
-    {sheet('filters', copy.filters || 'Filters', <>
+    {sheet('filters', copy.filters || uiText('Filters'), <>
       <Group label={copy.rating} palette={palette} value={filters.rating}
         options={[
           { value: 'all', label: copy.all },
@@ -109,6 +114,14 @@ export function PeopleToolbar({ filters, labels = {}, palette = {}, onChange, te
           { value: 'not_collected', label: copy.notCollected },
         ]}
         onSelect={choose('collection')} />
+      {filters.showAdultFilter ? <Group label={copy.adultFilter} palette={palette}
+        value={filters.adultMode || 'default'}
+        options={[
+          { value: 'default', label: copy.adultDefault },
+          { value: 'no_adult', label: copy.adultNoAdult },
+          { value: 'only', label: copy.adultOnly },
+        ]}
+        onSelect={choose('adultMode')} /> : null}
       <Group label={copy.department} palette={palette} value={filters.department}
         options={filters.departments?.length
           ? [anyOption, ...filters.departments.map(value => ({ value, label: value }))]

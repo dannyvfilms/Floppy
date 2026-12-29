@@ -2,6 +2,7 @@ import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
+import { GroupBody, GroupNote, GroupedRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
@@ -10,37 +11,16 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsCard } from './SettingsCard';
 import { Icon } from '../ui/Icon';
 import { actionIcons } from '../ui/actionIcons';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultLabels = uiLabels({
   accountTokenTitle: 'API Token',
@@ -101,7 +81,7 @@ function StatusLine({ busy, error, success, palette }) {
   if (!busy && !error && !success) return null;
   const color = error ? palette.danger : success ? palette.success : palette.textMuted;
   return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
-    style={[styles.status, { color }]}>{error || success || (typeof busy === 'string' ? busy : 'Working…')}</Text>;
+    style={[styles.status, { color }]}>{error || success || (typeof busy === 'string' ? busy : uiText('Working…'))}</Text>;
 }
 
 function ScopeChips({ scopes = [], palette }) {
@@ -126,12 +106,10 @@ export function AccessTokenCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCopy,
   onRegenerate,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...suppliedLabels };
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState('');
@@ -151,15 +129,15 @@ export function AccessTokenCard({
     {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> : <>
     <View style={[styles.secretRow, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 12 }]}>
       {tokenSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{maskedToken}</Text>}
-      <Button label={labels.copy} tone="surface" onPress={onCopy} palette={buttons} />
+      <Button label={labels.copy} tone="surface" onPress={onCopy} />
     </View>
     <Text style={[styles.warning, { color: colors.warning }]}>{colors.pageCards ? uiText('Regenerating will invalidate the previous token') : uiText('Regenerating invalidates the previous token and every feed link that uses it.')}</Text>
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
     <Button label={labels.regenerate} tone={colors.pageCards ? 'primary' : 'danger-solid'} busy={busy} disabled={busy}
-      onPress={() => { setConfirmError(''); setConfirming(true); }} palette={buttons} />
+      onPress={() => { setConfirmError(''); setConfirming(true); }} />
     <ConfirmDialog visible={confirming} title={labels.regenerateTitle} message={labels.regenerateCopy}
-      warning="This cannot be undone." confirmLabel={labels.regenerate} busy={busy}
-      error={confirmError} palette={colors} buttonPalette={buttons}
+      warning={uiText("This cannot be undone.")} confirmLabel={labels.regenerate} busy={busy}
+      error={confirmError} palette={colors}
       onCancel={() => setConfirming(false)} onConfirm={regenerate} />
     </>}
   </SettingsCard>;
@@ -173,13 +151,11 @@ export function AppTokensCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCreate,
   onRevoke,
   onCopySecret,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const tokens = model.tokens || [];
   const scopes = model.scopes || [];
@@ -237,7 +213,7 @@ export function AppTokensCard({
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.appTokenCopy}</Text>
       <View style={styles.secretRow}>
         {secretSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{model.oneTimeSecret.preview || 'flp_new…'}</Text>}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} palette={buttons} />
+        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} />
       </View>
     </View> : null}
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
@@ -254,7 +230,7 @@ export function AppTokensCard({
           <ScopeChips scopes={token.scopes} palette={colors} />
         </View>
         <Button label={labels.revoke} tone="ghost-danger" disabled={Boolean(busy)}
-          onPress={() => { setConfirmError(''); setPending(token); }} palette={buttons} />
+          onPress={() => { setConfirmError(''); setPending(token); }} />
       </View>
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 0, alignItems: 'flex-start' }]}>
       <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.noAppTokens}</Text>
@@ -281,13 +257,13 @@ export function AppTokensCard({
       </View>)}</View>
       {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
       <Button label={creating ? labels.creatingToken : labels.createToken} busy={creating}
-        disabled={creating || Boolean(busy)} onPress={create} palette={buttons} />
+        disabled={creating || Boolean(busy)} onPress={create} />
       </View> : null}
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
   </SettingsCard>;
 }
@@ -302,12 +278,10 @@ export function CatalogGrantsCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCreate,
   onRevoke,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = defaultLabels;
   const [name, setName] = useState('');
   const [allowPlaybackStart, setAllowPlaybackStart] = useState(true);
@@ -344,45 +318,39 @@ export function CatalogGrantsCard({
     }
   }
 
-  return <SettingsCard title={labels.catalogTitle} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.catalogDescription}</Text>
-    {oneTimeSecret ? <View style={[styles.oneTime, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.accent }]}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>{uiText("Install credential created:")} {oneTimeSecret.name}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Copy this credential before leaving this page.")}</Text>
-      <View style={styles.secretRow}>
+  return <View style={styles.grantStack}>
+    <RowGroup title={labels.catalogTitle} intro={labels.catalogDescription} palette={colors}>
+      {grants.length ? grants.map(grant => <GroupedRow key={grant.id} multiline palette={colors} label={grant.name}
+        detail={[grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed,
+          grant.allowPlaybackStart ? '' : labels.catalogsOnly].filter(Boolean).join(' · ')}
+        accessory={<Button label={labels.revoke} tone="ghost-danger" size="sm" width="auto" disabled={busy}
+          onPress={() => { setConfirmError(''); setPending(grant); }} />} />)
+        : <GroupedRow label={labels.noGrants} palette={colors} />}
+    </RowGroup>
+    {oneTimeSecret ? <RowGroup title={oneTimeSecret.name} note={uiText("Shown once. Copy it before you leave.")} palette={colors}>
+      <GroupBody style={styles.secretRow}>
         {secretSlot}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} palette={buttons} />
-      </View>
-    </View> : null}
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    {grants.length ? grants.map(grant => <View key={grant.id} style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <View style={styles.rowHeading}>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowTitle, { color: colors.text }]}>{grant.name}</Text>
-          <Text style={[styles.meta, { color: colors.textMuted }]}>{labels.created} {grant.createdAt} · {grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed} · {grant.allowPlaybackStart ? uiText('Playback allowed') : labels.catalogsOnly}</Text>
-        </View>
-        <Button label={labels.revoke} tone="ghost-danger" disabled={busy}
-          onPress={() => { setConfirmError(''); setPending(grant); }} palette={buttons} />
-      </View>
-    </View>) : <View style={[styles.empty, { borderColor: colors.border }]}>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.noGrants}</Text>
-    </View>}
-    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> :
-    <View style={[styles.form, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <TextField label={labels.installName} name="grant_name" value={name} placeholder={labels.installPlaceholder}
-        maxLength={255} palette={colors} onChangeText={setName} />
-      <ToggleChip label={labels.allowPlayback} value={allowPlaybackStart} offLabel={uiText('Catalogs only')}
-        onLabel={uiText('Playback allowed')} palette={colors} onChange={setAllowPlaybackStart} />
-      {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
-      <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating}
-        disabled={creating || Boolean(busy)} onPress={create} palette={buttons} />
-    </View>}
+        <Button label={labels.copySecret} tone="surface" size="sm" width="auto" onPress={onCopySecret} />
+      </GroupBody>
+    </RowGroup> : null}
+    {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote>
+      : success ? <GroupNote tone="success" palette={colors}>{success}</GroupNote> : null}
+    {sessionRequired ? <GroupNote palette={colors}>{uiText("Sign in with your username and password to manage this.")}</GroupNote> : <>
+      <RowGroup title={labels.createInstall} palette={colors}>
+        <GroupedTextRow id="grant-name" label={labels.installName} value={name} placeholder={labels.installPlaceholder}
+          maxLength={255} error={formError} palette={colors} onChangeText={setName} />
+        <GroupedSwitchRow id="grant-playback" label={labels.allowPlayback} value={allowPlaybackStart} palette={colors}
+          onValueChange={setAllowPlaybackStart} />
+      </RowGroup>
+      <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating} width="full" size="base"
+        disabled={creating || Boolean(busy)} onPress={create} />
+    </>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
-  </SettingsCard>;
+  </View>;
 }
 
 export function AuthorizedApplicationsCard({
@@ -393,11 +361,9 @@ export function AuthorizedApplicationsCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onRevoke,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...suppliedLabels };
   const [pending, setPending] = useState(null);
   const [confirmError, setConfirmError] = useState('');
@@ -431,7 +397,7 @@ export function AuthorizedApplicationsCard({
             label={scope.label} accessibilityLabel={`${scope.label}: ${scope.description || ''}`} palette={colors} />)}</View>
         </View>
         <Button label={labels.oauthRevoke} tone="ghost-danger" disabled={busy}
-          onPress={() => { setConfirmError(''); setPending(application); }} palette={buttons} />
+          onPress={() => { setConfirmError(''); setPending(application); }} />
       </View>
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, separateHeader && { borderWidth: 0, padding: 24, alignItems: 'flex-start', backgroundColor: colors.surface }]}>
       <Text style={[styles.copy, { color: colors.textMuted }, separateHeader && { fontSize: 14, lineHeight: 20 }]}>{labels.noApplications}</Text>
@@ -439,7 +405,7 @@ export function AuthorizedApplicationsCard({
     <ConfirmDialog visible={Boolean(pending)} title={labels.oauthRevokeTitle} message={labels.oauthRevokeCopy}
       warning={pending ? uiMessage("%(value_1)s loses access immediately.", pending.name) : undefined}
       confirmLabel={labels.oauthRevoke} busy={busy} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
   </>;
   return <View style={separateHeader ? { gap: 24 } : undefined}>
@@ -452,6 +418,7 @@ export function AuthorizedApplicationsCard({
 }
 
 const styles = StyleSheet.create({
+  grantStack: { gap: 12, minWidth: 0 },
   copy: { fontSize: 12, lineHeight: 18 },
   warning: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
   status: { fontSize: 12, lineHeight: 18 },

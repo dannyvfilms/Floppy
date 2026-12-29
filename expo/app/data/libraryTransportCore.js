@@ -1,3 +1,4 @@
+import { clockText } from './clockText.js';
 import { mediaPath } from './detailTransportCore.js';
 
 const STATUS_LABELS = {
@@ -79,14 +80,18 @@ function progressText(row, unit) {
   if (unit === 'pages' || unit === 'chapters' || unit === 'issues') {
     return { text: String(progress), maxText: ` ${unit}` };
   }
-  if (unit === 'percent') {
+  // YouTube often reports no position, so a video at zero says nothing here.
+  if (unit === 'seconds') return { text: Number(progress) ? clockText(progress) : '', maxText: '' };
+  if (unit === 'percent' || unit === 'percentage') {
     return { text: `${progress}%`, maxText: '' };
   }
   const left = row.episodes_left;
   if (left != null) {
     return { text: String(progress), maxText: ` / ${Number(progress) + Number(left)} episodes` };
   }
-  return { text: String(progress), maxText: ' episodes' };
+  const mediaType = row.item?.library_media_type || row.item?.media_type;
+  const episodic = unit === 'episodes' || ['tv', 'season', 'anime'].includes(mediaType);
+  return { text: String(progress), maxText: episodic ? ' episodes' : '' };
 }
 
 const MEDIA_TYPE_PLURALS = {
@@ -153,7 +158,8 @@ export function mediaRowFromPayload(row) {
       progressLabel: row.progress_unit === 'minutes' ? 'Minutes played'
         : row.progress_unit === 'pages' ? 'Pages read'
           : row.progress_unit === 'plays' ? 'Times watched'
-            : 'Progress',
+            : row.progress_unit === 'seconds' ? 'Watched up to'
+              : 'Progress',
       progressValue: row.progress == null ? '' : String(row.progress),
       progressMax: row.episodes_left != null && row.progress != null
         ? Number(row.progress) + Number(row.episodes_left)
@@ -308,8 +314,8 @@ export function mediaCardModelFromRow(row) {
   // full size for Detail.
   const image = item.card_image || item.image || null;
   const square = ['music', 'podcast'].includes(mediaType);
-  const landscape = ['game', 'boardgame', 'video'].includes(mediaType);
-  const shape = square ? 'square' : landscape ? 'landscape' : 'poster';
+  // Mirrors the web library card (media_card_model.card_shape): only videos are landscape.
+  const shape = square ? 'square' : mediaType === 'video' ? 'landscape' : 'poster';
   const score = row?.score == null ? null : Number(row.score);
   const percent = total > 0 && hasProgress ? Math.min(100, Math.max(0, (progress / total) * 100)) : null;
   const metadata = [year, progressLabel].filter(Boolean);

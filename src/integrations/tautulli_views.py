@@ -22,7 +22,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from integrations import tasks
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.models import TautulliAccount
 from integrations.tautulli_api import (
     TautulliAuthError,
@@ -173,6 +173,7 @@ def import_tautulli(request):
     if not account or not account.tautulli_user_id:
         messages.error(request, gettext("Connect Tautulli and choose a user first."))
         return _redirect(request)
+    media_types.remember(request.user, "tautulli", request.POST.getlist("media_types"))
     full = request.POST.get("full") == "on"
     if (
         _queue_task_or_message(

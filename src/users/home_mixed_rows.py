@@ -28,7 +28,7 @@ from app.models import (
     PodcastShowTracker,
     Season,
 )
-from app.models.discovery import ItemTag
+from app.services import watch_together
 from users import home_screen as home
 from users.models import DirectionChoices, HomeSortChoices, MediaSortChoices
 
@@ -126,11 +126,9 @@ def _filter_projection_batch(user, entries, filters):
     tags = filters.get("tag") or []
     tagged = {
         tag: set(
-            ItemTag.objects.filter(
-                tag__user=user,
-                tag__name__iexact=tag,
-                item_id__in=item_ids,
-            ).values_list("item_id", flat=True)
+            Item.objects.filter(
+                watch_together.tagged_q(user, tag), pk__in=item_ids
+            ).values_list("pk", flat=True)
         )
         for tag in tags
     }
@@ -163,7 +161,18 @@ def _filter_projection_batch(user, entries, filters):
             filters.get("release") == "not_released" and released
         ):
             continue
+        if filters.get("release") == "upcoming" and (
+            item.release_datetime is None or released
+        ):
+            continue
         yield identity, entry
+
+
+# Sorts whose value already encodes the direction.
+COMPOSITE_SORTS = {
+    HomeSortChoices.RECENT: home._recent_values,
+    HomeSortChoices.UPCOMING: home._upcoming_values,
+}
 
 
 def _normal_rank(value):
@@ -176,8 +185,8 @@ def _normal_rank(value):
 
 
 def _projection_value(user, entry, sort_by, direction, seed, identity):
-    if sort_by == HomeSortChoices.RECENT:
-        return home._recent_values(
+    if sort_by in COMPOSITE_SORTS:
+        return COMPOSITE_SORTS[sort_by](
             user, [SimpleNamespace(item=entry.item, media=entry.media)], direction
         )[0]
     if sort_by == HomeSortChoices.RANDOM:
@@ -284,7 +293,7 @@ def mixed_row_window(user, row, filters, offset, limit, *, seed):
                     ranked = rank_row(value, entry.item)
                     ranks[identity] = (*ranked[:-1], identity)
         direction = home.home_engine_direction(row.sort_by, row.direction)
-        if row.sort_by == HomeSortChoices.RECENT:
+        if row.sort_by in COMPOSITE_SORTS:
             direction = DirectionChoices.ASC  # the composite value encodes direction
         identities = [
             rank[-1]
@@ -306,7 +315,10 @@ def mixed_row_window(user, row, filters, offset, limit, *, seed):
     entries = {
         ("item", entry.item.pk): entry
         for entry in home._row_entries(
-            user, list(items.values()), podcast_episodes=True
+            user,
+            list(items.values()),
+            podcast_episodes=True,
+            upcoming=row.sort_by == HomeSortChoices.UPCOMING,
         )
     }
     for kind in PROJECTION_MODELS:

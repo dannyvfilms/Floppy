@@ -55,7 +55,7 @@
                   @click="deleteConfirmation = ''; confirmOpen = true; open = false"
                   :disabled="!selectedMediaType"
                   :class="selectedMediaType ? 'bg-red-600 text-white hover:bg-red-700 cursor-pointer' : 'bg-red-900/40 text-red-200/50 cursor-not-allowed'"
-                  class="flex items-center justify-center px-4 py-2 text-sm rounded-md transition-colors whitespace-nowrap">
+                  class="flex items-center justify-center px-4 py-2 text-sm ui-corner transition-colors whitespace-nowrap">
             {% include "app/icons/trashcan.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Delete Selected Type" %}
           </button>
@@ -116,14 +116,14 @@
                 <div class="flex justify-end gap-2">
                   <button type="button"
                           @click="confirmOpen = false; deleteConfirmation = ''"
-                          class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                          class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                     {% translate "Cancel" %}
                   </button>
                   <button type="button"
                           :disabled="deleteConfirmation !== 'DELETE'"
                           @click="document.getElementById('delete-media-type-form').submit()"
                           :class="deleteConfirmation === 'DELETE' ? 'bg-red-700 text-white hover:bg-red-800 cursor-pointer' : 'bg-red-900/40 text-red-200/50 cursor-not-allowed'"
-                          class="px-4 py-2 text-sm rounded-md transition-colors">{% translate "Permanently Delete" %}</button>
+                          class="px-4 py-2 text-sm ui-corner transition-colors">{% translate "Permanently Delete" %}</button>
                 </div>
               </div>
             </div>

@@ -29,7 +29,7 @@ from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services, tmdb, tvdb
 from app.services import episode_evidence, grouped_anime, item_merge
 from integrations import external_references, import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.imports.history_pages import HistoryPages
 from integrations.matching import unique_title_match
@@ -479,6 +479,8 @@ def retained_destination(event, item=None):
         return None
     season = episode_evidence.coordinate(metadata.get("season_number"))
     number = episode_evidence.coordinate(metadata.get("episode_number"))
+    if item and item.source == Sources.TVDB.value:
+        return _tvdb_destination(metadata, item, season, number)
     reported = episode_evidence.native_id(metadata.get("tmdb_episode_id"))
     if not reported or season is None or number is None or not event.candidate_series:
         return None
@@ -504,9 +506,25 @@ def retained_destination(event, item=None):
                 defaults={"title": f"Episode {number}", "provider_episode_id": reported},
             )
             candidates = [candidate]
-    if len(candidates) != 1 or candidates[0].provider_episode_id != reported:
+    # A blank ID is a row saved before episodes carried one, not a disagreement:
+    # the official listing above already ties these coordinates to ``reported``.
+    if len(candidates) != 1 or candidates[0].provider_episode_id not in ("", reported):
         return None
     return candidates[0]
+
+
+def _tvdb_destination(metadata, item, season, number):
+    """Accept a TheTVDB episode only when Trakt and TheTVDB name the same one."""
+    reported = episode_evidence.native_id(metadata.get("tvdb_episode_id"))
+    if (
+        not reported
+        or item.episode_order_id
+        or (item.media_type, item.season_number, item.episode_number) != ("episode", season, number)
+        or item.provider_episode_id not in ("", reported)
+        or episode_evidence.listed_episode_id("tvdb", item.media_id, season, number) != reported
+    ):
+        return None
+    return item
 
 
 def matches_source_season(season, item):
@@ -781,13 +799,15 @@ class TraktMetadataResolverMixin:
         )
         return str(result.get("media_id") or result.get("id")) if result else None
 
-    def _get_metadata(self, media_type, tmdb_id, title, season_number=None):
+    def _get_metadata(self, media_type, tmdb_id, title, season_number=None,
+                      language=None):
         """Resolve an import snapshot without repeating warm or absent lookups."""
         coordinate = season_number
         if isinstance(coordinate, str):
             with contextlib.suppress(ValueError):
                 coordinate = int(coordinate)
-        key = (media_type, str(tmdb_id), coordinate, settings.TMDB_LANG)
+        key = (media_type, str(tmdb_id), coordinate,
+               language or settings.TMDB_LANG)
         if not hasattr(self, "_metadata_memo"):
             self._metadata_memo = OrderedDict()
             self._missing_metadata = set()
@@ -805,6 +825,7 @@ class TraktMetadataResolverMixin:
                 media_type,
                 tmdb_id,
                 Sources.TMDB.value,
+                language=language,
                 **kwargs,
             )
         except services.ProviderAPIError as error:
@@ -863,6 +884,7 @@ class TraktMetadataResolverMixin:
         season_number=None,
         episode_number=None,
         library_media_type=None,
+        source=Sources.TMDB.value,
     ):
         """Get or create an item in the database.
 
@@ -876,7 +898,7 @@ class TraktMetadataResolverMixin:
         """
         item_kwargs = {
             "media_id": tmdb_id,
-            "source": Sources.TMDB.value,
+            "source": source,
             "media_type": media_type,
         }
 
@@ -895,7 +917,7 @@ class TraktMetadataResolverMixin:
             or media_type
         )
         memo_key = (
-            media_type, str(tmdb_id), season_number, episode_number,
+            source, media_type, str(tmdb_id), season_number, episode_number,
             desired_bucket, getattr(self.user, "tv_metadata_source_default", ""),
         )
         if not hasattr(self, "_item_memo"):
@@ -919,9 +941,10 @@ class TraktMetadataResolverMixin:
         if item is None and existing and not anime_season:
             item = existing[0]
         if item is None:
-            item = self._find_preferred_provider_item(
-                media_type, tmdb_id, season_number, desired_bucket,
-            )
+            if source == Sources.TMDB.value:
+                item = self._find_preferred_provider_item(
+                    media_type, tmdb_id, season_number, desired_bucket,
+                )
             if item is None:
                 def create_item():
                     # get_or_create rolls back creation and signal writes on
@@ -1015,6 +1038,65 @@ class TraktMetadataResolverMixin:
             media_type,
             season_number=season_number,
             library_media_type=desired_bucket,
+        )
+
+    def _tvdb_episode_items(self, entry, tv_item, season_number, episode_number, anime_bucket):
+        """Address a watch of a TheTVDB-tracked show to TheTVDB's own episode.
+
+        Returns ``(season_item, episode_item, season_metadata)``, or None unless
+        TheTVDB lists the episode Trakt named at these coordinates.
+        """
+        reported = episode_evidence.native_id(
+            ((entry.get("episode") or {}).get("ids") or {}).get("tvdb"),
+        )
+        if not reported:
+            return None
+        metadata = services.get_media_metadata(
+            MediaTypes.SEASON.value,
+            tv_item.media_id,
+            Sources.TVDB.value,
+            season_numbers=[season_number],
+        )
+        matched = next(
+            (
+                ep for ep in (metadata or {}).get("episodes", [])
+                if ep["episode_number"] == episode_number
+                and episode_evidence.native_id(ep.get("provider_episode_id")) == reported
+            ),
+            None,
+        )
+        if not matched:
+            return None
+        season_item = self._get_or_create_item(
+            MediaTypes.SEASON.value,
+            tv_item.media_id,
+            metadata,
+            season_number,
+            library_media_type=anime_bucket,
+            source=Sources.TVDB.value,
+        )
+        episode_item = self._get_or_create_item(
+            MediaTypes.EPISODE.value,
+            tv_item.media_id,
+            {
+                **app.models.Item.title_fields_from_episode_metadata(
+                    matched, fallback_title=tv_item.title,
+                ),
+                "image": matched.get("image") or settings.IMG_NONE,
+                "provider_episode_id": reported,
+            },
+            season_number,
+            episode_number,
+            library_media_type=anime_bucket,
+            source=Sources.TVDB.value,
+        )
+        return season_item, episode_item, metadata
+
+    def _warn_unmatched_episode(self, title, season_number, episode_number, source):
+        """Say which watch was held back; it is retried on the next import."""
+        self.warnings.append(
+            f"{title} S{int(season_number):02d}E{int(episode_number):02d}: not imported. "
+            f"Floppy could not match this Trakt episode to {Sources(source).label}.",
         )
 
     def _get_episode_image(self, episode_number, season_metadata):
@@ -1474,6 +1556,7 @@ class TraktImporter(TraktMetadataResolverMixin):
             **body, "series_title": (entry.get("show") or {}).get("title"),
             "season_number": body.get("season"), "episode_number": body.get("number"),
             "tmdb_episode_id": reported,
+            "tvdb_episode_id": episode_evidence.native_id((body.get("ids") or {}).get("tvdb")),
         }
 
         @transaction.atomic
@@ -1505,6 +1588,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_movie(self, entry):
         """Process a single movie watch event."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return
         if helpers.watchlist_only.get():
             return
         movie = entry["movie"]
@@ -1581,6 +1666,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_episode(self, entry):
         """Process a single episode watch event."""
+        if not media_types.selected(MediaTypes.TV.value):
+            return
         if helpers.watchlist_only.get():
             return
         show = entry["show"]
@@ -1697,39 +1784,52 @@ class TraktImporter(TraktMetadataResolverMixin):
             "image": episode_image,
             "provider_episode_id": episode_evidence.native_id(matched_episode.get("provider_episode_id")),
         }
-        episode_item = self._get_or_create_item(
-            MediaTypes.EPISODE.value,
-            tmdb_id,
-            episode_metadata,
-            season_number,
-            episode_number,
-            library_media_type=anime_bucket,
-        )
         tv_item = self._get_or_create_item(
             MediaTypes.TV.value,
             tmdb_id,
             tv_metadata,
             library_media_type=anime_bucket,
         )
-        season_item = self._get_or_create_item(
-            MediaTypes.SEASON.value,
-            tmdb_id,
-            season_metadata,
-            season_number,
-            library_media_type=anime_bucket,
-        )
+        if keyed and tv_item.source == Sources.TVDB.value:
+            if tv_item.media_id in self.deleted_media[MediaTypes.TV.value][Sources.TVDB.value]:
+                return
+            tvdb_items = self._tvdb_episode_items(
+                entry, tv_item, season_number, episode_number, anime_bucket,
+            )
+            if not tvdb_items:
+                self._warn_unmatched_episode(show["title"], season_number, episode_number, Sources.TVDB.value)
+                return
+            season_item, episode_item, season_metadata = tvdb_items
+        else:
+            episode_item = self._get_or_create_item(
+                MediaTypes.EPISODE.value,
+                tmdb_id,
+                episode_metadata,
+                season_number,
+                episode_number,
+                library_media_type=anime_bucket,
+            )
+            season_item = self._get_or_create_item(
+                MediaTypes.SEASON.value,
+                tmdb_id,
+                season_metadata,
+                season_number,
+                library_media_type=anime_bucket,
+            )
 
         if keyed:
             grouped = anime_bucket == MediaTypes.ANIME.value
-            if (episode_item.library_media_type == MediaTypes.ANIME.value) != grouped:
-                return
-            if not episode_item.episode_order_id and (
-                (tv_item.source, tv_item.media_id) != (episode_item.source, episode_item.media_id)
-                or (season_item.source, season_item.media_id) != (episode_item.source, episode_item.media_id)
-            ):
-                return
-            target = retained_destination(event, episode_item)
+            matched = (episode_item.library_media_type == MediaTypes.ANIME.value) == grouped
+            if matched and not episode_item.episode_order_id:
+                address = (episode_item.source, episode_item.media_id)
+                matched = (
+                    (tv_item.source, tv_item.media_id) == address
+                    and (season_item.source, season_item.media_id) == address
+                )
+            target = retained_destination(event, episode_item) if matched else None
             if not target or target.pk != episode_item.pk:
+                if event.reference.review_status != "ignored":
+                    self._warn_unmatched_episode(show["title"], season_number, episode_number, episode_item.source)
                 return
         elif not event:
             self._remember_trakt_reference(entry.get("episode") or {}, MediaTypes.EPISODE.value, episode_item)
@@ -2091,6 +2191,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_movie(self, entry, trakt_collection):
         """Process a single Trakt collection movie entry."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return
         movie = entry["movie"]
         tmdb_id = self._get_tmdb_id(movie, MediaTypes.MOVIE.value)
         if not tmdb_id:
@@ -2112,6 +2214,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_show(self, entry, trakt_collection):
         """Process a single Trakt collection show entry, including its episodes."""
+        if not media_types.selected(MediaTypes.TV.value):
+            return
         show = entry["show"]
         tmdb_id = self._get_tmdb_id(show, MediaTypes.TV.value)
         if not tmdb_id:
@@ -2267,6 +2371,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_generic_entry(self, entry, entry_type, attribute_updates):
         """Process a generic entry (watchlist, rating, or comment)."""
+        kind = MediaTypes.MOVIE if entry["type"] == "movie" else MediaTypes.TV
+        if not media_types.selected(kind.value):
+            return
         if entry["type"] == "movie":
             logger.debug(
                 "Processing movie %s for %s",

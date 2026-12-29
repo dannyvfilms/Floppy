@@ -41,3 +41,10 @@ export function rowsToStart(rowIds, proximity, started) {
   });
   return [...byLevel.visible, ...byLevel.near];
 }
+
+/** Whether a row's cards act on an episode, so the row moves on when one is saved. */
+export function isUpNextRow(row) {
+  return (row?.items || []).some(item => (item?.card?.actions?.items || []).some(
+    action => action?.media?.mediaType === 'episode',
+  ));
+}

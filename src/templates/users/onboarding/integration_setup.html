@@ -29,7 +29,7 @@
     <form method="post" action="{% url 'onboarding_skip_integration' slug=current_source.slug %}">
       {% csrf_token %}
       <button type="submit"
-              class="px-4 py-2 text-sm rounded-md text-[var(--color-text-secondary)] border border-[var(--color-surface-border)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer">
+              class="px-4 py-2 text-sm ui-corner text-[var(--color-text-secondary)] border border-[var(--color-surface-border)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer">
         {% translate "Skip for now" %}
       </button>
     </form>

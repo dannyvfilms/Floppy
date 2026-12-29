@@ -1,11 +1,15 @@
-{% load i18n %}
-{% comment %} The one list-actions dropdown definition shared by regular and smart
-   lists, desktop and mobile. Entries stay alphabetical; a contextually
-   appropriate primary action lives on the split button itself and is not
-   governed by this order. Visibility follows permissions and list type:
-   Add Item and List Activity are editor-only (the activity view requires
-   edit access), Edit Smart Rules only applies to smart lists, and
-recommendations follow the list's recommend setting. {% endcomment %}
+{% load app_tags i18n %}
+{% comment %} The one list-actions dropdown shared by regular and smart lists,
+   desktop and mobile. `list_actions_react` decides the rows and their order and
+   React (mountListActionsMenu.jsx) draws them. The server rows below are the
+fallback until it loads; new rows go in the tag. {% endcomment %}
+{% list_actions_react as actions %}
+{% url 'list_detail' custom_list.public_reference as pin_list_url %}
+<div data-list-pin
+     x-data="sidebarListPin('{% url 'sidebar_pins' %}', '{{ custom_list.pk|escapejs }}', '{{ custom_list.name|escapejs }}', '{{ pin_list_url|escapejs }}')"
+     @list-menu-close="open = false">
+  {{ actions.props|json_script:actions.id }}
+  <div data-list-actions-root data-props-id="{{ actions.id }}">
 {% if can_edit and not custom_list.is_smart %}
   <a href="{% url 'list_add_item' custom_list.id %}"
      class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
@@ -50,3 +54,5 @@ recommendations follow the list's recommend setting. {% endcomment %}
     </a>
   {% endif %}
 {% endif %}
+  </div>
+</div>

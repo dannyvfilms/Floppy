@@ -478,6 +478,59 @@ class YouTubeTakeoutImportTests(TestCase):
                 self.assertEqual(youtube_takeout.parse_time(text), expected)
         self.assertIsNone(youtube_takeout.parse_time("Jan 9, 2023, 11:45:14 AM XYZ"))
 
+    def test_html_timestamps_from_a_german_export(self):
+        """German Takeout writes day.month.year with MEZ or MESZ (#2286)."""
+        for text, expected in (
+            ("05.12.2026, 07:00:25 MEZ", datetime(2026, 12, 5, 6, 0, 25, tzinfo=UTC)),
+            (
+                "05.07.2026, 10:39:21\u00a0MESZ",
+                datetime(2026, 7, 5, 8, 39, 21, tzinfo=UTC),
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(youtube_takeout.parse_time(text), expected)
+
+    def test_imports_a_german_export_directly_and_from_zip_and_tgz(self):
+        """Wiedergabeverlauf.html is the history file in a German export (#2286)."""
+        html = b"""<html><body><div class="outer-cell"><div>
+        <div class="header-cell">YouTube<br></div>
+        <div class="content-cell mdl-typography--body-1">
+        <a href="https://www.youtube.com/watch?v=vidAAAAAAAA">Ein Video</a>
+        angesehen<br>
+        <a href="https://www.youtube.com/channel/abc">Kanal</a><br>
+        05.07.2026, 10:39:21 MESZ<br></div></div></div></body></html>"""
+        folder = "Takeout/YouTube und YouTube Music/Verlauf"
+        members = (
+            (f"{folder}/Suchverlauf.html", b"<html></html>"),
+            (f"{folder}/Wiedergabeverlauf.html", html),
+        )
+        zipped = BytesIO()
+        with zipfile.ZipFile(zipped, "w") as archive:
+            for name, payload in members:
+                archive.writestr(name, payload)
+        tarred = BytesIO()
+        with tarfile.open(fileobj=tarred, mode="w:gz") as archive:
+            for name, payload in members:
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                archive.addfile(info, BytesIO(payload))
+
+        for label, upload in (
+            ("html", BytesIO(html)),
+            ("zip", zipped),
+            ("tgz", tarred),
+        ):
+            with self.subTest(upload=label):
+                upload.seek(0)
+                records = youtube_takeout.load_records(upload)
+                entry = youtube_takeout.entry_from_record(records[0])
+                self.assertEqual(len(records), 1)
+                self.assertEqual(entry["title"], "Ein Video")
+                self.assertEqual(entry["channel"], "Kanal")
+                self.assertEqual(
+                    entry["time"], datetime(2026, 7, 5, 8, 39, 21, tzinfo=UTC)
+                )
+
     def test_html_rejects_an_unrecognized_watch_timestamp(self):
         html = b"""<html><div class="outer-cell"><div class="header-cell">YouTube</div>
         <div class="content-cell mdl-typography--body-1">

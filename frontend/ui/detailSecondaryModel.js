@@ -1,3 +1,4 @@
+import { uiCount, uiText } from './uiText.js';
 const DEFAULT_ZONES = {
   sidebar: ['history', 'details', 'genres', 'studios', 'game_groups', 'collection'],
   content: ['notes', 'related', 'seasons', 'episodes', 'cast', 'crew', 'recommendations', 'game_lengths'],
@@ -29,7 +30,7 @@ export function personalMediaRequest(action, source, data = {}) {
   } } };
 }
 
-function display(value, unknown = 'Unknown') {
+function display(value, unknown = uiText('Unknown')) {
   if (value === null || value === undefined || value === '') return unknown;
   if (Array.isArray(value)) return value.map(item => display(item, unknown)).join(', ');
   if (typeof value === 'object') return display(value.name ?? value.title ?? value.label ?? value.value, unknown);
@@ -37,7 +38,7 @@ function display(value, unknown = 'Unknown') {
 }
 
 function labelFor(key) {
-  return key.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+  return uiText(key.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()));
 }
 
 function dateValue(value, formatDate, unknown) {
@@ -56,7 +57,7 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
   const secondary = payload.secondary || {};
   const details = secondary.details || payload.media_details || {};
   const labels = secondary.labels || {};
-  const unknown = labels.unknown || 'Unknown';
+  const unknown = labels.unknown || uiText('Unknown');
   const authors = secondary.authors_linked || [];
   const studios = secondary.studios_linked || [];
   const formats = payload.book_formats || [];
@@ -64,45 +65,47 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
   const authorKeys = new Set(authors.length ? secondary.author_detail_keys || [] : []);
   const studioKeys = new Set(studios.length ? secondary.studio_detail_keys || [] : []);
   const facts = [];
+  // One short value per row, so a narrow sidebar never wraps a fact (C-ROW).
+  const push = (key, label, text, from = key) => facts.push({ key, label, values: factValues(text), promoted: suppressed.has(from) });
 
   for (const [key, raw] of Object.entries(details)) {
     if (HIDDEN_DETAIL_KEYS.has(key) || authorKeys.has(key) || studioKeys.has(key)
       || (formats.length && key === secondary.book_formats_replaces)
       || (key === 'runtime' && details.total_runtime)) continue;
     let label = labelFor(key);
+    const shown = secondary.display_details?.[key];
+    if (key === 'first_air_date') {
+      const [start, end] = shown !== undefined ? display(shown, unknown).split(' \u2013 ')
+        : [dateValue(raw, formatDate, unknown), details.last_air_date ? dateValue(details.last_air_date, formatDate, unknown) : ''];
+      push(key, uiText('Start'), start);
+      if (end) push('last_air_date', uiText('End'), end, key);
+      continue;
+    }
+    if (key === 'runtime' || key === 'total_runtime') {
+      push(key, labels.runtime || uiText('Runtime'), display(shown ?? raw, unknown).split(' · ')[0]);
+      if (details.episodes) push('episodes', uiText('Episodes'), String(details.episodes), key);
+      if (key === 'total_runtime' && details.seasons) push('seasons', uiText('Seasons'), String(details.seasons), key);
+      continue;
+    }
     let values;
-    if (secondary.display_details?.[key] !== undefined) {
-      values = factValues(secondary.display_details[key]);
-      if (key === 'first_air_date') label = labels.airDates || 'Air Dates';
-      if (key === 'runtime' || key === 'total_runtime') {
-        label = labels.runtime || 'Runtime';
-        if (key === 'total_runtime' && details.seasons) label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
-      }
-    } else if (key === 'first_air_date') {
-      label = labels.airDates || 'Air Dates';
-      values = factValues([dateValue(raw, formatDate, unknown), details.last_air_date
-        ? dateValue(details.last_air_date, formatDate, unknown) : ''].filter(Boolean).join(' – '));
-    } else if (key === 'runtime' || key === 'total_runtime') {
-      label = labels.runtime || 'Runtime';
-      if (key === 'total_runtime' && details.seasons) {
-        label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
-      }
-      const episodes = details.episodes
-        ? `${details.episodes} ${Number(details.episodes) === 1 ? 'episode' : 'episodes'}` : '';
-      values = factValues([display(raw, unknown), episodes].filter(Boolean).join(' · '));
+    if (shown !== undefined) {
+      values = factValues(shown);
     } else if (DATE_KEYS.has(key)) {
       values = factValues(dateValue(raw, formatDate, unknown));
     } else if (key === 'format' && payload.identity?.media_type === 'anime') {
-      values = factValues(labels.anime || 'Anime');
+      values = factValues(labels.anime || uiText('Anime'));
     } else {
       values = factValues(Array.isArray(raw) ? raw.map(value => display(value, unknown)) : display(raw, unknown));
     }
+    if (key === 'languages' && values.length === 1) label = uiText('Language');
+    // "Returning Series" is too long for the sidebar, and the row already says Status.
+    if (key === 'status') values = values.map(value => ({ ...value, text: String(value.text).replace(/^Returning Series$/, uiText('Returning')) }));
     facts.push({ key, label, values, promoted: suppressed.has(key) });
   }
 
-  if (formats.length) facts.push({ key: 'book-formats', label: labels.format || 'Format', inline: true,
+  if (formats.length) facts.push({ key: 'book-formats', label: labels.format || uiText('Format'), inline: true,
     values: formats.map(format => ({ text: format.label, href: format.href || '' })) });
-  if (authors.length) facts.push({ key: 'authors', label: authors.length === 1 ? (labels.author || 'Author') : (labels.authors || 'Authors'),
+  if (authors.length) facts.push({ key: 'authors', label: authors.length === 1 ? (labels.author || uiText('Author')) : (labels.authors || uiText('Authors')),
     values: authors.map(author => ({ text: author.name, href: author.href || '', identity: author })) });
 
   const promoted = (secondary.promotion?.fields || []).map(fact => {
@@ -116,7 +119,7 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
       const country = value.country ? display(value.country, unknown) : '';
       value = language && country ? `${language} (${country})` : language || country;
     } else if (fact.key === 'total_runtime' && payload.identity?.media_type === 'tv' && details.episodes) {
-      value = `${display(value, unknown)} · ${details.episodes} ${Number(details.episodes) === 1 ? 'episode' : 'episodes'}`;
+      value = `${display(value, unknown)} · ${uiCount('%(count)s episode', '%(count)s episodes', Number(details.episodes))}`;
     }
     return { key: fact.key, label: fact.label || labelFor(fact.key), value: display(value, unknown) };
   });

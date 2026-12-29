@@ -12,25 +12,23 @@ logger = logging.getLogger(__name__)
 
 
 def record_song_play(user, album, track=None, recording_id=None, end_date=None):
-    """Record a listen for a song on an album; returns the Music row.
+    """Record a listen for a song, with or without an album.
 
-    Mirrors the web song_save core: one Music row exists per
-    (user, album, track); a new listen updates end_date (each save adds a
-    history record), and the first listen creates the row Completed. The
-    backing Item is keyed on the MusicBrainz recording id when available,
-    else a track_{id} synthetic id.
-
-    Uses the current server time when the caller supplies no completion date.
-    Listen counts read history records that have an end_date, so a completed
-    listen stored without one is invisible, and a later dateless listen used to
-    clear a timestamp an earlier listen had already recorded.
+    One Music row exists per (user, track); a listen updates end_date (each
+    save adds a history record), and the first listen creates the row
+    Completed. A provider-backed track's backing Item is keyed on the
+    MusicBrainz recording id. A deliberately manual track keeps its own manual
+    Item and media id; it is never given a synthetic MusicBrainz identity.
     """
     completed_at = end_date if end_date is not None else timezone.now()
-    existing_music = Music.objects.filter(
-        user=user,
-        album=album,
-        track=track,
-    ).first()
+    if track is not None:
+        existing_music = Music.objects.filter(user=user, track=track).first()
+    else:
+        existing_music = Music.objects.filter(
+            user=user,
+            album=album,
+            track__isnull=True,
+        ).first()
 
     runtime_minutes = None
     if track and track.duration_ms:
@@ -50,17 +48,29 @@ def record_song_play(user, album, track=None, recording_id=None, end_date=None):
             existing_music.item.save(update_fields=["runtime_minutes"])
         return existing_music
 
+    artist = (track.artist if track else None) or (
+        album.artist if album else None
+    )
+    image = (album.image if album else "") or (
+        artist.image if artist else ""
+    ) or settings.IMG_NONE
     item_defaults = {
         "title": track.title if track else "Unknown Track",
-        "image": album.image or settings.IMG_NONE,
+        "image": image,
     }
     if runtime_minutes:
         item_defaults["runtime_minutes"] = runtime_minutes
 
-    media_id = recording_id or f"track_{track.id if track else ''}"
+    manual_track = bool(track and track.source == Sources.MANUAL.value)
+    if manual_track:
+        media_id = Item.generate_manual_id()
+        source = Sources.MANUAL.value
+    else:
+        media_id = recording_id or f"track_{track.id if track else ''}"
+        source = Sources.MUSICBRAINZ.value
     item, created = Item.objects.get_or_create(
         media_id=media_id,
-        source=Sources.MUSICBRAINZ.value,
+        source=source,
         media_type=MediaTypes.MUSIC.value,
         defaults=item_defaults,
     )
@@ -71,7 +81,7 @@ def record_song_play(user, album, track=None, recording_id=None, end_date=None):
     return Music.objects.create(
         item=item,
         user=user,
-        artist=album.artist,
+        artist=artist,
         album=album,
         track=track,
         status=Status.COMPLETED.value,
@@ -84,8 +94,13 @@ def music_entry_for_track(user, track):
     by_track_id = {}
     entries = Music.objects.filter(
         user=user,
-        album=track.album,
+        track=track,
     ).select_related("item", "track")
+    if not entries.exists() and track.album_id:
+        entries = Music.objects.filter(
+            user=user,
+            album=track.album,
+        ).select_related("item", "track")
     for music in entries:
         if music.track_id:
             by_track_id[music.track_id] = music
@@ -109,21 +124,29 @@ def set_track_notes(user, track, notes):
     if music is None and not notes:
         return None
     if music is None:
+        artist = track.artist or (track.album.artist if track.album else None)
+        image = (track.album.image if track.album else "") or (
+            artist.image if artist else ""
+        ) or settings.IMG_NONE
+        manual_track = track.source == Sources.MANUAL.value
         music = Music(
             user=user,
             album=track.album,
-            artist=track.album.artist,
+            artist=artist,
             track=track,
             status=Status.PLANNING.value,
         )
         music.item, _ = Item.objects.get_or_create(
-            source=Sources.MUSICBRAINZ.value,
+            source=Sources.MANUAL.value
+            if manual_track
+            else Sources.MUSICBRAINZ.value,
             media_type=MediaTypes.MUSIC.value,
-            media_id=track.musicbrainz_recording_id or f"track_{track.id}",
-            defaults={
-                "title": track.title,
-                "image": track.album.image or settings.IMG_NONE,
-            },
+            media_id=(
+                Item.generate_manual_id()
+                if manual_track
+                else track.musicbrainz_recording_id or f"track_{track.id}"
+            ),
+            defaults={"title": track.title, "image": image},
         )
     music.notes = notes
     music.save_without_historical_record(

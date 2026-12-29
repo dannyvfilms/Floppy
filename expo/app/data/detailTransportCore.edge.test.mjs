@@ -182,6 +182,10 @@ test('history rows survive consumptions without progress or score', () => {
   assert.equal(rows[0].date, 'Jan. 1, 2026 - Jan. 2, 2026');
   assert.equal(rows[1].title, 'Play');
   assert.equal(rows[1].detail, '');
+  const [video] = historyFromConsumptions([
+    { consumption_id: 6, status: 3, progress: 4145, score: '9' },
+  ], 'video');
+  assert.equal(video.detail, 'Score 9', 'a position in seconds is not shown as a bare number');
 });
 
 test('activityLine prints tracked progress for seasoned types and plays otherwise', () => {

@@ -15,7 +15,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -41,6 +41,9 @@ def _canonical(data):
     )
 
 
+# Every read must find the History day already cached: a day built during the
+# read leaves out the empty "album" and "show" of its entries.
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class CustomRangeCacheTests(TestCase):
     def setUp(self):
         cache.clear()

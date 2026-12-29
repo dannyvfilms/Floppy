@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from app.library_query.filters import shows_with_collected_episodes
 from app.media_list_filters import media_list_entries_for_items
 from app.models import (
     TV,
@@ -626,6 +627,42 @@ class CollectedItemSearchTests(TestCase):
 
         self.assertEqual([s["title"] for s in suggestions], ["The Matrix"])
 
+    def test_collected_episodes_match_their_show_by_id_and_source(self):
+        """A shared id from another source is a different show."""
+
+        def item(media_id, source, media_type, **extra):
+            return Item.objects.create(
+                media_id=media_id,
+                source=source,
+                media_type=media_type,
+                title="Show",
+                image="http://example.com/i.jpg",
+                **extra,
+            )
+
+        tv = MediaTypes.TV.value
+        collected = item("1", Sources.TMDB.value, tv)
+        item("1", Sources.TVDB.value, tv)
+        item("2", Sources.TMDB.value, tv)
+        for media_id, source in (
+            ("1", Sources.TMDB.value),
+            ("2", Sources.TVDB.value),
+        ):
+            episode = item(
+                media_id,
+                source,
+                MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=1,
+            )
+            CollectionEntry.objects.create(user=self.user, item=episode)
+
+        matched = Item.objects.filter(
+            pk__in=shows_with_collected_episodes(self.user),
+        )
+
+        self.assertQuerySetEqual(matched, [collected])
+
     @patch("app.providers.services.search")
     def test_large_episode_collection_still_returns_results(self, mock_search):
         """Many collected series must not blow SQLite's expression limits."""
@@ -777,6 +814,43 @@ class AllTypeSearchTests(TestCase):
 
         self.assertEqual(search_types[0], {"display": "All", "value": "all"})
         self.assertIn(MediaTypes.MOVIE.value, [t["value"] for t in search_types])
+
+    def test_either_tv_switch_offers_tv_shows_once(self):
+        """Seasons are searched through their show (#2674)."""
+        for tv, season in ((False, True), (True, True), (True, False)):
+            with self.subTest(tv=tv, season=season):
+                self.user.tv_enabled = tv
+                self.user.season_enabled = season
+                values = [t["value"] for t in get_search_media_types(self.user)]
+
+                self.assertEqual(values.count(MediaTypes.TV.value), 1)
+                self.assertNotIn(MediaTypes.SEASON.value, values)
+
+        self.user.tv_enabled = self.user.season_enabled = False
+        values = [t["value"] for t in get_search_media_types(self.user)]
+        self.assertNotIn(MediaTypes.TV.value, values)
+
+    def test_all_type_finds_shows_when_only_seasons_are_enabled(self):
+        item = Item.objects.create(
+            media_id="90228",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Dune: Prophecy",
+            image="http://example.com/image.jpg",
+        )
+        TV.objects.bulk_create(
+            [TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)],
+        )
+        self.user.tv_enabled = False
+        self.user.season_enabled = True
+        self.user.save()
+
+        response = self.client.get(reverse("search") + "?media_type=all&q=dune")
+
+        self.assertIn(
+            MediaTypes.TV.value,
+            [g["media_type"] for g in response.context["local_groups"]],
+        )
 
     def test_suggestions_span_types_and_label_each_with_its_type(self):
         self._library()

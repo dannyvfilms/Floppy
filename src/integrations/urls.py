@@ -35,6 +35,17 @@ urlpatterns = [
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
     path("tmdb/callback", tmdb_views.tmdb_callback, name="tmdb_callback"),
     path("tmdb/settings", tmdb_views.tmdb_settings, name="tmdb_settings"),
+    path("tmdb/sync-ratings", tmdb_views.tmdb_sync_ratings, name="tmdb_sync_ratings"),
+    path(
+        "tmdb/resolve-conflicts",
+        tmdb_views.tmdb_resolve_conflicts,
+        name="tmdb_resolve_conflicts",
+    ),
+    path(
+        "tmdb/display-ratings",
+        tmdb_views.tmdb_display_ratings,
+        name="tmdb_display_ratings",
+    ),
     path("tmdb/disconnect", tmdb_views.tmdb_disconnect, name="tmdb_disconnect"),
     path(
         "tmdb/export-ratings",
@@ -139,6 +150,48 @@ urlpatterns = [
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
+    path("import/netflix", views.import_netflix, name="import_netflix"),
+    path("import/netflix/pending", views.netflix_pending, name="netflix_pending"),
+    path(
+        "import/netflix/triage",
+        views.netflix_triage_groups,
+        name="netflix_triage_groups",
+    ),
+    path(
+        "import/netflix/triage/search",
+        views.netflix_triage_search,
+        name="netflix_triage_search",
+    ),
+    path(
+        "import/netflix/triage/preview",
+        views.netflix_triage_preview,
+        name="netflix_triage_preview",
+    ),
+    path(
+        "import/netflix/triage/apply",
+        views.netflix_triage_apply,
+        name="netflix_triage_apply",
+    ),
+    path(
+        "import/netflix/triage/dismiss",
+        views.netflix_triage_dismiss,
+        name="netflix_triage_dismiss",
+    ),
+    path(
+        "import/netflix/triage/restore",
+        views.netflix_triage_restore,
+        name="netflix_triage_restore",
+    ),
+    path(
+        "import/netflix/triage/history",
+        views.netflix_triage_history,
+        name="netflix_triage_history",
+    ),
+    path(
+        "import/netflix/triage/rematch",
+        views.netflix_triage_rematch,
+        name="netflix_triage_rematch",
+    ),
     path("import/playnite", views.import_playnite, name="import_playnite"),
     path("import/grouvee", views.import_grouvee, name="import_grouvee"),
     path("import/steam", views.import_steam, name="import_steam"),
@@ -255,6 +308,21 @@ urlpatterns = [
         "import/bookorbit",
         views.import_bookorbit,
         name="import_bookorbit",
+    ),
+    path(
+        "import/vestigo/connect",
+        views.vestigo_connect,
+        name="vestigo_connect",
+    ),
+    path(
+        "import/vestigo/disconnect",
+        views.vestigo_disconnect,
+        name="vestigo_disconnect",
+    ),
+    path(
+        "import/vestigo",
+        views.import_vestigo,
+        name="import_vestigo",
     ),
     path(
         "import/komga/connect",
@@ -585,5 +653,17 @@ urlpatterns = [
         r"(?P<extra>[^/]*)\.json$",
         views.stremio_addon_library,
         name="stremio_addon_library",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/push/"
+        r"(?P<media_type>[^/]+)/(?P<media_id>[^/]+)\.json$",
+        views.stremio_addon_watch_state_push,
+        name="stremio_addon_watch_state_push",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/"
+        r"pull\.json$",
+        views.stremio_addon_watch_state_pull,
+        name="stremio_addon_watch_state_pull",
     ),
 ]

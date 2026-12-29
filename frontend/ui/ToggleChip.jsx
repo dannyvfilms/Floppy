@@ -5,20 +5,12 @@ import { Chip } from '../settings/Chip';
 import { Icon } from './Icon';
 import { CheckboxField } from './SelectField';
 import { GroupedSwitchRow } from './GroupedRows';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  border: '#52525b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
-  accentStrong: '#4f46e5',
-  surfaceMuted: '#52525b',
-};
+const defaultPalette = themePalette([
+  'text', 'textMuted', 'border', 'surface', 'surfaceStrong', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover', 'accentStrong', 'surfaceMuted',
+]);
 
 /** Controlled two-state preference control with a stable accessible name. A palette
  * that supplies `thumb` (native settings) draws the switch the web uses; without

@@ -6,7 +6,18 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.db import connection, models, transaction
-from django.db.models import CheckConstraint, Q, UniqueConstraint
+from django.db.models import (
+    Case,
+    CheckConstraint,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    Q,
+    UniqueConstraint,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import translation
 from unidecode import unidecode
 
@@ -34,15 +45,33 @@ SYNC_IDENTITY_FIELDS = frozenset(
 )
 
 
+# A show, its seasons and its episodes each carry their own media type as their
+# library bucket, or "anime" when the show is grouped in the anime library.
+SHOW_MEDIA_TYPES = ("tv", "season", "episode")
+
+
+def stored_bucket(media_type, library_media_type):
+    """Return the library bucket an item of this type is stored under.
+
+    Callers, older clients and older exports also name a season or an episode by
+    its show's "tv" bucket. That is the same library, so it must never become a
+    second copy of the item.
+    """
+    if media_type in SHOW_MEDIA_TYPES and library_media_type != "anime":
+        return media_type
+    return library_media_type or media_type
+
+
 def fill_library_media_type(items):
-    """Give every item without a library bucket its media type, as ``save()`` does.
+    """Give every item the library bucket it is stored under, as ``save()`` does.
 
     The bucket is part of an item's identity, and the database refuses an
     empty one. Bulk writes skip ``save()``, so they call this instead.
     """
     for item in items:
-        if not item.library_media_type:
-            item.library_media_type = item.media_type
+        item.library_media_type = stored_bucket(
+            item.media_type, item.library_media_type
+        )
 
 
 def _catalog_episode(item):
@@ -106,6 +135,14 @@ class ItemQuerySet(models.QuerySet):
         if item.library_media_type == "anime":
             return rows.filter(library_media_type="anime")
         return rows.exclude(library_media_type="anime")
+
+    def get_or_create(self, defaults=None, **kwargs):
+        """Look an item up under the bucket it is stored under."""
+        if "library_media_type" in kwargs:
+            kwargs["library_media_type"] = stored_bucket(
+                kwargs.get("media_type"), kwargs["library_media_type"]
+            )
+        return super().get_or_create(defaults, **kwargs)
 
     @transaction.atomic(savepoint=False)
     def bulk_create(self, objs, *args, **kwargs):
@@ -212,6 +249,61 @@ class ItemQuerySet(models.QuerySet):
             finally:
                 del self._sync_deleting_item_ids
 
+
+
+RATING_SORTS = ("audience_rating", "critic_rating")
+
+
+def critic_rating_media_types():
+    """Return the media types with a critic source on this server."""
+    types = {MediaTypes.GAME.value}
+    if settings.ROTTEN_TOMATOES:
+        types |= {
+            MediaTypes.MOVIE.value,
+            MediaTypes.TV.value,
+            MediaTypes.SEASON.value,
+            MediaTypes.ANIME.value,
+        }
+    return types
+
+
+def rating_expression(sort, prefix=""):
+    """Return the SQL form of ``Item.audience_rating`` or ``critic_rating``."""
+    def column(name):
+        return F(f"{prefix}{name}")
+
+    game = Q(**{f"{prefix}media_type": MediaTypes.GAME.value})
+    if sort == "critic_rating":
+        opencritic = ExpressionWrapper(
+            NullIf(column("opencritic_score"), Value(0.0)) / Value(10.0),
+            output_field=FloatField(),
+        )
+        igdb = Case(When(
+            Q(**{f"{prefix}source": Sources.IGDB.value}),
+            then=column("provider_rating"),
+        ))
+        tomatometer = ExpressionWrapper(
+            column("rt_tomatometer") / Value(10.0),
+            output_field=FloatField(),
+        )
+        return Case(
+            When(game, then=Coalesce(opencritic, igdb)),
+            default=tomatometer,
+            output_field=FloatField(),
+        )
+    others = [column("mal_rating"), column("imdb_rating"), column("trakt_rating")]
+    return Case(
+        When(
+            game & Q(**{f"{prefix}source": Sources.IGDB.value}),
+            then=column("igdb_user_rating"),
+        ),
+        When(
+            Q(**{f"{prefix}source": Sources.TVDB.value}),
+            then=Coalesce(*others, column("provider_rating")),
+        ),
+        default=Coalesce(column("provider_rating"), *others),
+        output_field=FloatField(),
+    )
 
 class Item(CalendarTriggerMixin, models.Model):
     """Model to store basic information about media items."""
@@ -401,6 +493,49 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         help_text="User rating count from IGDB metadata",
     )
+    rt_tomatometer = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes critic score (0-100)",
+    )
+    rt_popcornmeter = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes audience score (0-100)",
+    )
+    # Nullable so SQLite only adds a column instead of rebuilding the table.
+    rt_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text="Rotten Tomatoes page the scores came from",
+    )
+    rt_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Rotten Tomatoes was last asked about this title",
+    )
+    backloggd_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text="Backloggd page confirmed to be this game",
+    )
+    backloggd_rating = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Backloggd community average (0.5-5 stars)",
+    )
+    backloggd_rating_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Number of Backloggd ratings behind the average",
+    )
+    backloggd_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Backloggd was last asked about this game",
+    )
     opencritic_id = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -551,6 +686,14 @@ class Item(CalendarTriggerMixin, models.Model):
         default=dict,
         help_text="Structured metadata overrides for manual/custom entries",
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who made this title, for a manual entry",
+    )
     provider_metadata_status = models.CharField(
         blank=True,
         default="",
@@ -570,6 +713,11 @@ class Item(CalendarTriggerMixin, models.Model):
         null=True,
         blank=True,
         help_text="Total episode count reported by the metadata provider",
+    )
+    provider_volume_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Total volume count reported by the metadata provider",
     )
     series_name = models.TextField(null=True, blank=True)
     series_position = models.FloatField(null=True, blank=True)
@@ -606,6 +754,21 @@ class Item(CalendarTriggerMixin, models.Model):
                 ],
                 condition=Q(season_number__isnull=False, episode_number__isnull=True),
                 name="unique_item_with_season",
+            ),
+            # The buckets above are normalized by stored_bucket(). This holds
+            # for a write that bypasses it: outside grouped anime, a show, a
+            # season or an episode is stored once.
+            UniqueConstraint(
+                "media_id",
+                "source",
+                "media_type",
+                Coalesce("season_number", -1),
+                Coalesce("episode_number", -1),
+                condition=Q(
+                    media_type__in=SHOW_MEDIA_TYPES, episode_order__isnull=True
+                )
+                & ~Q(library_media_type="anime"),
+                name="unique_item_one_copy_per_show",
             ),
             # Ensures episodes are unique within a season per library type
             UniqueConstraint(
@@ -742,8 +905,9 @@ class Item(CalendarTriggerMixin, models.Model):
     @transaction.atomic
     def save(self, *args, **kwargs):
         """Save the item, ensuring JSONField arrays are never None."""
-        if not self.library_media_type:
-            self.library_media_type = self.media_type
+        self.library_media_type = stored_bucket(
+            self.media_type, self.library_media_type
+        )
 
         update_fields = kwargs.get("update_fields")
         if self._state.adding and self.media_type == "episode":
@@ -825,6 +989,9 @@ class Item(CalendarTriggerMixin, models.Model):
             if value is None:
                 setattr(self, field_name, {})
 
+        if not self._state.adding:
+            self._hold_locked_fields(update_fields)
+
         if (
             self.pk
             and not self._state.adding
@@ -840,6 +1007,17 @@ class Item(CalendarTriggerMixin, models.Model):
             )
         else:
             super().save(*args, **kwargs)
+
+    def _hold_locked_fields(self, update_fields):
+        """Keep locked fields' columns, whichever refresh is writing them."""
+        from app import custom_metadata
+
+        guarded = custom_metadata.LOCKABLE_COLUMNS
+        if update_fields is not None and guarded.isdisjoint(update_fields):
+            return
+        for column, value in custom_metadata.locked_columns(self).items():
+            if update_fields is None or column in update_fields:
+                setattr(self, column, value)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
@@ -1086,15 +1264,28 @@ class Item(CalendarTriggerMixin, models.Model):
 
     def resolve_title_preference(self, preference):
         """Resolve display and alternative titles for a preference value."""
+        localized_title = self.localized_title
+        if "manual_metadata" not in self.get_deferred_fields() and self.manual_metadata:
+            from app import custom_metadata
+
+            # A locked title is the person's choice, so it outranks the
+            # provider's localized one unless that was locked too.
+            locked = custom_metadata.locked_fields(self)
+            if "title" in locked and "localized_title" not in locked:
+                localized_title = self.title
         return self.resolve_title_variants(
             title=self.title,
             original_title=self.original_title,
-            localized_title=self.localized_title,
+            localized_title=localized_title,
             preference=preference,
         )
 
     def get_display_title(self, user=None):
-        """Return the preferred title to render for this item."""
+        """Return the viewer's own title for this item, else the preferred one."""
+        from app import custom_metadata
+
+        if own := custom_metadata.own_display_value(self, user, "title"):
+            return own
         display_title, _ = self.get_display_and_alternative_title(user=user)
         return display_title
 
@@ -1240,3 +1431,34 @@ class Item(CalendarTriggerMixin, models.Model):
             )
         else:
             event_tasks.reload_calendar(item_ids=item_ids_to_process)
+
+    @property
+    def audience_rating(self):
+        """Return the public's average on 0-10, or None.
+
+        IGDB games use IGDB users (their ``provider_rating`` is the critics');
+        other game sources, such as VNDB, publish a player average.
+        TVDB's number can be a popularity score, so real ratings from the
+        other sources come first. Mirrored in SQL by ``rating_expression``.
+        """
+        game = self.media_type == MediaTypes.GAME.value
+        if game and self.source == Sources.IGDB.value:
+            return self.igdb_user_rating
+        values = [self.mal_rating, self.imdb_rating, self.trakt_rating]
+        position = len(values) if self.source == Sources.TVDB.value else 0
+        values.insert(position, self.provider_rating)
+        return next((value for value in values if value is not None), None)
+
+    @property
+    def critic_rating(self):
+        """Return the critics' score on 0-10, or None.
+
+        Games use OpenCritic or IGDB; films and shows use the Tomatometer.
+        """
+        if self.media_type != MediaTypes.GAME.value:
+            if self.rt_tomatometer is None:
+                return None
+            return self.rt_tomatometer / 10
+        if self.opencritic_score:
+            return self.opencritic_score / 10
+        return self.provider_rating if self.source == Sources.IGDB.value else None

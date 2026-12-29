@@ -1,19 +1,16 @@
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { DeviceApprovalCard } from './DeviceApproval';
+import { themePalette } from './themePalette';
 
-const palette = {
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'text', 'textSecondary', 'textMuted',
+  'accentContrast:onAccentStrong',
+], {
   border: 'var(--color-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
   accent: 'var(--color-indigo-600, #4f46e5)',
-  accentContrast: '#ffffff',
   mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-};
+});
 
 function submit(method, fields, csrfToken) {
   const form = document.createElement('form');

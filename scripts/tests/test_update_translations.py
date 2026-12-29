@@ -99,6 +99,9 @@ class InlineExtractionTests(unittest.TestCase):
                 "uiCount('One play', 'Many plays', count, 'listening');\n"
                 "uiCount('Private', 'More', count, user.name);\n"
                 "uiMessage('Name: %(value_1)s', 'Private');\n"
+                "t(connected ? 'Disconnect' : 'Connect'); t(provider.name);\n"
+                "translate('This week'); translate(user.note);\n"
+                "translated(labels, 'Last sync'); translated(labels, user.key);\n"
                 "uiText(user.name); uiText(`Dynamic ${value}`);",
                 encoding="utf-8",
             )
@@ -121,6 +124,8 @@ class InlineExtractionTests(unittest.TestCase):
                     'ngettext("One file", "Many files", 2);',
                     'npgettext("listening", "One play", "Many plays", 2);',
                     'gettext("Name: %(value_1)s");',
+                    'gettext("Disconnect");', 'gettext("Connect");',
+                    'gettext("This week");', 'gettext("Last sync");',
                 ],
             )
 

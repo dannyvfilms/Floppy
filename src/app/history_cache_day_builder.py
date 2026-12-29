@@ -22,7 +22,6 @@ from app.history_cache_utils import (
     _music_history_user_q,
     _normalize_logging_style,
     _resolve_genres,
-    _resolve_music_genres,
     expand_history_media_types,
     history_deferred_item_fields,
     history_entry_sort_key,
@@ -31,12 +30,11 @@ from app.history_entry_builders import (
     _attach_entry_score,
     _build_episode_entry,
     _build_movie_entry,
+    _build_music_play_entry,
     _build_video_play_entry,
     _entry_dates,
     _format_boardgame_plays,
     _format_game_hours,
-    _get_music_runtime_minutes,
-    _serialize_album,
     _serialize_item,
     _serialize_show,
     build_anime_movie_entry,
@@ -49,7 +47,6 @@ from app.history_entry_builders import (
     history_movie_rows,
 )
 from app.models import (
-    Album,
     AlbumTracker,
     Anime,
     BoardGame,
@@ -68,6 +65,7 @@ from app.models import (
     VideoPlay,
 )
 from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services import podcast_listening
 from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
@@ -168,6 +166,12 @@ def history_media_types_by_day(user, day_keys, logging_style):
         end_date__gte=win_start,
         end_date__lt=win_end,
     ).values_list("end_date", flat=True):
+        mark(MediaTypes.PODCAST.value, row)
+    for row in (
+        podcast_listening.sittings_for(user)
+        .filter(ended_at__gte=win_start, ended_at__lt=win_end)
+        .values_list("ended_at", flat=True)
+    ):
         mark(MediaTypes.PODCAST.value, row)
     for row in VideoPlay.objects.filter(
         video__user=user, end_date__gte=win_start, end_date__lt=win_end
@@ -554,8 +558,6 @@ def build_history_day(
         music_ids = {record["id"] for record in music_history if record["id"]}
 
         if prefetch:
-            album_map = prefetch.album_map
-            track_map = prefetch.track_map
             music_map = prefetch.music_map
             track_duration_cache = prefetch.track_durations
             album_scores = prefetch.album_scores
@@ -575,27 +577,6 @@ def build_history_day(
             album_ids = {music.album_id for music in music_map.values() if music.album_id}
             album_ids.update(
                 record["album_id"] for record in music_history if record["album_id"]
-            )
-
-            track_ids = {music.track_id for music in music_map.values() if music.track_id}
-            track_ids.update(
-                record["track_id"] for record in music_history if record["track_id"]
-            )
-
-            album_map = (
-                {
-                    album.id: album
-                    for album in Album.objects.filter(id__in=album_ids).select_related(
-                        "artist"
-                    )
-                }
-                if album_ids
-                else {}
-            )
-            track_map = (
-                {track.id: track for track in Track.objects.filter(id__in=track_ids)}
-                if track_ids
-                else {}
             )
 
             track_duration_cache = {}
@@ -624,124 +605,24 @@ def build_history_day(
                     if tracker["score"] is not None:
                         album_scores[tracker["album_id"]] = tracker["score"]
 
-        album_groups = {}
+        seen_music_plays = set()
         for record in music_history:
-            played_at_local = _localize_datetime(record["end_date"])
-            if not played_at_local:
+            play_time = _localize_datetime(record["end_date"])
+            play_key = (record["id"], play_time)
+            if not play_time or play_key in seen_music_plays:
                 continue
-            music_entry = music_map.get(record["id"])
-
-            album_id = (
-                music_entry.album_id
-                if music_entry and music_entry.album_id
-                else record["album_id"]
-            )
-            track_id = (
-                music_entry.track_id
-                if music_entry and music_entry.track_id
-                else record["track_id"]
-            )
-            runtime_minutes = 0
-
-            if music_entry:
-                runtime_minutes = _get_music_runtime_minutes(
-                    music_entry, track_duration_cache
-                )
-            if not runtime_minutes:
-                track = track_map.get(track_id)
-                if track and track.duration_ms:
-                    runtime_minutes = track.duration_ms // 60000
-
-            group = album_groups.setdefault(
-                album_id,
-                {
-                    "play_times": [],
-                    "play_count": 0,
-                    "total_runtime_minutes": 0,
-                    "latest_play_time": None,
-                    "primary_music_id": None,
-                },
-            )
-            group["play_times"].append(played_at_local)
-            group["play_count"] += 1
-            group["total_runtime_minutes"] += runtime_minutes
-            latest_play_time = group["latest_play_time"]
-            if latest_play_time is None or played_at_local > latest_play_time:
-                group["latest_play_time"] = played_at_local
-                group["primary_music_id"] = record["id"]
-
-        for album_id, group in album_groups.items():
-            play_times = group["play_times"]
-            if not play_times:
-                continue
-            play_times.sort()
-            earliest_time = play_times[0]
-            latest_time = play_times[-1]
-            if len(play_times) == 1:
-                time_range_display = formats.time_format(earliest_time, "g:i A")
-            else:
-                time_range_display = f"{formats.time_format(earliest_time, 'g:i A')} - {formats.time_format(latest_time, 'g:i A')}"
-
-            album = album_map.get(album_id)
-            album_name = album.title if album else "Unknown Album"
-            artist_name = (
-                album.artist.name if album and album.artist else "Unknown Artist"
-            )
-            poster = album.image if album and album.image else settings.IMG_NONE
-            entry_music = music_map.get(group["primary_music_id"])
-            entry_item = entry_music.item if entry_music else None
-            track = entry_music.track if entry_music else None
-            genres = _resolve_music_genres(
-                album=album, artist=album.artist if album else None, track=track
-            )
-            entry_key = f"{album_id or 'album'}-{day_key}"
-
-            album_score = None
-            if album_scores and album_id:
-                album_score = album_scores.get(album_id)
-
-            entry = {
-                "media_type": MediaTypes.MUSIC.value,
-                "item": _serialize_item(entry_item),
-                "album": _serialize_album(album),
-                "poster": poster,
-                "title": album_name,
-                "display_title": album_name,
-                "artist_name": artist_name,
-                "play_count": group["play_count"],
-                "time_range_display": time_range_display,
-                "episode_label": None,
-                "episode_code": None,
-                "played_at_local": latest_time,
-                **_entry_dates(entry_music),
-                "end_date": latest_time,
-                "runtime_minutes": group["total_runtime_minutes"],
-                "runtime_display": helpers.minutes_to_hhmm(
-                    group["total_runtime_minutes"]
-                )
-                if group["total_runtime_minutes"]
-                else None,
-                "instance_id": group["primary_music_id"],
-                "entry_key": entry_key,
-                "score": album_score,
-            }
-            if genres:
-                entry["genres"] = genres
-            entries.append(entry)
+            seen_music_plays.add(play_key)
+            music = music_map.get(record["id"])
+            if music:
+                entries.append(_build_music_play_entry(music, play_time, track_duration_cache, album_scores))
 
     # Podcasts (one entry per PodcastPlay for the day)
     podcast_history_records = []
     if include_podcast and prefetch:
         podcast_history_records = prefetch.podcasts(day_date)
     elif include_podcast:
-        podcast_history_records = list(
-            PodcastPlay.objects.filter(
-                podcast__user=user,
-                end_date__gte=day_start,
-                end_date__lt=day_end,
-            )
-            .values_list("podcast_id", "start_date", "end_date", "id", named=True)
-            .iterator(chunk_size=500)
+        podcast_history_records = podcast_listening.listen_rows(
+            user, day_start, day_end
         )
     if podcast_history_records:
         podcast_ids = list({record.podcast_id for record in podcast_history_records})
@@ -808,8 +689,13 @@ def build_history_day(
             elif podcast.item.image:
                 poster = podcast.item.image
 
-            minutes_listened = podcast.progress or 0
-            runtime_minutes = podcast.item.runtime_minutes or minutes_listened
+            minutes_listened, time_range = podcast_listening.heard(
+                history_record, podcast, user
+            )
+            # A sitting is as long as what was heard, not the whole episode.
+            runtime_minutes = minutes_listened if time_range else (
+                podcast.item.runtime_minutes or minutes_listened
+            )
             key = (podcast.item.media_id, podcast.item.source)
             play_count = podcast_play_counts.get(key, 1)
 
@@ -828,6 +714,7 @@ def build_history_day(
                     "display_title": podcast.item.title,
                     "progress_display": f"{minutes_listened}m",
                     "date_range_display": None,
+                    "time_range_display": time_range,
                     "episode_label": None,
                     "episode_code": None,
                     "played_at_local": played_at_local,
@@ -838,7 +725,7 @@ def build_history_day(
                     else None,
                     "play_count": play_count,
                     "instance_id": podcast.id,
-                    "entry_key": str(history_record.id),
+                    "entry_key": history_record.id,
                 },
             )
 

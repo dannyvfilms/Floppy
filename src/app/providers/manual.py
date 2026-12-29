@@ -37,6 +37,8 @@ def _base_response(item):
             "genres",
             fallback=item.genres,
         ),
+        "series_name": item.series_name,
+        "series_position": item.series_position,
         "details": {},
         "related": {},
     }
@@ -100,6 +102,12 @@ def metadata(media_id, media_type):
         details,
         fallback_max_progress=fallback_max_progress,
     )
+    if media_type == MediaTypes.MANGA.value:
+        response["max_progress_volumes"] = custom_metadata.manual_max_progress_volumes(
+            item,
+            details,
+            fallback_max_progress=response.get("max_progress_volumes"),
+        )
     return response
 
 
@@ -322,7 +330,7 @@ def search(media_type, query, page=1, *, limit=None, offset=None, user=None):
         id__in=tracked_item_ids,
         source=Sources.MANUAL.value,
         media_type=media_type,
-        title__icontains=normalized_query,
+        title__folded__contains=normalized_query,
     ).order_by("title", "id")
 
     total_results = item_queryset.count()

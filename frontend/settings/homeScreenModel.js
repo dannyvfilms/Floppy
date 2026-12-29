@@ -6,7 +6,7 @@ import { uiLabels } from '../ui/uiText.js';
 const FILTER_KEYS = ['progress', 'rating', 'collection', 'genre', 'year', 'release', 'source', 'language', 'country', 'platform', 'origin', 'format', 'author', 'provider'];
 const SUBVIEW_DEFAULTS = { music: 'tracks', podcast: 'shows' };
 const FAMILY_DEFAULTS = { tv: 'shows', music: 'tracks', podcast: 'episodes' };
-const ASCENDING = ['author', 'popularity', 'runtime', 'start_date', 'title', 'time_left', 'time_to_beat', 'episode_feed'];
+const ASCENDING = ['author', 'popularity', 'runtime', 'start_date', 'title', 'time_left', 'time_to_beat', 'episode_feed', 'upcoming'];
 
 export const format = (template, value) => String(template).replace('%s', value);
 
@@ -193,9 +193,10 @@ export function defaultFilters(section, rowType) {
 export function newRow(section, requestedType, clientId, copy) {
   const lastWatched = requestedType === 'last_watched';
   const notYetRated = requestedType === 'not_yet_rated';
-  const preset = lastWatched || notYetRated;
+  const upcoming = requestedType === 'upcoming';
+  const preset = lastWatched || notYetRated || upcoming;
   const rowType = preset ? 'library_query' : requestedType;
-  const sort = preset ? 'end_date' : defaultSort(section, rowType);
+  const sort = upcoming ? 'upcoming' : preset ? 'end_date' : defaultSort(section, rowType);
   const row = {
     id: null,
     client_id: clientId,
@@ -228,6 +229,14 @@ export function newRow(section, requestedType, clientId, copy) {
     // Seasons are the rating level to prompt for first; the display-level
     // selector can switch this row to shows or episodes.
     if (row.filters.media_types.includes('tv')) row.filters.media_subviews = { tv: 'seasons' };
+  }
+  if (upcoming) {
+    row.custom_title = copy.upcoming;
+    // Music and podcasts have no calendar dates.
+    row.filters.media_types = (section.available_media_types || []).filter(type => !['music', 'podcast'].includes(type));
+    row.filters.status = ['Planning', 'In progress', 'Completed'];
+    row.filters.release = 'upcoming';
+    row.filters.progress = 'all';
   }
   return row;
 }

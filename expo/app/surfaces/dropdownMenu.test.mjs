@@ -8,6 +8,16 @@ test('positions the menu relative to its sheet and flips near the bottom', () =>
   assert.deepEqual(dropdownPlacement({ x: 130, y: 730, width: 250, height: 40 }, bounds, 100), { right: 120, bottom: 74 });
 });
 
+test('a long menu opens down and scrolls unless there is little room below and more above', () => {
+  const bounds = { x: 0, y: 0, width: 400, height: 680 };
+  const trigger = y => ({ x: 24, y, width: 60, height: 36 });
+  // 300 left below: enough for about six rows, although the menu could be 420 tall.
+  assert.deepEqual(dropdownPlacement(trigger(332), bounds, 420), { left: 24, top: 372 });
+  assert.deepEqual(dropdownPlacement(trigger(500), bounds, 420), { left: 24, bottom: 184 });
+  // Little room on either side: the bigger one wins.
+  assert.deepEqual(dropdownPlacement(trigger(80), { ...bounds, height: 300 }, 420), { left: 24, top: 120 });
+});
+
 test('keeps a menu opened from a trigger near the left edge on screen', () => {
   const bounds = { x: 0, y: 0, width: 400, height: 800 };
   // A 60pt trigger at the left: right-aligning a 208pt menu would start at -100.

@@ -6,7 +6,7 @@
   {% translate "Download a ZIP of plain CSV files for spreadsheets and personal tools: library titles, individual plays, ratings, progress, custom lists and owned media. Each file has a header row and a README explains every column, unit and blank value. This is a separate read-only format; it does not replace the CSV backup and cannot be restored by Floppy." %}
 </p>
 <a href="{% url 'export_portable' %}"
-   class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-border)] transition-colors rounded-md text-sm text-[var(--color-text-secondary)]">
+   class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-border)] transition-colors ui-corner text-sm text-[var(--color-text-secondary)]">
   {% include "app/icons/download.svg" with classes="w-4 h-4" %}
   {% translate "Download portable export (.zip)" %}
 </a>

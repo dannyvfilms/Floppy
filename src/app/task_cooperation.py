@@ -27,7 +27,10 @@ _BROKER_RETRY_SECONDS = 60
 
 
 def higher_priority_task_waiting(queue: str, priority: int = 0) -> bool:
-    """Whether a task of ``priority`` is queued and not yet picked up.
+    """Whether a task of ``priority`` or higher is queued and not yet picked up.
+
+    Lower numbers are higher priorities, so this looks at 0 through
+    ``priority``: a queued webhook (0) counts for a caller asking about 1.
 
     A worker cannot be preempted, so a long task that wants to be polite has to
     look at the broker itself between slices. Redis only: eager runs and any
@@ -46,8 +49,10 @@ def higher_priority_task_waiting(queue: str, priority: int = 0) -> bool:
 
         with app.pool.acquire(block=True, timeout=2) as connection:
             channel = connection.default_channel
-            key = channel._q_for_pri(queue, priority)
-            return int(channel.client.llen(key)) > 0
+            return any(
+                int(channel.client.llen(channel._q_for_pri(queue, level))) > 0
+                for level in range(priority + 1)
+            )
     except Exception:
         _BROKER_LOOK_FAILED_AT = time.monotonic()
         return False

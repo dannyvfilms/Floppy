@@ -190,7 +190,7 @@
         <button type="submit"
                 x-bind:disabled="!exportContentSelected"
                 x-bind:class="!exportContentSelected ? 'opacity-50 cursor-not-allowed' : ''"
-                class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer disabled:hover:bg-indigo-600">
+                class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer disabled:hover:bg-indigo-600">
           <span x-show="backupFrequency === 'once'">{% translate "Export as CSV" %}</span>
           <span x-show="backupFrequency !== 'once'">{% translate "Export as CSV and Save Schedule" %}</span>
         </button>
@@ -241,7 +241,7 @@
                 <input type="hidden"
                        name="task_name"
                        value="{{ scheduled_backup.task.name }}">
-                <button class="text-red-400 hover:text-white p-2 rounded-md transition-all duration-200 hover:bg-red-500 cursor-pointer">
+                <button class="text-red-400 hover:text-white p-2 ui-corner transition-all duration-200 hover:bg-red-500 cursor-pointer">
                   {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                 </button>
               </form>

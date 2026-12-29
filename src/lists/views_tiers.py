@@ -171,10 +171,14 @@ def apply_undo(custom_list, pairs):
 
 
 @require_GET
-def export_tiers(request, list_id):
+def export_tiers(request, list_reference):
     """Download the tier board as a PNG; anyone who can view the list can."""
-    custom_list = get_object_or_404(CustomList, id=list_id)
-    if custom_list.is_smart or not custom_list.user_can_view(request.user):
+    custom_list = CustomList.objects.get_by_reference(list_reference)
+    if (
+        custom_list is None
+        or custom_list.is_smart
+        or not custom_list.user_can_view(request.user)
+    ):
         raise Http404
     # Imported here so serving other requests does not load Pillow.
     from lists.tier_export import render_board

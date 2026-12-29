@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app import history_cache
@@ -23,6 +23,7 @@ def _patch_media_metadata(test_case, max_progress=1):
     test_case.addCleanup(fetch_releases_patch.stop)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class ReadingAnimeHistoryDayTests(TestCase):
     """Books/comics/manga and flat anime should render on the History day view."""
 
@@ -153,6 +154,7 @@ class ReadingAnimeHistoryDayTests(TestCase):
         self.assertIn(self.day_key, history_cache.build_history_index(self.user))
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class FlatAnimeEpisodeHistoryTests(TestCase):
     """A flat anime splits into one History card per episode, dated by its change log."""
 

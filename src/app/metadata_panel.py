@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
+from app.custom_metadata import LOCKS_INPUT, field_icon, is_list_field
 from app.models import MediaTypes
 from app.services import media_associations as association_service
 from app.templatetags import app_tags
@@ -213,27 +214,11 @@ def _library_move(ctx):
     }
 
 
-_FIELD_ICONS = {
-    "title": "edit",
-    "original_title": "edit",
-    "localized_title": "globe",
-    "image": "image",
-    "image_url": "image",
-    "genres": "tag",
-    "release_date": "calendar",
-    "start_date": "calendar",
-    "end_date": "calendar",
-    "status": "circleCheck",
-    "runtime": "clock",
-    "studios": "building",
-    "country": "mapPin",
-    "languages": "globe",
-}
-
-
 def _form_row(field):
     widget = field.field.widget
-    if isinstance(widget, forms.Textarea):
+    if is_list_field(field.name):
+        kind = "list"
+    elif isinstance(widget, forms.Textarea):
         kind = "multiline"
     elif getattr(widget, "input_type", "") in ("number", "date"):
         kind = widget.input_type
@@ -242,7 +227,7 @@ def _form_row(field):
     value = field.value()
     return {
         "type": kind,
-        "icon": _FIELD_ICONS.get(field.name, "page"),
+        "icon": field_icon(field.name),
         "name": field.html_name,
         "label": _(str(field.label)),
         "value": "" if value is None else str(value),
@@ -257,12 +242,15 @@ def _custom(ctx):
     if not form:
         return None
     return {
-        "title": _("Custom Metadata"),
-        "help": _(
-            "These overrides only affect this item while Custom is selected as the "
-            "display provider."
-        ),
-        "rows": [_form_row(field) for field in form],
+        "title": _("Edit Metadata") if form.lockable else _("Custom Metadata"),
+        "help": _("Tap a field icon to lock it.")
+        if form.lockable
+        else "",
+        "rows": [
+            _form_row(field) | {"locked": field.name in form.locked_names}
+            for field in form
+        ],
+        "lockInput": form.add_prefix(LOCKS_INPUT) if form.lockable else "",
         "submit": {
             "label": _("Save Metadata"),
             "action": ctx.get("manual_metadata_formaction", ""),

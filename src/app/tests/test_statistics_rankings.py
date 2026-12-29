@@ -55,6 +55,8 @@ class StatisticsRankingTests(SimpleTestCase):
         items = {i: {"id": i, "title": f"Game {i}", "source": "igdb", "media_id": str(i),
                      "image": "", "genres": ["Drama", "drama"], "release_datetime": None,
                      "country": "", "languages": [],
+                     "provider_franchise_ids": [{"name": "Zelda"}],
+                     "provider_collection_name": "zelda",
                      "platforms": ["PC", "Switch"] if i < 3 else ["PC"]}
                  for i in range(1, 28)}
         metadata.return_value = (items, {})
@@ -75,6 +77,8 @@ class StatisticsRankingTests(SimpleTestCase):
         self.assertEqual((platforms["Nintendo Wii"]["count"], platforms["Nintendo Wii"]["scoreTenths"]), (1, 0))
         self.assertEqual(platforms["PC"]["count"], 24)
         self.assertNotIn("Switch", platforms)
+        franchise = result["ratingInterests"]["franchises"]["game"]
+        self.assertEqual([(row["title"], row["count"]) for row in franchise], [("Zelda", 26)])
 
     def setUp(self):
         patcher = patch("app.statistics_rankings._read_studios", return_value={})
@@ -114,6 +118,8 @@ class StatisticsRankingTests(SimpleTestCase):
                 "release_datetime": None,
                 "country": country,
                 "languages": ["English"],
+                "provider_franchise_name": "Example Series",
+                "provider_collection_name": "example series",
             }
             for item_id, country in (
                 (1, "United States"),
@@ -142,6 +148,8 @@ class StatisticsRankingTests(SimpleTestCase):
         )
         self.assertEqual(rankings["interestModes"]["languages"], "Languages")
         self.assertEqual(rankings["interestModes"]["countries"], "Countries")
+        franchises = rankings["interests"]["franchises"]["movie"]
+        self.assertEqual([(row["title"], row["minutes"]) for row in franchises], [("Example Series", 120)])
 
     @patch("app.statistics_rankings._rated_titles", return_value=[])
     @patch("app.statistics_rankings._read_metadata")

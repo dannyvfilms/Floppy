@@ -6,19 +6,12 @@ import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  danger: '#f87171',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'danger', 'overlay',
+]);
 
 // The shapes the web toolbar draws for each action.
 const iconFor = {
@@ -41,7 +34,7 @@ function BulkCommand({ action, disabled, expanded, onOpen, colors }) {
       onOpen({ key: action.key, anchor: { x, y, width, height } }));
   };
   return <View ref={trigger} collapsable={false}>
-    {action.showLabel ? <Button label={action.label} icon={icon} tone="surface" palette={colors}
+    {action.showLabel ? <Button label={action.label} icon={icon} tone="surface"
       disabled={disabled} expanded={expanded} onPress={press} />
       : <IconButton label={action.label} icon={icon} size={48} palette={colors}
         tone={action.icon === 'trash' ? 'danger' : 'default'} disabled={disabled} dimmed={disabled}
@@ -68,9 +61,9 @@ export function BulkActionBar({ count, actions = [], disabled = false, deselectD
       </View>
       <View style={styles.links}>
         {onSelectAll ? <Button label={uiText('Select all matching')} pendingLabel={uiText('Selecting…')}
-          tone="surface" busy={selecting} disabled={selectAllDisabled} onPress={onSelectAll} palette={colors} /> : null}
+          tone="surface" busy={selecting} disabled={selectAllDisabled} onPress={onSelectAll} /> : null}
         <Button label={uiText('Deselect All')} icon={actionIcons.x} tone="surface"
-          disabled={deselectDisabled} onPress={onDeselect} palette={colors} />
+          disabled={deselectDisabled} onPress={onDeselect} />
       </View>
     </View>
     <View style={styles.actions}>
@@ -89,7 +82,7 @@ export function BulkActionBar({ count, actions = [], disabled = false, deselectD
             <Text style={[styles.rowLabel, { color: colors.textSecondary }]}>{item.label}</Text>
             <View style={styles.rowActions}>{item.actions.map(choice =>
               <Button key={choice.label} label={choice.label} accessibilityLabel={`${item.label}: ${choice.label}`}
-                tone="surface" palette={colors} disabled={disabled || choice.disabled}
+                tone="surface" disabled={disabled || choice.disabled}
                 onPress={() => choose(choice.onSelect)} />)}</View>
           </View>;
           return <DropdownItem key={index} label={item.label} palette={colors}

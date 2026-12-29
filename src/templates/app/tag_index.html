@@ -17,11 +17,11 @@
       </div>
       <div class="flex items-center gap-2 text-sm">
         <a href="?sort=name"
-           class="px-3 py-1.5 rounded-md transition-colors {% if sort == 'name' %}bg-[var(--color-border)] text-[var(--color-text)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)]{% endif %}">
+           class="px-3 py-1.5 ui-corner transition-colors {% if sort == 'name' %}bg-[var(--color-border)] text-[var(--color-text)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)]{% endif %}">
           {% translate "Name" %}
         </a>
         <a href="?sort=count"
-           class="px-3 py-1.5 rounded-md transition-colors {% if sort == 'count' %}bg-[var(--color-border)] text-[var(--color-text)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)]{% endif %}">
+           class="px-3 py-1.5 ui-corner transition-colors {% if sort == 'count' %}bg-[var(--color-border)] text-[var(--color-text)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)]{% endif %}">
           {% translate "Most used" %}
         </a>
       </div>
@@ -55,7 +55,7 @@
                   hx-target="#tag-row-{{ tag.id }}"
                   hx-swap="delete"
                   hx-confirm="Delete the &quot;{{ tag.name|escape }}&quot; tag from your library? This removes it from every item."
-                  class="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer shrink-0"
+                  class="inline-flex h-8 w-8 items-center justify-center ui-corner text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500/50 cursor-pointer shrink-0"
                   title="{% translate "Delete tag" %}"
                   aria-label="{% blocktranslate trimmed with value_1=tag.name %}Delete {{ value_1 }} tag{% endblocktranslate %}">
             {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}

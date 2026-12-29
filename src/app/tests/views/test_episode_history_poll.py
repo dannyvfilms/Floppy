@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +15,9 @@ class EpisodeHistoryPollTests(TestCase):
 
     def setUp(self):
         """Create a user and log in, plus a tracked season with one episode."""
+        # Row ids repeat between tests, so a remembered removal would leak.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -186,3 +190,46 @@ class EpisodeHistoryPollTests(TestCase):
         self.assertNotContains(self.client.get(url), marker)
         self.assertNotContains(self.client.get(url, {"gap": "junk"}), marker)
         self.assertContains(self.client.get(url, {"gap": "600"}), marker)
+
+    def test_score_change_is_polled_with_rating_oob(self):
+        """A rating written through the API stamps scored_at and swaps the button."""
+        from app.services.episode_scores import set_episode_score
+
+        entry = Episode.objects.create(item=self.episode_item, related_season=self.season)
+        Episode.objects.filter(pk=entry.pk).update(
+            created_at=timezone.now() - timedelta(minutes=5)
+        )
+        set_episode_score(Episode.objects.filter(pk=entry.pk), 8, self.user.id)
+
+        response = self.client.get(
+            reverse("episode_history_poll", args=[self.season.id]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            f'id="episode-card-rating-{self.season.id}-1-title"',
+            html=False,
+        )
+        self.assertContains(
+            response,
+            f'id="episode-card-rating-{self.season.id}-1-overlay"',
+            html=False,
+        )
+
+    def test_stale_score_change_is_not_included(self):
+        """A score change outside the lookback window stays silent."""
+        entry = Episode.objects.create(item=self.episode_item, related_season=self.season)
+        old = timezone.now() - timedelta(minutes=5)
+        Episode.objects.filter(pk=entry.pk).update(created_at=old, scored_at=old)
+
+        response = self.client.get(
+            reverse("episode_history_poll", args=[self.season.id]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response,
+            f'id="episode-card-rating-{self.season.id}-1-title"',
+            html=False,
+        )

@@ -226,4 +226,19 @@ export function createLocalDiscoverActions(reason) {
   };
 }
 
+// One tab for useDiscoverPage. The hidden list is its own request, read each
+// time its tab opens so a title hidden a moment ago is there.
+export async function loadDiscoverPage(transport, { mediaType, showMore }) {
+  if (mediaType === 'hidden') {
+    return { rows: [], hidden: { entries: hiddenFromPayload(await transport.loadHidden()) }, loading: false };
+  }
+  const payload = await transport.loadRows({ mediaType, showMore });
+  return {
+    rows: discoverRowsFromPayload(payload),
+    hidden: { entries: [] },
+    mediaOptions: discoverMediaOptionsFromPayload(payload),
+    loading: !!payload?.loading,
+  };
+}
+
 export { DEFAULT_MEDIA_OPTIONS };

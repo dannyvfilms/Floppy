@@ -10,36 +10,16 @@ import { IconButton } from '../ui/IconButton';
 import { actionIcons } from '../ui/actionIcons';
 import { Spinner } from '../ui/Spinner';
 import { CopyBlock } from '../ui/CopyBlock';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  link: '#818cf8',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'link', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultLabels = uiLabels({
   banner: {
@@ -322,12 +302,10 @@ export function InstallCard({
   onInstall,
   onOpenUrl,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons: suppliedIcons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.install, labels);
   const { width } = useWindowDimensions();
   const showIos = platform === 'all' || platform === 'ios';
@@ -338,7 +316,7 @@ export function InstallCard({
     bodyStyle={styles.installBody}>
     <Text style={[styles.bodyCopy, { color: colors.textSecondary }]}>{copy.intro}</Text>
     {installAvailable ? <View style={styles.action}>
-      <Button label={copy.install} busy={installBusy} onPress={onInstall} palette={buttons} width="auto" />
+      <Button label={copy.install} busy={installBusy} onPress={onInstall} width="auto" />
     </View> : null}
     {installStatus ? <Text accessibilityLiveRegion="polite"
       style={[styles.metaCopy, { color: colors.textMuted }]}>{installStatus}</Text> : null}
@@ -403,9 +381,9 @@ function SpecActions({ spec, copy, colors, onOpenUrl, onPreview, onDownload, ico
   }
   return <View style={styles.specActions}>
     {preview ? <Button label={copy.preview} accessibilityLabel={format(copy.previewLabel, { label: spec.label })}
-      onPress={preview} tone="surface" palette={colors} /> : null}
+      onPress={preview} tone="surface" /> : null}
     {download ? <Button label={copy.download} accessibilityLabel={format(copy.downloadLabel, { label: spec.label })}
-      icon={icons.download} onPress={download} tone="surface" palette={colors} /> : null}
+      icon={icons.download} onPress={download} tone="surface" /> : null}
   </View>;
 }
 
@@ -440,22 +418,22 @@ export function DeveloperSpecsCard({ specs = [], onOpenUrl, onPreview, onDownloa
 }
 
 export function AboutSpecificationPreview({ model, onClose, onRetry, onCopy, onDownload,
-  copyLabel = uiText('Copy'), copiedLabel = uiText('Copied!'), palette = {}, buttonPalette = {} }) {
+  copyLabel = uiText('Copy'), copiedLabel = uiText('Copied!'), palette = {} }) {
   const colors = useColors(palette);
   const unavailable = model?.loading || Boolean(model?.error);
   return <Dialog open={Boolean(model)} title={model?.spec.label} closeLabel={uiText('Close')}
     onClose={onClose} maxWidth={900} palette={{ ...colors, surfaceStrong: colors.surface }}
     actions={[
       <Button key="copy" label={model?.copied ? copiedLabel : copyLabel} tone="surface"
-        disabled={unavailable} onPress={onCopy} palette={buttonPalette} />,
+        disabled={unavailable} onPress={onCopy} />,
       <Button key="download" label={uiText('Download')} disabled={unavailable}
-        onPress={onDownload} palette={buttonPalette} />,
+        onPress={onDownload} />,
     ]}>
     {model?.loading ? <View style={{ flexDirection: 'row', gap: 8 }}>
       <Spinner color={colors.accent} size={18} /><Text style={{ color: colors.textMuted }}>{uiText('Loading...')}</Text>
     </View> : model?.error ? <>
       <Text accessibilityRole="alert" style={{ color: colors.danger }}>{model.error}</Text>
-      <Button label={uiText('Retry')} onPress={onRetry} palette={buttonPalette} />
+      <Button label={uiText('Retry')} onPress={onRetry} />
     </> : <CopyBlock text={model?.text || ''} palette={colors} />}
   </Dialog>;
 }

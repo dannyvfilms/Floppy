@@ -1,8 +1,12 @@
+import { matchesText } from './foldText.mjs';
+
 // One size for the app's small option dropdowns (the sidebar row options and the
 // Search media type menu), so they match on web and native. The sidebar row options
 // set the size; change it here, not in each menu.
 export const DROPDOWN = {
   width: 208,
+  // About six rows: with this much room below its trigger a longer menu still opens down, and scrolls.
+  minHeight: 240,
   radius: 8,
   paddingVertical: 4,
   itemPaddingHorizontal: 12,
@@ -34,23 +38,25 @@ export function toggleDropdownSelection(selected, value) {
 }
 
 // The searchable Custom submenu's rows: the query trimmed, matched
-// case-insensitively against each label (an empty query shows all), sorted
+// ignoring capitals and accents against each label (an empty query shows all), sorted
 // alphabetically by label. The input list is not mutated.
 export function filterDropdownOptions(options, query) {
-  const needle = String(query || '').trim().toLowerCase();
   const labelOf = option => String(option?.label ?? option?.value ?? '');
   return (options || [])
-    .filter(option => !needle || labelOf(option).toLowerCase().includes(needle))
+    .filter(option => matchesText(labelOf(option), query))
     .sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
 }
 
-// Under the trigger, flipping above it when there is no room below. `align: 'end'` (the default, for a trigger
+// Under the trigger. It opens above only when fewer than `minHeight` (about six rows, or the whole menu if
+// shorter) fit below and there is more room above; a longer menu gets shorter and scrolls. `align: 'end'` (the default, for a trigger
 // at the right such as a gear or a row's dots) lines the right edges up and, when that would push the menu
 // past the left screen edge, lines the left edges up instead. `align: 'start'` (a toolbar trigger) lines the
 // left edges up and only slides the menu left when it would run past the right edge. Either way it stays
 // inside the screen.
 export function dropdownPlacement(anchor, bounds, estimatedHeight = 112, width = DROPDOWN.width, align = 'end',
   inset = { top: 0, right: 0, bottom: 0, left: 0 }) {
+  // A menu whose search field opens the keyboard asks for more room with `anchor.minHeight`.
+  const minHeight = anchor.minHeight ?? DROPDOWN.minHeight;
   const x = anchor.x - bounds.x;
   const y = anchor.y - bounds.y;
   const triggerRight = x + anchor.width;
@@ -65,7 +71,9 @@ export function dropdownPlacement(anchor, bounds, estimatedHeight = 112, width =
       : { left: fitLeft(x) };
   const usableBottom = bounds.height - inset.bottom;
   const below = y + anchor.height + 4;
-  return below + Math.min(estimatedHeight, usableBottom - 16) > usableBottom - 8
+  const roomBelow = usableBottom - 8 - below;
+  const roomAbove = y - 4 - 8 - inset.top;
+  return roomBelow < Math.min(estimatedHeight, minHeight) && roomAbove > roomBelow
     ? { ...horizontal, bottom: Math.max(8 + inset.bottom, bounds.height - y + 4) }
     : { ...horizontal, top: below };
 }

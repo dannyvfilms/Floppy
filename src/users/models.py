@@ -101,6 +101,7 @@ class MediaSortChoices(models.TextChoices):
     """Choices for media list sort options."""
 
     SCORE = "score", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
     CRITIC_RATING = "critic_rating", _("Critic Rating")
     TITLE = "title", _("Title")
     AUTHOR = "author", _("Author")
@@ -217,6 +218,8 @@ class ListDetailSortChoices(models.TextChoices):
     TITLE = "title", _("Title")
     MEDIA_TYPE = "media_type", _("Media Type")
     RATING = "rating", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
+    CRITIC_RATING = "critic_rating", _("Critic Rating")
     PROGRESS = "progress", _("Progress")
     STATUS = "status", _("Status")
     RELEASE_DATE = "release_date", _("Release Date")
@@ -895,6 +898,15 @@ class User(AbstractUser):
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
     )
+    rating_decimals = models.BooleanField(
+        default=False,
+        help_text="Let the built-in star scales take tenths instead of whole stars",
+    )
+    rating_compare_forgotten = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Item id to times a rating comparison was answered Don't remember",
+    )
     custom_rating_scale = models.ForeignKey(
         "users.RatingScale",
         null=True,
@@ -1359,6 +1371,8 @@ class User(AbstractUser):
     watchlist_import_tag = models.ForeignKey("app.Tag", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     clz_wishlist_status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNING.value, blank=True)
     clz_wishlist_tag = models.CharField(max_length=50, default="", blank=True)
+    # Media types chosen for each connected account's sync; absent means all.
+    import_media_types = models.JSONField(default=dict, blank=True)
 
     onboarding_status = models.CharField(
         max_length=20,
@@ -2078,6 +2092,17 @@ class User(AbstractUser):
 
         return enabled_types
 
+    def get_search_media_types(self):
+        """Return the enabled media types the search bar can search.
+
+        Seasons are found through their show, so either TV switch offers TV.
+        """
+        enabled_types = [
+            MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+            for media_type in self.get_enabled_media_types()
+        ]
+        return list(dict.fromkeys(enabled_types))
+
     def get_sidebar_media_types(self):
         """Return enabled media types in the user's preferred sidebar order."""
         enabled_types = [
@@ -2156,6 +2181,10 @@ class User(AbstractUser):
             "kitsu": ["Import from Kitsu"],
             "mangabaka": ["Import from MangaBaka"],
             "yamtrack": ["Import from Yamtrack"],
+            "netflix": [
+                "Import from Netflix",
+                "Retry Netflix auto-matching",
+            ],
             "hltb": ["Import from HowLongToBeat"],
             "grouvee": ["Import from Grouvee"],
             "steam": ["Import from Steam"],
@@ -2190,6 +2219,7 @@ class User(AbstractUser):
                 "Import from BookOrbit",
                 "Import from BookOrbit (Recurring)",
             ],
+            "vestigo": ["Import from Vestigo", "Import from Vestigo (Recurring)"],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2229,6 +2259,7 @@ class User(AbstractUser):
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
             "bookorbit": ["Import from BookOrbit (Recurring)"],
+            "vestigo": ["Import from Vestigo (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],

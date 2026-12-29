@@ -2,6 +2,7 @@
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote_plus
@@ -12,7 +13,7 @@ from django.conf import settings
 from requests import RequestException
 
 from app.helpers import coerce_int as _coerce_int
-from app.log_safety import exception_summary
+from app.log_safety import exception_summary, safe_url
 from integrations.safe_fetch import send_to_self_hosted
 
 logger = logging.getLogger(__name__)
@@ -210,43 +211,117 @@ def list_sections(token: str) -> list[dict[str, Any]]:
     deadline = time.monotonic() + settings.PLEX_SECTIONS_TIMEOUT_BUDGET
 
     for server in list_resources(token):
-        server_token = server.get("access_token") or token
-        for connection in _sorted_connections(server.get("connections", [])):
-            if time.monotonic() >= deadline:
-                logger.info(
-                    "Plex section refresh time budget exceeded; stopping early",
-                )
-                return sections
-            uri = connection.get("uri")
-            if not uri:
+        if time.monotonic() >= deadline:
+            logger.info(
+                "Plex section refresh time budget exceeded; stopping early",
+            )
+            break
+
+        for section in _sections_from_best_connection(server, token, deadline):
+            key = (section.get("id"), section.get("machine_identifier"))
+            if key in seen:
                 continue
-            try:
-                server_sections = _fetch_sections_from_connection(
+            seen.add(key)
+            sections.append(section)
+
+    return sections
+
+
+def _sections_from_best_connection(
+    server: dict[str, Any],
+    token: str,
+    deadline: float,
+) -> list[dict[str, Any]]:
+    """Return a server's sections over the most direct connection that answers.
+
+    Every connection is tried at once and read in preference order, so an
+    unreachable local address costs one connect timeout and cannot use up the
+    budget before the remote and relay addresses have had their turn.
+    """
+    connections = [
+        connection
+        for connection in _sorted_connections(server.get("connections", []))
+        if connection.get("uri")
+    ]
+    if not connections:
+        return []
+
+    server_token = server.get("access_token") or token
+    pool = ThreadPoolExecutor(max_workers=len(connections))
+    try:
+        attempts = [
+            (
+                connection["uri"],
+                pool.submit(
+                    _fetch_sections_from_connection,
                     connection,
                     server,
                     server_token,
+                ),
+            )
+            for connection in connections
+        ]
+        for uri, attempt in attempts:
+            try:
+                sections = attempt.result(
+                    timeout=max(0, deadline - time.monotonic()),
                 )
-            except PlexClientError as exc:
+            except (PlexClientError, TimeoutError) as exc:
                 logger.info(
                     "Skipping Plex connection %s for %s: %s",
-                    uri,
+                    safe_url(uri),
                     server.get("name"),
-                    exc,
+                    exception_summary(exc),
                 )
                 continue
+            if sections:
+                return sections
+        return []
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
-            for section in server_sections:
-                key = (section.get("id"), section.get("machine_identifier"))
-                if key in seen:
-                    continue
-                seen.add(key)
-                sections.append(section)
 
-            # Break once we've successfully pulled sections for this server
-            if server_sections:
-                break
+def use_direct_connections(account, resources) -> list[dict[str, Any]]:
+    """Move an account's cached sections off a less direct connection.
 
-    return sections
+    Sections keep the address they were listed through, so an account stored on
+    a relay or internet address stays there until it is listed again. That only
+    happens when plex.tv advertises something more direct for that server.
+    """
+    sections = account.sections or []
+    ranks = {}
+    best = {}
+    for resource in resources:
+        machine = resource.get("machine_identifier")
+        for connection in resource.get("connections") or []:
+            rank = _connection_rank(connection)[:2]
+            ranks[(machine, connection.get("uri"))] = rank
+            best[machine] = min(rank, best.get(machine, rank))
+
+    def is_indirect(section):
+        machine = section.get("machine_identifier")
+        rank = ranks.get((machine, section.get("uri")))
+        return rank is not None and rank > best[machine]
+
+    if not any(is_indirect(section) for section in sections):
+        return sections
+
+    try:
+        fresh = list_sections(account.plex_token)
+    except PlexClientError as exc:
+        logger.info("Keeping cached Plex connections: %s", exception_summary(exc))
+        return sections
+
+    # A server that did not answer keeps what was cached for it.
+    answered = {section.get("machine_identifier") for section in fresh}
+    merged = fresh + [
+        section
+        for section in sections
+        if section.get("machine_identifier") not in answered
+    ]
+    if merged != sections:
+        account.store_sections(merged)
+    return account.sections
 
 
 def fetch_watchlist(
@@ -826,7 +901,9 @@ def _fetch_sections_from_connection(
             f"{uri}/library/sections",
             headers=_headers(token),
             params={"X-Plex-Token": token},
-            timeout=10,
+            # Short connect: an address this install cannot route to must not
+            # hold up the next one.
+            timeout=(3, 10),
             verify=settings.PLEX_SSL_VERIFY,
         )
     except RequestException as exc:
@@ -877,26 +954,19 @@ def _fetch_sections_from_connection(
     return sections
 
 
+def _connection_rank(conn: dict[str, Any]) -> tuple[bool, bool, bool]:
+    """Rank a connection, lowest first: local, then remote, then relay."""
+    uri = conn.get("uri", "")
+    protocol = (conn.get("protocol") or "").lower()
+    is_https = uri.startswith("https://") or protocol == "https"
+    is_relay = str(conn.get("relay", "")).lower() in ("1", "true")
+    is_local = str(conn.get("local", "")).lower() in ("1", "true")
+    return (is_relay, not is_local, not is_https)
+
+
 def _sorted_connections(connections: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort connections to prefer relay/HTTPS endpoints over local ones."""
-
-    def score(conn: dict[str, Any]):
-        uri = conn.get("uri", "")
-        protocol = (conn.get("protocol") or "").lower()
-        is_https = uri.startswith("https://") or protocol == "https"
-        is_relay = str(conn.get("relay", "")).lower() in ("1", "true")
-        is_local = str(conn.get("local", "")).lower() in ("1", "true")
-        # Lower scores first: relay > non-local > https > local
-        return (
-            0 if is_relay else 1,
-            0 if not is_local else 1,
-            0 if is_https else 1,
-        )
-
-    try:
-        return sorted(connections, key=score)
-    except Exception:  # pragma: no cover - defensive
-        return connections
+    """Sort connections from most to least direct, HTTPS first within each."""
+    return sorted(connections, key=_connection_rank)
 
 
 def _parse_sections_xml(xml_text: str) -> list[dict[str, Any]]:

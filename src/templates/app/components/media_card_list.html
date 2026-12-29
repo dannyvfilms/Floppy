@@ -13,7 +13,7 @@
       <a href="{{ item|media_url }}" hx-boost="true">
         <img data-media-artwork loading="lazy" decoding="sync" alt="{{ resolved_item_title|default:title }}"
              class="w-16 h-24 object-cover rounded shadow-md bg-[var(--color-surface-alt)]"
-             src="{{ item.image|image_url }}">
+             src="{{ item|item_cover:user|image_url }}">
       </a>
     </div>
 

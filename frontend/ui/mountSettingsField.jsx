@@ -3,18 +3,11 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { SelectField } from './SelectField';
 import { TextField } from './TextField';
+import { themePalette } from './themePalette';
 
-const palette = {
-  surface: 'var(--color-panel)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  overlay: 'rgba(0,0,0,0.5)',
-};
+const palette = themePalette([
+  'surface:panel', 'surfaceStrong', 'surfaceMuted', 'text', 'textSecondary', 'textMuted', 'border', 'accent', 'overlay',
+]);
 
 // Share one form value with Django. Keep the original controls for native form
 // submission and restore the whole server fallback when htmx releases the host.

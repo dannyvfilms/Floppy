@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PersonCard } from './People';
+import { theme } from './theme';
 
 // People under a list's media or a tag's people: the same person cards and the same measured grid as a
 // person's credits (auto-fill columns at least 150 wide, 16 apart), under a heading with the count.
@@ -15,8 +16,8 @@ export function ListPeople({ people = [], title = 'People', palette = {}, onOpen
   const cardWidth = width ? (width - GAP * (columns - 1)) / columns : 0;
   return <View style={styles.root} accessibilityRole="summary">
     <View style={styles.heading}>
-      <Text role="heading" aria-level={2} style={[styles.title, { color: palette.text || '#fafafa' }]}>{title}</Text>
-      <Text style={[styles.count, { color: palette.textMuted || '#a1a1aa' }]}>{people.length}</Text>
+      <Text role="heading" aria-level={2} style={[styles.title, { color: palette.text || theme.text }]}>{title}</Text>
+      <Text style={[styles.count, { color: palette.textMuted || theme.textMuted }]}>{people.length}</Text>
     </View>
     <View style={styles.grid} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       {cardWidth ? people.map(person => <View key={person.id} style={{ width: cardWidth }}>

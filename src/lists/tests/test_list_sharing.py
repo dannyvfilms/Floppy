@@ -1,3 +1,6 @@
+from importlib import import_module
+
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -201,6 +204,150 @@ class UnlistedListTest(TestCase):
         )
 
         self.assertContains(response, "Unlisted")
+
+
+class UnlistedLinkTest(TestCase):
+    """Only its private link opens an unlisted list, never its number."""
+
+    def setUp(self):
+        """Create an unlisted list without a chosen link, and people around it."""
+        users = get_user_model()
+        self.owner, self.viewer, self.outsider = (
+            users.objects.create_user(username=name, password="12345")
+            for name in ("owner", "viewer", "outsider")
+        )
+        self.custom_list = CustomList.objects.create(
+            name="Surprise Party", owner=self.owner, visibility="unlisted",
+        )
+        self.custom_list.viewers.add(self.viewer)
+        self.item = Item.objects.create(
+            media_id="238", source="tmdb", media_type="movie", title="Party Film",
+        )
+        CustomListItem.objects.create(custom_list=self.custom_list, item=self.item)
+
+    def addresses(self, reference):
+        """Return every read-only address of the list page and its links."""
+        return [
+            reverse("list_detail", args=[reference]),
+            reverse("list_rss", args=[reference]),
+            reverse("list_json", args=[reference]) + "?arr=radarr",
+            reverse("list_export_csv", args=[reference]),
+        ]
+
+    def test_a_link_is_made_and_kept(self):
+        """The link is long, random and stable; clearing it makes a new one."""
+        first = self.custom_list.public_slug
+        other = CustomList.objects.create(
+            name="Surprise Party", owner=self.owner, visibility="unlisted",
+        )
+        self.assertGreaterEqual(len(first), 32)
+        self.assertNotEqual(first, other.public_slug)
+
+        self.custom_list.save()
+        self.assertEqual(self.custom_list.public_slug, first)
+        self.custom_list.public_slug = ""
+        self.custom_list.save(update_fields=["name"])
+        self.custom_list.refresh_from_db()
+        self.assertGreaterEqual(len(self.custom_list.public_slug), 32)
+        self.assertNotEqual(self.custom_list.public_slug, first)
+
+    def test_other_lists_get_no_link_of_their_own(self):
+        """Public and private lists keep an empty custom link."""
+        for visibility in ("public", "private"):
+            made = CustomList.objects.create(
+                name="Plain", owner=self.owner, visibility=visibility,
+            )
+            self.assertEqual(made.public_slug, "")
+
+    def test_the_number_does_not_open_it_for_others(self):
+        """Signed in or not, someone else gets the answer for a missing list."""
+        people = Client(), Client()
+        people[1].force_login(self.outsider)
+        for client in people:
+            for url in self.addresses(self.custom_list.pk):
+                with self.subTest(url=url):
+                    response = client.get(url)
+                    self.assertEqual(response.status_code, 404)
+                    self.assertNotIn(b"Surprise Party", response.content)
+
+    def test_the_link_opens_it_for_anyone(self):
+        """The private link keeps working on the page and everything it offers."""
+        people = Client(), Client()
+        people[1].force_login(self.outsider)
+        for client in people:
+            for url in self.addresses(self.custom_list.public_slug):
+                with self.subTest(url=url):
+                    self.assertEqual(client.get(url).status_code, 200)
+
+    def test_a_signed_in_visitor_can_still_arrange_the_page(self):
+        """Sort and column choices, and the tier picture, use the link too."""
+        self.client.force_login(self.outsider)
+        for reference, status in ((self.custom_list.public_slug, 200), (self.custom_list.pk, 404)):
+            tiers = self.client.get(reverse("list_tier_export", args=[reference]))
+            self.assertEqual(tiers.status_code, status)
+        for name, data in (
+            ("list_sort_default", {"scope": "list", "sort": "title", "direction": "asc"}),
+            ("list_detail_columns", {"order": "[]", "hidden": "[]"}),
+        ):
+            with self.subTest(name=name):
+                by_link = reverse(name, args=[self.custom_list.public_slug])
+                by_number = reverse(name, args=[self.custom_list.pk])
+                page = self.client.get(
+                    self.custom_list.get_absolute_url() + "?layout=table",
+                )
+                self.assertContains(page, by_link)
+                self.assertNotContains(page, by_number)
+                self.assertLess(self.client.post(by_link, data).status_code, 400)
+                self.assertEqual(self.client.post(by_number, data).status_code, 404)
+
+    def test_the_number_sends_its_own_people_to_the_link(self):
+        """An address the owner copies from the browser is one others can open."""
+        for user in (self.owner, self.viewer):
+            self.client.force_login(user)
+            response = self.client.get(
+                reverse("list_detail", args=[self.custom_list.pk]) + "?layout=table",
+            )
+            self.assertRedirects(
+                response, self.custom_list.get_absolute_url() + "?layout=table",
+            )
+
+    def test_api_answers_only_its_own_people(self):
+        """The apps address lists by number, which opens it for members only."""
+        paths = ("", "items/", "tiers/", "sort-default/")
+        for user, allowed in ((self.outsider, False), (self.viewer, True), (self.owner, True)):
+            client = Client(headers={"Authorization": f"Bearer {user.token}"})
+            client.force_login(user)
+            for path in paths:
+                with self.subTest(user=user.username, path=path):
+                    response = client.get(f"/api/v1/lists/{self.custom_list.pk}/{path}")
+                    self.assertEqual(response.status_code == 200, allowed)
+                    if not allowed:
+                        self.assertNotIn(b"Surprise Party", response.content)
+
+    def test_a_public_list_still_opens_by_number(self):
+        """Public lists are listed on a profile, so their number stays valid."""
+        self.custom_list.visibility = "public"
+        self.custom_list.save()
+        for url in self.addresses(self.custom_list.pk):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_upgrade_gives_existing_unlisted_lists_a_link(self):
+        """Lists from before this rule get a link; chosen links are kept."""
+        chosen = CustomList.objects.create(
+            name="Chosen", owner=self.owner, visibility="unlisted", public_slug="chosen",
+        )
+        private = CustomList.objects.create(name="Private", owner=self.owner)
+        CustomList.objects.filter(pk=self.custom_list.pk).update(public_slug="")
+
+        migration = import_module("lists.migrations.0023_unlisted_list_links")
+        migration.give_links(apps, None)
+
+        for row in (self.custom_list, chosen, private):
+            row.refresh_from_db()
+        self.assertGreaterEqual(len(self.custom_list.public_slug), 32)
+        self.assertEqual(chosen.public_slug, "chosen")
+        self.assertEqual(private.public_slug, "")
 
 
 class ListViewerManagerTest(TestCase):

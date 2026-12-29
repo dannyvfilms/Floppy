@@ -21,7 +21,7 @@
   <div class="modal-max-height overflow-visible w-full" style="width: min(96vw, 28rem);">
     <button type="button"
             @click="closeModal()"
-            class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+            class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
       {% include "app/icons/x.svg" with classes="w-4 h-4" %}
     </button>
     <div class="bg-[var(--color-surface-strong)] p-4 rounded-lg space-y-3">
@@ -152,7 +152,7 @@
               {% else %}
                 <button type="button"
                         @click="openModal('{{ choice.value }}')"
-                        class="px-2 py-1 text-xs rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
                   {% translate "Configure" %}
                 </button>
               {% endif %}

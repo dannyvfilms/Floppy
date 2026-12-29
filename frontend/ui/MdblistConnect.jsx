@@ -1,30 +1,22 @@
 import { uiText } from './uiText';
-import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Button } from './Button';
-import { SelectField } from './SelectField';
-import { TextField } from './TextField';
+import React from 'react';
+import { Text, View } from 'react-native';
+import { GroupedSelectRow, GroupedTextRow, RowGroup } from './GroupedRows';
 
-// Credential input stays local to the presentation; only the submit event carries it.
-export function MdblistConnect({ choices, defaultFrequency, busy, palette, onConnect, onCancel, onOpenPreferences }) {
-  const [apiKey, setApiKey] = useState('');
-  const [frequency, setFrequency] = useState(defaultFrequency || '');
-  useEffect(() => setFrequency(defaultFrequency || ''), [defaultFrequency]);
+// The owning editor submits the draft from its platform toolbar.
+export function MdblistConnect({ choices, apiKey, onApiKeyChange, frequency, onFrequencyChange,
+  busy, palette, onOpenPreferences, renderPicker }) {
   return <View style={{ gap: 16 }}>
     <Text style={{ color: palette.textSecondary, fontSize: 14, lineHeight: 20 }}>
-      {uiText('Import your MDBList lists as Floppy lists and keep them in sync. Get your API key from')}{' '}
+      {uiText('Import and sync your lists with the API key from')}{' '}
       <Text accessibilityRole="link" onPress={onOpenPreferences} style={{ color: palette.accent }}>{uiText("MDBList preferences")}</Text>.
     </Text>
-    <TextField label={uiText("API Key")} type="password" value={apiKey} onChangeText={setApiKey}
-      placeholder={uiText("MDBList API Key")} palette={palette} />
-    <SelectField label={uiText("Sync Frequency")} options={choices} value={frequency} palette={palette}
-      onChange={event => setFrequency(event.target.value)} disabled={busy} />
-    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
-      <Pressable accessibilityRole="button" onPress={onCancel} style={{ padding: 8 }}>
-        <Text style={{ color: palette.textSecondary }}>{uiText("Cancel")}</Text>
-      </Pressable>
-      <Button label={busy ? uiText('Connecting...') : uiText('Connect & Import')} tone="primary"
-        disabled={busy || !apiKey.trim() || !frequency} onPress={() => onConnect(apiKey, frequency)} />
-    </View>
+    <RowGroup variant="inset" palette={palette}>
+      <GroupedTextRow label={uiText("API key")} secure autoCapitalize="none" autoComplete="off"
+        editable={!busy} value={apiKey} onChangeText={onApiKeyChange} palette={palette} />
+      <GroupedSelectRow label={uiText("Sync frequency")} options={choices} value={frequency} palette={palette}
+        renderPicker={busy ? undefined : renderPicker}
+        onChange={event => onFrequencyChange(event.target.value)} disabled={busy} />
+    </RowGroup>
   </View>;
 }

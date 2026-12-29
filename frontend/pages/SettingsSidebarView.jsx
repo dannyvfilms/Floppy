@@ -1,4 +1,4 @@
-import { uiMessage, uiText } from '../ui/uiText';
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -6,14 +6,14 @@ import { Icon } from '../ui/Icon';
 import { ReorderList } from '../ui/ReorderList';
 import { ToggleChip } from '../ui/ToggleChip';
 
-export const sidebarCopy = {
-  title: uiText('Sidebar'),
-  description: uiText('Choose which media types appear and how they are ordered.'),
+export const sidebarCopy = uiLabels({
+  title: 'Sidebar',
+  description: 'Choose which media types appear and how they are ordered.',
   typesTitle: 'Media Types',
   typesCopy: 'Control which media types are visible throughout the app (sidebar, search, calendar, notifications). Use the arrows to set their sidebar order.',
   discover: 'Discover',
   save: 'Save Preferences',
-};
+});
 
 function Row({ label, icon, enabled, onToggle, onUp, onDown, upDisabled, downDisabled, palette, arrows, handle, drag }) {
   return <View style={[styles.row, { backgroundColor: palette.surfaceStrong, borderRadius: drag ? 6 : palette.radius ?? 6 }]}>
@@ -41,7 +41,7 @@ function Row({ label, icon, enabled, onToggle, onUp, onDown, upDisabled, downDis
 /** Settings > Sidebar: media-type visibility, order and the Discover switch. Props only. */
 export function SettingsSidebarView({
   types = [], showDiscover = true, discoverIcon, arrows = {}, dragIcon, saving = false, error = '', success = '',
-  titleIcon, typesIcon, onToggle, onMove, onToggleDiscover, onSave, labels = {}, palette = {}, buttonPalette = {},
+  titleIcon, typesIcon, onToggle, onMove, onToggleDiscover, onSave, labels = {}, palette = {},
 }) {
   const copy = { ...sidebarCopy, ...labels };
   return <View testID="settings-card" style={[styles.card, { backgroundColor: palette.surface, borderRadius: palette.radius ?? 8 }]}>
@@ -69,7 +69,7 @@ export function SettingsSidebarView({
     {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
     {success ? <Text role="status" style={[styles.copy, { color: palette.success }]}>{success}</Text> : null}
     <View style={styles.save}>
-      <Button label={saving ? uiText('Saving…') : copy.save} busy={saving} onPress={onSave} palette={buttonPalette} />
+      <Button label={saving ? uiText('Saving…') : copy.save} busy={saving} onPress={onSave} />
     </View>
   </View>;
 }

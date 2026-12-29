@@ -5,65 +5,42 @@ import { Button } from '../ui/Button';
 import { FormSaveBar } from '../ui/FormSaveBar';
 import { GroupBody, GroupedRow, GroupedSwitchRow, GroupedTextRow, GroupNote, RowGroup } from '../ui/GroupedRows';
 import { ConfirmDialog } from './ConfirmDialog';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  pageBackground: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  link: '#818cf8',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'pageBackground', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'link', 'success', 'warning', 'danger',
+  'badgeBorder', 'badgeBackground', 'badgeText', 'badgeHover',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultCacheCopy = {
   search: {
     title: uiText('Clear Search Cache?'),
     message: uiText('This is the one shared cache here. Clearing it affects every user on this Floppy instance, not just you.'),
-    warning: 'No data is lost. The next search anyone makes will be a bit slower while it re-fetches from TMDB, TVDB, and the other providers.',
+    warning: uiText('No data is lost. The next search anyone makes will be a bit slower while it re-fetches from TMDB, TVDB, and the other providers.'),
   },
   history: {
     title: uiText('Clear History Cache?'),
     message: uiText('Only affects your own account. Your watch history itself is not touched. This only clears the cached, day-by-day rendering of it.'),
-    warning: 'The History page will rebuild itself the next time you open it, which may take a moment the first time.',
+    warning: uiText('The History page will rebuild itself the next time you open it, which may take a moment the first time.'),
   },
   statistics: {
     title: uiText('Clear Statistics Cache?'),
     message: uiText('Only affects your own account. No underlying data is touched, only the cached charts and totals.'),
-    warning: 'Statistics rebuild in the background rather than on your next page load. Expect placeholder values for a bit until that finishes.',
+    warning: uiText('Statistics rebuild in the background rather than on your next page load. Expect placeholder values for a bit until that finishes.'),
   },
   discover: {
     title: uiText('Clear Discover Cache?'),
     message: uiText('Only affects your own account. Your recommendation rows and taste profile get recomputed from scratch.'),
-    warning: 'Rows may look different or take a moment to repopulate. Shared provider data other users draw on is not affected.',
+    warning: uiText('Rows may look different or take a moment to repopulate. Shared provider data other users draw on is not affected.'),
   },
   all: {
     title: uiText('Clear All Caches?'),
     message: uiText('This runs all four clears at once: Search (instance-wide) plus your History, Statistics, and Discover caches.'),
-    warning: 'Search results go stale for every user until re-fetched. History and Discover rebuild as you browse, and Statistics shows placeholders until a background task finishes. No watch history, ratings, lists, or tracked media is deleted.',
+    warning: uiText('Search results go stale for every user until re-fetched. History and Discover rebuild as you browse, and Statistics shows placeholders until a background task finishes. No watch history, ratings, lists, or tracked media is deleted.'),
   },
 };
 
@@ -74,12 +51,18 @@ const defaultCacheRows = [
   { key: 'discover', title: uiText('Discover Cache'), description: uiText('Your recommendation rows & taste profile (just you)') },
 ];
 
+const cacheActions = uiLabels({
+  search: 'Clear Search Cache',
+  history: 'Clear History Cache',
+  statistics: 'Clear Statistics Cache',
+  discover: 'Clear Discover Cache',
+  all: 'Clear All Caches',
+});
+
 const defaultCacheConfirms = Object.fromEntries(
   Object.entries(defaultCacheCopy).map(([key, value]) => [key, {
     ...value,
-    confirmLabel: key === 'all'
-      ? uiText('Clear All Caches')
-      : `Clear ${key.charAt(0).toUpperCase()}${key.slice(1)} Cache`,
+    confirmLabel: cacheActions[key],
   }]),
 );
 
@@ -195,7 +178,7 @@ function useColors(palette) {
   return { ...defaultPalette, ...palette, link: palette?.link || palette?.accent || defaultPalette.link };
 }
 
-function StatusLine({ busy, error, success, colors, working = 'Working…' }) {
+function StatusLine({ busy, error, success, colors, working = uiText('Working…') }) {
   if (!busy && !error && !success) return null;
   const color = error ? colors.danger : success ? colors.success : colors.textMuted;
   return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
@@ -214,12 +197,10 @@ export function LogsCard({
   onDownloadDiagnostics,
   onOpenUrl,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.logs, labels);
   return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
     <GroupBody>
@@ -231,12 +212,12 @@ export function LogsCard({
     </Text> : null}
     <View style={styles.actions}>
       {isSuperuser ? <Button label={copy.download} busy={busy} icon={icons.download}
-        onPress={onDownloadLogs} palette={buttons} width="auto" /> : null}
+        onPress={onDownloadLogs} width="auto" /> : null}
       {onDownloadDiagnostics ? <Button label={copy.downloadDiagnostics} busy={busy}
         icon={icons.download} tone={isSuperuser ? 'surface' : undefined}
-        onPress={onDownloadDiagnostics} palette={buttons} width="auto" /> : null}
+        onPress={onDownloadDiagnostics} width="auto" /> : null}
       <Button label={copy.bugReport} tone="surface" disabled={!onOpenUrl}
-        onPress={() => onOpenUrl?.(bugReportUrl)} palette={buttons} width="auto" />
+        onPress={() => onOpenUrl?.(bugReportUrl)} width="auto" />
     </View>
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
@@ -263,12 +244,10 @@ export function ImageCacheCard({
   onSave,
   onClear,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.imageCache, labels);
   const saved = configured === undefined ? Boolean(enabled) : Boolean(configured);
   const [draft, setDraft] = useState(saved);
@@ -300,8 +279,8 @@ export function ImageCacheCard({
     {isSuperuser ? <>
       <FormSaveBar dirty={draft !== saved} saving={busy} disabled={draft === saved}
         error={error} onSave={() => onSave?.(draft)} saveLabel={copy.save}
-        palette={colors} buttonPalette={buttons} />
-      <Button label={copy.clear} tone="ghost-danger" palette={buttons}
+        palette={colors} />
+      <Button label={copy.clear} tone="ghost-danger"
         onPress={() => { setConfirmError(''); setConfirming(true); }} />
     </> : null}
     {!isSuperuser ? <GroupNote palette={colors}>{copy.superuserOnly}</GroupNote> : null}
@@ -317,7 +296,7 @@ export function ImageCacheCard({
       <GroupedRow label={format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })} palette={colors} />
       {isSuperuser && onReconcile ? <GroupBody>
         <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
-          tone="surface" palette={buttons} />
+          tone="surface" />
       </GroupBody> : null}
     </RowGroup> : null}
     {archiveEnabled ? <GroupNote palette={colors}>{copy.archiveForced}</GroupNote> : null}
@@ -330,7 +309,7 @@ export function ImageCacheCard({
         message={copy.confirmMessage}
         warning={copy.confirmWarning}
         confirmLabel={copy.confirmLabel} busy={busy} error={confirmError}
-        palette={colors} buttonPalette={buttons}
+        palette={colors}
         onCancel={() => setConfirming(false)} onConfirm={clear} />
     </> : null}
     <StatusLine success={success} colors={colors}
@@ -344,12 +323,10 @@ export function CacheManagementCard({
   success,
   onClear,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.cache, labels);
   const [pending, setPending] = useState('');
   const [confirmError, setConfirmError] = useState('');
@@ -372,7 +349,7 @@ export function CacheManagementCard({
       label={row.title} detail={row.description} palette={colors}
       onPress={() => { setConfirmError(''); setPending(row.key); }} />)}
     <GroupBody>
-      <Button label={copy.clearAll} tone="ghost-danger" palette={buttons}
+      <Button label={copy.clearAll} tone="ghost-danger"
         onPress={() => { setConfirmError(''); setPending('all'); }} />
     </GroupBody>
   </RowGroup>
@@ -380,7 +357,7 @@ export function CacheManagementCard({
       error={error} success={success} colors={colors} working={defaultLabels.working} /> : null}
     <ConfirmDialog visible={Boolean(pending)} title={confirmCopy.title} message={confirmCopy.message}
       warning={confirmCopy.warning} confirmLabel={confirmCopy.confirmLabel}
-      busy={Boolean(busyKind)} error={confirmError} palette={colors} buttonPalette={buttons}
+      busy={Boolean(busyKind)} error={confirmError} palette={colors}
       onCancel={() => setPending('')} onConfirm={confirm} />
   </>;
 }
@@ -405,12 +382,10 @@ export function ServerPortCard({
   onSave,
   onReset,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.serverPort, labels);
   const [port, setPort] = useState(String(savedPort ?? configuredPort ?? defaultPort));
   const [formError, setFormError] = useState('');
@@ -469,11 +444,9 @@ export function ServerPortCard({
       <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}
         onChangeText={setPort} value={port} error={formError} palette={colors}
         help={format(copy.portHelp, { name: environmentName, port: defaultPort })} />
-      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save}
-        palette={buttons} />
+      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save} />
       {showReset ? <View style={styles.reset}>
-        <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset}
-          palette={buttons} width="auto" />
+        <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset} width="auto" />
       </View> : null}
     </GroupBody> : <GroupBody>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.readOnlyNote}</Text>

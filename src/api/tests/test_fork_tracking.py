@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from app import history_cache
@@ -792,6 +793,7 @@ class TagTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryTimelineTests(FloppyApiTestCase):
     """GET /history returns the day-grouped consumption timeline."""
 

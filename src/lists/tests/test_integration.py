@@ -121,25 +121,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.locator("#global-search")).to_be_visible()
 
     def click_card_lists_action(self):
-        """Click a media card's Lists action button.
-
-        Dispatched rather than clicked through the pointer. Once the poster
-        image has loaded, the browsers CI runs put that image on top of the
-        card's action overlay at the button's coordinates, so a real click -
-        and even a hover - is rejected with "subtree intercepts pointer
-        events" and retried until the timeout. This suite is here to cover the
-        lists modal flow, not the overlay's hit-testing, so address the button
-        directly and keep the assertions below meaningful.
-        """
-        # Search-result cards are owned by the search-results island rather
-        # than each having a standalone media-card mount. Wait for the action
-        # overlay itself, which is the user-visible interaction under test.
-        expect(self.page.locator(".media-card-overlay").first).to_be_attached()
-        button = (
-            self.page.locator(".media-card-overlay")
-            .first.locator(".relative > button:nth-child(2)")
-            .first
-        )
+        """Dispatch the shared card's Lists action without pointer hit testing."""
+        overlay = self.page.locator(".media-card-overlay").first
+        button = overlay.get_by_role("button", name="Add to custom lists", exact=True)
         button.scroll_into_view_if_needed()
         button.dispatch_event("click")
 
@@ -204,9 +188,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         # Create list
         self._open_lists_from_sidebar()
         self.page.get_by_role("button", name="New List").click()
-        expect(self.page.locator("h2", has_text="Create New List")).to_be_visible()
-        self.page.locator("#id_name").click()
-        self.page.locator("#id_name").fill("test")
+        expect(self.page.get_by_role("heading", name="Create New List")).to_be_visible()
+        self.page.get_by_role("textbox", name="Name").first.fill("test")
         self.page.get_by_role("button", name="Create List").click()
         expect(self.page.locator("#lists-grid")).to_contain_text("test")
 
@@ -233,12 +216,11 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         card.get_by_role("button", name="Settings", exact=True).click()
         # The edit form is an HTMX dialog the shared popup host opens, not a child of the grid.
         expect(self.page.get_by_role("heading", name="Edit List", exact=True)).to_be_visible()
-        # The id embeds the list's primary key, which depends on which tests ran
-        # before in the same database; find the field by what it holds instead.
-        name_field = self.page.locator('input[name="name"][value="test"]')
-        name_field.click()
+        name_field = self.page.get_by_role("textbox", name="Name").first
+        expect(name_field).to_have_value("test")
         name_field.fill("test rename")
         self.page.get_by_role("button", name="Save").click()
+        expect(self.page.locator("#lists-grid")).to_contain_text("test rename")
 
     def test_list_toggle_refreshes_header_count_once_desktop_and_mobile(self):
         """A successful toggle refreshes the grid and count exactly once."""
@@ -316,9 +298,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 """,
             )
 
-            page.locator(
-                '.media-card-overlay button[title="Add to custom lists"]',
-            ).first.dispatch_event("click")
+            page.locator(".media-card-overlay").first.get_by_role(
+                "button", name="Add to custom lists", exact=True
+            ).dispatch_event("click")
             modal = page.locator('[id^="lists-anime-437-"]')
             expect(modal).to_contain_text("Remove")
             toggle_button = modal.locator(

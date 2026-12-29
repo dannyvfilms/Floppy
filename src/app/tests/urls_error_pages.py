@@ -6,6 +6,7 @@ from django.urls import path
 from django.views.decorators.csrf import csrf_protect
 from django.views.i18n import JavaScriptCatalog
 
+from app import views
 from app.models import Sources
 from app.providers import services
 
@@ -98,6 +99,8 @@ handler500 = "app.error_views.server_error"
 urlpatterns = [
     path("", home, name="home"),
     path("accounts/login/", account_login, name="account_login"),
+    path("serviceworker.js", views.service_worker, name="service_worker"),
+    path("site.webmanifest", views.web_manifest, name="web_manifest"),
     path(
         "jsi18n/",
         login_not_required(JavaScriptCatalog.as_view()),

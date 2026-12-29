@@ -77,3 +77,7 @@ dump.rdb
 
 # App-generated database backups (BACKUP_DIR default)
 /src/backups/
+
+# React UI bundles, built by scripts/build_ui.sh and the Dockerfile. Never commit them:
+# every UI pull request would conflict with every other one.
+/src/static/ui/

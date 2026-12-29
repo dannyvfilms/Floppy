@@ -156,7 +156,7 @@
           <div x-show="canInstall" style="display: none;" class="space-y-2">
             <button type="button"
                     @click="install()"
-                    class="inline-flex items-center gap-2 px-3 py-2 rounded-md font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+                    class="inline-flex items-center gap-2 px-3 py-2 ui-corner font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
               {% include "app/icons/download.svg" with classes="w-4 h-4" %}
               <span>{% translate "Install Floppy" %}</span>
             </button>
@@ -393,7 +393,7 @@
                   </td>
                   <td class="px-4 py-3 text-right">
                     <a href="{% url 'swagger-ui' %}"
-                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
                       <span>{% translate "Open Docs" %}</span>
                     </a>
                   </td>
@@ -414,12 +414,12 @@
                   </td>
                   <td class="px-4 py-3 text-right space-x-1.5">
                     <button @click="openSchemaViewer('{% url 'openapi-contract' %}', gettext('Verified API Schema (OpenAPI 3.0.3)'), 'YAML', 'openapi.yaml')"
-                            class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
+                            class="px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
                       {% translate "Preview" %}
                     </button>
                     <a href="{% url 'openapi-contract' %}"
                        download="openapi.yaml"
-                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+                       class="inline-flex items-center gap-1 px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                        title="{% translate "Download openapi.yaml" %}">
                       {% include "app/icons/download.svg" with classes="w-3.5 h-3.5" %}
                       <span>{% translate "Download" %}</span>
@@ -442,12 +442,12 @@
                   </td>
                   <td class="px-4 py-3 text-right space-x-1.5">
                     <button @click="openSchemaViewer('{% url 'jsonld-context' %}', gettext('Domain Context (JSON-LD 1.1)'), 'JSON-LD', 'context.jsonld')"
-                            class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
+                            class="px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
                       {% translate "Preview" %}
                     </button>
                     <a href="{% url 'jsonld-context' %}"
                        download="context.jsonld"
-                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+                       class="inline-flex items-center gap-1 px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                        title="{% translate "Download context.jsonld" %}">
                       {% include "app/icons/download.svg" with classes="w-3.5 h-3.5" %}
                       <span>{% translate "Download" %}</span>
@@ -470,12 +470,12 @@
                   </td>
                   <td class="px-4 py-3 text-right space-x-1.5">
                     <button @click="openSchemaViewer('{% url 'schema' %}', gettext('Full Diagnostic API Schema (Live OpenAPI)'), gettext('Live'), 'openapi-live.yaml')"
-                            class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
+                            class="px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
                       {% translate "Preview" %}
                     </button>
                     <a href="{% url 'schema' %}"
                        download="openapi-live.yaml"
-                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+                       class="inline-flex items-center gap-1 px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                        title="{% translate "Download openapi-live.yaml" %}">
                       {% include "app/icons/download.svg" with classes="w-3.5 h-3.5" %}
                       <span>{% translate "Download" %}</span>
@@ -498,12 +498,12 @@
                   </td>
                   <td class="px-4 py-3 text-right space-x-1.5">
                     <button @click="openSchemaViewer('{% url 'asyncapi-contract' %}', gettext('Asynchronous Channels (AsyncAPI 3.0.0)'), gettext('AsyncAPI'), 'asyncapi.json')"
-                            class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
+                            class="px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]">
                       {% translate "Preview" %}
                     </button>
                     <a href="{% url 'asyncapi-contract' %}"
                        download="asyncapi.json"
-                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+                       class="inline-flex items-center gap-1 px-2.5 py-1 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                        title="{% translate "Download asyncapi.json" %}">
                       {% include "app/icons/download.svg" with classes="w-3.5 h-3.5" %}
                       <span>{% translate "Download" %}</span>
@@ -724,13 +724,13 @@
           <div class="flex items-center gap-2 shrink-0">
             <a :href="modalUrl"
                :download="modalDownloadName"
-               class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+               class="flex items-center gap-1.5 px-2.5 py-1.5 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                title="{% translate "Download Schema File" %}">
               {% include "app/icons/download.svg" with classes="w-3.5 h-3.5" %}
               <span>{% translate "Download" %}</span>
             </a>
             <button @click="copyContent()"
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 ui-corner text-xs font-medium bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
                     :title="copied ? gettext('Copied to clipboard!') : gettext('Copy to clipboard')">
               <span x-show="!copied" class="flex items-center gap-1.5">
                 {% include "app/icons/page.svg" with classes="w-3.5 h-3.5" %}
@@ -742,7 +742,7 @@
               </span>
             </button>
             <button @click="schemaModalOpen = false"
-                    class="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors"
+                    class="p-1.5 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors"
                     aria-label="{% translate "Close modal" %}">
               {% include "app/icons/x.svg" with classes="w-5 h-5" %}
             </button>
@@ -772,11 +772,11 @@
           <div class="flex items-center gap-2">
             <a :href="modalUrl"
                :download="modalDownloadName"
-               class="px-3 py-1.5 rounded-md font-medium text-[var(--color-text)] bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border)] transition-colors">
+               class="px-3 py-1.5 ui-corner font-medium text-[var(--color-text)] bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border)] transition-colors">
               {% translate "Download File" %}
             </a>
             <button @click="schemaModalOpen = false"
-                    class="px-3 py-1.5 rounded-md font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors">
+                    class="px-3 py-1.5 ui-corner font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors">
               {% translate "Done" %}
             </button>
           </div>

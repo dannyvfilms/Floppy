@@ -4,7 +4,7 @@
   The row ids come from the DOM, so rows that load after first paint join
   the next poll without racing over the poller markup.
 
-  Renders inert (no hx-trigger) once no rows need polling, which stops the
+  Renders inert (no data-live-poll) once no rows need polling, which stops the
   client-side poll automatically.
 
   Context:
@@ -15,11 +15,7 @@
 {% endcomment %}
 {% if poll_row_ids or active %}
   <div id="home-artwork-poller" {% if oob %}hx-swap-oob="outerHTML"{% endif %} hx-get="{% url 'home_rows_artwork_refresh' %}" hx-vals='js:{ids: Array.from(document.querySelectorAll("[data-home-row-poll-id]")).map(el => el.dataset.homeRowPollId).join(","), pending: document.querySelectorAll("[data-home-row-slot]").length}'
-    {% if initial or retry_soon %}
-      hx-trigger="load delay:1s, every 30s"
-    {% else %}
-      hx-trigger="every 30s"
-    {% endif %}
+    hx-trigger="live-poll" data-live-poll="30"{% if initial or retry_soon %} data-live-first="1"{% endif %}
     hx-sync="this:abort" hx-swap="outerHTML"></div>
 {% else %}
   <div id="home-artwork-poller"

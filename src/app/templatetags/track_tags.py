@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils.translation import gettext, pgettext
 
 from app.track_modal_views import _track_form_date_value, _track_form_labels
+from users.templatetags.user_tags import user_uses_12_hour_format
 
 register = template.Library()
 
@@ -35,7 +36,7 @@ def _iso_date(value):
     return str(value or "")[:10]
 
 
-def _date_field(name, label, value, *, suggestion_date="", suggestion_label=""):
+def _date_field(name, label, value, *, suggestion_date="", suggestion_label="", required=False):
     quick_actions = [
         {
             "id": "just-finished",
@@ -57,7 +58,7 @@ def _date_field(name, label, value, *, suggestion_date="", suggestion_label=""):
         "label": label,
         "type": "date",
         "value": value,
-        "required": False,
+        "required": required,
         "options": [],
         "help": "",
         "min": None,
@@ -121,7 +122,8 @@ def song_track_form(context, album, track, music):
         "titleSubtitle": "",
         "formId": form_id,
         "instanceId": str(getattr(music, "id", "") or ""),
-        "isNew": music is None,
+        # Started but never logged: open with a date filled in, like a first listen.
+        "isNew": end_date is None,
         "action": action,
         "deleteAction": "",
         "csrfToken": _csrf_token(context),
@@ -132,6 +134,8 @@ def song_track_form(context, album, track, music):
                 _track_form_date_value(end_date, track_time),
                 suggestion_date=suggestion,
                 suggestion_label=str(gettext("Release Date")),
+                # A listen without a date is saved as now, so the form asks for one.
+                required=True,
             ),
         ],
         "hidden": hidden,
@@ -139,6 +143,7 @@ def song_track_form(context, album, track, music):
         "submitLabel": submit_label,
         "deleteLabel": str(gettext("Delete")),
         "trackTime": track_time,
+        "use12Hour": user_uses_12_hour_format(context.get("user")),
         "labels": _track_form_labels(),
         "repeatIdentity": None,
         "secondaryActions": [],
@@ -198,6 +203,7 @@ def episode_track_form(context, media, episode):
         "submitLabel": str(gettext("Add watch")),
         "deleteLabel": str(gettext("Delete")),
         "trackTime": track_time,
+        "use12Hour": user_uses_12_hour_format(context.get("user")),
         "labels": _track_form_labels(),
         "repeatIdentity": None,
         "secondaryActions": [

@@ -98,8 +98,12 @@ function Toolbar({ config }) {
     }] : []),
     { key: 'more', icon: 'more', label: uiText('More actions'),
       items: [{ label: uiText('Add Plays to History'), onSelect: () => open({ kind: 'plays' }) }] },
-    // Library pages pass a delete URL; list pages leave it empty (see
-    // build_bulk_action_data), so the action only appears in the library.
+    // Manual list pages pass a remove URL and the library passes a delete URL
+    // (see build_bulk_action_data), so each page offers only its own.
+    ...(config.removeUrl ? [{
+      key: 'remove', icon: 'trash', label: uiText('Remove from list'),
+      onSelect: () => open({ kind: 'remove', removeUrl: config.removeUrl, listId: config.listId, csrfToken: config.csrfToken }),
+    }] : []),
     ...(config.deleteUrl ? [{
       key: 'delete', icon: 'trash', label: uiText('Delete selected'),
       onSelect: () => open({ kind: 'delete', deleteUrl: config.deleteUrl, csrfToken: config.csrfToken }),

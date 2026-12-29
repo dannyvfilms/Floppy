@@ -28,10 +28,10 @@ from app.library_query import FilterValues
 from app.library_query.alphabet import normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY
 from app.models import Item, MediaTypes
+from app.models.item import critic_rating_media_types
 from app.release_years import prefill_display_release_years
 from app.table_browser import build_table_browser_props, table_json_url
 from lists import smart_rules
-from lists.forms import CustomListForm
 from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.views_helpers import (
     _adapt_list_items_for_table,
@@ -277,6 +277,11 @@ def _smart_list_detail_response(
                 choice[0] != ListDetailSortChoices.PLATFORM
                 or current_media_type == MediaTypes.GAME.value
             )
+            # Not every media type has a critic source.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or critic_rating_media_types().intersection(filtered_media_types)
+            )
         ),
         key=lambda x: x[1],
     )
@@ -347,7 +352,7 @@ def _smart_list_detail_response(
         "current_direction": direction,
         "sort_default_state": sort_default_state,
         "sort_default_url": (
-            reverse("list_sort_default", args=[custom_list.id])
+            reverse("list_sort_default", args=[custom_list.public_reference])
             if request.user.is_authenticated and not smart_edit_mode
             else ""
         ),
@@ -408,7 +413,7 @@ def _smart_list_detail_response(
         "table_type": "list",
         "table_column_update_url": reverse(
             "list_detail_columns",
-            args=[custom_list.id],
+            args=[custom_list.public_reference],
         ),
         "table_column_media_type": current_media_type,
         "table_refresh_url": reverse(
@@ -491,8 +496,4 @@ def _smart_list_detail_response(
         return response
 
     context["media_type_breakdown"] = _build_media_type_breakdown(custom_list)
-    if can_edit:
-        context["form"] = CustomListForm(instance=custom_list, user=request.user)
-    else:
-        context["form"] = None
     return render(request, "lists/smart_list_detail.html", context)

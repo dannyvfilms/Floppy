@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from app import statistics as stats
 from app.models import MediaTypes
+from app.services import podcast_listening
 
 # Controlled circular: all of these are defined in statistics_cache before the
 # re-export block, so they are available on the partial module object when this
@@ -202,6 +203,10 @@ def _get_activity_bounds(user):
         end_date__isnull=False,
     ).aggregate(min_date=Min("end_date"), max_date=Max("end_date"))
     _add_bounds(podcast_bounds.get("min_date"), podcast_bounds.get("max_date"))
+    sitting_bounds = podcast_listening.sittings_for(user).aggregate(
+        min_date=Min("ended_at"), max_date=Max("ended_at")
+    )
+    _add_bounds(sitting_bounds.get("min_date"), sitting_bounds.get("max_date"))
 
     VideoPlay = apps.get_model("app", "VideoPlay")
     video_bounds = VideoPlay.objects.filter(video__user=user).aggregate(
@@ -373,6 +378,14 @@ def _get_sparse_activity_days(user):
             .distinct()
         )
         days.update(day for day in podcast_days if day)
+        sitting_days = (
+            podcast_listening.sittings_for(user)
+            .annotate(day=TruncDate("ended_at", tzinfo=tz))
+            .order_by()
+            .values_list("day", flat=True)
+            .distinct()
+        )
+        days.update(day for day in sitting_days if day)
 
     if MediaTypes.VIDEO.value in active_media_types:
         VideoPlay = apps.get_model("app", "VideoPlay")

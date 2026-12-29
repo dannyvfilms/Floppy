@@ -32,6 +32,12 @@ const shells = {
     inner: 'w-96 max-h-[90dvh] px-4 md:px-0 relative z-60',
     style: undefined,
   },
+  activity: {
+    key: 'sessionHistoryOpen',
+    outer: 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 md:p-6',
+    inner: 'flex max-h-full w-full items-center justify-center',
+    hostClass: 'flex max-h-full w-full items-center justify-center',
+  },
 };
 
 // React-owned popup: the overlay, Escape, focus return and scroll are handled
@@ -73,7 +79,9 @@ function Modal({ spec, onClose }) {
       timer = setTimeout(settle, 50);
     };
     node.addEventListener('floppy-modal-closed', closed);
-    const key = (event) => { if (event.key === 'Escape') closed(); };
+    const key = (event) => {
+      if (event.key === 'Escape' && !(spec.modal === 'activity' && event.target.closest?.('[data-session-history-track-modal]'))) closed();
+    };
     window.addEventListener('keydown', key);
     return () => {
       clearTimeout(timer);
@@ -88,8 +96,11 @@ function Modal({ spec, onClose }) {
   const scope = `{ ${shell.key}: true }`;
   return <div ref={host} data-floppy-modal="" x-data={scope} {...{ 'x-effect': `if (!${shell.key}) $el.dispatchEvent(new CustomEvent('floppy-modal-closed'))` }}>
     <div className={shell.outer} {...{ 'x-show': shell.key }}
+      role={spec.modal === 'activity' ? 'dialog' : undefined}
+      aria-modal={spec.modal === 'activity' ? true : undefined}
+      aria-label={spec.modal === 'activity' ? spec.title : undefined}
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(spec.target); }}>
-      <div className={shell.inner} style={shell.style}><div id={spec.target.slice(1)} /></div>
+      <div className={shell.inner} style={shell.style}><div id={spec.target.slice(1)} className={shell.hostClass} /></div>
     </div>
   </div>;
 }

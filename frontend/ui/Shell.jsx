@@ -1,5 +1,5 @@
 import { uiLabels } from './uiText';
-import { Modal } from './Modal';
+import { NavigationModal } from './Modal';
 import React from 'react';
 import {
   Image,
@@ -10,26 +10,19 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
 // The application and public shells share one top bar contract. Browser
 // adapters supply navigation values, theme colours and link attributes; this
 // file only lays out the bar and the mobile navigation overlay.
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  sidebar: '#212529',
-  surface: '#2a2f35',
-  surfaceMuted: '#343a40',
-  border: '#343a40',
-  accent: '#4a9eff',
-  accentStrong: '#4f46e5',
-  link: '#818cf8',
-  overlay: 'rgba(0, 0, 0, 0.5)',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'sidebar', 'surface', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'link', 'overlay',
+], {
   focusStyle: {},
   radius: 6,
-};
+});
 
 const defaultLabels = uiLabels({
   menu: 'Toggle navigation menu',
@@ -162,8 +155,8 @@ export function MobileNav({
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
   const labels = { ...defaultLabels, ...labelOverrides };
-  return <Modal visible={open} transparent animationType="fade"
-    onRequestClose={onClose} statusBarTranslucent>
+  return <NavigationModal visible={open} transparent animationType="fade"
+    onRequestClose={onClose}>
     <View style={styles.modalRoot}>
       <Pressable accessibilityRole="button" accessibilityLabel={labels.closeMenu}
         onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: palette.overlay }]} />
@@ -190,7 +183,7 @@ export function MobileNav({
         </View>
       </View> : null}
     </View>
-  </Modal>;
+  </NavigationModal>;
 }
 
 export function Shell({ open = false, onToggleMenu, onCloseMenu, links, onNavigate, children, ...topBarProps }) {

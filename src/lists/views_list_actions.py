@@ -23,7 +23,7 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import helpers
@@ -34,19 +34,22 @@ from app.library_query.adapters import (
     SMART_RULES_CURRENT_SEMANTICS,
     SMART_RULES_SEMANTICS_KEY,
 )
+from app.log_safety import exception_summary
 from app.models import Item, MediaTypes, Sources, Status
 from app.providers import services
 from app.redis_diagnosis import queue_failure_message
 from app.services import metadata_resolution
 from app.services import music as music_services
+from app.services.manual_access import openable_item, openable_item_or_404
 from app.templatetags.app_tags import media_type_readable_plural
 from integrations.upload_staging import (
     enqueue_staged_task,
     stage_uploaded_file,
     staging_failure_message,
 )
-from lists import smart_rules
+from lists import metadata_refresh, smart_rules
 from lists import tasks as list_tasks
+from lists.editor import posted_list_form_data
 from lists.forms import CustomListForm
 from lists.models import (
     CustomList,
@@ -69,17 +72,14 @@ logger = logging.getLogger(__name__)
 
 
 @require_POST
-def update_list_table_columns(request, list_id):
+def update_list_table_columns(request, list_reference):
     """Persist list-table column prefs without overwriting regular media-list prefs."""
     if not request.user.is_authenticated:
         return HttpResponseBadRequest("Authentication required")
 
-    custom_list = get_object_or_404(
-        CustomList.objects.select_related("owner").prefetch_related("collaborators"),
-        id=list_id,
-    )
-    if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+    custom_list = CustomList.objects.get_by_reference(list_reference)
+    if custom_list is None or not custom_list.user_can_view(request.user):
+        msg = gettext("List not found")
         raise Http404(msg)
 
     media_type = request.POST.get("media_type_key", "all")
@@ -135,6 +135,26 @@ def update_list_table_columns(request, list_id):
     return response
 
 
+def _posted(request, wants_json):
+    """Return the posted settings; the React form names people by username."""
+    if wants_json:
+        return posted_list_form_data(request.POST)
+    return request.POST, ""
+
+
+def _saved_json(custom_list):
+    return JsonResponse(
+        {"success": True, "id": custom_list.id, "url": custom_list.get_absolute_url()}
+    )
+
+
+def _rejected_json(form):
+    field, errors = next(iter(form.errors.items()))
+    return JsonResponse(
+        {"success": False, "field": field, "error": str(errors[0])}, status=400
+    )
+
+
 @require_POST
 def create(request):
     """Create a new custom list.
@@ -143,7 +163,10 @@ def create(request):
     form is a 400 with the first error, not a redirect that looks like success.
     """
     wants_json = request.POST.get("format") == "json"
-    form = CustomListForm(request.POST, user=request.user)
+    data, unknown = _posted(request, wants_json)
+    if unknown:
+        return JsonResponse({"success": False, "error": unknown}, status=400)
+    form = CustomListForm(data, user=request.user)
     if form.is_valid():
         custom_list = form.save(commit=False)
         custom_list.owner = request.user
@@ -156,7 +179,7 @@ def create(request):
             activity_type=ListActivityType.LIST_CREATED,
         )
         if wants_json:
-            return JsonResponse({"success": True, "id": custom_list.id})
+            return _saved_json(custom_list)
         if custom_list.is_smart and request.POST.get("smart_create_flow"):
             return redirect(
                 f"{reverse('list_detail', args=[custom_list.public_reference])}?edit_smart_rules=1",
@@ -164,8 +187,7 @@ def create(request):
     else:
         logger.error(form.errors.as_json())
         if wants_json:
-            first = next(iter(form.errors.values()), [""])[0]
-            return JsonResponse({"success": False, "error": str(first)}, status=400)
+            return _rejected_json(form)
         helpers.form_error_messages(form, request)
     return helpers.redirect_back(request)
 
@@ -276,8 +298,12 @@ def edit(request):
     """Edit an existing custom list."""
     list_id = request.POST.get("list_id")
     custom_list = get_object_or_404(CustomList, id=list_id)
+    wants_json = request.POST.get("format") == "json"
     if custom_list.user_can_edit(request.user):
-        form = CustomListForm(request.POST, instance=custom_list, user=request.user)
+        data, unknown = _posted(request, wants_json)
+        if unknown:
+            return JsonResponse({"success": False, "error": unknown}, status=400)
+        form = CustomListForm(data, instance=custom_list, user=request.user)
         if form.is_valid():
             form.save()
             logger.info("%s list edited successfully.", custom_list)
@@ -286,8 +312,12 @@ def edit(request):
                 user=request.user,
                 activity_type=ListActivityType.LIST_EDITED,
             )
+            if wants_json:
+                return _saved_json(custom_list)
         else:
             logger.error(form.errors.as_json())
+            if wants_json:
+                return _rejected_json(form)
             helpers.form_error_messages(form, request)
     else:
         if custom_list.user_can_view(request.user):
@@ -298,42 +328,54 @@ def edit(request):
     return helpers.redirect_back(request)
 
 
+@login_required
+@require_POST
+def refresh_metadata(request, list_id):
+    """Queue a refresh of every title in the list from its provider."""
+    custom_list = get_object_or_404(CustomList, id=list_id)
+    if not custom_list.user_can_edit(request.user):
+        raise Http404
+    try:
+        state, started = metadata_refresh.start(custom_list, request.user)
+    except Exception as error:
+        logger.warning(
+            "list_metadata_refresh_queue_failed list_id=%s error=%s",
+            custom_list.pk,
+            exception_summary(error),
+        )
+        messages.error(
+            request,
+            queue_failure_message(
+                error,
+                gettext("The sync could not be queued."),
+                gettext("Check that the background worker is running."),
+                settings.CELERY_BROKER_URL,
+            ),
+        )
+        return helpers.redirect_back(request)
+    message = metadata_refresh.describe(state, started)
+    (messages.success if started else messages.info)(request, message)
+    return helpers.redirect_back(request)
+
+
 @require_GET
 def edit_form(request, list_id):
     """Render the edit-list modal fragment for a single list, on demand.
 
-    Building this select2-backed form for every list on the /lists page
-    eagerly was expensive (a Redis round-trip per widget render), so it's
-    fetched lazily when the user opens the edit modal instead.
+    The /lists page fetches it when the user opens a card's settings, so the
+    page does not carry one form per list.
     """
     custom_list = get_object_or_404(CustomList, id=list_id)
     if not custom_list.user_can_edit(request.user):
         return HttpResponse(status=403)
 
-    available_tags = CustomListForm._normalize_tags(
-        tag
-        for other_list in CustomList.objects.filter(
-            Q(owner=request.user)
-            | Q(collaborators=request.user)
-            | Q(viewers=request.user),
-        ).only("tags")
-        for tag in (other_list.tags or [])
-    )
-    form = CustomListForm(
-        instance=custom_list,
-        auto_id=f"id_{custom_list.id}_%s",
-        user=request.user,
-        available_tags=available_tags,
-    )
     return render(
         request,
         "lists/components/list_form.html",
         {
-            "form": form,
             "custom_list": custom_list,
+            "editor_open": True,
             "list_url_template": _build_list_url_template(request),
-            # request.path is this fragment's URL, not the page hosting the modal.
-            "next_url": reverse("lists"),
         },
     )
 
@@ -412,6 +454,11 @@ def lists_modal(
         show = resolve_show_for_media_id(media_id, source=source)
         if show is not None:
             media_id = show.podcast_uuid
+    if (
+        tracking_media_type == MediaTypes.MUSIC.value
+        and source == Sources.MUSICBRAINZ.value
+    ):
+        media_id = music_services.fold_album_media_id(request.user, media_id)
     lookup = {
         "media_id": media_id,
         "source": source,
@@ -557,13 +604,13 @@ def _list_item_toggle_error_response(*, busy=False, as_json=False):
     """
     if busy:
         status = 503
-        message = "The database is busy right now, so nothing changed. Please try again."
+        message = gettext("The database is busy right now, so nothing changed. Please try again.")
     else:
         status = 500
         message = (
-            "Couldn't update this list. Please try again. If it "
+            gettext("Couldn't update this list. Please try again. If it "
             "keeps happening, file a bug report from "
-            "Settings > Advanced."
+            "Settings > Advanced.")
         )
     if as_json:
         return JsonResponse({"success": False, "error": message}, status=status)
@@ -617,19 +664,19 @@ def list_item_toggle(request):
     custom_list_id = request.POST["custom_list_id"]
     as_json = request.POST.get("format") == "json"
 
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=item.media_type,
     )
     custom_list = get_object_or_404(CustomList, id=custom_list_id)
     if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
     if not custom_list.user_can_edit(request.user):
         if as_json:
             return JsonResponse(
-                {"success": False, "error": "This list is read-only."},
+                {"success": False, "error": gettext("This list is read-only.")},
                 status=403,
             )
         return HttpResponse(status=403)
@@ -637,7 +684,7 @@ def list_item_toggle(request):
     if custom_list.is_smart:
         if as_json:
             return JsonResponse(
-                {"success": False, "error": "Smart lists cannot be edited directly."},
+                {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
                 status=403,
             )
         return HttpResponse(status=403)
@@ -697,14 +744,14 @@ def list_item_toggle(request):
 
 @login_required
 @require_POST
-def bulk_list_add(request):
-    """Add several items to one editable manual list."""
+def bulk_list_remove(request):
+    """Take several items off one editable manual list."""
     from app.bulk_actions import posted_item_ids
 
-    item_ids = posted_item_ids(request.POST)
+    item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
-            {"success": False, "error": "At least one item is required."},
+            {"success": False, "error": gettext("At least one item is required.")},
             status=400,
         )
 
@@ -713,16 +760,83 @@ def bulk_list_add(request):
         id=request.POST.get("custom_list_id"),
     )
     if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
     if not custom_list.user_can_edit(request.user):
         return JsonResponse(
-            {"success": False, "error": "This list is read-only."},
+            {"success": False, "error": gettext("This list is read-only.")},
             status=403,
         )
     if custom_list.is_smart:
         return JsonResponse(
-            {"success": False, "error": "Smart lists cannot be edited directly."},
+            {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
+            status=403,
+        )
+
+    removed = 0
+    with transaction.atomic():
+        CustomListItem.objects.lock_custom_lists([custom_list.id])
+        member_ids = set()
+        for item in Item.objects.filter(
+            pk__in=item_ids,
+            customlistitem__custom_list=custom_list,
+        ):
+            # One card can stand for linked provider copies of a title.
+            member_ids.update(list_membership_item_ids(item, request.user))
+        memberships = CustomListItem.objects.filter(
+            custom_list=custom_list,
+            item_id__in=member_ids,
+        ).select_related("item").order_by("-list_item_id")
+        for membership in list(memberships):
+            membership.delete()
+            ListActivity.objects.create(
+                custom_list=custom_list,
+                user=request.user,
+                activity_type=ListActivityType.ITEM_REMOVED,
+                item=membership.item,
+            )
+            removed += 1
+
+    return JsonResponse(
+        {
+            "success": True,
+            "removed": removed,
+            "message": ngettext(
+                "Removed %(count)s item from %(name)s.",
+                "Removed %(count)s items from %(name)s.",
+                removed,
+            ) % {"count": removed, "name": custom_list.name},
+        },
+    )
+
+
+@require_POST
+def bulk_list_add(request):
+    """Add several items to one editable manual list."""
+    from app.bulk_actions import posted_item_ids
+
+    item_ids = posted_item_ids(request)
+    if not item_ids:
+        return JsonResponse(
+            {"success": False, "error": gettext("At least one item is required.")},
+            status=400,
+        )
+
+    custom_list = get_object_or_404(
+        CustomList,
+        id=request.POST.get("custom_list_id"),
+    )
+    if not custom_list.user_can_view(request.user):
+        msg = gettext("List not found")
+        raise Http404(msg)
+    if not custom_list.user_can_edit(request.user):
+        return JsonResponse(
+            {"success": False, "error": gettext("This list is read-only.")},
+            status=403,
+        )
+    if custom_list.is_smart:
+        return JsonResponse(
+            {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
             status=403,
         )
 
@@ -762,9 +876,16 @@ def bulk_list_add(request):
             "already_present": already_present,
             "skipped": skipped,
             "message": (
-                f"Added {len(added_items)} item(s) to {custom_list.name}."
-                + (f" {already_present} already present." if already_present else "")
-                + (f" {skipped} skipped." if skipped else "")
+                ngettext(
+                    "Added %(count)s item to %(name)s.",
+                    "Added %(count)s items to %(name)s.",
+                    len(added_items),
+                ) % {"count": len(added_items), "name": custom_list.name}
+                + (
+                    gettext(" %(count)s already present.") % {"count": already_present}
+                    if already_present else ""
+                )
+                + (gettext(" %(count)s skipped.") % {"count": skipped} if skipped else "")
             ),
         },
     )
@@ -785,9 +906,8 @@ def fetch_release_year(request):
     if not item_id:
         return JsonResponse({"error": "item_id required"}, status=400)
 
-    try:
-        item = Item.objects.get(id=item_id)
-    except Item.DoesNotExist:
+    item = openable_item(request.user, item_id)
+    if item is None:
         return JsonResponse({"error": "Item not found"}, status=404)
 
     if item.release_datetime:

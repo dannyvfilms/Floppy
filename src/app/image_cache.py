@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 from contextlib import suppress
+from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -37,6 +38,7 @@ HTTP_OK = 200
 HTTP_MULTIPLE_CHOICES = 300
 BYTES_PER_UNIT = 1024
 SIGNER_SALT = "floppy.image-cache"
+TRAKT_IMAGE_HOSTS = frozenset({"media.trakt.tv", "walter-r2.trakt.tv"})
 
 # Exact host matching is intentional. Wildcards are limited to suffixes whose
 # parent domain is itself a provider-owned image CDN.
@@ -46,6 +48,8 @@ APPROVED_IMAGE_HOSTS = frozenset(
         "artworks.thetvdb.com",
         "cdn.myanimelist.net",
         "images.igdb.com",
+        "media.trakt.tv",
+        "walter-r2.trakt.tv",
         "t.vndb.org",
         "covers.openlibrary.org",
         "assets.hardcover.app",
@@ -166,10 +170,41 @@ def _is_private_or_local_hostname(hostname):
     )
 
 
-def is_approved_url(url):
-    """Return whether a URL is safe to proxy as provider artwork."""
+def is_public_image_url(url):
+    """Return whether a person-typed image link is a plain public web address.
+
+    Unlike ``is_approved_url`` this does not require a known artwork host: a
+    custom entry may point at any site. It refuses what could never be a public
+    picture, so such a value is not saved in the first place: another scheme,
+    credentials or a port in the address, and local or private hosts.
+    """
     if not isinstance(url, str) or not url:
         return False
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        if parsed.username or parsed.password or parsed.port:
+            return False
+    except ValueError:
+        return False
+    return not _is_private_or_local_hostname(parsed.hostname)
+
+
+def is_approved_url(url):
+    """Return whether a URL is safe to proxy as provider artwork.
+
+    Depends only on the URL and the fixed host lists, and a Statistics rebuild
+    asks about the same artwork URLs tens of thousands of times, so answers for
+    strings are kept (bounded).
+    """
+    if not isinstance(url, str) or not url:
+        return False
+    return _is_approved_string(url)
+
+
+@lru_cache(maxsize=32768)
+def _is_approved_string(url):
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -198,7 +233,8 @@ def _token_for_url(url):
     return Signer(salt=SIGNER_SALT).sign(payload)
 
 
-def _url_for_token(token):
+def url_for_token(token):
+    """Return the address behind an image-cache token, or None if it was not made here."""
     try:
         payload = Signer(salt=SIGNER_SALT).unsign(token)
         return base64.urlsafe_b64decode(payload.encode("ascii")).decode("utf-8")
@@ -217,14 +253,16 @@ def _paths(url):
 
 
 def _requires_proxy(url):
-    """Return whether an image can only be fetched with credentials Floppy holds.
+    """Return whether an image must be fetched through Floppy's proxy.
 
     ScreenScraper media needs the developer credentials, which must never reach
-    a browser, so these URLs go through the proxy whatever the caching toggle.
+    a browser, and Trakt prohibits hotlinking its CDN, so these URLs go through
+    the proxy whatever the caching toggle.
     """
     from app.game_artwork.screenscraper import is_screenscraper_url
 
-    return is_screenscraper_url(url)
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    return is_screenscraper_url(url) or host in TRAKT_IMAGE_HOSTS
 
 
 def rewrite_image_url(url, request=None):
@@ -277,6 +315,20 @@ def _remove_temp(path):
         Path(path).unlink()
 
 
+def _request_url(url):
+    """Rebuild an approved URL from its checked parts.
+
+    ``is_approved_url`` has already refused credentials, ports and every host
+    outside the artwork allowlist. The request is made to the scheme and host
+    that check approved, joined to the original path and query, rather than to
+    the caller's string as typed.
+    """
+    parsed = urlparse(url)
+    scheme = "https://" if parsed.scheme.lower() == "https" else "http://"
+    request = scheme + parsed.hostname.lower().rstrip(".") + (parsed.path or "/")
+    return f"{request}?{parsed.query}" if parsed.query else request
+
+
 def _authenticated(url):
     """Attach provider credentials to the fetch URL, never to a stored one."""
     from app.game_artwork.screenscraper import authenticate
@@ -292,14 +344,20 @@ def _open_image_response_detail(url):
     boundary, ``"missing"`` for a provider 404/410, and ``"unavailable"`` for a
     transient network, size or provider failure. The caller closes the response.
     """
+    trakt_redirects_only = is_approved_url(url) and (
+        (urlparse(url).hostname or "").lower().rstrip(".") in TRAKT_IMAGE_HOSTS
+    )
     current_url = url
     response = None
     try:
         for _ in range(MAX_REDIRECTS + 1):
             if not is_approved_url(current_url):
                 return None, None, "unsupported"
+            current_host = (urlparse(current_url).hostname or "").lower().rstrip(".")
+            if trakt_redirects_only and current_host not in TRAKT_IMAGE_HOSTS:
+                return None, None, "unsupported"
             response = requests.get(
-                _authenticated(current_url),
+                _authenticated(_request_url(current_url)),
                 headers={"Accept": "image/*"},
                 timeout=REQUEST_TIMEOUT,
                 stream=True,
@@ -598,7 +656,7 @@ def cover_bytes(url, *, fetch=True):
 
 def serve_cached_image(token, request):
     """Return a cached image, fetching it only when the feature is enabled."""
-    url = _url_for_token(token)
+    url = url_for_token(token)
     if not url or not is_approved_url(url):
         return HttpResponseNotFound()
     data_path, metadata_path = _paths(url)

@@ -1,13 +1,18 @@
-import { uiMessage, uiText } from './uiText';
-import React, { useEffect, useState } from 'react';
+import { uiCount, uiMessage, uiText } from './uiText';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { actionIcons } from './actionIcons';
+import { GroupedRow, GroupedSelectRow, RowGroup } from './GroupedRows';
+import { IconButton } from './IconButton';
 import { DetailActionBar } from './DetailPage';
 import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
 import { MusicRelationGrid } from './MusicRelationCard';
+import { ShellBackContext } from './PageBack';
 
 function fact(key, label, value) {
   return value == null || value === '' ? null : { key, label, values: [{ text: String(value) }] };
@@ -66,7 +71,7 @@ export function MusicDetailLayout({ sidebar, children }) {
 
 function Notes({ value, palette, renderNotes, onOpenNotes }) {
   if (!value && !onOpenNotes) return null;
-  return <Section title={uiText("Notes")} palette={palette} action={onOpenNotes ? <Button label={uiText("Edit notes")} tone="surface" onPress={onOpenNotes} palette={palette} /> : null}>
+  return <Section title={uiText("Notes")} palette={palette} action={onOpenNotes ? <Button label={uiText("Edit notes")} tone="surface" onPress={onOpenNotes} /> : null}>
     {value ? renderNotes ? renderNotes(value) : <Text style={[styles.body, { color: palette.textSecondary }]}>{value}</Text> : null}
   </Section>;
 }
@@ -79,7 +84,7 @@ function Genres({ values, palette }) {
 }
 
 export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDate, renderScore, renderProviderScore,
-  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
+  renderNotes, onOpenAlbum, onOpenArtist, onOpenTrack, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums, onMergeAlbums }) {
   const collection = artist.collection || {};
   const facts = [fact('type', uiText('TYPE'), artist.type), fact('origin', uiText('ORIGIN'), artist.origin),
     fact('formed', artist.type === 'Group' ? uiText('FORMED') : uiText('BORN'), artist.formed),
@@ -98,6 +103,7 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
       <View style={styles.scores}>
         {renderProviderScore?.(artist.musicbrainz?.rating, artist.musicbrainz?.votes)}
         {renderScore(artist.score, onRate)}
+        {onMergeAlbums ? <ArtistMoreMenu palette={palette} onMergeAlbums={onMergeAlbums} /> : null}
       </View>
       <DetailActionBar palette={palette} primary={{ label: artist.status ? uiText(artist.status) : uiText('Add to Library'), onPress: onTrack }}
         quick={[
@@ -116,6 +122,12 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         ? <Section key={title} title={title} palette={palette}>
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
+      {artist.standaloneTracks?.length ? <Section title={uiText("Tracks without an album")} palette={palette}>
+        <RowGroup palette={palette}>
+          {artist.standaloneTracks.map(track => <GroupedRow key={track.id} label={track.title} value={track.duration || undefined}
+            palette={palette} chevron onPress={() => onOpenTrack?.(track)} />)}
+        </RowGroup>
+      </Section> : null}
       <Section title={uiText("Discography")} palette={palette}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
           <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{group.label}</Text>
@@ -123,7 +135,7 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
           {onMoreAlbums && group.nextOffset != null && group.count > group.albums.length
             ? <View style={styles.more}>
               <Button label={uiMessage("Show more (%(value_1)s remaining)", group.count - group.albums.length)} tone="surface"
-                onPress={() => onMoreAlbums(group)} palette={palette} />
+                onPress={() => onMoreAlbums(group)} />
             </View>
             : null}
         </View>)}
@@ -132,8 +144,59 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
   </View>;
 }
 
+/** Duplicate-album picker content; the host supplies the sheet, its Merge commit and the confirmation (C-ACTION.5). */
+export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, plan, busy = false, error,
+  onPickSource, onPickSurvivor, onPreview }) {
+  const ready = sourceId != null && survivorId != null && sourceId !== survivorId;
+  // Preview as soon as a valid pair is chosen, so the sheet needs no separate Preview button.
+  useEffect(() => { if (ready && !plan && !error) onPreview?.(); }, [sourceId, survivorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const albumLine = album => [album.releaseType || uiText('Unknown type'), album.year,
+    album.trackCount != null ? uiCount('%(count)s track', '%(count)s tracks', album.trackCount) : null].filter(Boolean).join(' · ');
+  // Duplicates share a title, so a row names type, year and tracks; the title is added only when groups differ.
+  const options = groups.flatMap(group => group.albums.map(album => ({
+    value: album.id, label: groups.length > 1 ? `${albumLine(album)} · ${group.title}` : albumLine(album) })));
+  const pick = (label, value, onPick) => <GroupedSelectRow label={label} name={label} options={options} value={value}
+    placeholder={uiText("Choose")} palette={palette} onChange={event => onPick(event.target.value)} />;
+  const notes = plan ? [...(plan.warnings || []), ...(plan.blockedReasons || [])] : [];
+  return <View style={styles.section}>
+    {error ? <Text accessibilityRole="alert" style={[styles.body, { color: palette.danger || palette.textSecondary }]}>{error}</Text> : null}
+    {!groups.length
+      ? <Text style={[styles.body, { color: palette.textMuted }]}>{uiText('No duplicate albums for this artist.')}</Text>
+      : <>
+        <RowGroup palette={palette} note={uiText("Permanent. Affects every user's library.")}>
+          {pick(uiText('Remove'), sourceId, onPickSource)}
+          {pick(uiText('Keep'), survivorId, onPickSurvivor)}
+        </RowGroup>
+        {plan ? <RowGroup palette={palette} title={uiText("Result")} note={notes.length ? notes.join(' ') : undefined}>
+          <GroupedRow label={uiText("Tracks matched")} value={String(plan.counts.matchedTracks)} palette={palette} />
+          <GroupedRow label={uiText("Tracks moved over")} value={String(plan.counts.movedTracks)} palette={palette} />
+          <GroupedRow label={uiText("Your plays moved")} value={String(plan.viewer.sourceListens)} palette={palette} />
+        </RowGroup> : null}
+        {plan && !plan.eligible ? <Text style={[styles.body, { color: palette.textSecondary }]}>{uiText('Blocked. Nothing was changed.')}</Text> : null}
+      </>}
+  </View>;
+}
+
+export function ArtistMoreMenu({ palette, onMergeAlbums, triggerStyle }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const trigger = useRef(null);
+  function show() {
+    if (trigger.current?.measureInWindow) {
+      trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
+    } else { setAnchor(null); setOpen(true); }
+  }
+  return <View ref={trigger} collapsable={false}>
+    <IconButton icon={actionIcons.ellipsis} label={uiText("More actions")} size={44} palette={palette} style={triggerStyle} onPress={show} />
+    <DropdownMenu open={open} anchor={anchor} palette={palette} closeLabel={uiText("Close menu")} onClose={() => setOpen(false)}>
+      <DropdownItem label={uiText("Merge albums")} palette={palette} onPress={() => { setOpen(false); onMergeAlbums?.(); }} />
+    </DropdownMenu>
+  </View>;
+}
+
 export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack, renderNotes,
   onBack, onOpenTrack, onTrack, onHistory, onRate, onAction, onTrackRate, onSyncMetadata, onChooseRelease, onOpenNotes }) {
+  const railBack = useContext(ShellBackContext)?.shown;
   const facts = [fact('format', uiText('FORMAT'), album.format), fact('released', uiText('RELEASE DATE'), album.releaseDate ? formatDate(album.releaseDate) : ''),
     fact('tracks', uiText('TRACKS'), album.totalTracks ?? album.tracks.length), fact('runtime', uiText('TOTAL RUNTIME'), album.runtime)].filter(Boolean);
   const collectionFacts = album.libraryTracks != null && album.totalTracks != null
@@ -141,7 +204,7 @@ export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack
   const subtitle = [album.title, album.totalTracks != null ? uiMessage('Progress: %(value_1)s/%(value_2)s', album.libraryTracks ?? 0, album.totalTracks) : '',
     dates(album.firstListened, album.lastListened, formatDate)].filter(Boolean).join(' • ');
   return <View>
-    <MusicDetailHero image={album.image} title={album.artistName || uiText('Unknown Artist')} onTitle={onBack}
+    <MusicDetailHero image={album.image} title={album.artistName || uiText('Unknown Artist')} onTitle={railBack ? undefined : onBack}
       subtitle={subtitle} onSubtitle={onHistory} palette={palette}>
       <View style={styles.scores}>{renderScore(album.score, onRate)}</View>
       <DetailActionBar palette={palette} primary={{ label: album.status ? uiText(album.status) : uiText('Add to Library'), onPress: onTrack }}
@@ -170,14 +233,15 @@ export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack
 
 export function TrackPage({ album, track, palette, formatDate, formatListenDate, renderScore, renderNotes,
   onBack, onRate, onAddListen, onOpenNotes, onDeleteListen, onOpenHistory }) {
+  const railBack = useContext(ShellBackContext)?.shown;
   const listens = track.listens || [];
   const trackNumber = track.number && track.disc > 1
     ? uiMessage('%(value_1)s (Disc %(value_2)s)', track.number, track.disc) : track.number;
   const facts = [fact('track', uiText('TRACK'), trackNumber),
-    fact('duration', uiText('DURATION'), track.duration), fact('released', uiText('RELEASE DATE'), album.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
+    fact('duration', uiText('DURATION'), track.duration), fact('released', uiText('RELEASE DATE'), album?.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
   return <View>
-    <MusicDetailHero image={album.image} title={track.title} palette={palette}
-      subtitle={[album.artistName, album.title].filter(Boolean).join(' • ')} onSubtitle={onBack}>
+    <MusicDetailHero image={album?.image} title={track.title} palette={palette}
+      subtitle={[album?.artistName, album?.title].filter(Boolean).join(' • ')} onSubtitle={railBack ? undefined : onBack}>
       <View style={styles.scores}>{renderScore(track.score, onRate)}</View>
       <DetailActionBar palette={palette} primary={{ label: uiText("Add listen"), onPress: onAddListen }}
         quick={[
@@ -185,13 +249,13 @@ export function TrackPage({ album, track, palette, formatDate, formatListenDate,
           { key: 'history', icon: 'history', label: uiText("Activity history"), onPress: onOpenHistory },
         ]} />
     </MusicDetailHero>
-    <MusicDetailLayout sidebar={<><DetailMetadata title={uiText("Details")} facts={facts} palette={palette} /><Genres values={track.genres || album.genres} palette={palette} /></>}>
+    <MusicDetailLayout sidebar={<><DetailMetadata title={uiText("Details")} facts={facts} palette={palette} /><Genres values={track.genres || album?.genres} palette={palette} /></>}>
       <Notes value={track.notes} palette={palette} renderNotes={renderNotes} onOpenNotes={onOpenNotes} />
       <Section title={uiText("Play history")} palette={palette}>
         <View style={[styles.rows, { backgroundColor: palette.surface }]}>
           {listens.length ? listens.map(entry => <View key={entry.id} style={[styles.historyRow, { borderBottomColor: palette.border }]}>
             <Text style={[styles.body, styles.historyText, { color: palette.textSecondary }]}>{formatListenDate(entry)}</Text>
-            <Button label={uiText("Delete")} tone="ghost-danger" palette={palette} onPress={() => onDeleteListen(entry.id)} />
+            <Button label={uiText("Delete")} tone="ghost-danger" onPress={() => onDeleteListen(entry.id)} />
           </View>) : <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>{uiText("No plays recorded yet.")}</Text>}
         </View>
       </Section>
@@ -215,7 +279,7 @@ export function ShowPage({ show, episodes = [], episodeTotal, episodeFilter, pal
     : episodeFilter === 'in_progress' ? episode.inProgress : episodeFilter === 'unplayed' ? !episode.played : true);
   return <View>
     <MusicDetailHero image={show.image} title={show.title} subtitle={show.author ? uiMessage('by %(value_1)s', show.author) : ''} palette={palette}
-      coverAction={<Button label={show.status ? uiText(show.status) : uiText('Add to Library')} onPress={onTrack} size="lg" palette={palette} />}>
+      coverAction={<Button label={show.status ? uiText(show.status) : uiText('Add to Library')} onPress={onTrack} size="lg" />}>
       <Genres values={show.genres} palette={palette} />
       {onVisitWebsite ? <Pressable accessibilityRole="link" onPress={onVisitWebsite}>
         <Text style={[styles.website, { color: palette.textSecondary }]}>{uiText("Visit show website")}</Text>
@@ -227,9 +291,9 @@ export function ShowPage({ show, episodes = [], episodeTotal, episodeFilter, pal
         </View>)}
         {renderScore(show.score, onRate)}
       </View>
-      <Button label={uiText("Activity history")} tone="surface" onPress={onHistory} palette={palette} />
+      <Button label={uiText("Activity history")} tone="surface" onPress={onHistory} />
     </MusicDetailHero>
-    <Section title={uiText("Podcast episodes")} large palette={palette} action={onManageEpisodes ? <Button label={uiText("Manage podcast episodes")} tone="surface" onPress={onManageEpisodes} palette={palette} /> : null}>
+    <Section title={uiText("Podcast episodes")} large palette={palette} action={onManageEpisodes ? <Button label={uiText("Manage podcast episodes")} tone="surface" onPress={onManageEpisodes} /> : null}>
       {renderFilters(filters, episodeFilter, onFilter)}
       <View style={[styles.rows, { backgroundColor: palette.surface }]}>
         {filtered.map(episode => renderEpisode(episode, show, {
@@ -237,7 +301,7 @@ export function ShowPage({ show, episodes = [], episodeTotal, episodeFilter, pal
         }))}
         {!filtered.length ? <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>{uiText("No podcast episodes match this filter.")}</Text> : null}
       </View>
-      {hasMore ? <Button label={uiText('Load more')} busy={loadingEpisodes} pendingLabel={uiText('Loading…')} tone="surface" onPress={onLoadMore} palette={palette} /> : null}
+      {hasMore ? <Button label={uiText('Load more')} busy={loadingEpisodes} pendingLabel={uiText('Loading…')} tone="surface" onPress={onLoadMore} /> : null}
     </Section>
   </View>;
 }

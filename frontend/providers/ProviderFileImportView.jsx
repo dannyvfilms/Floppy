@@ -1,40 +1,25 @@
 import { uiLabels } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { FilePicker } from '../ui/controls/FilePicker';
 import { Form, useForm } from '../ui/controls/Form';
 import { Chip } from '../settings/Chip';
-import { Explanation, GroupBody, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { GroupNote, GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { themePalette } from '../ui/themePalette';
+import { MediaTypesRow } from './MediaTypesRow';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'accent', 'accentStrong', 'danger', 'success', 'warning',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const defaultLabels = uiLabels({
   submit: 'Import',
   select: 'Select File',
+  choose: 'Choose',
   blocked: 'This import mode is not supported by this provider.',
 });
 
@@ -76,6 +61,7 @@ function initialValues(model, preferences) {
     values[field.name] = preferences[field.key] ?? '';
   });
   if (model.mediaTypes?.length && model.mediaField) values[model.mediaField] = '';
+  if (model.mediaChoice) values[model.mediaChoice.name] = model.mediaChoice.value;
   (model.textFields || []).forEach(field => {
     values[field.name] = field.value ?? '';
   });
@@ -95,11 +81,12 @@ function fileNames(files) {
 }
 
 function FileImportBody({
+  title,
+  leading,
   model,
   preferences,
   copy,
   colors,
-  buttons,
   chips,
   pickFiles,
   onOpenUrl,
@@ -136,100 +123,77 @@ function FileImportBody({
     if (auto) submit();
   }
 
+  const oneTime = model.oneTime && preferences.frequency !== 'once'
+    ? <Chip label={model.oneTime.label} pill palette={chips} accessibilityHint={model.oneTime.title} /> : null;
+  const linkRow = (label, url, linkProps) => (label && url ? <GroupedRow key="link" label={label} tone="accent" chevron palette={colors}
+    linkProps={linkProps || {}} onPress={onOpenUrl ? event => { event?.preventDefault?.(); onOpenUrl(url); } : undefined} /> : null);
+
   // A source that needs something first, such as a connection, only links to it.
   if (model.href) {
-    return <GroupBody>
-      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description}</Text>
-      <View style={styles.actions}>
-        <Button label={model.submitLabel} width="full" palette={buttons}
-          onPress={() => (onOpenHref || onOpenUrl)?.(model.href, model)} />
-      </View>
-    </GroupBody>;
+    return <View style={styles.stack}>
+      <RowGroup title={title} intro={model.description || null} palette={colors}>{leading}</RowGroup>
+      <Button label={model.submitLabel} width="full" size="base" onPress={() => (onOpenHref || onOpenUrl)?.(model.href, model)} />
+    </View>;
   }
 
-  // Choices and typed values are rows; the upload control and its explanation share one body.
-  const inputs = [
-    model.mediaTypes?.length ? <GroupedSelectRow key="media"
-      id="file-import-media-type"
-      name={model.mediaField}
-      label={model.fieldLabel}
-      value={form.values[model.mediaField] ?? ''}
-      options={model.mediaTypes}
-      palette={colors}
-      onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null,
-    ...(model.textFields || []).map(field => <GroupedTextRow
-      key={field.name}
-      id={`file-import-${field.name}`}
-      label={field.label}
-      secure={field.type === 'password'}
-      keyboardType={field.type === 'url' ? 'url' : undefined}
-      placeholder={field.placeholder}
-      editable={!blocked}
-      autoComplete="off"
-      autoCapitalize="none"
-      value={form.values[field.name] ?? ''}
-      palette={colors}
-      onChangeText={value => form.setValue(field.name, value)} />),
-  ].filter(Boolean);
+  const uploads = files.filter(file => file.field);
+  // Several files are rows that each choose their own; a single file is the card's one button.
+  const several = uploads.length > 1;
+  const picker = file => <FilePicker
+    label={several ? copy.choose : file.selectLabel || model.selectLabel || copy.select}
+    size={several ? 'sm' : 'base'}
+    width={several ? 'auto' : 'full'}
+    tone={auto ? 'primary' : 'surface'}
+    accept={file.accept}
+    multiple={file.multiple}
+    disabled={blocked}
+    pickFiles={pickFiles}
+    onError={onPickError}
+    onChange={event => chooseFile(file, event)} />;
+  const description = [model.intro, model.sourceLabel ? `${model.sourceLabel}.` : '', model.description].filter(Boolean).join(' ');
 
-  return <View>
-    <GroupBody>
-    {model.oneTime && preferences.frequency !== 'once' ? <View style={styles.chipRow}>
-      <Chip label={model.oneTime.label} pill palette={chips}
-        accessibilityHint={model.oneTime.title} />
-    </View> : null}
-    <Explanation style={[styles.copy, { color: colors.textSecondary }]} moreColor={colors.link}
-      length={[model.intro, model.sourceLabel, model.description, model.docs?.label].filter(Boolean).join(' ').length}>
-      {model.sourceLabel ? <>
-        {model.intro ? `${model.intro} ` : ''}
-        <Text
-          accessibilityRole={onOpenUrl && model.website ? 'link' : undefined}
-          {...(model.websiteLinkProps || {})}
-          onPress={onOpenUrl && model.website ? event => {
-            event?.preventDefault?.();
-            onOpenUrl(model.website);
-          } : undefined}
-          style={[styles.link, { color: colors.link }]}>{model.sourceLabel}</Text>
-        . {model.description || ''}
-      </> : <>
-        {model.description || ''}
-        {model.docs ? ' ' : ''}
-        {model.docs ? <Text
-          accessibilityRole={onOpenUrl && model.docs.url ? 'link' : undefined}
-          onPress={onOpenUrl && model.docs.url ? () => onOpenUrl(model.docs.url) : undefined}
-          style={[styles.link, { color: colors.link }]}>{model.docs.label}</Text> : null}
-      </>}
-    </Explanation>
-    </GroupBody>
-    {inputs}
-    <GroupBody>
-    {model.note ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.note}</Text> : null}
-    {files.filter(file => file.field).map((file, index) => <View key={file.field || `file-${index}`} style={styles.fileBlock}>
-      {file.label ? <Text style={[styles.copy, { color: colors.textMuted }]}>{file.label}</Text> : null}
-      <FilePicker
-        label={file.selectLabel || model.selectLabel || copy.select}
-        accept={file.accept}
-        multiple={file.multiple}
-        disabled={blocked}
-        pickFiles={pickFiles}
-        onError={onPickError}
+  return <View style={styles.stack}>
+    <RowGroup title={title} intro={description || null} note={model.note || null} accessory={oneTime} palette={colors}>
+      {leading}
+      {model.mediaTypes?.length ? <GroupedSelectRow key="media"
+        id="file-import-media-type"
+        name={model.mediaField}
+        label={model.fieldLabel}
+        value={form.values[model.mediaField] ?? ''}
+        options={model.mediaTypes}
         palette={colors}
-        onChange={event => chooseFile(file, event)} />
-      {chosen[file.field] ? <Text style={[styles.copy, { color: colors.textMuted }]}>{chosen[file.field]}</Text> : null}
-    </View>)}
-    {!auto ? <View style={styles.actions}>
-      <Button
-        label={model.submitLabel || copy.submit}
-        width="full"
-        disabled={blocked || form.isSubmitting}
-        busy={form.isSubmitting}
-        onPress={submit}
-        palette={buttons} />
-    </View> : null}
-    {blocked ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.textMuted }]}>
-      {model.blockedLabel || copy.blocked}
-    </Text> : null}
-    </GroupBody>
+        onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null}
+      {model.mediaChoice ? <MediaTypesRow key="media-types" field={model.mediaChoice} id={`${model.id || 'file-import'}-media-types`}
+        value={form.values[model.mediaChoice.name]} palette={colors}
+        onChange={next => form.setValue(model.mediaChoice.name, next)} /> : null}
+      {(model.textFields || []).map(field => <GroupedTextRow
+        key={field.name}
+        id={`file-import-${field.name}`}
+        label={field.label}
+        secure={field.type === 'password'}
+        keyboardType={field.type === 'url' ? 'url' : undefined}
+        placeholder={field.placeholder}
+        help={field.help}
+        editable={!blocked}
+        autoComplete="off"
+        autoCapitalize="none"
+        value={form.values[field.name] ?? ''}
+        palette={colors}
+        onChangeText={value => form.setValue(field.name, value)} />)}
+      {several ? uploads.map(file => <GroupedRow key={file.field} label={file.label} multiline palette={colors}
+        detail={chosen[file.field] || undefined} accessory={picker(file)} />) : null}
+      {linkRow(model.sourceLabel, model.website, model.websiteLinkProps)}
+      {model.sourceLabel ? null : linkRow(model.docs?.label, model.docs?.url)}
+    </RowGroup>
+    {uploads.length === 1 ? picker(uploads[0]) : null}
+    {uploads.length === 1 && chosen[uploads[0].field] ? <GroupNote palette={colors}>{chosen[uploads[0].field]}</GroupNote> : null}
+    {!auto ? <Button
+      label={model.submitLabel || copy.submit}
+      width="full"
+      disabled={blocked || form.isSubmitting}
+      busy={form.isSubmitting}
+      onPress={submit} size="base" /> : null}
+    {blocked ? <GroupNote tone="danger" palette={colors}>{model.blockedLabel || copy.blocked}</GroupNote> : null}
   </View>;
 }
 
@@ -261,32 +225,29 @@ function SourcedImport(props) {
   const [opened, setOpened] = useState(() => [model.default]);
   const active = model.sources.find(item => item.value === source) || model.sources[0];
   const id = model.id || 'import';
-  const content = <View>
-    {model.sources.length > 1 ? <GroupedSelectRow
-      id={`${id}-source`}
-      label={model.sourcesLabel}
-      value={active.value}
-      options={model.sources.map(({ value, label }) => ({ value, label }))}
-      palette={colors}
-      onChange={event => {
-        const next = event.target.value;
-        setSource(next);
-        setOpened(list => (list.includes(next) ? list : [...list, next]));
-      }} /> : null}
-    <View key="source-body">{model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
-      key={item.value}
-      style={item.value === active.value ? null : styles.hidden}>
-      <SingleImport {...props}
-        title={undefined}
-        preferences={preferences ?? model.values}
-        model={{ ...item.model, id: `${id}-${item.value}`, title: undefined }}
-        onSubmit={payload => onSubmit?.(payload, item.model)} />
-    </View>)}</View>
-  </View>;
   const heading = title || model.title;
-  return heading
-    ? <RowGroup title={heading} palette={colors}>{content}</RowGroup>
-    : content;
+  const chooser = model.sources.length > 1 ? <GroupedSelectRow
+    key="source"
+    id={`${id}-source`}
+    label={model.sourcesLabel}
+    value={active.value}
+    options={model.sources.map(({ value, label }) => ({ value, label }))}
+    palette={colors}
+    onChange={event => {
+      const next = event.target.value;
+      setSource(next);
+      setOpened(list => (list.includes(next) ? list : [...list, next]));
+    }} /> : null;
+  return <View>{model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
+    key={item.value}
+    style={item.value === active.value ? null : styles.hidden}>
+    <SingleImport {...props}
+      title={heading}
+      leading={item.value === active.value ? chooser : null}
+      preferences={preferences ?? model.values}
+      model={{ ...item.model, id: `${id}-${item.value}`, title: undefined }}
+      onSubmit={payload => onSubmit?.(payload, item.model)} />
+  </View>)}</View>;
 }
 
 function SingleImport({
@@ -300,14 +261,13 @@ function SingleImport({
   onPickError,
   onSubmitError,
   palette = {},
-  buttonPalette = {},
   chipPalette: chipPaletteProp = {},
   labels = {},
   title,
+  leading,
   testID,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const chips = { ...chipPalette(colors), ...chipPaletteProp };
   const copy = { ...defaultLabels, ...(model.labels || {}), ...labels };
   const [preferences, setPreferences] = useState(
@@ -319,7 +279,7 @@ function SingleImport({
     setPreferences(normalizedPreferences(preferenceProp, model));
   }, [preferenceProp, model.values, model.allowedModes, model.defaultMode]);
 
-  const content = <Form
+  return <Form
     id={model.id || 'file-import-form'}
     action={model.action}
     csrf={model.csrf}
@@ -331,11 +291,12 @@ function SingleImport({
     testID={testID}
     accessibilityLabel={model.formLabel || model.description}>
     <FileImportBody
+      title={title || model.title}
+      leading={leading}
       model={model}
       preferences={preferences}
       copy={copy}
       colors={colors}
-      buttons={buttons}
       chips={chips}
       pickFiles={pickFiles}
       onOpenUrl={onOpenUrl}
@@ -343,18 +304,9 @@ function SingleImport({
       onPickError={onPickError}
       onSubmitError={onSubmitError} />
   </Form>;
-
-  const heading = title || model.title;
-  return heading
-    ? <RowGroup title={heading} palette={colors}>{content}</RowGroup>
-    : content;
 }
 
 const styles = StyleSheet.create({
   hidden: { display: 'none' },
-  copy: { fontSize: 12, lineHeight: 17 },
-  link: { textDecorationLine: 'underline' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  fileBlock: { gap: 6 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stack: { gap: 12, minWidth: 0 },
 });

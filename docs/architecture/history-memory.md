@@ -26,6 +26,13 @@ subsequent day pages. Grid uses the existing responsive card markup. Browser
 navigation URLs omit the transport parameter, and the server still renders the
 grid and filter when the React feed cannot mount.
 
+Music listens remain separate in the day cache. Grid requests group matching
+listens by album and day before applying the entry window, so counts and time
+ranges include plays beyond the first page. List requests and flat API results
+retain individual plays. The day endpoint uses the same layout and offsets as
+the first page. Grouping changes presentation only; statistics and activity
+sessions continue to read the individual listens.
+
 ## Index invalidation and the era token
 
 Typed indexes (history narrowed to media types) used to be tracked in a

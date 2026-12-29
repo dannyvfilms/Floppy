@@ -10,7 +10,6 @@ import { useInlineNumbers } from './inlineNumbers';
 import { RatingSheet } from './RatingSheet';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ReorderList } from './ReorderList';
-import { systemFillColor } from './separatorColor';
 import {
   MAX_CRITERIA, MAX_TIERS, addCriterion, addTier, formatScore, groupByTier, moveInTier, moveToTier,
   removeCriterion, updateCriterion, validateDraft,
@@ -103,7 +102,6 @@ export function RatingScaleEditor({
   }
   const errors = checked ? validateDraft(draft) : {};
   const tiers = groupByTier(draft.criteria, draft.tiers);
-  const fill = systemFillColor() || palette.surfaceStrong;
   const edit = (id, changes) => onChange(updateCriterion(draft, id, changes));
 
   function save() {
@@ -119,9 +117,8 @@ export function RatingScaleEditor({
     const active = picker && picker.id === criterion.id && picker.which === which;
     const score = formatScore(criterion[which]);
     return <View style={styles.pill}>
-      <Button tone="surface" width="full" expanded={Boolean(active)}
+      <Button tone="surface" chip width="full" expanded={Boolean(active)}
         accessibilityLabel={`${boundLabel(criterion, which)}: ${score}`}
-        palette={{ ...palette, radius: 17, surfaceStrong: fill, border: active ? palette.accent : 'transparent' }}
         onPress={() => setPicker(active ? null : { id: criterion.id, which })}>
         <Text style={[styles.pillText, { color: palette.text }]}>{score}</Text>
       </Button>

@@ -9,23 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  warning: '#f59e0b',
-  success: '#10b981',
-  danger: '#ef4444',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'link', 'warning', 'success', 'danger',
+]);
 
 const FALLBACK_LABELS = uiLabels({
   empty: 'No items match these filters.',
@@ -345,12 +334,12 @@ export function MediaTable({
     </ScrollView>}
     {bounded ? <View style={styles.showMore}>
       <Button tone="surface" label={`${copy.showMore} (${rows.length - shown.length})`} accessibilityLabel={copy.showMore}
-        palette={colors} onPress={() => setLimit(current => current + rowLimit)} />
+        onPress={() => setLimit(current => current + rowLimit)} />
     </View> : null}
     {hasMore && onLoadMore ? <View style={styles.showMore}>
       <Button tone="surface" label={copy.showMore} pendingLabel={uiText('Loading…')}
         accessibilityLabel={loadingMore ? uiText('Loading more rows') : copy.showMore}
-        palette={colors} busy={loadingMore} onPress={onLoadMore} />
+        busy={loadingMore} onPress={onLoadMore} />
     </View> : null}
     {rows.length >= rowLimit ? <Text style={[styles.limitNote, { color: colors.textMuted }]}>
       {copy.showingBounded.replace('{count}', String(shown.length))}

@@ -27,7 +27,7 @@ from django.utils import formats, timezone
 from django.utils.dateparse import parse_date
 from django.utils.html import strip_tags
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext_noop, ngettext
 from django.views.decorators.http import require_GET, require_http_methods
 
 from app import (
@@ -35,6 +35,7 @@ from app import (
     helpers,
     history_cache,
     history_cache_reader,
+    history_processor,
 )
 from app import statistics as stats
 from app.history_artwork import attach_list_art
@@ -602,11 +603,12 @@ def _enabled_history_media_types(user):
 class _IndexedHistoryDays:
     """Days of a date-bounded history, read a page at a time from the index."""
 
-    def __init__(self, user, filters, date_filters, logging_style):
+    def __init__(self, user, filters, date_filters, logging_style, group_music=False):
         self._user = user
         self._filters = filters
         self._date_filters = date_filters
         self._logging_style = logging_style
+        self._group_music = group_music
         self._total = None
 
     def _window(self, limit, offset):
@@ -618,6 +620,7 @@ class _IndexedHistoryDays:
             logging_style_override=self._logging_style,
             date_filters=self._date_filters,
             allowed_media_types=_enabled_history_media_types(self._user),
+            group_music=self._group_music,
         )
 
     def __len__(self):
@@ -945,6 +948,12 @@ def _history_feed_sessions(history_days, user):
                 if played_at
                 else ""
             )
+            label = _history_feed_verb(entry)
+            if entry.get("media_type") == MediaTypes.MUSIC.value and entry.get("title"):
+                label = _("%(action)s · %(title)s") % {
+                    "action": label,
+                    "title": entry["title"],
+                }
             sessions.append(
                 {
                     "key": entry.get("entry_key") or f"session-{len(sessions)}",
@@ -952,7 +961,7 @@ def _history_feed_sessions(history_days, user):
                     **({"record_type": entry["record_type"]} if entry.get("record_type") else {}),
                     "date": date_key,
                     "when": when,
-                    "label": _history_feed_verb(entry),
+                    "label": label,
                     "runtime": entry.get("runtime_display")
                     or entry.get("progress_display")
                     or "",
@@ -1058,6 +1067,7 @@ def activity_sessions_modal(request):
         timezone.localdate(),
     )
     visible_days = history_days[:SESSION_HISTORY_MAX_DAYS]
+    history_processor.attach_video_evidence(visible_days, request.user)
     visible_marker_days = sorted(
         {day["date"].isoformat() for day in visible_days if day.get("date")},
     )
@@ -1552,6 +1562,10 @@ def _history_feed_activity_url(entry):
     params = {}
     if media_type == "episode" and item.get("floppy_kind") == "episode" and item.get("floppy_id"):
         params = {"floppy_kind": "episode", "floppy_id": item["floppy_id"]}
+    elif entry.get("music_grouped") and album.get("id"):
+        params = {"album": album["id"]}
+    elif media_type == MediaTypes.MUSIC.value and media_id and source:
+        params = {"media_type": media_type, "media_id": media_id, "source": source}
     elif media_type == MediaTypes.MUSIC.value and album.get("id"):
         params["album"] = album["id"]
     elif media_type == MediaTypes.PODCAST.value and show.get("id"):
@@ -1587,6 +1601,55 @@ def _history_feed_verb(entry):
     if media_type == MediaTypes.BOOK.value and entry_key.startswith("book-session"):
         return _("Listened")
     return _("Read")
+
+
+def _history_row_date_line(entry, media_type, history_mode, user):
+    """Return a list row's line: when it happened and for how long."""
+    from users.templatetags import user_tags
+
+    played_at = entry.get("played_at_local")
+    if not played_at:
+        return ""
+    if history_mode == "release":
+        return user_tags.user_date_format(played_at, user)
+
+    duration = entry.get("runtime_display")
+    heard = entry.get("time_range_display")
+    if media_type == MediaTypes.PODCAST.value and heard:
+        # From when to when, so the break between two sittings can be read.
+        when = f"{user_tags.user_date_format(played_at, user)} {heard}"
+    else:
+        # A repeats game entry is one per day, stamped midnight. When the play
+        # stayed within that day, its saved end is the time it was played.
+        ended = entry.get("end_date")
+        if (
+            media_type in (MediaTypes.GAME.value, MediaTypes.BOARDGAME.value)
+            and _is_date_only(played_at)
+            and ended
+            and all(
+                timezone.localdate(value) == timezone.localdate(played_at)
+                for value in (entry.get("start_date"), ended)
+                if value
+            )
+        ):
+            played_at = ended
+        # Exact midnight means only the date is known.
+        when = (
+            user_tags.user_date_format(played_at, user)
+            if _is_date_only(played_at)
+            else user_tags.user_datetime_format(played_at, user)
+        )
+    # A video row prints its own watch time under this line.
+    if media_type == MediaTypes.VIDEO.value:
+        duration = None
+    # Non-breaking, so a narrow row wraps before the duration, not inside it.
+    duration = str(duration or "").replace(" ", "\u00a0")
+    return " · ".join(filter(None, (when, duration)))
+
+
+def _is_date_only(value):
+    local = timezone.localtime(value)
+    return local.hour == 0 and local.minute == 0
 
 
 def _history_feed_entry(entry, history_mode, user, request, index=0):
@@ -1636,6 +1699,14 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else:
             when = user_tags.user_datetime_format(played_at, user)
     detached = bool(entry.get("tracking_item") and not entry.get("item"))
+    subtitle = entry.get("episode_code") or entry.get("episode_label") or entry.get("time_range_display") or None
+    if entry.get("music_grouped") and history_mode == "activity":
+        count = entry["play_count"]
+        plays = ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+        subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
+    elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
+        subtitle = ""
+    date_line = _history_row_date_line(entry, media_type, history_mode, user)
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1649,11 +1720,12 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else {"title": getattr(show, "title", "")},
         "item": {"title": item.get("title")} if isinstance(item, dict)
         else {"title": getattr(item, "title", "")},
+        "album": entry.get("album"),
         "seasonNumber": item.get("season_number") if isinstance(item, dict)
         else getattr(item, "season_number", None),
         "episodeNumber": item.get("episode_number") if isinstance(item, dict)
         else getattr(item, "episode_number", None),
-        "dateLine": user_tags.user_date_format(played_at, user) if played_at else "",
+        "dateLine": date_line,
         "landscape": entry.get("landscape"),
         "landscapePending": entry.get("landscape_pending", False),
         "releaseYear": entry.get("release_year"),
@@ -1666,8 +1738,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
             "fallback": "",
             "source": "primary",
         },
-        "subtitle": entry.get("episode_code") or entry.get("episode_label")
-        or entry.get("time_range_display") or None,
+        "subtitle": subtitle,
         "verb": _("Released") if history_mode == "release"
         else _history_feed_verb(entry),
         "when": when,
@@ -1861,6 +1932,7 @@ def history(request):
                 view_month,
                 logging_style_override=logging_style,
                 entry_filter=entry_filter,
+                group_music=not _history_list_layout(request),
             )
             history_days = [
                 prepared_day
@@ -1920,6 +1992,7 @@ def history(request):
                     filters=filters,
                     date_filters=date_filters,
                     logging_style_override=logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
                 )
 
             if history_days_all is None:
@@ -1928,6 +2001,7 @@ def history(request):
                     filters,
                     date_filters,
                     logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
                 )
                 page_number = max(page_number, 1)
                 paginator = Paginator(
@@ -2192,6 +2266,7 @@ def history_day_fragment(request, day_key):
             filters=filters,
             allowed_types=_enabled_history_media_types(request.user),
         ),
+        group_music=not _history_list_layout(request),
     )
     if day is not None and entry_offset > day.get(
         "entry_count", len(day.get("entries", []))

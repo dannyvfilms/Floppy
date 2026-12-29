@@ -2,6 +2,7 @@ import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
+import { renderViewMenu } from '../surfaces/ListMenu';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
@@ -25,6 +26,7 @@ import {
 import { managerGroupsFromPayload } from '../data/collectionTransportCore';
 import { formatUserDate } from '../data/userDate';
 import { palette } from '../theme';
+import { matchesText } from '../../../frontend/ui/foldText.mjs';
 
 export const surface = {
   id: 'OWNERSHIP',
@@ -98,8 +100,7 @@ function itemMatches(item, filters) {
     });
     if (!matches) return false;
   }
-  const query = (filters.query || '').trim().toLowerCase();
-  if (query && !`${item.title} ${item.format || ''} ${itemLocation(item)}`.toLowerCase().includes(query)) {
+  if (!matchesText(`${item.title} ${item.format || ''} ${itemLocation(item)}`, filters.query)) {
     return false;
   }
   return true;
@@ -225,7 +226,7 @@ function buildGroups(items, limits, colors) {
   });
 }
 
-export default function CollectionScreen({ navigate }) {
+export default function CollectionScreen({ navigate, params }) {
   const mobileGridLayout = useMobileGridLayout();
   const [transport] = useState(() => createCollectionTransport());
   const signedOut = transport.mode !== 'server';
@@ -234,7 +235,7 @@ export default function CollectionScreen({ navigate }) {
   const [paging, setPaging] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, ...params?.filters }));
   const [selectedId, setSelectedId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [formValues, setFormValues] = useState({});
@@ -516,6 +517,7 @@ export default function CollectionScreen({ navigate }) {
 
   return <Screen>
     <CollectionView
+      renderViewMenu={renderViewMenu}
       mobileGridLayout={mobileGridLayout}
       subtitle=""
       items={visibleItems}

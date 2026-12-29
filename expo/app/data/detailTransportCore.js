@@ -2,16 +2,10 @@
 // tests. All server access stays in detailTransport.js.
 import { METADATA_PROVIDER_ALIASES } from '../../../frontend/ui/floppyIdentity.js';
 import { formatUserDate, formatUserDateTime } from './userDate.js';
+import { resolveServerUrl } from '../../../frontend/ui/serverUrl.js';
 
-export function resolveServerUrl(path, serverUrl) {
-  if (!path || typeof path !== 'string') return path;
-  if (/^(?:https?:|data:|\/\/)/i.test(path) || !serverUrl) return path;
-  try {
-    return new URL(path.startsWith('/') ? path : `/${path}`, serverUrl).href;
-  } catch {
-    return `${String(serverUrl).replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`;
-  }
-}
+export { resolveServerUrl };
+
 
 export function normalizeApiIdentity(raw, extras = {}) {
   if (!raw) return null;
@@ -406,7 +400,7 @@ export function trackingFromState(state, detail) {
   const tracked = state ? Boolean(state.tracked) : Boolean(detail?.tracked);
   if (!tracked) return null;
   const consumption = rows[0] || {};
-  return {
+  const tracking = {
     id: consumption.consumption_id ?? null,
     status: statusLabel(consumption.status),
     score: consumption.score == null ? null : Number(consumption.score),
@@ -418,6 +412,10 @@ export function trackingFromState(state, detail) {
     reviewContainsSpoilers: Boolean(consumption.review_contains_spoilers),
     reviewUrl: consumption.review_url || '',
   };
+  if (consumption.progress_volumes != null) {
+    tracking.progressVolumes = Number(consumption.progress_volumes);
+  }
+  return tracking;
 }
 
 /** Bounded repeat entries, with exact instance identities for editing. */
@@ -426,11 +424,16 @@ export function trackingEntriesFromPayload(payload = {}) {
     const scaleMax = Number(entry.scale_max) || 10;
     const score = entry.display_score;
     const progress = entry.formatted_progress ?? entry.completed_episode_count ?? entry.progress;
+    const chapterLabel = progress == null ? '' : `${progress}${entry.max_progress ? `/${entry.max_progress}` : ''}`;
+    const volumes = entry.progress_volumes;
+    const volumeLabel = volumes == null ? '' : `Vol. ${volumes}${entry.max_progress_volumes ? `/${entry.max_progress_volumes}` : ''}`;
     return {
       id: String(entry.id),
       scoreLabel: score == null ? '' : `${score}${scaleMax === 5 ? '/5' : ''}`,
       statusLabel: statusLabel(entry.status),
-      progressLabel: progress == null ? '' : `${progress}${entry.max_progress ? `/${entry.max_progress}` : ''}`,
+      progressLabel: [chapterLabel, volumeLabel].filter(Boolean).join(' · '),
+      progressVolumes: volumes == null ? null : Number(volumes),
+      maxProgressVolumes: entry.max_progress_volumes == null ? null : Number(entry.max_progress_volumes),
       startedLabel: formatUserDate(entry.start_date),
       finishedLabel: formatUserDate(entry.end_date),
       notes: entry.notes || '',
@@ -460,16 +463,18 @@ export function notesFromConsumptions(rows) {
 }
 
 /** Play history rows for the page history section. */
-export function historyFromConsumptions(rows) {
+export function historyFromConsumptions(rows, mediaType) {
   return (rows || []).map(row => {
     const start = dateLabel(row.start_date);
     const end = dateLabel(row.end_date);
     const range = start && end && start !== end ? `${start} - ${end}` : (end || start);
+    // A video's progress is a position in seconds, and its history already says it as time.
+    const progress = mediaType === 'video' ? null : row.progress;
     return {
       id: String(row.consumption_id),
       title: statusLabel(row.status) || 'Play',
       detail: [
-        row.progress != null && row.progress !== '' ? `Progress ${row.progress}` : '',
+        progress != null && progress !== '' ? `Progress ${progress}` : '',
         row.score != null ? `Score ${Number(row.score)}` : '',
       ].filter(Boolean).join(' · '),
       date: range || dateLabel(row.created),
@@ -877,7 +882,7 @@ export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
   }
   const provider = chips.findIndex(existing => existing.key === 'provider');
   if (provider >= 0 && scores?.logos?.provider) chips[provider] = { ...chips[provider], logo: scores.logos.provider };
-  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'opencritic', 'tomatometer', 'popcornmeter'];
+  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'backloggd', 'opencritic', 'tomatometer', 'popcornmeter'];
   const ranks = new Map(order.map((key, index) => [key, index]));
   return chips.sort((a, b) => (ranks.get(a.key) ?? order.length) - (ranks.get(b.key) ?? order.length));
 }
@@ -963,10 +968,10 @@ export function detailModelFromPayloads({ item, metadata, state, detail, identit
     details: detailRows(detail, { ...fields, total_runtime: metadata?.total_runtime }),
     synopsis: synopsis ? { text: synopsis, previewLines: 3 } : null,
     notes: notesFromConsumptions(rows),
-    history: historyFromConsumptions(rows),
+    history: historyFromConsumptions(rows, mediaType),
     // Web "Your History": only TV shows and seasons with more than one play, listing the older plays.
     repeats: (mediaType === 'tv' || mediaType === 'season') && rows.length > 1
-      ? historyFromConsumptions(rows).slice(1) : [],
+      ? historyFromConsumptions(rows, mediaType).slice(1) : [],
     cast: peopleRows(detail?.cast?.length ? detail.cast : detail?.details?.guest_stars),
     crew: peopleRows(detail?.crew?.length ? detail.crew : detail?.details?.crew)
       .sort((a, b) => crewRank(a.role) - crewRank(b.role)),
@@ -995,7 +1000,7 @@ export function trackingFromPayloads({ identity, metadata, state } = {}) {
     score: tracking ? tracking.score : null,
     plays: rows.filter(row => row.end_date).length,
     notes: notesFromConsumptions(rows),
-    history: historyFromConsumptions(rows),
+    history: historyFromConsumptions(rows, identity?.mediaType),
     sourceUrl: metadata?.attribution?.source_url || '',
     sourceName: String(metadata?.attribution?.source || identity?.source || '').toUpperCase(),
   };

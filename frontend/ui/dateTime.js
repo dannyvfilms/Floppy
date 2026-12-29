@@ -1,3 +1,5 @@
+import { uiText } from './uiText.js';
+
 const YEAR_PAGE_SIZE = 20;
 
 export function pad2(value) {
@@ -57,11 +59,18 @@ export function valueFromDate(date, trackTime) {
   }, trackTime);
 }
 
+// Keep the device locale unless the host or the web catalogue specifies one.
+function dateLocale(locale) {
+  if (locale) return locale;
+  const translated = uiText('en-US');
+  return translated === 'en-US' ? undefined : translated;
+}
+
 function formatDateLabel(parts, locale) {
   if (!parts) return '';
   const date = new Date(parts.year, parts.month, parts.day);
   try {
-    return new Intl.DateTimeFormat(locale || undefined, {
+    return new Intl.DateTimeFormat(dateLocale(locale), {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -90,7 +99,7 @@ export function formatDisplayText(parts, trackTime, use12Hour, locale) {
 
 export function monthLabel(year, month, locale) {
   try {
-    return new Intl.DateTimeFormat(locale || undefined, {
+    return new Intl.DateTimeFormat(dateLocale(locale), {
       month: 'long',
       year: 'numeric',
     }).format(new Date(year, month, 1));
@@ -101,7 +110,7 @@ export function monthLabel(year, month, locale) {
 
 export function monthShortLabel(year, month, locale) {
   try {
-    return new Intl.DateTimeFormat(locale || undefined, { month: 'short' }).format(
+    return new Intl.DateTimeFormat(dateLocale(locale), { month: 'short' }).format(
       new Date(year, month, 1),
     );
   } catch {
@@ -114,7 +123,7 @@ export function weekdayLabels(weekStart, locale) {
   return Array.from({ length: 7 }, (_, index) => {
     const day = monday ? index + 1 : index;
     try {
-      return new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(
+      return new Intl.DateTimeFormat(dateLocale(locale), { weekday: 'short' }).format(
         new Date(2024, 0, 7 + day),
       );
     } catch {
@@ -181,30 +190,6 @@ export function hour24FromDisplay(hour, pm) {
   let value = hour % 12;
   if (pm) value += 12;
   return value;
-}
-
-export function stepHour(hour24, amount, use12Hour) {
-  if (!use12Hour) return (hour24 + amount + 24) % 24;
-  const pm = hour24 >= 12;
-  const current = displayHour(hour24, true);
-  let next = current + amount;
-  let nextPm = pm;
-  if (next > 12) {
-    next = 1;
-    nextPm = !pm;
-  } else if (next < 1) {
-    next = 12;
-    nextPm = !pm;
-  }
-  return hour24FromDisplay(next, nextPm);
-}
-
-export function stepMinute(minute, amount) {
-  return (minute + amount + 60) % 60;
-}
-
-export function stepSecond(second, amount) {
-  return (second + amount + 60) % 60;
 }
 
 export function nowParts(now) {

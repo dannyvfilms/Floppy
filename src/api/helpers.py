@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date
 from django.utils.timezone import localdate
 from rest_framework.response import Response
 
+from app import custom_metadata
 from app.helpers import parse_completion_datetime, progress_activity
 from app.models import (
     TV,
@@ -28,6 +29,7 @@ from app.models import (
     ReviewVisibility,
     Season,
 )
+from app.models.item import RATING_SORTS, stored_bucket
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -116,6 +118,7 @@ MEDIA_MODIFIABLE_FIELDS = {
         "score",
         "status",
         "progress",
+        "progress_volumes",
         "start_date",
         "end_date",
         "notes",
@@ -213,7 +216,7 @@ MEDIA_EXISTING_SORTS = [
     "start_date",
     "end_date",
     "last_watched",
-] + [f.name for f in Item._meta.fields]
+] + [f.name for f in Item._meta.fields if f.name != "created_by"]
 
 MEDIA_SEASONS_ADDITIONAL_SORTS = [
     "progress",
@@ -227,6 +230,8 @@ MEDIA_MANUAL_SORTS = [
     "added",
     "updated",
     "itemid",
+    "audience_rating",
+    "critic_rating",
 ]
 
 LIST_SORTS = [
@@ -377,7 +382,7 @@ def fetch_media_list(user, media_type, status, sort_filter, search):
             except Exception:
                 return []
         if search:
-            qs = qs.filter(item__title__icontains=search)
+            qs = qs.filter(item__title__folded__contains=search)
         return qs
 
     return list(
@@ -442,7 +447,9 @@ def filter_item_bucket(queryset, media_type, *, library_media_type=None):  # FOR
         MediaTypes.EPISODE.value,
     ):
         if library_media_type:
-            queryset = queryset.filter(library_media_type=library_media_type)
+            queryset = queryset.filter(
+                library_media_type=stored_bucket(media_type, library_media_type)
+            )
         else:
             queryset = queryset.exclude(
                 library_media_type=MediaTypes.ANIME.value,
@@ -608,6 +615,11 @@ def paginate_list_items(request, user, user_list):
     An aggregated sort still has to rank every item before it can say which
     ones are on the page, so that path is unchanged.
     """
+    if user_list.user_can_edit(user):
+        from app.services.music import repair_album_list
+
+        repair_album_list(user, user_list)
+
     items = user_list.items.order_by(
         "customlistitem__date_added",
         "customlistitem__pk",
@@ -615,7 +627,7 @@ def paginate_list_items(request, user, user_list):
 
     search_query = request.GET.get("search", "")
     if search_query:
-        items = items.filter(title__icontains=search_query)
+        items = items.filter(title__folded__contains=search_query)
 
     # FORK: server-side media type filter for native list pages.
     media_type_filter = request.GET.get("media_type", "")
@@ -718,6 +730,11 @@ def paginate_list_items(request, user, user_list):
         return None, media_objects
     if sort_order == "desc":
         media_objects.reverse()
+    if sort in RATING_SORTS:
+        # Unrated titles go last in both directions, as on the web list page.
+        media_objects.sort(
+            key=lambda media: getattr(_item_from_result(media), sort, None) is None
+        )
 
     return paginate_data(request, media_objects, limit, offset), None
 
@@ -895,6 +912,26 @@ def _validate_status(filtered_body):
     return filtered_body, None
 
 
+def _validate_progress_volumes(filtered_body):
+    """Validate the manga-only volume counter: integer >= 0, or null to clear."""
+    value = filtered_body["progress_volumes"]
+    if value in (None, ""):
+        filtered_body["progress_volumes"] = None
+        return filtered_body, None
+    if isinstance(value, bool):
+        return filtered_body, "Invalid progress_volumes value."
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return filtered_body, "Invalid progress_volumes value."
+    if isinstance(value, (float, Decimal)) and value != number:
+        return filtered_body, "Invalid progress_volumes value."
+    if number < 0:
+        return filtered_body, "Invalid progress_volumes value."
+    filtered_body["progress_volumes"] = number
+    return filtered_body, None
+
+
 def _validate_dates(filtered_body):
     """Validate and convert date fields."""
     if "start_date" in filtered_body:
@@ -920,11 +957,28 @@ def _validate_dates(filtered_body):
     return filtered_body, None
 
 
-def apply_image_url(item, image_url):
-    """Set an item's image from a client-supplied URL, if it changed."""
+def image_change_error(user, item, image_url):
+    """Say why this viewer may not set this image, or return None when they may."""
+    if image_url and item.image != image_url and not custom_metadata.may_set_image(item, user):
+        return custom_metadata.creator_only_message()
+    return None
+
+
+def apply_image_url(user, item, image_url):
+    """Set an item's image from a client-supplied URL, if it changed.
+
+    On a title someone else made, only this user's own view of it changes.
+    """
     if image_url and item.image != image_url:
+        if custom_metadata.save_personal_image(item, user, image_url):
+            return
         item.image = image_url
-        item.save(update_fields=["image"])
+        item.save(
+            update_fields=[
+                "image",
+                *custom_metadata.follow_chosen_image(item, image_url),
+            ]
+        )
 
 
 def validate_body(body, media_type):
@@ -949,6 +1003,10 @@ def validate_body(body, media_type):
             if error:
                 return filtered_body, error
 
+    if "progress_volumes" in filtered_body:
+        filtered_body, error = _validate_progress_volumes(filtered_body)
+        if error:
+            return filtered_body, error
     if "review_visibility" in filtered_body and (
         filtered_body["review_visibility"] not in ReviewVisibility.values
     ):
@@ -1065,6 +1123,15 @@ _AGGREGATED_SORT_KEYS = {
     "itemid": itemid_key_compare,
     "mediaid": _sort_mediaid,
     "progress": lambda media: int(getattr(media, "progress", 0) or 0),
+    "audience_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "audience_rating", None),
+    ),
+    "critic_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "critic_rating", None),
+    ),
+    "provider_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "provider_rating", None),
+    ),
     "score": lambda media: _sort_nullable(
         getattr(media, "aggregated_score", getattr(media, "score", None)),
     ),
@@ -1162,7 +1229,11 @@ def get_tracked_season(
         user=user,
     )
     if library_media_type:
-        seasons = seasons.filter(item__library_media_type=library_media_type)
+        seasons = seasons.filter(
+            item__library_media_type=stored_bucket(
+                MediaTypes.SEASON.value, library_media_type
+            )
+        )
     return seasons.order_by("id").first()
 
 

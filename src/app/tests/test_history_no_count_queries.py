@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -11,6 +11,7 @@ from app import history_cache
 from app.models import Item, MediaTypes, Movie, Sources, Status
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryNoCountQueriesTests(TestCase):
     """Each per-type queryset is iterated once, never counted first."""
 

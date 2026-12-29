@@ -128,6 +128,11 @@ METADATA_SELECTION_SCHEMA = {
         "metadata_field_url_template": {
             "type": "string", "description": "Private edit URL. Replace {field} with the field name.",
         },
+        "editor": {
+            "type": "object",
+            "description": "Editable custom-metadata specs and current values for PATCH on the item metadata route.",
+            "additionalProperties": True,
+        },
     },
 }
 
@@ -445,6 +450,7 @@ MEDIA_LIST_FILTER_PARAMS = [
         location=OpenApiParameter.QUERY,
         enum=[
             "score",
+            "audience_rating",
             "critic_rating",
             "title",
             "author",

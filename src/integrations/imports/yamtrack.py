@@ -2,6 +2,7 @@ import datetime
 import gzip
 import json
 import logging
+import uuid
 from collections import defaultdict
 from contextlib import suppress
 from csv import DictReader
@@ -12,6 +13,7 @@ from billiard.exceptions import SoftTimeLimitExceeded
 from django.apps import apps
 from django.conf import settings
 from django.db import IntegrityError
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 import app
@@ -41,12 +43,14 @@ from app.models import (
     Status,
     Tag,
 )
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, can_view_identity
+from app.services.manual_access import can_open_manual_title, title_items
 from app.signals import importer_replacing_rows
 from app.templatetags import app_tags
 from integrations import import_progress, playback_portable
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from lists.models import CustomList, CustomListItem
 
@@ -106,6 +110,17 @@ def _parse_tags(value):
     except json.JSONDecodeError:
         pass
     return [tag.strip() for tag in str(value).split(",") if tag.strip()]
+
+
+def _backup_datetime(value):
+    """Return an exported timestamp as an aware datetime, or None if unusable."""
+    try:
+        parsed = parse_datetime(value or "")
+    except ValueError:  # well formed but impossible, such as month 13
+        return None
+    if parsed is not None and timezone.is_naive(parsed):
+        return timezone.make_aware(parsed)
+    return parsed
 
 
 def _parse_json_dict(value):
@@ -201,8 +216,11 @@ def _is_resolvable_media_id(row, media_type):
     return True
 
 
+_PRIVATE_VIDEO_TYPES = {"movie", "tv", "season", "episode", "anime"}
+
+
 def _private_video(row, media_type):
-    return media_type in {"movie", "tv", "season", "episode", "anime"} and row.get("source") not in PUBLIC_DETAIL_SOURCES
+    return media_type in _PRIVATE_VIDEO_TYPES and row.get("source") not in PUBLIC_DETAIL_SOURCES
 
 
 def _has_typed_address(row):
@@ -297,6 +315,8 @@ class YamtrackImporter:
         # Items resolved for a whole chunk of rows at once (see _preload_items).
         self._item_cache = {}
         self._identity_cache = None
+        # The id each manual row is stored under (see _keep_manual_titles_apart).
+        self._manual_ids = {}
         self._blocked_media_overwrites = set()
         self._blocked_list_overwrites = set()
         self._private_list_items = defaultdict(set)
@@ -418,7 +438,9 @@ class YamtrackImporter:
         )
         text_file = TextIOWrapper(stream, encoding="utf-8", newline="")
         try:
-            yield from DictReader(text_file)
+            for row in DictReader(text_file):
+                self._keep_manual_titles_apart(row)
+                yield row
         except (UnicodeDecodeError, EOFError, OSError) as error:
             msg = "Invalid file format. Please upload a CSV or gzip-compressed CSV file."
             raise MediaImportError(msg) from error
@@ -429,6 +451,32 @@ class YamtrackImporter:
             if compressed:
                 with suppress(OSError):
                     stream.close()
+
+    def _keep_manual_titles_apart(self, row):
+        """Give a row its own title when its manual id is another person's.
+
+        Manual titles are stored once for the whole server, so linking the row
+        would open theirs to whoever imports its id. The replacement id is
+        derived from the user and the id, so importing again finds the same
+        copy. Video rows are decided by ``_can_restore_private_item``.
+        """
+        media_id = (row.get("media_id") or "").strip()
+        if self._normalize_source(row) != Sources.MANUAL.value or not media_id:
+            return
+        media_type = (row.get("media_type") or "").strip().lower()
+        if media_type in _PRIVATE_VIDEO_TYPES:
+            return
+        key = (media_type, media_id)
+        if key not in self._manual_ids:
+            taken = title_items(media_type, media_id).exists() and not can_open_manual_title(
+                self.user, media_type, media_id,
+            )
+            self._manual_ids[key] = (
+                str(uuid.uuid5(uuid.NAMESPACE_OID, f"floppy:{self.user.pk}:{media_id}"))
+                if taken
+                else row["media_id"]
+            )
+        row["media_id"] = self._manual_ids[key]
 
     def _process_phase(self, phase):
         """Process one dependency-safe row phase from the staged CSV."""
@@ -617,6 +665,7 @@ class YamtrackImporter:
                 backfill_completed=False,
             ),
         )
+        self._restore_backup_dates(batch)
         # existing_media/existing_children are intentionally left as the
         # pre-import snapshot from __init__ and not updated with what this
         # loop just created: a repeat watch of an already-tracked item is a
@@ -634,6 +683,29 @@ class YamtrackImporter:
                     if media.status == Status.COMPLETED.value and media.pk:
                         self.completed_season_ids.add(media.pk)
         self.bulk_media.clear()
+
+    def _restore_backup_dates(self, batch):
+        """Put the backup's dates back on the rows this flush inserted.
+
+        The insert stamps "now" over both fields, so they are written after it.
+        ``batch`` holds only new rows: ones already tracked keep their dates.
+        """
+        for media_type, media_list in batch.items():
+            by_fields = defaultdict(list)
+            for media in media_list:
+                dates = getattr(media, "_backup_dates", None)
+                if not media.pk or not dates:
+                    continue
+                for field, value in dates.items():
+                    setattr(media, field, value)
+                by_fields[tuple(dates)].append(media)
+            model = apps.get_model("app", media_type)
+            for fields, rows in by_fields.items():
+                model._base_manager.bulk_update(
+                    rows,
+                    fields,
+                    batch_size=YAMTRACK_IMPORT_BATCH_SIZE,
+                )
 
     def _cleanup_pending_overwrite(self):
         """Delete old overwrite rows before persisting their replacements."""
@@ -713,13 +785,21 @@ class YamtrackImporter:
         if self.lists_only:
             return
         if row_type == "manual_play":
+            payload = _parse_json_dict(row.get("manual_play_data"))
+            model = (payload or {}).get("model")
+            if not media_types.selected("movie" if model == "movieplay" else model):
+                return
             if not playback_portable.restore_manual(
-                self.user, row.get("portable_tracker_id"), _parse_json_dict(row.get("manual_play_data"))
+                self.user, row.get("portable_tracker_id"), payload
             ):
                 self.warnings.append("Skipped a malformed manual watch receipt.")
             return
         if row_type == "source_playback_event":
-            if not playback_portable.restore_source(self.user, _parse_json_dict(row.get("source_playback_data"))):
+            payload = _parse_json_dict(row.get("source_playback_data"))
+            record = (payload or {}).get("record")
+            if isinstance(record, dict) and not media_types.selected(record.get("media_type")):
+                return
+            if not playback_portable.restore_source(self.user, payload):
                 self.warnings.append("Skipped a malformed playback source observation.")
             return
         if row_type == "episode_evidence":
@@ -742,6 +822,9 @@ class YamtrackImporter:
 
     def _process_media_row(self, row):
         """Process a single media row from the CSV file."""
+        chosen_type = (row.get("media_type") or "").strip().lower()
+        if not media_types.selected("music" if chosen_type.startswith("music_") else chosen_type):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if media_type == "music_artist":
             media_key = (
@@ -801,6 +884,8 @@ class YamtrackImporter:
         # or every repeat watch after the first collapses into it.
         progressed_at = row.get("progressed_at") or row.get("end_date")
         watch_instance = parse_datetime(progressed_at) if progressed_at else None
+        if watch_instance is not None and timezone.is_naive(watch_instance):
+            watch_instance = timezone.make_aware(watch_instance)
         if watch_instance is None:
             watch_instance = progressed_at
         portable_tracker = (
@@ -961,6 +1046,19 @@ class YamtrackImporter:
             # A cleared rating keeps its time too, so the removal survives.
             if scored_at:
                 form.instance.scored_at = scored_at
+            dates = {
+                "created_at": _backup_datetime(row.get("created_at")),
+                # Without a Last Played column the watch date is the best record.
+                "progressed_at": watch_instance
+                if isinstance(watch_instance, datetime.datetime)
+                else None,
+            }
+            concrete = {field.name for field in form.instance._meta.concrete_fields}
+            form.instance._backup_dates = {
+                field: value
+                for field, value in dates.items()
+                if value and field in concrete
+            }
             self.bulk_media[media_type].append(form.instance)
         else:
             error_msg = f"{row['title']} ({media_type}): {form.errors.as_json()}"
@@ -1307,7 +1405,7 @@ class YamtrackImporter:
                         ),
                         source=row["source"],
                         media_type=media_type,
-                        library_media_type=library_type or media_type,
+                        library_media_type=stored_bucket(media_type, library_type),
                         season_number=season,
                         episode_number=episode,
                     )
@@ -1327,7 +1425,7 @@ class YamtrackImporter:
                     source=row["source"],
                     media_id=row["media_id"],
                     media_type=media_type,
-                    library_media_type=library_type or media_type,
+                    library_media_type=stored_bucket(media_type, library_type),
                     season_number=season,
                     episode_number=episode,
                     episode_order__isnull=True,
@@ -1590,6 +1688,8 @@ class YamtrackImporter:
 
     def _process_collection_row(self, row):
         """Process a collection (owned media) row from the CSV file."""
+        if not media_types.selected((row.get("media_type") or "").strip().lower()):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if not media_type:
             self.warnings.append("Skipping collection row without media_type.")
@@ -1835,6 +1935,12 @@ class YamtrackImporter:
             musicbrainz_release_group_id=release_group_id,
         )
 
+    def _restore_tracker_date_added(self, tracker, row):
+        """Put the backup's Date Added back on a followed artist or album."""
+        created_at = _backup_datetime(row.get("created_at"))
+        if created_at:
+            type(tracker).objects.filter(pk=tracker.pk).update(created_at=created_at)
+
     def _process_music_artist_row(self, row):
         """Process a music_artist tracker row from the CSV."""
         musicbrainz_id = (row.get("media_id") or "").strip()
@@ -1875,17 +1981,20 @@ class YamtrackImporter:
         }
 
         if self.mode == "overwrite":
-            ArtistTracker.objects.update_or_create(
+            tracker, _ = ArtistTracker.objects.update_or_create(
                 user=self.user,
                 artist=artist,
                 defaults=tracker_defaults,
             )
+            self._restore_tracker_date_added(tracker, row)
         else:
-            ArtistTracker.objects.get_or_create(
+            tracker, created = ArtistTracker.objects.get_or_create(
                 user=self.user,
                 artist=artist,
                 defaults=tracker_defaults,
             )
+            if created:
+                self._restore_tracker_date_added(tracker, row)
 
         self.music_tracker_counts["music_artist"] += 1
 
@@ -1931,16 +2040,19 @@ class YamtrackImporter:
         }
 
         if self.mode == "overwrite":
-            AlbumTracker.objects.update_or_create(
+            tracker, _ = AlbumTracker.objects.update_or_create(
                 user=self.user,
                 album=album,
                 defaults=tracker_defaults,
             )
+            self._restore_tracker_date_added(tracker, row)
         else:
-            AlbumTracker.objects.get_or_create(
+            tracker, created = AlbumTracker.objects.get_or_create(
                 user=self.user,
                 album=album,
                 defaults=tracker_defaults,
             )
+            if created:
+                self._restore_tracker_date_added(tracker, row)
 
         self.music_tracker_counts["music_album"] += 1

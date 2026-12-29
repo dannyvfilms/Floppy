@@ -7,20 +7,21 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from uuid import uuid4
 
 from django.core.cache import cache
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from app import fork_services_podcast, helpers
-from app.forms import PodcastEpisodeForm, PodcastShowTrackerForm
+from app.forms import PodcastEpisodeForm, PodcastShowTrackerForm, episode_duration_input
 from app.log_safety import safe_url
 from app.models import (
     Podcast,
     PodcastEpisode,
     PodcastPlay,
-    PodcastShow,
     PodcastShowTracker,
+    Sources,
     Status,
 )
 from app.podcast_views import (
@@ -31,6 +32,11 @@ from app.podcast_views import (
 )
 from app.providers import pocketcasts, services
 from app.services import podcast_import, podcast_plays
+from app.services.manual_access import (
+    can_open_podcast_show,
+    may_change_original_show,
+    openable_podcast_show,
+)
 from integrations import podcast_rss
 
 from .helpers import (
@@ -84,6 +90,10 @@ def _serialize_show(show, tracker=None):
         # No rss_feed_url: shows are a shared catalog and an imported
         # feed URL can carry the importing user's private token.
         "website_url": show.website_url,
+        # Only the person who added a manual show edits its episodes.
+        "can_manage_episodes": show.source == Sources.MANUAL.value
+        and tracker is not None
+        and may_change_original_show(tracker.user, show),
         "tracker": tracker_payload,
     }
 
@@ -143,7 +153,7 @@ class PodcastShowsView(drf_views.APIView):
             )
 
         if show_id:
-            show = PodcastShow.objects.filter(id=show_id).first()
+            show = openable_podcast_show(request.user, show_id)
             if show is None:
                 return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         else:
@@ -293,12 +303,9 @@ class PodcastLookupView(drf_views.APIView):
 class PodcastShowDetailView(drf_views.APIView):
     """Show detail with the caller's tracker; PATCH/DELETE act on the tracker."""
 
-    def _get_show(self, show_id):
-        return PodcastShow.objects.filter(id=show_id).first()
-
     def get(self, request, show_id):
         """Return the show and the caller's tracker."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -316,7 +323,7 @@ class PodcastShowDetailView(drf_views.APIView):
 
     def patch(self, request, show_id):
         """Update the caller's tracker (creates one if missing)."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -337,7 +344,7 @@ class PodcastShowDetailView(drf_views.APIView):
 
     def delete(self, request, show_id):
         """Remove the caller's tracker (mirrors podcast_show_delete)."""
-        show = self._get_show(show_id)
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         tracker = PodcastShowTracker.objects.filter(
@@ -366,7 +373,7 @@ class PodcastShowEpisodesView(drf_views.APIView):
 
     def get(self, request, show_id):
         """Return catalog episodes with play state (limit/offset params)."""
-        if not PodcastShow.objects.filter(id=show_id).exists():
+        if openable_podcast_show(request.user, show_id) is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
 
         limit, offset, err = parse_limit_offset(request)
@@ -443,7 +450,7 @@ class PodcastMarkAllPlayedView(drf_views.APIView):
 
     def post(self, request, show_id):
         """Mark all episodes played; returns the number marked."""
-        show = PodcastShow.objects.filter(id=show_id).first()
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
         created_count = fork_services_podcast.mark_all_episodes_played(
@@ -465,7 +472,7 @@ class PodcastEpisodeNotesView(drf_views.APIView):
             .filter(id=episode_id)
             .first()
         )
-        if episode is None:
+        if episode is None or not can_open_podcast_show(request.user, episode.show):
             return Response({"detail": "Episode not found."}, status=HTTP.NOT_FOUND)
         if "notes" not in request.data:
             return Response(
@@ -571,7 +578,7 @@ class PodcastEpisodePlayView(drf_views.APIView):
                 {"detail": "'show_id' is required."},
                 status=HTTP.BAD_REQUEST,
             )
-        show = PodcastShow.objects.filter(id=show_id).first()
+        show = openable_podcast_show(request.user, show_id)
         if show is None:
             return Response({"detail": "Show not found."}, status=HTTP.NOT_FOUND)
 
@@ -621,6 +628,34 @@ class PodcastEpisodePlayView(drf_views.APIView):
             payload,
             status=HTTP.CREATED if created else HTTP.OK,
         )
+
+
+def _bind_episode_patch_form(data, episode):
+    """Bind PodcastEpisodeForm with PATCH semantics for one episode.
+
+    Fields the caller omits keep the stored value; a field sent blank (or
+    null) clears an optional field, and a blank title is a validation error.
+    The native manager sends every field it gathered in its form, blanks
+    included, so an explicit clear still works while a third-party partial
+    PATCH no longer has to repeat the whole episode.
+    """
+    merged = {}
+    for field in PodcastEpisodeForm.Meta.fields:
+        if field == "duration":
+            merged[field] = episode_duration_input(episode.duration)
+        elif field == "published":
+            published = episode.published
+            if published and timezone.is_aware(published):
+                published = timezone.localtime(published)
+            # Full precision: a minute-only value would drop the stored seconds.
+            merged[field] = published.isoformat() if published else ""
+        else:
+            value = getattr(episode, field)
+            merged[field] = "" if value is None else value
+    for field in PodcastEpisodeForm.Meta.fields:
+        if field in data:
+            merged[field] = data[field] if data[field] is not None else ""
+    return PodcastEpisodeForm(merged, instance=episode)
 
 
 def _episode_form_errors(form):
@@ -673,7 +708,7 @@ class PodcastEpisodeDetailView(drf_views.APIView):
     def patch(self, request, episode_id):
         """Update an episode (mirrors podcast_episode_edit)."""
         episode = manual_episode_for_user_or_404(request, episode_id)
-        form = PodcastEpisodeForm(request.data, instance=episode)
+        form = _bind_episode_patch_form(request.data, episode)
         if not form.is_valid():
             return Response(
                 {"detail": "Could not update the episode.", "errors": _episode_form_errors(form)},

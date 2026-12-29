@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import App from '../../App';
 import { subscribeTheme } from '../themeState';
+import InteractionPreview from './interaction-preview';
 import RailPreview from './rail-preview';
 import SearchPreview from './search-preview';
 import SheetPreview from './sheet-preview';
@@ -21,6 +22,7 @@ export default function Index() {
   // component instance), so navigation state is kept.
   const [, setVersion] = useState(0);
   useEffect(() => subscribeTheme(() => setVersion(count => count + 1)), []);
+  if (__DEV__ && process.env.EXPO_PUBLIC_INTERACTION_PREVIEW) return <InteractionPreview />;
   if (process.env.EXPO_PUBLIC_MUSIC_PREVIEW) return <MusicPreview scene={process.env.EXPO_PUBLIC_MUSIC_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_RATING_PREVIEW) return <RatingPreview scene={process.env.EXPO_PUBLIC_RATING_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_BROWSE_PREVIEW) return <BrowsePreview scene={process.env.EXPO_PUBLIC_BROWSE_PREVIEW} />;

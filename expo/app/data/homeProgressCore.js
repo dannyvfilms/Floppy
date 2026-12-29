@@ -11,7 +11,8 @@ export function adjustProgressRequest(identity, operation, watchOperationId) {
     : '';
   const path = `/api/v1/media/${encodeURIComponent(type)}/${encodeURIComponent(identity.source)}`
     + `/${encodeURIComponent(identity.mediaId)}${season}/progress/`;
-  const body = { operation };
+  // The server dates a quick increase by this device's day.
+  const body = { operation, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
   if (operation === 'increase' && watchOperationId) body.watch_operation_id = watchOperationId;
   return [path, { method: 'POST', body }];
 }

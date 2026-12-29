@@ -85,6 +85,22 @@ All token authentication requires an active account. Disabling an account
 also disables its catalog grants and webhook credentials; queued webhooks
 recheck account activity before processing.
 
+```mermaid
+flowchart TD
+    R[API request] --> C{Credential}
+    C -->|session login| OK[Allowed]
+    C -->|any token| SO{"Endpoint is SESSION_ONLY?"}
+    SO -->|yes| NO[Refused]
+    SO -->|no| K{Which token?}
+    K -->|"legacy account token, or the app's full-access token"| OK
+    K -->|IntegrationToken| M{"Endpoint's entry in VIEW_SCOPES"}
+    M -->|"not mapped, or NEVER"| NO
+    M -->|ANY_SCOPE| OK
+    M -->|a named scope| H{"Token holds that scope, or '*'?"}
+    H -->|yes| OK
+    H -->|no| NO
+```
+
 1. An endpoint is denied unless `VIEW_SCOPES` names it for that HTTP method.
    Unmapped means denied, not allowed — a new route cannot silently become
    reachable by every scoped token.
@@ -275,6 +291,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/consumptions/batch/` | POST | `watchlist:write` |
 | `/api/v1/consumptions/batch/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/discover/` | GET | `catalog:read` |
+| `/api/v1/discover/anime-seasons/` | GET | `catalog:read` |
 | `/api/v1/discover/hidden/` | GET POST | GET `catalog:read`; POST `catalog:write` |
 | `/api/v1/discover/refresh/` | POST | `catalog:write` |
 | `/api/v1/discover/status/` | GET | `catalog:read` |
@@ -411,6 +428,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/music/tracks/{track_id}/notes/` | PATCH | `music:write` |
 | `/api/v1/music/tracks/{track_id}/plays/` | GET | `music:read` |
 | `/api/v1/music/tracks/{track_id}/plays/{history_id}/` | DELETE | `music:write` |
+| `/api/v1/people/search/` | GET | `catalog:read` |
 | `/api/v1/people/{source}/{person_id}/` | GET | `catalog:read` |
 | `/api/v1/playback/home-cards/` | GET POST | NEVER |
 | `/api/v1/playback/now-playing/` | GET | `progress:read` |
@@ -452,6 +470,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/search/sources/` | GET | `catalog:read` |
 | `/api/v1/search/suggestions/` | GET | `catalog:read` |
 | `/api/v1/search/type/` | PUT | `catalog:write` |
+| `/api/v1/statistics/export/` | GET | `statistics:read` |
 | `/api/v1/statistics/featured-person/` | POST | `statistics:write` |
 | `/api/v1/statistics/overview/` | GET | `statistics:read` |
 | `/api/v1/statistics/preferences/` | GET PATCH | GET `statistics:read`; PATCH `statistics:write` |
@@ -529,7 +548,7 @@ Video detail and stored metadata responses include `field_selection` entries wit
 
 Read or PATCH `/api/v1/user/metadata-preferences/` to manage `default_order`, individual `field_orders` and `rating_visibility`. Each submitted field order replaces that field's priority list. An empty list restores the default. The preference and provider keys appear in the verified OpenAPI schema. A viewer with `metadata:write` and an owned record can PUT a single `value` at the supplied `metadata_field_url_template`. An empty string explicitly displays a blank. DELETE the same URL to restore the normal selection. Both operations return the updated private projection.
 
-The existing item metadata PATCH also saves supported display fields privately for an ordinary video catalog record. Manual Items and the viewer's explicit Custom provider retain their shared editing behavior. An archived Floppy address retains its original source label and the viewer's existing overrides. Its owner can clear an existing override while the address remains visible. New overrides require a live, owned Item.
+The existing item metadata PATCH also saves supported display fields privately for an ordinary catalog record. It does the same on a manual Item someone else made, and refuses the fields that cannot be personal (see `manual-title-access.md`). The maker of a manual Item and the viewer's explicit Custom provider retain their shared editing behavior. An archived Floppy address retains its original source label and the viewer's existing overrides. Its owner can clear an existing override while the address remains visible. New overrides require a live, owned Item.
 
 The typed resource is `/api/v1/floppy/{kind}/{uuid}/`. It reads the saved Item and cached provider data without contacting a catalog. Stored public shows and seasons retain the published children in their own library and episode order. Public reads see only public catalogue metadata or an exact item in the supplied public list. A signed-in read uses `watchlist:read`. Detail responses include the original bookmark, the viewer's permitted relationship and edition choices, and action URLs. Links and controls are filtered by both account and token authority. An unavailable source retains its original title and address.
 

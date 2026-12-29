@@ -14,19 +14,15 @@ import { DROPDOWN } from './dropdownMetrics';
 import { DropdownItem } from './DropdownMenu';
 import { Spinner } from './Spinner';
 import { SearchIcon as SearchGlyph } from './Icon';
+import { themePalette } from './themePalette';
+import { SEARCH_FILTER_TYPES } from './searchFilters';
 
 const MIN_QUERY_LENGTH = 2;
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  panel: '#272c31',
-  surface: '#2a2f35',
-  surfaceMuted: '#343a40',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'panel', 'surface', 'surfaceMuted', 'border', 'accent',
+], {
   surfaceAlt: '#3e454d',
-  border: '#343a40',
-  accent: '#4a9eff',
   errorSurface: '#2a2f35',
   errorBorder: '#4b5563',
   focusStyle: {},
@@ -34,7 +30,7 @@ const defaultPalette = {
   inputHeight: 36,
   iconSize: 20,
   fontSize: 14,
-};
+});
 
 // The suggestions scroll in a window above a pinned "Search online" row. The window is as many
 // rows as fit between the search bar and the bottom of what is visible (the keyboard is not
@@ -254,7 +250,8 @@ export function GlobalSearch({
 
   function submit(value = query, mediaType = type.value) {
     const next = String(value || '').trim();
-    if (!next) return;
+    // Movies and TV open with nothing typed, to browse with the filters.
+    if (!next && !SEARCH_FILTER_TYPES.includes(mediaType)) return;
     // Cancel any pending suggestion request so it cannot reopen the panel after the search runs.
     setUserTyped(false);
     clearPanel();
@@ -301,9 +298,10 @@ export function GlobalSearch({
     }
   }
 
-  function handleSubmitEditing() {
+  function handleSubmitEditing(event) {
     if (activeOption) choose(activeOption);
-    else submit();
+    // The field's own text: Return can arrive before the last letter reaches `query`.
+    else submit(event?.nativeEvent?.text ?? query);
   }
 
   async function requestBarcode() {

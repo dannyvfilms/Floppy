@@ -3,23 +3,15 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../Button';
 import { ProviderLogo } from '../ProviderLogo';
+import { themePalette } from '../themePalette';
 
-const DEFAULT_PALETTE = {
-  card: '#27272a',
-  cardHovered: '#3f3f46',
-  cardPressed: '#3f3f46',
+const DEFAULT_PALETTE = themePalette([
+  'card', 'cardHovered', 'cardPressed', 'border', 'text', 'textMuted', 'focus', 'statusNeutral',
+  'statusSuccess', 'statusWarning', 'pin', 'pinActive',
+], {
   radius: 8,
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  focus: '#818cf8',
-  statusNeutral: '#a1a1aa',
-  statusSuccess: '#10b981',
-  statusWarning: '#f59e0b',
   attention: '#fbbf24',
-  pin: '#a1a1aa',
-  pinActive: '#818cf8',
-};
+});
 
 const STATUS_GLYPHS = { success: '✓', warning: '!', neutral: '–' };
 const GRID_GAP = 12;
@@ -148,9 +140,7 @@ export function CatalogCard({
     {hasPin ? <View style={styles.pin}>
       <Button iconOnly tone="ghost" selected={Boolean(pinned)}
         accessibilityLabel={pinLabel || (pinned ? uiText('Unpin') : uiText('Pin'))}
-        disabled={pinDisabled} palette={{ ...colors, radius: 4, ghost: {
-          background: 'transparent', border: 'transparent', pressed: colors.cardPressed, hovered: colors.cardHovered,
-        } }}
+        disabled={pinDisabled}
         onPress={event => {
           event?.stopPropagation?.();
           onPin();

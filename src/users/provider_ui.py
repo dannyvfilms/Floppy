@@ -21,6 +21,7 @@ from app.providers import credentials
 from app.services import metadata_resolution
 from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
+from integrations.imports import media_types
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
@@ -31,43 +32,54 @@ from users.provider_catalog import (
 )
 from users.templatetags.user_tags import (
     SOURCES_CONFIG,
+    translate_import_notice,
     translate_import_summary,
     user_datetime_format,
 )
+
+# Which importer each page action runs, for the Media types control.
+IMPORT_ACTION_SOURCES = {
+    "import_yamtrack": "yamtrack", "import_imdb": "imdb", "import_trakt_export_file": "trakt_export",
+    "import_anilist_public": "anilist", "import_anilist_oauth": "anilist", "import_mal": "mal",
+    "import_kitsu": "kitsu", "import_trakt_public": "trakt", "trakt_oauth": "trakt", "simkl_oauth": "simkl",
+    "import_netflix": "netflix", "import_wetrakr": "wetrakr", "import_wetrakr_account": "wetrakr",
+    "import_tautulli": "tautulli", "jellyfin_pull_now": "jellyfin_playback_reporting",
+    "jellyfin_playback_reporting_import": "jellyfin_playback_reporting",
+}
+
+FILE_ACTIONS = frozenset({"import_netflix", "import_wetrakr"})
 
 ACTIVITY_PAGE_SIZE = 50
 MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
-    "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
-    "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
-    "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
-    "imdb": ("import_imdb", "imdb_csv", ".csv", "Import movies and TV shows from your ratings", "Select CSV File"),
-    "goodreads": ("import_goodreads", "goodreads_csv", ".csv", "Import from Goodreads backup", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("Import a Floppy backup (media + lists), plain or gzip-compressed"), gettext_noop("Select CSV File")),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed"), gettext_noop("Select CSV File")),
+    "hltb": ("import_hltb", "hltb_csv", ".csv", gettext_noop("Import games"), gettext_noop("Select CSV File")),
+    "playnite": ("import_playnite", "playnite_csv", ".csv", gettext_noop("Import a Playnite library backup"), gettext_noop("Select CSV File")),
+    "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", gettext_noop("Import games"), gettext_noop("Select File")),
+    "imdb": ("import_imdb", "imdb_csv", ".csv", gettext_noop("Import movies and TV shows from your ratings"), gettext_noop("Select CSV File")),
+    "netflix": ("import_netflix", "netflix_csv", ".csv", gettext_noop("Upload the viewing activity CSV from Netflix. Floppy asks only about plays it can't match."), gettext_noop("Select CSV File")),
+    "goodreads": ("import_goodreads", "goodreads_csv", ".csv", gettext_noop("Import from Goodreads backup"), gettext_noop("Select CSV File")),
     "youtube": ("import_youtube_takeout", "youtube_takeout", ".json,.html,.zip,.tgz,.tar.gz",
-                "Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, the zip, or the .tgz archive.", "Select File", {"fields": ("mode",)}),
+                gettext_noop("Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, the zip, or the .tgz archive."), gettext_noop("Select File"), {"fields": ("mode",)}),
     "wetrakr": ("import_wetrakr", "wetrakr_export", ".zip,.csv",
-                "Upload the .zip from a WeTrakr data export, or its tracklog, ratings, notes and lists .csv files. Importing lists replaces any lists previously imported from WeTrakr.",
-                "Select File", {"fields": ("mode",), "multiple": True}),
+                gettext_noop("Upload the .zip from a WeTrakr data export, or its tracklog, ratings, notes and lists .csv files. Importing lists replaces any lists previously imported from WeTrakr."),
+                gettext_noop("Select File"), {"fields": ("mode",), "multiple": True}),
     "letterboxd": ("import_letterboxd", "letterboxd_export", ".zip,.csv",
                 "Upload the .zip from a Letterboxd data export, or its diary, watched, ratings, reviews and watchlist .csv files. Watched films, diary dates, ratings, reviews, tags, watchlist and lists are imported; films are matched by title and year, and anything ambiguous is skipped with a warning. Importing lists replaces any lists previously imported from Letterboxd.",
-                "Select File", {"fields": ("mode",), "multiple": True}),
-    "hardcover": ("import_hardcover", "hardcover_csv", ".csv", "Import from Hardcover export (Account -> Export Data)", "Select CSV File", {
+                gettext_noop("Select File"), {"fields": ("mode",), "multiple": True}),
+    "hardcover": ("import_hardcover", "hardcover_csv", ".csv", gettext_noop("Import from Hardcover export (Account -> Export Data)"), gettext_noop("Select CSV File"), {
         "auto": False, "submit": "Save",
-        "text_fields": (("hardcover_api_key", "Hardcover API Key", "password", "Optional: also settable in Providers > Hardcover > Connection", False),)}),
-    "mdblist": ("import_mdblist", "", "", "Import watched history, watchlist, ratings, dropped shows and collection. Lists sync separately from the Lists page.",
-                "", {"auto": False, "submit": "Import", "files": (),
-                     "text_fields": (("api_key", "MDBList API key", "password", "MDBList API key", True),)}),
-    "tvtime": ("import_tvtime", "", "", "Import from a TV Time GDPR data export (Settings -> Export My Data). Select the shows file, the movies file, or both.",
-               "Select CSV File", {"auto": False, "submit": "Import", "files": (
-                   ("tvtime_shows_csv", "Shows CSV (tracking-prod-records.csv)"), ("tvtime_movies_csv", "Movies CSV (tracking-prod-records-v2.csv)"))}),
+        "text_fields": (("hardcover_api_key", gettext_noop("Hardcover API Key"), "password", gettext_noop("Optional: also settable in Providers > Hardcover > Connection"), False),)}),
+    "tvtime": ("import_tvtime", "", "", gettext_noop("Import from a TV Time GDPR data export (Settings -> Export My Data). Select the shows file, the movies file, or both."),
+               gettext_noop("Select CSV File"), {"auto": False, "submit": "Import", "files": (
+                   ("tvtime_shows_csv", gettext_noop("Shows (tracking-prod-records.csv)")), ("tvtime_movies_csv", gettext_noop("Movies (tracking-prod-records-v2.csv)")))}),
     "listenbrainz": ("import_listenbrainz", "listenbrainz_export", ".zip,.jsonl,.json",
-                     "Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped.",
-                     "Select File", {"fields": ("mode",)}),
-    "storygraph": ("import_storygraph", "storygraph_csv", ".csv", "Import from StoryGraph export (Profile -> Manage Account -> Export StoryGraph Library)", "Select CSV File"),
+                     gettext_noop("Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped."),
+                     gettext_noop("Select File"), {"fields": ("mode",)}),
+    "storygraph": ("import_storygraph", "storygraph_csv", ".csv", gettext_noop("Import from StoryGraph export (Profile -> Manage Account -> Export StoryGraph Library)"), gettext_noop("Select CSV File")),
 }
 CSV_FORMAT_DOCS = "https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#csv-import-floppy--yamtrack-format"
 
@@ -82,32 +94,37 @@ def file_import(request, slug, preferences, context=None):
         "fileField": field, "accept": accept, "mediaTypes": [],
         "postFields": [{"name": name, "key": name} for name in options.get("fields", ("frequency", "time", "mode"))],
         "multiple": options.get("multiple", False), "autoSubmit": options.get("auto", True),
+        "mediaChoice": media_types.field(IMPORT_ACTION_SOURCES.get(action)),
         "submitLabel": _(options.get("submit", "Import")),
         "textFields": [{"name": name, "label": _(label), "type": kind, "placeholder": _(hint), "required": required}
                       for name, label, kind, hint, required in options.get("text_fields", ())],
         **({"files": [{"field": name, "label": _(label), "accept": ".csv", "selectLabel": _(label_text)}
-                      for (name, label), label_text in zip(options["files"], ("Select CSV File",) * len(options["files"]), strict=True)]} if "files" in options else {}),
+                      for (name, label), label_text in zip(options["files"], (gettext_noop("Select CSV File"),) * len(options["files"]), strict=True)]} if "files" in options else {}),
         "note": "",
         "blockedLabel": _("This import mode is not supported by this provider."),
         "oneTime": {"label": _("One-time"), "title": _("File uploads can't be scheduled. This file imports once, now.")},
     }
-    if slug == "mdblist":
-        account = (context or {}).get("mdblist_account")
-        if account and (account.is_connected() if callable(account.is_connected) else account.is_connected):
-            model["textFields"] = []
-            model["note"] = _("Using your connected MDBList account.")
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
     return model
 
 
-def _import_source(request, preferences, *, description, submit="Import", action="", **extra):
+def _media_choice(request, action):
+    """Return the Media types control, starting from a connected account's saved choice."""
+    source = IMPORT_ACTION_SOURCES.get(action)
+    # A file upload is its own import, so it never starts from a saved sync choice.
+    saved = media_types.saved(request.user, source) if action not in FILE_ACTIONS else None
+    return media_types.field(source, saved)
+
+
+def _import_source(request, preferences, *, description, submit=None, action="", **extra):
     """One import control: a button (and any fields) posting the saved preferences."""
     return {
         "action": reverse(action) if action else "", "csrf": get_token(request), "next": request.get_full_path(),
-        "values": preferences["values"], "description": description, "submitLabel": submit,
+        "values": preferences["values"], "description": description, "submitLabel": _("Import") if submit is None else submit,
         "postFields": [{"name": name, "key": name} for name in ("frequency", "time", "mode")],
         "files": [], "textFields": [], "mediaTypes": [], "autoSubmit": False, "note": "",
+        "mediaChoice": _media_choice(request, action),
         "blockedLabel": _("This import mode is not supported by this provider."),
         **extra,
     }
@@ -181,7 +198,7 @@ def _trakt_sources(request, preferences, context):
         request, preferences, action="import_trakt_public",
         description=_("Import a public Trakt profile."),
         textFields=[{"name": "user", "label": _("Username"), "type": "text",
-                     "placeholder": _("Public Trakt username"), "required": True}],
+                     "placeholder": _("Required"), "required": True}],
         native={"type": "username"},
     )
     private = _import_source(
@@ -203,7 +220,7 @@ def _anilist_sources(request, preferences, context):
         request, preferences, action="import_anilist_public",
         description=_("Import anime and manga from your AniList profile."),
         textFields=[{"name": "user", "label": _("Public username"), "type": "text",
-                     "placeholder": _("Public AniList username"), "required": True}],
+                     "placeholder": _("Required"), "required": True}],
         blockedLabel=unsupported, native={"type": "username"},
     )
     if credentials.is_configured("anilist", request.user):
@@ -217,6 +234,31 @@ def _anilist_sources(request, preferences, context):
     return _sourced_import(preferences, [
         ("public", _("Public profile"), public),
         ("private", _("Private profile"), private),
+    ])
+
+
+def _mal_sources(request, preferences, context):
+    account = getattr(request.user, "mal_account", None)
+    public = _import_source(
+        request, preferences, action="import_mal",
+        description=_("Import anime and manga from a public list."),
+        textFields=[{"name": "user", "label": _("Public username"), "type": "text",
+                     "placeholder": _("Required"), "required": True}],
+        native={"type": "username"},
+    )
+    if account and account.is_connected:
+        private = _import_source(
+            request, preferences, action="import_mal", hidden={"private": "on"},
+            description=_("Import %(name)s's list, private entries included.") % {"name": account.mal_username}
+            if account.mal_username else _("Import your list, private entries included."),
+            native={"type": "form", "key": "mal_private_import"},
+        )
+    else:
+        private = _needs_connection(
+            request, preferences, "mal", _("Connect MyAnimeList to import a private list."))
+    return _sourced_import(preferences, [
+        ("public", _("Public list"), public),
+        ("private", _("Private list"), private),
     ])
 
 
@@ -280,16 +322,74 @@ def _mangabaka_sources(request, preferences, context):
     return _sourced_import(preferences, [("account", _("MangaBaka account"), source)])
 
 
+def _username_sources(action, field_label, description, help_text=""):
+    """Describe a provider that only needs a public account name."""
+    def build(request, preferences, context):
+        source = _import_source(
+            request, preferences, action=action, description=_(description),
+            textFields=[{"name": "user", "label": _(field_label), "type": "text", "required": True}],
+            note=_(help_text) if help_text else "", native={"type": "username"},
+        )
+        return _sourced_import(preferences, [("public", _("Public profile"), source)])
+    return build
+
+
+def _simkl_sources(request, preferences, context):
+    if not context.get("simkl_configured"):
+        waiting = _needs_connection(request, preferences, "simkl", _("Add your SIMKL app's Client ID and Client secret to import."))
+        return _sourced_import(preferences, [("account", _("SIMKL account"), waiting)])
+
+    def source(description, **extra):
+        return _import_source(
+            request, preferences, action="simkl_oauth", submit=_("Connect with SIMKL & Import"),
+            description=description, native={"type": "browser"}, **extra,
+        )
+
+    return _sourced_import(preferences, [
+        ("account", _("SIMKL account"), source(_("Import TV shows, movies and anime."))),
+        ("v1", _("Older SIMKL app"), source(
+            _("For a SIMKL app created before September 18, 2026. SIMKL supports it until about April 2027."),
+            hidden={"auth_version": "v1"})),
+    ])
+
+
 # Providers share this card; those with more than one way to import get a Source dropdown.
 IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
+    "mal": _mal_sources,
     "mangabaka": _mangabaka_sources,
     "trakt": _trakt_sources,
     "tautulli": _tautulli_sources,
     "youtube": _youtube_sources,
+    "simkl": _simkl_sources,
+    "kitsu": _username_sources(
+        "import_kitsu", gettext_noop("Kitsu user ID"), gettext_noop("Import anime and manga."), gettext_noop("Find it on your Kitsu profile page: kitsu.app/users/<ID>.")),
+    "steam": _username_sources(
+        "import_steam", gettext_noop("Steam 64-bit ID"), gettext_noop("Import games from your Steam library."),
+        gettext_noop("Your ID is on your Steam account details page. Your profile must be public unless the API key belongs to it.")),
 }
+
+
+def clz_import(request, preferences):
+    """Describe the CLZ upload, which also asks what the export holds."""
+    return {
+        "action": reverse("import_clz"), "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "website": "https://clz.com/",
+        "intro": _("Import a CSV or XML export from"), "sourceLabel": _("CLZ (formerly Collectorz.com)"),
+        "description": _("Columns Floppy has no built-in home for become custom collection fields."),
+        "mediaField": "clz_media_type", "fileField": "clz_export", "accept": ".csv,.txt,.xml",
+        "fieldLabel": _("Import as"), "selectLabel": _("Select CLZ Export"),
+        "allowedModes": ["new", "overwrite"], "defaultMode": "new", "frequency": "once",
+        "postFields": [{"name": "mode", "key": "mode"}, {"name": "time", "key": "time"},
+                       {"name": "clz_wishlist_status", "key": "clzWishlistStatus"},
+                       {"name": "clz_wishlist_tag", "key": "clzWishlistTag"}],
+        "mediaTypes": [{"value": value, "label": _(label)} for value, label in (
+            ("", gettext_noop("Detect automatically")), ("comicissue", "Comics"), ("manga", "Manga"),
+            ("book", "Books"), ("movie", "Movies"), ("game", "Games"),
+        )],
+    }
 
 
 def _jellyfin_preferences(request, preferences, account, title, interval, status):
@@ -348,6 +448,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "next": request.get_full_path(), "hidden": hidden,
             "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
             "description": _("Upload a Playback Reporting TSV if your key can't reach the plugin."),
+            "mediaChoice": media_types.field("jellyfin_playback_reporting"),
             "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
             "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
             "note": "", "blockedLabel": "", "anyMode": True,
@@ -372,18 +473,18 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
     youtube = context.get("youtube_account")
     if slug == "youtube" and youtube:
         fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga", "bookorbit"}:
+        if slug in {"kavita", "komga", "bookorbit", "vestigo"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug == "koito":
+        elif slug in {"koito", "pocketcasts"}:
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
@@ -394,10 +495,12 @@ def import_preferences(request, slug, context=None):
         else:
             frequency = _("Every 2 hours")
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
-            _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else _("Only sync new items")
+            _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else
+            _("Sync games and played hours") if slug == "vestigo" else _("Only sync new items")
         )
-        explanation = _("Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically.") if slug == "pocketcasts" else (
+        explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
+            _("The interval is chosen in Connection. A game updates only when it changes in Vestigo.") if slug == "vestigo" else
             _("This integration manages its own schedule and import behavior.")
         )
         fixed_values = {"mode": mode, "frequency": frequency, "explanation": explanation}
@@ -415,12 +518,12 @@ def import_preferences(request, slug, context=None):
     user = request.user
     labels = {text: _(text) for text in (
         "Import preferences", "Editable", "Read-only", "Import Mode", "History", "Watchlist", "Collection",
-        "Override mode", "New Items Only", "Overwrite Existing", "Import Frequency", "One Time Import", "Every Day", "Every 2 Days",
+        gettext_noop("Override mode"), "New Items Only", "Overwrite Existing", "Import Frequency", "One Time Import", "Every Day", "Every 2 Days",
         "Import Time", "Watchlist status", "Watchlist tag", "No tag", "Saving…", "Saved", "Could not save preferences. Try again.",
         "Retry", "One-time import", "Files are imported once when uploaded.", "Import frequency help", "Override mode help",
         "New items leaves existing entries unchanged. Overwrite replaces matching imported entries.",
-        "Collection and wishlist", "Import mode help", "CLZ imports owned copies and wishlist entries. It does not import reading or viewing history.",
-        "Wishlist items", "Tag for wishlist items", "Optional tag name", 'Create tag "{name}"',
+        gettext_noop("Collection and wishlist"), "Import mode help", gettext_noop("CLZ imports owned copies and wishlist entries. It does not import reading or viewing history."),
+        gettext_noop("Wishlist items"), gettext_noop("Tag for wishlist items"), "Optional tag name", 'Create tag "{name}"',
     )}
     tags = list(user.tags.order_by("name").values("id", "name"))
     tag_ids = {tag["id"] for tag in tags}
@@ -428,7 +531,7 @@ def import_preferences(request, slug, context=None):
         "values": {"frequency": user.import_frequency, "time": str(user.import_time)[:5], "mode": user.import_mode,
                    "watchlistStatus": user.watchlist_import_status, "watchlistTag": str(user.watchlist_import_tag_id) if user.watchlist_import_tag_id in tag_ids else "",
                    "clzWishlistStatus": user.clz_wishlist_status or Status.PLANNING.value, "clzWishlistTag": user.clz_wishlist_tag},
-        "statuses": [{"value": value, "label": str(label)} for value, label in Status.choices],
+        "statuses": [{"value": value, "label": _(str(label))} for value, label in Status.choices],
         "tagNames": [tag["name"] for tag in tags],
         "tags": [{"value": "", "label": _("No tag")}] + [{"value": str(tag["id"]), "label": tag["name"]} for tag in tags],
         "fixed": fixed_values, "profile": "clz" if slug == "clz" else "", "fixedFrequency": slug in ONE_TIME_IMPORTS,
@@ -460,8 +563,8 @@ def account_connection(request, *, connected, saved, attention, fields, messages
             if link_slug else None,
         "csrf": get_token(request), "next": request.get_full_path(),
         "labels": {text: _(text) for text in (
-            "Connection settings", "Account connection", "Connected", "Not connected", "Needs attention",
-            "Connect", "Reconnect", "Disconnect", "Add Instance", "Disconnected", "Connections",
+            gettext_noop("Connection settings"), gettext_noop("Account connection"), "Connected", "Not connected", "Needs attention",
+            gettext_noop("Connect"), gettext_noop("Reconnect"), "Disconnect", "Add Instance", gettext_noop("Disconnected"), "Connections",
         )},
     }
 
@@ -696,6 +799,7 @@ def metadata_contributions(provider, status, sources=()):
         "steam": {"logos", "backgrounds"},
         "libretro": {"logos", "backgrounds"},
         "opencritic": {"scores"},
+        "backloggd": {"ratings"},
         "trakt": {"ratings", "popularity"},
         "lastfm": {"biographies"},
     }.get(provider["slug"], {"search", "details", "covers"} if provider.get("metadata_role") == "primary" else {"additional"})
@@ -757,9 +861,12 @@ def metadata_page(user, provider, context):
     }
 
 
-def anilist_activity(user, page=1, *, all_sources=False, activity=None):
-    """Serialize existing activity controls with owned rows and bounded history pages."""
-    sources = None if all_sources else {"anilist"}
+def import_activity(user, page=1, *, sources=None, activity=None):
+    """Serialize existing activity controls with owned rows and bounded history pages.
+
+    ``sources`` limits the page to one provider's import history; None shows every provider.
+    """
+    all_sources = sources is None
     if activity is None:
         activity = user.get_import_tasks(sources=sources, result_limit=ACTIVITY_PAGE_SIZE + 1,
                                         result_offset=(page - 1) * ACTIVITY_PAGE_SIZE)
@@ -769,13 +876,16 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
     runs = list(runs_query.defer(
         "prepared_state", "terminal_error",
     ).order_by("-started_at", "-id")[:10])
-    active_tasks = TaskResult.objects.filter(status__in=[states.PENDING, states.STARTED],
-        task_kwargs__regex=rf"[\"']user_id[\"']:\s*{user.pk}\s*[,}}]",
-    ).exclude(Q(status=states.PENDING) & Q(date_created__lt=timezone.now() - timedelta(minutes=30)))
-    active_tasks = active_tasks.filter(Q(task_name__startswith="Import ") | Q(task_name="integrations.tasks.import_goodreads")) if all_sources else active_tasks.filter(task_name="Import from AniList")
-    active = any(row["status"] in {states.PENDING, states.STARTED} for row in activity["results"]) or runs_query.filter(status="running").exists() or any(
-        helpers.task_kwargs_belong_to_user(kwargs, user.pk) for kwargs in active_tasks.values_list("task_kwargs", flat=True).iterator()
-    )
+    active = any(row["status"] in {states.PENDING, states.STARTED} for row in activity["results"]) or runs_query.filter(status="running").exists()
+    if all_sources and not active:
+        # A queued import can sit past the last row of this page.
+        waiting = TaskResult.objects.filter(
+            Q(task_name__startswith="Import ") | Q(task_name="integrations.tasks.import_goodreads"),
+            status__in=[states.PENDING, states.STARTED],
+            task_kwargs__regex=rf"[\"']user_id[\"']:\s*{user.pk}\s*[,}}]",
+        ).exclude(Q(status=states.PENDING) & Q(date_created__lt=timezone.now() - timedelta(minutes=30)))
+        active = any(helpers.task_kwargs_belong_to_user(kwargs, user.pk)
+                     for kwargs in waiting.values_list("task_kwargs", flat=True).iterator())
     return {
         "page": page,
         "hasMore": len(activity["results"]) > ACTIVITY_PAGE_SIZE and page < MAX_ACTIVITY_PAGES,
@@ -795,17 +905,24 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
                 "time": row.get("edit_time") or "",
             } if row.get("editable") else None),
         } for row in activity["schedules"]],
-        "scheduleFrequencies": activity.get("schedule_frequencies", []),
+        "scheduleFrequencies": [
+            {**option, "label": _(option["label"])}
+            for option in activity.get("schedule_frequencies", [])
+        ],
         "results": [{
             "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
-            "id": row["task_id"], "status": row["status"], "statusLabel": _status(row["status"]),
+            # An automatic Last.fm sync is listed without a task of its own.
+            "id": row.get("task_id") or f"{row['source']}-{row['date']:%s}", "status": row["status"], "statusLabel": _status(row["status"]),
             "date": user_datetime_format(row["date"], user),
             "summary": redact_secrets(str(translate_import_summary(row["summary"]) or "")),
-            "errors": redact_secrets(str(row["errors"] or "")),
+            "errors": redact_secrets(
+                "\n".join(translate_import_notice(line) for line in str(row["errors"]).split("\n"))
+                if row["errors"] and row["status"] == states.SUCCESS else str(row["errors"] or "")
+            ),
             "current": row.get("progress_current"), "total": row.get("progress_total"),
             "progressLabel": row.get("progress_label"), "percent": row.get("progress_percent"),
-            "cancelAction": reverse("cancel_pending_import", args=[row["task_id"]]) if row["status"] == states.PENDING else "",
+            "cancelAction": reverse("cancel_pending_import", args=[row["task_id"]]) if row["status"] == states.PENDING and row.get("task_id") else "",
         } for row in activity["results"][:ACTIVITY_PAGE_SIZE]],
         "runs": [{
             "source": run.source, "sourceLabel": SOURCES_CONFIG.get(run.source, {}).get("name", run.source),
@@ -821,7 +938,7 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
             "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": str(media_type_readable(row["media_type"]))}
                 + (" " + _("Artists and albums left with no tracks are removed from your library too.") if row["media_type"] == "music" else "")
-                + " " + _("This cannot be undone.")) if all_sources else "",
+                + " " + _("This cannot be undone.")),
             "mediaType": row["media_type"], "mediaLabel": str(media_type_readable(row["media_type"])), "count": row["count"],
             "action": reverse("bulk_delete_by_import_source", args=[row["media_type"], row["source"]]),
         } for row in views._import_source_media_summary(user, sources=sources)],
@@ -845,7 +962,7 @@ CREDENTIAL_ACCESS_LABELS = (
 
 
 def provider_credentials(request, context):
-    """Serialize one provider's credential form; stored values and previews stay server-side."""
+    """Serialize one provider's credential form; stored values stay server-side."""
     provider = context["metadata_provider"]
     slug = provider["slug"]
     user = request.user
@@ -855,8 +972,12 @@ def provider_credentials(request, context):
             "name": field["name"], "label": _(field["label"]), "secret": field["secret"], "required": field["required"],
             "placeholder": _(field["placeholder"]) if field["placeholder"] else "",
             "disabled": False if personal else field["locked"] or not context["can_edit_instance"],
-            "environment": field["locked"], "setting": field["setting"], "stored": field["has_instance_value"],
+            "environment": field["locked"], "setting": field["setting"],
+            "stored": field["has_personal_value"] if personal else field["has_instance_value"],
             "usingDefault": field["using_default"], "fallback": field["has_fallback_value"],
+            # The last characters tell the person who may change a key which one is saved.
+            "maskedPreview": (field["personal_preview"] if personal else field["preview"])
+                if personal or context["can_edit_instance"] else "",
         } for field in rows]
 
     editable = context["can_edit_instance"] and not provider["locked"]
@@ -944,28 +1065,72 @@ def send_watched(provider):
     }
 
 
+def mal_sync(request, context, *, report_only=False):
+    """Describe the MyAnimeList Sync tab for the shared tracker view (web and native)."""
+    account = context.get("mal_account")
+    connected = bool(account and account.is_connected)
+    return {
+        "csrf": get_token(request), "next": request.get_full_path(), "reportOnly": report_only,
+        "connected": connected, "canSync": bool(connected and account.sync_enabled),
+        "error": redact_secrets(account.last_error_message or "") if account and account.connection_broken else "",
+        "report": context.get("mal_sync_initial"),
+        "manual": context.get("mal_manual_mappings") or [], "ignored": context.get("mal_ignored_mappings") or [],
+        # Session routes; the native client reaches the same steps through its API.
+        "urls": {
+            "status": reverse("mal_full_sync_status"), "preview": reverse("mal_full_sync_preview"),
+            "sync": reverse("mal_full_sync"), "retry": reverse("mal_full_sync_retry_failed"),
+            "ignore": reverse("mal_mapping_ignore"), "save": reverse("mal_episode_mapping_save"),
+            "revert": reverse("mal_episode_mapping_revert"), "search": reverse("mal_mapping_search"),
+            "episodes": reverse("mal_mapping_episodes"),
+            "connection": reverse("provider_detail", args=["mal"]) + "?tab=connection",
+        },
+        "labels": {
+            "title": _("Last sync"), "never": _("No full sync yet."), "status": _("Status"),
+            "sent": _("Sent"), "failed": _("Failed"), "preparing": _("Preparing sync"),
+            "progress": _("{current} of {total}"), "retry": _("Retry failed"),
+            "review": _("Review and sync"), "reviewHelp": _("Nothing is sent until you confirm."),
+            "off": _("Turn sync on to run a full sync."),
+            "connect": _("Connect MyAnimeList to use sync."), "openConnection": _("Open Connection"),
+            "issues": _("Needs a match"), "noIssues": _("No mapping issues."),
+            "season": _("Season {season}"), "wholeSeason": _("Match whole season"),
+            "episode": _("Episode {episode}"), "ignore": _("Ignore"),
+            "manual": _("Your matches"), "noManual": _("No saved matches."), "revert": _("Undo match"),
+            "manualDetail": _("Season {season}, episode {episodes} to MAL {malId}, episode {malEpisodes}"),
+            "ignored": _("Ignored anime"), "noIgnored": _("No ignored anime."), "restore": _("Restore"),
+            "checking": _("Checking your MyAnimeList list"), "back": _("Back"), "retryCheck": _("Try again"),
+            "pull": _("Pull into Floppy"), "push": _("Send to MyAnimeList"),
+            "selectAll": _("Select all"), "selectNone": _("Select none"), "showMore": _("Show more"),
+            "notOnList": _("Not on your MyAnimeList list yet"),
+            "pullInstead": _("Pull from MyAnimeList instead"), "notSet": _("Not set"),
+            "openTitle": _("Open {title}"), "nothing": _("Everything is up to date."),
+            "confirm": _("Sync {count} titles"), "confirmOne": _("Sync 1 title"),
+            "matchTitle": _("Match to MyAnimeList"), "searchLabel": _("Anime title"), "search": _("Search"),
+            "noResults": _("No matching titles."),
+            "matchSeason": _("{title}, season {season}"),
+            "matchEpisode": _("{title}, season {season}, episode {episode}"),
+            "firstEpisode": _("First MAL episode"), "malEpisode": _("MAL episode"),
+            "sequential": _("Later episodes follow in order."),
+            "noEpisodes": _("MyAnimeList lists no episode count for this title."),
+            "save": _("Save match"), "slow": _("This is taking too long. Check the background worker."),
+            "queued": _("Sync queued."), "failedRequest": _("Something went wrong. Try again."),
+        },
+    }
+
+
 def provider_page(request, provider, tab, credential_context=None):
     """Build safe browser props. Saved credential values/previews are never serialized."""
     user = request.user
     base = reverse("provider_detail", args=[provider["slug"]])
-    anilist_page = provider["slug"] == "anilist" and tab != "import"
-    sends_watched = tab == "sync" and provider["slug"] in SEND_WATCHED
-    react_content = tab in {"overview", "metadata"} or anilist_page or sends_watched
     page = {
         "provider": {"label": provider["label"], "description": provider["description"],
                      "logo": SOURCES_CONFIG.get(provider.get("logo_slug") or provider["slug"], {}).get("logo"), "media": provider["media_labels"]},
-        "contentOwner": "react" if react_content else "server",
         "tab": tab,
         "tabs": [{"key": key, "label": _(key.title()), "url": f"{base}?tab={key}"} for key in provider["tabs"]],
         "urls": {key: f"{base}?tab={key}" for key in provider["tabs"]},
-        "activityUrl": f"{base}?tab=activity&format=json",
         "csrf": get_token(request), "next": request.get_full_path(),
-        "labels": _labels() if anilist_page else {
-            "Media types": _("Media types"), "Provider sections": _("Provider sections"),
-            "Continue Guided Setup": _("Continue Guided Setup"),
-        },
+        "labels": _labels(),
     }
-    if sends_watched:
+    if tab == "sync" and provider["slug"] in SEND_WATCHED:
         page["send"] = send_watched(provider)
     if request.GET.get("onboarding"):
         page["onboardingUrl"] = reverse("onboarding_service_setup" if request.GET.get("setup_flow") == "import" else "onboarding_integration_setup")
@@ -977,34 +1142,71 @@ def provider_page(request, provider, tab, credential_context=None):
     elif tab == "metadata":
         page["metadata"] = metadata_page(user, provider, credential_context)
         page["labels"].update({text: _(text) for text in (
-            "Metadata settings", "Metadata sources", "Provider settings", "Library sources", "Editable", "Read-only", "Active", "Ready", "Not configured",
-            "Provider for new titles", "Anime Library", "Save", "Configured", "Not configured", "TMDB Proxy", "Proxy URL",
+            gettext_noop("Metadata settings"), gettext_noop("Metadata sources"), gettext_noop("Provider settings"), "Library sources", "Editable", "Read-only", "Active", "Ready", "Not configured",
+            "Provider for new titles", "Anime Library", "Save", "Configured", "Not configured", gettext_noop("TMDB Proxy"), "Proxy URL",
             "Supplemental metadata", "Library metadata",
             "Each library uses one primary source. Supplemental providers keep their separate roles.",
-            "Used for new titles. Existing entries keep their provider until you move them.",
-            "This library uses its supported source directly; the default cannot be changed.",
+            gettext_noop("Used for new titles. Existing entries keep their provider until you move them."),
+            gettext_noop("This library uses its supported source directly; the default cannot be changed."),
             "Default for new titles", "Imported items", "Available", "Default", "Configure", "Close",
             "Choose where new titles come from. Existing titles keep their original provider.",
             "The default cannot be changed. Imported titles keep their original source.",
             "This provider supplies metadata for its imported items; library defaults apply to new searches.",
             "This provider adds metadata alongside the primary source; it does not replace it.",
             gettext_noop("No additional settings"), gettext_noop("Inactive"),
-            "Existing entries on another provider or format", "Moving preserves history when supported; entries that cannot be moved safely are left unchanged.",
-            "Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.",
-            "Move existing shows", "Convert existing anime", "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.",
+            gettext_noop("Existing entries on another provider or format"), gettext_noop("Moving preserves history when supported; entries that cannot be moved safely are left unchanged."),
+            gettext_noop("Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged."),
+            gettext_noop("Move existing shows"), "Convert existing anime", "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.",
         )})
-    elif not react_content:
-        return page
-    elif tab == "connection":
-        context = credential_context
-        provider = context["metadata_provider"]
-        page["credentials"] = provider_credentials(request, context)
     return page
 
 
 def _labels():
     """Mark presentation text for translation before it reaches shared components."""
     return {
+        "Open Connection": _("Open Connection"),
+        "No titles to show yet.": _("No titles to show yet."),
+        "Server": _("Server"),
+        "Last sync": _("Last sync"),
+        "Choose": _("Choose"),
+        "Default": _("Default"),
+        "Test connection": _("Test connection"),
+        "Check the saved server": _("Check the saved server"),
+        "Test": _("Test"),
+        "The check failed. Try again.": _("The check failed. Try again."),
+        "Connect your account to set up tracking.": _("Connect your account to set up tracking."),
+        "Sign in with your username and password to manage this.": _("Sign in with your username and password to manage this."),
+        "Catalog status": _("Catalog status"),
+        "Counting titles…": _("Counting titles…"),
+        "Could not count the titles.": _("Could not count the titles."),
+        "This import mode is not supported by this provider.": _("This import mode is not supported by this provider."),
+        "Saved.": _("Saved."),
+        "Could not save these settings.": _("Could not save these settings."),
+        "Import queued. Progress appears under Activity.": _("Import queued. Progress appears under Activity."),
+        "Uploading": _("Uploading"),
+        "View activity": _("View activity"),
+        "Could not start the import.": _("Could not start the import."),
+        "This account is view-only, so provider settings cannot be changed.": _("This account is view-only, so provider settings cannot be changed."),
+        "Jellyfin Webhook Events": _("Jellyfin Webhook Events"),
+        "Plex Webhook Filter": _("Plex Webhook Filter"),
+        "Plex Watched Changes": _("Plex Watched Changes"),
+        "KOReader": _("KOReader"),
+        "Seerr Settings": _("Seerr Settings"),
+        "Media Server Scrobbles": _("Media Server Scrobbles"),
+        "Recurring imports from this schedule will stop.": _("Recurring imports from this schedule will stop."),
+        "Edit schedule": _("Edit schedule"),
+        "Edit import frequency": _("Edit import frequency"),
+        "Frequency": _("Frequency"),
+        "Save schedule": _("Save schedule"),
+        "Custom schedule": _("Custom schedule"),
+        "Actions": _("Actions"),
+        "The request failed. Try again.": _("The request failed. Try again."),
+        "Are you sure?": _("Are you sure?"),
+        "Cancel": _("Cancel"),
+        "Permanently delete all items of this media type imported from this source? This cannot be undone.": _("Permanently delete all items of this media type imported from this source? This cannot be undone."),
+        "Import details": _("Import details"),
+        "Not connected": _("Not connected"),
+        "Connected": _("Connected"),
         "Connection": _("Connection"),
         "Automatic import": _("Automatic import"),
         "Last active import": _("Last active import"),

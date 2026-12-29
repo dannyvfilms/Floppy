@@ -148,6 +148,7 @@ export function historyQuery(params = {}) {
   if (params.genreAny) query.genre_any = params.genreAny;
   if (params.loggingStyle) query.logging_style = params.loggingStyle;
   if (params.artwork) query.artwork = params.artwork;
+  if (params.layout) query.layout = params.layout;
   if (params.limit !== undefined) query.limit = params.limit;
   if (params.offset !== undefined) query.offset = params.offset;
   if (params.maxEntriesPerDay !== undefined) {
@@ -191,13 +192,26 @@ function mapEntries(day, dayIndex) {
       date,
       time,
       when: session.when,
-      whenValue: `${date}T${time}`,
+      whenValue: entry.played_at_local || `${date}T${time}`,
       verb: VERBS[mediaType] || 'Watched',
       mediaType,
       title,
-      subtitle: entry.episode_label || entry.episode_code || entry.show?.title || '',
+      musicGrouped: Boolean(entry.music_grouped),
+      // From when to when a podcast sitting was heard.
+      timeRange: mediaType === 'podcast' ? entry.time_range_display || '' : '',
+      // Listening sessions on this card; "plays" means completions.
+      sessionCount: mediaType === 'podcast' && entry.time_range_display ? entry.session_count || 1 : 0,
+      playCount: entry.play_count || 1,
+      subtitle: entry.music_grouped
+        ? entry.time_range_display || ''
+        : mediaType === 'music' ? ''
+        : entry.episode_label || entry.episode_code || entry.show?.title || '',
       runtime,
       runtimeMinutes: entry.runtime_minutes || 0,
+      // The list row's line: time spent, and the saved start and end.
+      duration: entry.runtime_display || '',
+      startedAt: entry.start_date || '',
+      endedAt: entry.end_date || '',
       ...(entry.video_history ? {
         videoHistory: entry.video_history,
         dateLine: date ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -272,7 +286,7 @@ export function sessionQuery(entry) {
     mediaId: item.media_id,
     source: item.source,
     seasonNumber: entry.mediaType === 'episode' && item.season_number ? item.season_number : undefined,
-    albumId: entry.mediaType === 'music' ? entry.album?.id : undefined,
+    albumId: entry.mediaType === 'music' && (entry.musicGrouped || !(item.media_id && item.source)) ? entry.album?.id : undefined,
     podcastShowId: entry.mediaType === 'podcast' ? entry.show?.id : undefined,
     floppyKind: item.floppy_kind,
     floppyId: item.floppy_id,

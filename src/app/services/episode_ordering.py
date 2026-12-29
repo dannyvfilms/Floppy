@@ -409,9 +409,11 @@ def revert_change(tv):
     touched = {row.item_id for row in current}
     moved_days = [row.end_date for row in current]
     previous = before["active_order"]
-    with tracking_mutation(Episode.all_objects.filter(related_season__related_tv=tv)):
-        Episode.all_objects.filter(pk__in=created).delete()
-        watches = Episode.all_objects.in_bulk(restored)
+    # The journal only names rows by id, so look them up within this show.
+    own = Episode.all_objects.filter(related_season__related_tv=tv)
+    with tracking_mutation(own):
+        own.filter(pk__in=created).delete()
+        watches = own.in_bulk(restored)
         for watch_id, watch in watches.items():
             row = restored[watch_id]
             values = {field: row[field] for field in WATCH_FIELDS}

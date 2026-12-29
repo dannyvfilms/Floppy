@@ -5,15 +5,16 @@ other settings surfaces and their existing deep links.
 """
 
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app.providers import credentials
 
 # Values are the import modal slug and the media tags used by that modal.
 IMPORTS = {
-    "plex": ("Plex", "screen music"),
+    "plex": (gettext_noop("Plex"), "screen music"),
     "radarr": ("Radarr", "screen"),
     "sonarr": ("Sonarr", "screen"),
-    "stremio": ("Stremio", "screen"),
+    "stremio": (gettext_noop("Stremio"), "screen"),
     "audiobookshelf": ("Audiobookshelf", "books podcasts"),
     "kavita": ("Kavita", "reading"),
     "bookorbit": ("BookOrbit", "reading"),
@@ -46,8 +47,10 @@ IMPORTS = {
     "steam": ("Steam", "games"),
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
+    "vestigo": ("Vestigo", "games"),
     "imdb": ("IMDb", "screen"),
-    "letterboxd": ("Letterboxd", "screen"),
+    "letterboxd": (gettext_noop("Letterboxd"), "screen"),
+    "netflix": ("Netflix", "screen"),
     "tvtime": ("TV Time", "screen"),
     "wetrakr": ("WeTrakr", "screen"),
     "goodreads": ("Goodreads", "reading"),
@@ -58,21 +61,22 @@ IMPORTS = {
 
 TRACKING = {
     "tautulli": ("Tautulli", "screen"),
-    "jellyfin": ("Jellyfin", "screen music"),
-    "plex": ("Plex", "screen music"),
-    "emby": ("Emby", "screen"),
-    "kodi": ("Kodi", "screen"),
-    "stremio": ("Stremio", "screen"),
-    "seerr": ("Seerr", "screen"),
+    "jellyfin": (gettext_noop("Jellyfin"), "screen music"),
+    "plex": (gettext_noop("Plex"), "screen music"),
+    "emby": (gettext_noop("Emby"), "screen"),
+    "kodi": (gettext_noop("Kodi"), "screen"),
+    "stremio": (gettext_noop("Stremio"), "screen"),
+    "seerr": (gettext_noop("Seerr"), "screen"),
     "nuvio": ("Nuvio", "screen"),
     "navidrome": ("Navidrome", "music"),
+    "gonic": ("Gonic", "music"),
 }
 
 
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd",
+    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
@@ -88,6 +92,7 @@ ACCOUNT_IMPORTS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "vestigo",
         "storyteller",
         "koreader",
         "mylar",
@@ -169,8 +174,10 @@ IMPORT_MEDIA = {
     "steam": "game",
     "xbox": "game",
     "psn": "game",
+    "vestigo": "game",
     "imdb": "movie tv",
     "letterboxd": "movie",
+    "netflix": "movie tv",
     "tvtime": "movie tv",
     "wetrakr": "movie tv",
     "goodreads": "book",
@@ -189,17 +196,18 @@ TRACKING_MEDIA = {
     "seerr": "movie tv",
     "nuvio": "movie tv",
     "navidrome": "music",
+    "gonic": "music",
 }
 IMPORT_DESCRIPTIONS = {
     "plex": "Import watch and listen history from Plex.",
-    "radarr": "Import owned movies from Radarr.",
-    "sonarr": "Import owned TV shows from Sonarr.",
+    "radarr": gettext_noop("Import owned movies from Radarr."),
+    "sonarr": gettext_noop("Import owned TV shows from Sonarr."),
     "stremio": "Import watched movies and episodes from Stremio.",
     "audiobookshelf": "Import audiobook progress from Audiobookshelf.",
     "storyteller": "Import reading progress from Storyteller.",
     "koreader": "Sync book reading progress from a KOReader sync server.",
-    "mylar": "Import owned comics from Mylar3.",
-    "kapowarr": "Import owned comics from Kapowarr.",
+    "mylar": gettext_noop("Import owned comics from Mylar3."),
+    "kapowarr": gettext_noop("Import owned comics from Kapowarr."),
     "pocketcasts": "Import podcast progress from Pocket Casts.",
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
@@ -210,7 +218,7 @@ IMPORT_DESCRIPTIONS = {
     "mdblist": "Import watch history and ratings from MDBList.",
     "simkl": "Import movies, TV shows and anime from Simkl.",
     "mal": "Import anime and manga from MyAnimeList.",
-    "anilist": "Import anime and manga from AniList.",
+    "anilist": gettext_noop("Import anime and manga from AniList."),
     "kitsu": "Import anime and manga from Kitsu.",
     "mangabaka": "Import manga from a MangaBaka library.",
     "yamtrack": "Import a backup from Floppy.",
@@ -221,9 +229,10 @@ IMPORT_DESCRIPTIONS = {
     "grouvee": "Import games from Grouvee.",
     "steam": "Import games from Steam.",
     "xbox": "Sync played games and hours from Xbox.",
-    "psn": "Sync played games and hours from PlayStation.",
+    "psn": gettext_noop("Sync played games and hours from PlayStation."),
     "imdb": "Import ratings from IMDB.",
     "letterboxd": "Import watched films, diary entries, ratings, reviews, watchlist and lists from a Letterboxd data export.",
+    "netflix": gettext_noop("Import watch history from a Netflix viewing activity CSV."),
     "tvtime": "Import watch history from a TV Time data export.",
     "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
@@ -233,6 +242,7 @@ IMPORT_DESCRIPTIONS = {
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
     "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
+    "vestigo": gettext_noop("Sync game status, time played, ratings and dates from Vestigo."),
 }
 
 DESCRIPTIONS = {
@@ -246,6 +256,7 @@ DESCRIPTIONS = {
     "seerr": "Receive request and approval events, with optional server request actions.",
     "nuvio": "Connect Nuvio playback tracking to Floppy's API.",
     "navidrome": "Receive listening scrobbles through the ListenBrainz-compatible API.",
+    "gonic": "Receive listening scrobbles through the ListenBrainz-compatible API.",
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
@@ -260,6 +271,7 @@ CARD_DESCRIPTIONS = {
     "clz": "Import CLZ collection files.",
     "comicvine": "Find metadata for comics and issues.",
     "emby": "Track playback from your media server.",
+    "gonic": "Track your music listening.",
     "goodreads": "Import reading history from a file.",
     "googlebooks": "Find book metadata and cover art.",
     "gpodder": "Import podcast listening history.",
@@ -279,6 +291,7 @@ CARD_DESCRIPTIONS = {
     "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
     "bookorbit": "Import your reading progress.",
+    "vestigo": gettext_noop("Import your games and played hours."),
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -293,7 +306,7 @@ CARD_DESCRIPTIONS = {
     "openlibrary": "Find book metadata and cover art.",
     "opencritic": "Find critic scores for your games.",
     "playnite": "Import a game library from a file.",
-    "psn": "Import your games and played hours.",
+    "psn": gettext_noop("Import your games and played hours."),
     "plex": "Import and track your plays.",
     "pocketcasts": "Import podcast progress.",
     "radarr": "Import movies from your library.",
@@ -305,17 +318,18 @@ CARD_DESCRIPTIONS = {
     "steamgriddb": "Find game logos and backdrops.",
     "storygraph": "Import reading history from a file.",
     "storyteller": "Import your reading progress.",
-    "tautulli": "Import your Plex watch history.",
+    "tautulli": gettext_noop("Import your Plex watch history."),
     "stremio": "Import and track watched titles.",
     "thegamesdb": "Find logos and artwork for games.",
     "tvdb": "Find TV and anime metadata.",
     "tmdb": "Find metadata and sync ratings.",
     "trakt": "Import history and find trends.",
+    "netflix": "Import your watch history from a file.",
     "tvtime": "Import your watch history from a file.",
     "wetrakr": "Import and sync your activity.",
-    "xbox": "Import your games and played hours.",
+    "xbox": gettext_noop("Import your games and played hours."),
     "yamtrack_native": "Import a library from CSV.",
-    "youtube": "Sync and import watch history.",
+    "youtube": gettext_noop("Sync and import watch history."),
 }
 
 
@@ -327,6 +341,8 @@ SEND_WATCHED = {"plex": "plex_push"}
 
 def catalog():
     """Return declared capabilities without inferring them from credentials."""
+    from django.conf import settings
+
     from app.config import MEDIA_TYPE_CONFIG
     from app.models import Sources
 
@@ -396,6 +412,15 @@ def catalog():
         "metadata": True,
         "metadata_role": "supplemental",
     }
+    if settings.BACKLOGGD_ENABLED:
+        result["backloggd"] = {
+            "slug": "backloggd",
+            "label": "Backloggd",
+            "media_types": {"game"},
+            "description": gettext_noop("Community game ratings from Backloggd. No account needed."),
+            "metadata": True,
+            "metadata_role": "supplemental",
+        }
     result["nuvio"].update(
         tracking=False,
         available=False,
@@ -453,6 +478,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "vestigo",
         "storyteller",
         "koreader",
         "pocketcasts",

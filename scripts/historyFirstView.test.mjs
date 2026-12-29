@@ -153,6 +153,18 @@ test('without a watcher a waiting day keeps its button and loads nothing', async
   await act(async () => view.unmount());
 });
 
+test('the list does not watch for more of a day before its rows are drawn', async () => {
+  // Nothing has been laid out yet, so the list has no rows. A "load more" watched
+  // now would sit at the top of the screen and fetch the whole day at once.
+  const { watchDay, watched } = manualWatcher();
+  const view = await mount(React.createElement(HistoryFeed, {
+    model: { mode: 'activity', days: [day('d1', 30, { hasMore: true })] },
+    chrome: false, display: 'list', watchDay, recycleRows: true,
+  }));
+  assert.equal(watched.has('d1:more'), false);
+  await act(async () => view.unmount());
+});
+
 // Back to History: the browser adapter remembers the top visible day per URL.
 function browserPage({ url, navigation = 'navigate', scrollY = 0, days = [] }) {
   const store = new Map();

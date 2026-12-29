@@ -108,7 +108,40 @@ def _touch_seasons(season_ids, *extra):
         touch_seasons(ids)
 
 
-class ImportScopedQuerySet(models.QuerySet):
+def stamp_import_run(rows):
+    """Record the running import on new rows, so Undo can find them.
+
+    Importers never do this themselves: ``save()`` reaches it through a
+    ``pre_save`` receiver and ``bulk_create`` through ``ImportRunQuerySet``.
+    A row that already names a run keeps it.
+    """
+    from integrations import import_progress
+
+    run_id = import_progress.get_current_import_run_id()
+    if not run_id:
+        return
+    for row in rows:
+        if (
+            # A history record copies its row, including "no run".
+            not hasattr(row, "history_type")
+            and row._state.adding
+            and getattr(row, "import_run_id", run_id) is None
+            and not getattr(row, "predates_import", False)
+        ):
+            row.import_run_id = run_id
+
+
+class ImportRunQuerySet(models.QuerySet):
+    """Stamp the running import on bulk-created rows, which send no signal."""
+
+    def bulk_create(self, objs, *args, **kwargs):
+        """Create the rows as part of the current import, if there is one."""
+        objs = list(objs)
+        stamp_import_run(objs)
+        return super().bulk_create(objs, *args, **kwargs)
+
+
+class ImportScopedQuerySet(ImportRunQuerySet):
     """Keep ORM bulk writers inside the same overwrite conflict contract."""
 
     def update(self, **kwargs):

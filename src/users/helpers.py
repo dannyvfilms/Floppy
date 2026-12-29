@@ -9,6 +9,7 @@ from celery import states
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 # A cron expression "minute hour ..." needs at least this many space-separated
 # fields before its hour part can be inspected for an "every X hours" pattern.
@@ -93,11 +94,11 @@ def _format_dict_success_result(result):
 def _format_list_success_result(result):
     """Render a list-based Celery success payload."""
     if result and all(isinstance(item, str) for item in result):
-        summary = result[0].strip() or "Task completed successfully."
+        summary = result[0].strip() or gettext_noop("Task completed successfully.")
         error_lines = [item.strip() for item in result[1:] if item and item.strip()]
         return summary, "\n".join(error_lines) or None
 
-    return "Queued follow-up import task.", None
+    return gettext_noop("Queued follow-up import task."), None
 
 
 def _format_structured_success_result(result):
@@ -109,19 +110,19 @@ def _format_structured_success_result(result):
         return _format_list_success_result(result)
 
     if result is None:
-        return "Task completed successfully.", None
+        return gettext_noop("Task completed successfully."), None
 
     return str(result), None
 
 
 STATUS_SUMMARIES = {
-    states.PENDING: "This task has been queued and is waiting to run.",
-    states.RECEIVED: "This task has been picked up and is about to run.",
-    states.STARTED: "This task is currently running.",
-    states.RETRY: "This task failed and is waiting to be retried.",
+    states.PENDING: gettext_noop("This task has been queued and is waiting to run."),
+    states.RECEIVED: gettext_noop("This task has been picked up and is about to run."),
+    states.STARTED: gettext_noop("This task is currently running."),
+    states.RETRY: gettext_noop("This task failed and is waiting to be retried."),
     states.REVOKED: "This task was cancelled before it finished.",
-    states.REJECTED: "This task was turned away by the worker and never ran.",
-    states.IGNORED: "This task ran without recording a result.",
+    states.REJECTED: gettext_noop("This task was turned away by the worker and never ran."),
+    states.IGNORED: gettext_noop("This task ran without recording a result."),
 }
 
 
@@ -169,10 +170,10 @@ def get_next_run_info(periodic_task):
         mode = "new"
 
     mode_labels = {
-        "new": "Only New Items",
-        "overwrite": "Overwrite Existing",
-        "update_collection": "Collection Metadata Only",
-        "watchlist": "Watchlist Sync",
+        "new": gettext_noop("Only New Items"),
+        "overwrite": gettext_noop("Overwrite Existing"),
+        "update_collection": gettext_noop("Collection Metadata Only"),
+        "watchlist": gettext_noop("Watchlist Sync"),
     }
     mode = mode_labels.get(mode, str(mode).replace("_", " ").title())
 
@@ -234,7 +235,7 @@ def get_next_run_info(periodic_task):
         else:
             frequency = "Every Day"
     elif cron.day_of_week == "*/2":
-        frequency = "Every 2 days"
+        frequency = gettext_noop("Every 2 days")
     else:
         frequency = f"Cron: {cron_expr}"
 
@@ -250,14 +251,14 @@ def get_next_run_info(periodic_task):
 # to a CrontabSchedule day_of_week plus a daily time.
 SCHEDULE_FREQUENCY_OPTIONS = (
     ("15m", "Every 15 minutes", 15),
-    ("30m", "Every 30 minutes", 30),
+    ("30m", gettext_noop("Every 30 minutes"), 30),
     ("1h", "Every hour", 60),
     ("2h", "Every 2 hours", 120),
-    ("4h", "Every 4 hours", 240),
+    ("4h", gettext_noop("Every 4 hours"), 240),
     ("6h", "Every 6 hours", 360),
     ("12h", "Every 12 hours", 720),
     ("daily", "Every Day", None),
-    ("2days", "Every 2 days", None),
+    ("2days", gettext_noop("Every 2 days"), None),
     ("weekly", "Weekly", None),
 )
 SCHEDULE_DAY_OF_WEEK = {

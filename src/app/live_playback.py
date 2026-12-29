@@ -42,6 +42,10 @@ PLAYBACK_STOP_GRACE_SECONDS = 60
 PLAYBACK_STATUS_PLAYING = "playing"
 PLAYBACK_STATUS_PAUSED = "paused"
 PLAYBACK_STATUS_STOPPED = "stopped"
+# A stop the receiver has accepted but the worker has not applied yet. Only the
+# Home cards show it; the public now-playing API keeps its three statuses.
+PLAYBACK_STATUS_SAVING = "saving"
+PLAYBACK_SAVING_TIMEOUT_SECONDS = 60 * 60
 
 PLAYBACK_PROGRESS_EVENTS = (
     "media.pause",
@@ -265,6 +269,51 @@ def clear_user_playback_state(user_id: int, slot: str | None = None) -> None:
     """Remove playback state from cache."""
     if cache.delete(_cache_key(user_id, slot)):
         _queue_system_surfaces(user_id)
+
+
+def _saving_key(user_id: int) -> str:
+    return f"{_cache_key(user_id)}:saving"
+
+
+def mark_playback_saving(
+    user_id: int,
+    *,
+    event_id: str,
+    rating_key: str | None,
+    received_ts: float,
+) -> None:
+    """Note a stop that is queued, so the card does not just disappear.
+
+    Called by the webhook receiver, so it is one cache write and never touches
+    the card state the worker orders events against.
+    """
+    cache.set(
+        _saving_key(user_id),
+        {"event_id": event_id, "rating_key": rating_key, "at": received_ts},
+        timeout=PLAYBACK_SAVING_TIMEOUT_SECONDS,
+    )
+
+
+def finish_playback_saving(user_id: int, event_id: str | None) -> None:
+    """Drop the note once the worker is done with that event."""
+    pending = cache.get(_saving_key(user_id))
+    if pending and pending.get("event_id") == event_id:
+        cache.delete(_saving_key(user_id))
+
+
+def _is_saving(user_id: int, state: dict) -> bool:
+    """Whether a queued stop applies to this card."""
+    pending = cache.get(_saving_key(user_id))
+    if not pending or state.get("checkin_token"):
+        return False
+    rating_key = str(pending.get("rating_key") or "").strip()
+    if rating_key and rating_key != str(state.get("rating_key") or "").strip():
+        return False
+    # A later play of the same title is playing again, not saving.
+    state_ts = _coerce_float(
+        state.get("event_ts"), _coerce_int(state.get("updated_at_ts"), 0)
+    )
+    return state_ts <= pending["at"]
 
 
 def get_session_start(
@@ -947,6 +996,8 @@ def get_user_playback_state(
     user_id: int,
     now=None,
     slot: str | None = None,
+    *,
+    include_saving: bool = False,
 ) -> dict | None:
     """Return active playback state if it is still valid."""
     state = cache.get(_cache_key(user_id, slot))
@@ -954,6 +1005,14 @@ def get_user_playback_state(
         return None
 
     now_ts = _now_ts(now)
+    # Ahead of every expiry: a finished film is past its estimated end exactly
+    # when its stop is waiting in the queue.
+    if include_saving and slot is None and _is_saving(user_id, state):
+        saving = {**state, "status": PLAYBACK_STATUS_SAVING}
+        saving["estimated_progress_seconds"] = _estimate_progress_seconds(
+            state, now_ts
+        )
+        return saving
     expires_at_ts = _coerce_int(state.get("expires_at_ts"), 0)
     if expires_at_ts and now_ts >= expires_at_ts:
         clear_user_playback_state(user_id, slot)
@@ -1391,13 +1450,15 @@ def _resolve_landscape_image(state, state_item):
     return settings.IMG_NONE, "none"
 
 
-def active_slots(user_id: int) -> list[str | None]:
+def active_slots(
+    user_id: int, *, include_saving: bool = False
+) -> list[str | None]:
     """Return the cards showing now: the real playback first (``None``), then check-ins.
 
     Check-ins are ordered by when they started, oldest first.
     """
     slots: list[str | None] = []
-    if get_user_playback_state(user_id):
+    if get_user_playback_state(user_id, include_saving=include_saving):
         slots.append(None)
     running = []
     for slot in CHECKIN_SLOTS:
@@ -1413,16 +1474,20 @@ def active_slots(user_id: int) -> list[str | None]:
 def build_home_playback_cards(user) -> list[dict]:
     """Build the template context for every live playback card on Home."""
     cards = []
-    for slot in active_slots(user.id):
-        card = build_home_playback_card(user, slot=slot)
+    for slot in active_slots(user.id, include_saving=True):
+        card = build_home_playback_card(user, slot=slot, include_saving=True)
         if card:
             cards.append(card)
     return cards
 
 
-def build_home_playback_card(user, slot: str | None = None) -> dict | None:
+def build_home_playback_card(
+    user, slot: str | None = None, *, include_saving: bool = False
+) -> dict | None:
     """Build template context for one home-page live playback card."""
-    state = get_user_playback_state(user.id, slot=slot)
+    state = get_user_playback_state(
+        user.id, slot=slot, include_saving=include_saving
+    )
     if not state:
         return None
 

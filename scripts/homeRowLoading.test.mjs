@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFetchGate } from '../frontend/ui/fetchGate.js';
-import { rowPriority, rowProximity, rowsToStart } from '../frontend/ui/homeRowLoading.js';
+import { isUpNextRow, rowPriority, rowProximity, rowsToStart } from '../frontend/ui/homeRowLoading.js';
 
 const view = { top: 0, height: 800 };
 
@@ -67,4 +67,11 @@ test('without a priority the gate stays first-come first-served and never drops 
   blocker.resolve();
   await Promise.all([...held, ...queued]);
   assert.deepEqual(order, [1, 2, 3, 4]);
+});
+
+test('a row of episode actions is read again after a save; other rows and cards without actions are not', () => {
+  const row = (...actions) => ({ items: [{ card: { actions: null } }, { card: { actions: { items: actions } } }] });
+  assert.equal(isUpNextRow(row({ modal: 'track', media: { mediaType: 'episode' } })), true);
+  assert.equal(isUpNextRow(row({ modal: 'track', media: { mediaType: 'movie' } }, { kind: 'link' })), false);
+  assert.equal(isUpNextRow({}), false);
 });

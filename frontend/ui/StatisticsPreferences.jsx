@@ -1,4 +1,4 @@
-import { uiText } from './uiText';
+import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -13,18 +13,14 @@ import { actionIcons } from './actionIcons';
 // /api/v1/statistics/preferences/; `values` and `choices` use that payload.
 const FIELDS = [
   { key: 'duration_format', label: uiText('Duration Format'), icon: 'historyClock',
-    options: { hours_minutes: 'Hours and minutes (500h 30min)', long_units: 'Days and hours (20d 20h 30min)' },
-    short: { hours_minutes: 'Hours, minutes', long_units: 'Days, hours' } },
+    options: uiLabels({ hours_minutes: 'Hours and minutes (500h 30min)', long_units: 'Days and hours (20d 20h 30min)' }),
+    short: uiLabels({ hours_minutes: 'Hours, minutes', long_units: 'Days, hours' }) },
   { key: 'week_start_day', label: uiText('Week Start Day'), icon: 'calendar',
-    options: { monday: 'Monday', sunday: 'Sunday' } },
-  { key: 'rating_scale', label: uiText('Rating Scale'), icon: 'star',
-    options: { 10: '1-10 stars', 5: '1-5 stars', 0: 'Disabled' } },
+    options: uiLabels({ monday: 'Monday', sunday: 'Sunday' }) },
 ];
 
 const ANIME_FIELD = { key: 'stats_split_tv_anime', label: uiText('Anime Statistics'), icon: 'monitor',
-  options: { false: 'Display in TV Shows', true: 'Display as Anime' }, short: { false: 'TV Shows', true: 'Anime' } };
-
-const identity = message => message;
+  options: uiLabels({ false: 'Display in TV Shows', true: 'Display as Anime' }), short: uiLabels({ false: 'TV Shows', true: 'Anime' }) };
 
 export function StatisticsPreferencesButton({ palette, label = uiText('Statistics preferences'), onPress, glass = false }) {
   return <FloatingActionButton palette={palette} icon={actionIcons.verticalSliders} label={label}
@@ -32,7 +28,7 @@ export function StatisticsPreferencesButton({ palette, label = uiText('Statistic
 }
 
 export function StatisticsPreferencesModal({ open, values, choices = {}, splitAvailable = false, saving = false,
-  error = '', palette, onSave, onClose, renderSheet, renderPicker, translate = identity, variant }) {
+  error = '', palette, onSave, onClose, renderSheet, renderPicker, translate = uiText, variant }) {
   const [draft, setDraft] = useState(values || {});
   useEffect(() => {
     if (open) setDraft(values || {});
@@ -67,11 +63,11 @@ export function StatisticsPreferencesModal({ open, values, choices = {}, splitAv
   </View>;
   const footer = <View testID="stats-preferences-footer" style={[styles.footer, { borderColor: palette.border }]}>
     <View style={styles.footerButton}>
-      <Button label={translate('Cancel')} tone="surface" width="full" size="lg" onPress={close} disabled={saving} palette={palette} />
+      <Button label={translate('Cancel')} tone="surface" width="full" size="lg" onPress={close} disabled={saving} />
     </View>
     <View style={styles.footerButton}>
       <Button label={saving ? translate('Saving…') : translate('Save')} width="full" size="lg"
-        disabled={saving || FIELDS.some(field => draft[field.key] == null)} palette={palette}
+        disabled={saving || FIELDS.some(field => draft[field.key] == null)}
         onPress={() => onSave?.({
           ...Object.fromEntries(FIELDS.map(field => [field.key, String(draft[field.key])])),
           ...(splitAvailable ? { stats_split_tv_anime: Boolean(draft.stats_split_tv_anime) } : {}),

@@ -29,6 +29,14 @@ function call(path, options) {
   return session.request(path, options);
 }
 
+// Cast cards carry the web page's address for their age label; the app asks the
+// token API for the same person and event.
+export function loadCreditAge(ageUrl) {
+  const match = String(ageUrl).match(/\/person\/([^/]+)\/([^/]+)\/credit-facts\/(\?.*)?$/);
+  if (!match) return Promise.resolve(null);
+  return call(`/api/v1/people/${match[1]}/${match[2]}/credit-age/${match[3] || ''}`);
+}
+
 export function searchVideoGames(query) {
   return call(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
 }
@@ -162,10 +170,10 @@ export async function loadCollectionEntries(identity) {
   const stats = payload?.stats;
   const counts = [];
   if (stats && identity.mediaType !== 'season' && identity.mediaType !== 'episode') {
-    counts.push({ label: 'COLLECTED SEASONS', value: collectedLine(stats.collected_seasons || 0, stats.total_seasons || 0) });
+    counts.push({ label: 'Seasons', value: collectedLine(stats.collected_seasons || 0, stats.total_seasons || 0) });
   }
   if (stats) {
-    counts.push({ label: 'COLLECTED EPISODES', value: collectedLine(stats.collected_episodes || 0, stats.total_episodes || 0) });
+    counts.push({ label: 'Episodes', value: collectedLine(stats.collected_episodes || 0, stats.total_episodes || 0) });
   }
   return {
     counts,
@@ -286,8 +294,10 @@ export async function loadActivityTimeline(identity) {
         id: String(entry.id),
         instance: entry.instance,
         date: entry.date,
+        time: entry.time,
         changes: entry.changes || [],
       })),
+      watches: day.watches || [],
     })),
     seasoned,
   };

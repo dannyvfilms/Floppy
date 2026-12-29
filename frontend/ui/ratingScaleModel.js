@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 // Pure rules for custom rating scales, shared by the web and native editors and rating sheets.
 // The server (`users/rating_scales.py`) is the source of truth; these mirror it so the overall
 // score updates as a person types, with no round trip.
@@ -164,11 +165,11 @@ export function compactTiers(draft) {
 
 export function validateDraft(draft) {
   const errors = {};
-  if (!draft.name.trim()) errors.name = 'Give the rating scale a name.';
-  if (!draft.criteria.length) errors.criteria = 'Add at least one criterion.';
+  if (!draft.name.trim()) errors.name = uiText('Give the rating scale a name.');
+  if (!draft.criteria.length) errors.criteria = uiText('Add at least one criterion.');
   draft.criteria.forEach(item => {
-    if (!item.name.trim()) errors[item.id] = 'Name this criterion.';
-    else if (!(Number(item.max) > Number(item.min))) errors[item.id] = 'Maximum must be above the minimum.';
+    if (!item.name.trim()) errors[item.id] = uiText('Name this criterion.');
+    else if (!(Number(item.max) > Number(item.min))) errors[item.id] = uiText('Maximum must be above the minimum.');
   });
   return errors;
 }

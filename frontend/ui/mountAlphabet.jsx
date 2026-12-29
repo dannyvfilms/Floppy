@@ -1,13 +1,13 @@
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { AlphabetBar, AlphabetEmpty } from './AlphabetBar';
+import { themePalette } from './themePalette';
 
 
 export function mountAlphabet(host, props) {
   const palette = {
-    badgeBorder: 'var(--color-border)', badgeBackground: 'var(--color-surface)',
-    badgeText: 'var(--color-text)', badgeHover: 'var(--color-surface-hover)', fontFamily: 'inherit',
-    selectedText: 'var(--color-accent)', mutedText: 'var(--color-text-muted)',
+    ...themePalette(['badgeBackground:surface', 'badgeText:text', 'badgeHover', 'selectedText:accent', 'mutedText:textMuted']),
+    badgeBorder: 'var(--color-border)', fontFamily: 'inherit',
     letterSize: 'var(--alphabet-letter-size)', captionSize: 'var(--alphabet-caption-size)',
     focusStyle: { outlineStyle: 'solid', outlineWidth: 1, outlineColor: 'var(--color-accent)', outlineOffset: -1 },
     interactiveStyle: { cursor: 'pointer', textDecorationLine: 'none', textAlign: 'center' },

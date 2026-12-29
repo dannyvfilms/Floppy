@@ -62,7 +62,7 @@
                     {% if episode_number is not None %}<input type="hidden" name="episode_number" value="{{ episode_number }}">{% endif %}
                     <button type="submit"
                             title="{% blocktranslate with app=panel.app %}Ask {{ app }} to look for a release{% endblocktranslate %}"
-                            class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-xs text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                            class="ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-xs text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
                       {% translate "Search now" %}
                     </button>
                   </form>

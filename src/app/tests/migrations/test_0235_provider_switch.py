@@ -4,9 +4,12 @@ from unittest import skipIf
 
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
+
+from app.tests.migrations import RollbackExecutor, roll_back
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class ProviderSwitchUpgradeTests(TransactionTestCase):
     def test_sqlite_install_replaces_an_existing_trigger(self):
@@ -31,8 +34,7 @@ class ProviderSwitchUpgradeTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
         before = [("app", "0236_add_vndb_source")]
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
-        old = executor.migrate(before).apps
+        old = roll_back(self, before).apps
         owner = old.get_model("users", "User").objects.create(username="switch-upgrade")
         item = old.get_model("app", "Item").objects
         show = item.create(
@@ -155,4 +157,4 @@ class ProviderSwitchUpgradeTests(TransactionTestCase):
                     ):
                         manager.filter(pk=row_pk).update(selected_edition=None)
                 transaction.set_rollback(True)
-            MigrationExecutor(connection).migrate(before)
+            RollbackExecutor(connection).migrate(before)

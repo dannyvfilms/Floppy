@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 
 class LastFMHistoryImportStatus(models.TextChoices):
@@ -94,6 +95,35 @@ class PlexAccount(models.Model):
         if not machine_identifier or section_id in (None, ""):
             return None
         return f"{machine_identifier}::{section_id}"
+
+    def store_sections(self, sections):
+        """Persist freshly listed sections and follow any address change."""
+        previous = self.sections
+        self.sections = sections
+        self.sections_refreshed_at = timezone.now()
+        self.save(update_fields=["sections", "sections_refreshed_at"])
+        self.follow_server_addresses(previous)
+
+    def follow_server_addresses(self, previous):
+        """Point cached collection copies at each server's current address."""
+        from app.models import CollectionEntry
+
+        current = {
+            section.get("machine_identifier"): section.get("uri")
+            for section in self.sections or []
+            if isinstance(section, dict)
+        }
+        moves = {
+            section.get("uri"): current.get(section.get("machine_identifier"))
+            for section in previous or []
+            if isinstance(section, dict) and section.get("uri")
+        }
+        for old, new in moves.items():
+            if new and new != old:
+                CollectionEntry.objects.filter(
+                    user_id=self.user_id,
+                    plex_uri=old,
+                ).update(plex_uri=new)
 
     def content_kind(self, machine_identifier, section_id):
         """Return how a library should be imported: auto, music or audiobook."""
@@ -302,6 +332,10 @@ class PocketCastsAccount(models.Model):
         default=False,
         help_text="True if connection is broken (refresh failed) but credentials are preserved",
     )
+    history_server_modified = models.BigIntegerField(
+        default=0,
+        help_text="Listening-history marker last received from Pocket Casts",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -477,7 +511,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by the self-hosted readers."""
+    """Connection settings and sync state shared by the self-hosted servers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -599,6 +633,11 @@ class BookOrbitBookLink(models.Model):
         related_name="bookorbit_book_links",
     )
     remote_state = models.TextField(blank=True, default="")
+    details_state = models.TextField(
+        blank=True,
+        default="",
+        help_text="Which cover and series were last taken from BookOrbit",
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -616,6 +655,63 @@ class BookOrbitBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
+
+
+class VestigoAccount(ReadingServerAccount):
+    """Store Vestigo connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo account"
+        verbose_name_plural = "Vestigo accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoAccount({self.user.username})"
+
+
+class VestigoGameLink(models.Model):
+    """Remember a Vestigo game's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    vestigo_game_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the game's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo game link"
+        verbose_name_plural = "Vestigo game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "vestigo_game_id"],
+                name="integrations_vestigogamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
 
 
 class KavitaAccount(ReadingServerAccount):
@@ -792,11 +888,12 @@ STALE_FULL_SYNC_AGE = timedelta(minutes=15)
 
 
 class MALAccount(models.Model):
-    """Store a user's MyAnimeList OAuth connection, used to sync watch status.
+    """Store a user's MyAnimeList OAuth connection for private imports and sync.
 
-    Floppy pushes status/progress/score to MyAnimeList. A full sync can also
-    adopt higher MAL progress and missing ratings locally, when enabled
-    (pull_higher_progress_enabled, pull_ratings_enabled).
+    Outgoing status/progress/score sync is separately opt-in through
+    ``sync_enabled``. A full sync can also adopt higher MAL progress and
+    missing ratings locally, when enabled (pull_higher_progress_enabled,
+    pull_ratings_enabled).
     """
 
     user = models.OneToOneField(
@@ -1841,6 +1938,8 @@ class ImportRun(models.Model):
     remaining_estimate = models.PositiveIntegerField(null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # False only for runs from before every row they created named them.
+    rows_stamped = models.BooleanField(default=True, editable=False)
     cancel_requested = models.BooleanField(default=False)
     phase = models.CharField(max_length=24, blank=True, default="")
     prepared_state = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
@@ -1880,6 +1979,107 @@ class ImportRun(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"ImportRun({self.source}, {self.user.username}, {self.status})"
+
+
+class NetflixPendingRow(models.Model):
+    """A Netflix viewing-history row the importer could not resolve.
+
+    Netflix's CSV carries only a title and a date, so rows whose title
+    search came up empty (or whose season/episode could not be parsed) are
+    parked here instead of dropped. The review page resolves them against a
+    TMDB search or dismisses them; each row keeps its parsed season/episode
+    hints so the play can still be recorded.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle states for a pending row."""
+
+        PENDING = "pending", "Pending"
+        RESOLVED = "resolved", "Resolved"
+        DISMISSED = "dismissed", "Dismissed"
+
+    class Reason(models.TextChoices):
+        """Why the importer could not record a row on its own."""
+
+        DATE = "date", "Unreadable date"
+        NO_MATCH = "no_match", "No matching title"
+        AMBIGUOUS = "ambiguous", "Several titles match"
+        NO_EPISODE = "no_episode", "No episode in the title"
+        EPISODE_NOT_FOUND = "episode_not_found", "Episode not found"
+        PROVIDER = "provider", "TMDB unavailable"
+        UNKNOWN = "unknown", "Not matched"
+
+    class MediaType(models.TextChoices):
+        """The media type the row was guessed as."""
+
+        MOVIE = "movie", "Movie"
+        TV = "tv", "TV show"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="netflix_pending_rows",
+    )
+    title = models.CharField(max_length=300)
+    watched_at = models.DateField(null=True, blank=True)
+    raw_date = models.CharField(max_length=32, blank=True, default="")
+    media_type = models.CharField(max_length=16, choices=MediaType)
+    season_number = models.PositiveIntegerField(null=True, blank=True)
+    episode_number = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status,
+        default=Status.PENDING,
+    )
+    resolved_item = models.ForeignKey(
+        "app.Item",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    import_run = models.ForeignKey(
+        "ImportRun",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        help_text="The import run that parked this row, if any.",
+    )
+    series_key = models.CharField(max_length=300, blank=True, default="")
+    reason = models.CharField(
+        max_length=24,
+        choices=Reason,
+        blank=True,
+        default="",
+    )
+    candidates = models.JSONField(blank=True, default=list)
+    suggestion = models.JSONField(
+        blank=True,
+        default=dict,
+        help_text="The likeliest title and episode, for a person to confirm.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Netflix pending row"
+        verbose_name_plural = "Netflix pending rows"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "title", "watched_at"],
+                condition=models.Q(status="pending"),
+                name="one_pending_netflix_row",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"NetflixPendingRow({self.title}, {self.watched_at}, {self.status})"
 
 
 class PreparedImportEntry(models.Model):
@@ -2295,7 +2495,7 @@ class SyncBindingStatus(models.TextChoices):
 
     PENDING = "pending", "Pending approval"
     ACTIVE = "active", "Active"
-    NEEDS_REAPPROVAL = "needs_reapproval", "Needs reapproval"
+    NEEDS_REAPPROVAL = "needs_reapproval", gettext_noop("Needs reapproval")
     DISABLED = "disabled", "Disabled"
 
 
@@ -2309,6 +2509,7 @@ CAPABILITY_WATCHED_PUSH_PLAYED = "watched.push_played"
 CAPABILITY_WATCHED_PUSH_UNPLAYED = "watched.push_unplayed"
 CAPABILITY_LISTEN_READ = "listen.read"
 CAPABILITY_RATING_PUSH = "rating.push"
+CAPABILITY_RATING_PULL = "rating.pull"
 CAPABILITY_PLAY_PUSH = "play.push"
 CAPABILITY_STATUS_PUSH = "status.push"
 CAPABILITY_PLAY_REMOVE = "play.remove"
@@ -2368,6 +2569,8 @@ class SyncBinding(models.Model):
     )
     last_flushed_at = models.DateTimeField(null=True, blank=True)
     last_reconciled_at = models.DateTimeField(null=True, blank=True)
+    # Outcome of the last incoming-rating run, shown on the provider's Sync tab.
+    rating_report = models.JSONField(default=dict, blank=True)
     last_error_message = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2606,9 +2809,9 @@ class UnresolvedReferenceReason(models.TextChoices):
 class ExternalReferenceReviewStatus(models.TextChoices):
     """Resolution state for a user-owned integration identity."""
 
-    RESOLVED = "resolved", "Resolved automatically"
-    NEEDS_REVIEW = "needs_review", "Needs review"
-    CORRECTED = "corrected", "Corrected"
+    RESOLVED = "resolved", gettext_noop("Resolved automatically")
+    NEEDS_REVIEW = "needs_review", gettext_noop("Needs review")
+    CORRECTED = "corrected", gettext_noop("Corrected")
     IGNORED = "ignored", "Ignored"
 
 
@@ -2842,10 +3045,10 @@ class OutboundDeliveryStatus(models.TextChoices):
     """Lifecycle of one outbound state write."""
 
     PENDING = "pending", "Pending"
-    IN_FLIGHT = "in_flight", "In flight"
-    DELIVERED = "delivered", "Delivered"
+    IN_FLIGHT = "in_flight", gettext_noop("In flight")
+    DELIVERED = "delivered", gettext_noop("Delivered")
     FAILED = "failed", "Failed"
-    SUPERSEDED = "superseded", "Superseded"
+    SUPERSEDED = "superseded", gettext_noop("Superseded")
     SKIPPED = "skipped", "Skipped"
 
 
@@ -2894,7 +3097,7 @@ class OutboundStateDelivery(models.Model):
             ("rating", "Rating"),
             ("play", "Play"),
             ("status", "Status"),
-            ("play_remove", "Play removal"),
+            ("play_remove", gettext_noop("Play removal")),
         ],
     )
     rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
@@ -2981,6 +3184,41 @@ class RatingSyncEdit(models.Model):
     def __str__(self):
         """Identify the edit without loading its related rows."""
         return f"RatingSyncEdit(user={self.user_id}, item={self.item_id})"
+
+
+class RatingSyncBaseline(models.Model):
+    """The rating a provider and Floppy last agreed on for one item.
+
+    Comparing each side with this says which one changed. Without it a
+    difference cannot be told from a disagreement, so it is left to the user.
+    """
+
+    binding = models.ForeignKey(
+        SyncBinding, on_delete=models.CASCADE, related_name="rating_baselines"
+    )
+    item = models.ForeignKey("app.Item", on_delete=models.CASCADE)
+    # Agreed score in the provider's scale; null means both sides were unrated.
+    score = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    # False while the two sides have only ever disagreed.
+    synced = models.BooleanField(default=False)
+    conflict = models.BooleanField(default=False)
+    remote_score = models.DecimalField(
+        max_digits=3, decimal_places=1, null=True, blank=True
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One baseline per connected profile and item."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["binding", "item"], name="unique_rating_sync_baseline"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the baseline without loading its related rows."""
+        return f"RatingSyncBaseline(binding={self.binding_id}, item={self.item_id})"
 
 
 class TMDbAccount(models.Model):

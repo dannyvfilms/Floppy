@@ -22,6 +22,7 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -45,6 +46,8 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    netflix_labels,
+    netflix_triage,
     pending_auth,
     pocketcasts_api,
     portable_export,
@@ -60,6 +63,7 @@ from integrations.cover_proxy_views import (
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
 from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
+from integrations.imports import media_types as media_type_scope
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports.audiobookshelf import (
@@ -82,6 +86,7 @@ from integrations.imports.storyteller import (
     StorytellerClient,
     StorytellerClientError,
 )
+from integrations.imports.vestigo import VestigoClient
 from integrations.jellyfin_client import (
     JellyfinAuthError,
     JellyfinClient,
@@ -153,6 +158,7 @@ from integrations.models import (
     StateConflictStatus,
     StorytellerAccount,
     SyncBinding,
+    VestigoAccount,
     XboxAccount,
 )
 from integrations.plex_watchlist import (
@@ -171,6 +177,8 @@ from integrations.stremio_views import (
     stremio_addon_meta,  # noqa: F401
     stremio_addon_player,  # noqa: F401
     stremio_addon_subtitles,  # noqa: F401
+    stremio_addon_watch_state_pull,  # noqa: F401
+    stremio_addon_watch_state_push,  # noqa: F401
     stremio_connect,  # noqa: F401
     stremio_disconnect,  # noqa: F401
 )
@@ -614,6 +622,12 @@ def _save_lastfm_history_reset(account, cutoff_uts: int):
     )
 
 
+def _picked_types(source, chosen):
+    """Return the task kwargs for a media type choice, empty when it is everything."""
+    picked = media_type_scope.clean(source, chosen)
+    return {"media_types": picked} if picked else {}
+
+
 @require_POST
 def trakt_oauth(request):
     """View for initiating Trakt OAuth2 authorization flow."""
@@ -633,6 +647,7 @@ def trakt_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
     state_token = secrets.token_urlsafe(32)
     client_id = credentials.get("trakt", "client_id")
@@ -656,6 +671,8 @@ def _finish_trakt_connection(request, oauth_result, state_data):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("trakt", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_trakt,
@@ -664,6 +681,7 @@ def _finish_trakt_connection(request, oauth_result, state_data):
             mode=mode,
             username=oauth_result["username"],
             redirect_uri=oauth_result.get("redirect_uri"),
+            **picked,
         ) is False:
             return
         messages.info(request, gettext("The task to import media from Trakt has been queued."))
@@ -676,7 +694,7 @@ def _finish_trakt_connection(request, oauth_result, state_data):
             import_time,
             "Trakt",
             token=enc_token,
-            extra_kwargs={"redirect_uri": oauth_result.get("redirect_uri")},
+            extra_kwargs={"redirect_uri": oauth_result.get("redirect_uri"), **picked},
             replace_existing=True,
         )
 
@@ -701,6 +719,7 @@ def _start_trakt_device_flow(request):
         "frequency": request.POST["frequency"],
         "time": request.POST["time"],
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     })
     return redirect("trakt_device_verify")
 
@@ -852,6 +871,7 @@ def import_trakt_public(request):
             user_id=request.user.id,
             mode=mode,
             username=username,
+            **_picked_types("trakt", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="trakt")
         messages.info(request, gettext("The task to import media from Trakt has been queued."))
@@ -863,6 +883,7 @@ def import_trakt_public(request):
             frequency=frequency,
             import_time=import_time,
             source="Trakt",
+            extra_kwargs=_picked_types("trakt", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="trakt")
 
@@ -899,7 +920,8 @@ def import_mdblist(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_mdblist, user_id=request.user.id, mode=mode
+            tasks.import_mdblist, user_id=request.user.id, mode=mode,
+            **_picked_types("mdblist", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="mdblist")
         messages.info(request, gettext("The task to import media from MDBList has been queued."))
@@ -911,6 +933,7 @@ def import_mdblist(request):
             frequency=frequency,
             import_time=import_time,
             source="MDBList",
+            extra_kwargs=_picked_types("mdblist", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="mdblist")
 
@@ -1016,13 +1039,16 @@ def plex_callback(request):
         defaults["server_name"] = sections[0].get("server_name")
         defaults["machine_identifier"] = sections[0].get("machine_identifier")
 
-    _run_with_lock_retry(
+    previous = PlexAccount.objects.filter(user=request.user).first()
+    plex_account, _ = _run_with_lock_retry(
         "connect Plex",
         lambda: PlexAccount.objects.update_or_create(
             user=request.user,
             defaults=defaults,
         ),
     )
+    if previous:
+        plex_account.follow_server_addresses(previous.sections)
 
     account_username = account.get("username") or "your Plex account"
     messages.success(request, gettext("Connected to Plex as %(value_1)s.") % {"value_1": account_username})
@@ -1143,7 +1169,7 @@ def import_plex(request):
             frequency=frequency,
             import_time=import_time,
             source="Plex",
-            extra_kwargs={"library": library},
+            extra_kwargs={"library": library, **_picked_types("plex", request.POST.getlist("media_types"))},
         )
         return redirect("import_data")
 
@@ -1152,6 +1178,7 @@ def import_plex(request):
         library=library,
         user_id=request.user.id,
         mode=mode,
+        **_picked_types("plex", request.POST.getlist("media_types")),
     ) is not False:
         messages.info(request, gettext("The task to import media from Plex has been queued."))
     return redirect("import_data")
@@ -1194,6 +1221,7 @@ def simkl_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
     state_token = secrets.token_urlsafe(32)
     query = (
@@ -1262,12 +1290,15 @@ def import_simkl_private(request):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("simkl", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_simkl,
             token=enc_token,
             user_id=request.user.id,
             mode=mode,
+            **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="simkl", next_url=return_to)
         messages.info(request, gettext("The task to import media from Simkl has been queued."))
@@ -1281,11 +1312,14 @@ def import_simkl_private(request):
             "SIMKL",
             token=enc_token,
             # AUTH V2 access tokens expire after 7 days; V1 has no refresh token
-            extra_kwargs=(
-                {"refresh_token": helpers.encrypt(oauth_callback["refresh_token"])}
-                if oauth_callback["refresh_token"]
-                else None
-            ),
+            extra_kwargs={
+                **picked,
+                **(
+                    {"refresh_token": helpers.encrypt(oauth_callback["refresh_token"])}
+                    if oauth_callback["refresh_token"]
+                    else {}
+                ),
+            },
         )
 
     return _integration_redirect(request, connected_slug="simkl", next_url=return_to)
@@ -1294,8 +1328,20 @@ def import_simkl_private(request):
 @require_POST
 def import_mal(request):
     """View for importing anime and manga data from MyAnimeList."""
-    username = request.POST.get("user")
-    if not username:
+    private = request.POST.get("private") in {"true", "on", "1"}
+    username = (request.POST.get("user") or "").strip()
+    if private:
+        mal_account = getattr(request.user, "mal_account", None)
+        if not mal_account or not mal_account.is_connected:
+            messages.error(
+                request,
+                gettext("Connect your MyAnimeList account before importing a private list."),
+            )
+            return _integration_redirect(request, connected_slug="mal")
+        # Schedule names are unique across the server, so name the account. The
+        # importer reads the connected list itself and never looks this name up.
+        username = f"{request.user.username} (private list)"
+    elif not username:
         messages.error(request, gettext("MyAnimeList username is required."))
         return _integration_redirect(request)
 
@@ -1304,7 +1350,12 @@ def import_mal(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_mal, username=username, user_id=request.user.id, mode=mode
+            tasks.import_mal,
+            username=username,
+            user_id=request.user.id,
+            mode=mode,
+            private=private,
+            **_picked_types("mal", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="myanimelist")
         messages.info(
@@ -1320,6 +1371,7 @@ def import_mal(request):
             frequency,
             import_time,
             "MyAnimeList",
+            extra_kwargs={**({"private": True} if private else {}), **_picked_types("mal", request.POST.getlist("media_types"))},
         )
     return _integration_redirect(request, connected_slug="myanimelist")
 
@@ -1407,6 +1459,7 @@ def anilist_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
 
     state_token = secrets.token_urlsafe(32)
@@ -1438,6 +1491,8 @@ def import_anilist_private(request):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("anilist", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_anilist,
@@ -1445,6 +1500,7 @@ def import_anilist_private(request):
             mode=mode,
             username=username,
             token=enc_token,
+            **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="anilist", next_url=return_to)
         messages.info(request, gettext("AniList import queued."))
@@ -1457,6 +1513,7 @@ def import_anilist_private(request):
             import_time=import_time,
             source="AniList",
             token=enc_token,
+            extra_kwargs=picked,
         )
     return _integration_redirect(request, connected_slug="anilist", next_url=return_to)
 
@@ -1479,6 +1536,7 @@ def import_anilist_public(request):
             user_id=request.user.id,
             mode=mode,
             username=username,
+            **_picked_types("anilist", request.POST.getlist("media_types")),
         ) is False:
             return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
         messages.info(request, gettext("AniList import queued."))
@@ -1490,6 +1548,7 @@ def import_anilist_public(request):
             frequency=frequency,
             import_time=import_time,
             source="AniList",
+            extra_kwargs=_picked_types("anilist", request.POST.getlist("media_types")),
         )
     return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
 
@@ -1507,7 +1566,8 @@ def import_kitsu(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_kitsu, username=kitsu_id, user_id=request.user.id, mode=mode
+            tasks.import_kitsu, username=kitsu_id, user_id=request.user.id, mode=mode,
+            **_picked_types("kitsu", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request)
         messages.info(request, gettext("The task to import media from Kitsu has been queued."))
@@ -1520,6 +1580,7 @@ def import_kitsu(request):
             frequency,
             import_time,
             "Kitsu",
+            extra_kwargs=_picked_types("kitsu", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="kitsu")
 
@@ -1544,6 +1605,7 @@ def import_yamtrack(request):
         user_id=request.user.id,
         file=staged_file,
         mode=mode,
+        **_picked_types("yamtrack", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="yamtrack")
@@ -1631,6 +1693,7 @@ def import_trakt_export_file(request):
             user_id=request.user.id,
             file=payloads[0][1],
             mode=mode,
+            **_picked_types("trakt_collection", request.POST.getlist("media_types")),
             staged_paths=tuple(staged_files),
         ) is False:
             return _integration_redirect(request, connected_slug="trakt")
@@ -1669,6 +1732,7 @@ def import_trakt_export_file(request):
         user_id=request.user.id,
         file=archive_path,
         mode=mode,
+        **_picked_types("trakt_export", request.POST.getlist("media_types")),
         staged_paths=(archive_path,),
     ) is False:
         return _integration_redirect(request, connected_slug="trakt")
@@ -1721,6 +1785,7 @@ def import_wetrakr(request):
         user_id=request.user.id,
         file=archive_path,
         mode=request.POST["mode"],
+        **_picked_types("wetrakr", request.POST.getlist("media_types")),
         staged_paths=(archive_path,),
     ) is False:
         return _integration_redirect(request, connected_slug="wetrakr")
@@ -1823,6 +1888,157 @@ def import_hltb(request):
         gettext("The task to import media from HowLongToBeat CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="hltb")
+
+
+@require_POST
+def import_netflix(request):
+    """View for importing a Netflix viewing-history CSV."""
+    file = request.FILES.get("netflix_csv")
+
+    if not file:
+        messages.error(request, gettext("A Netflix viewing history CSV file is required."))
+        return _integration_redirect(request)
+
+    staged_file = _stage_upload_or_message(request, file, "Netflix CSV")
+    if staged_file is None:
+        return _integration_redirect(request)
+
+    mode = request.POST["mode"]
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_netflix,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=mode,
+        **_picked_types("netflix", request.POST.getlist("media_types")),
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="netflix")
+    messages.info(
+        request,
+        gettext("The task to import your Netflix viewing history has been queued."),
+    )
+    return _integration_redirect(request, connected_slug="netflix")
+
+
+def netflix_pending(request):
+    """Show the review of Netflix plays the importer could not settle.
+
+    The page is one React component; it reads and writes through the
+    ``netflix_triage_*`` endpoints below.
+    """
+    review_props = {
+        "csrf": get_token(request),
+        "urls": {
+            name: reverse(f"netflix_triage_{name}")
+            for name in (
+                "groups", "preview", "apply", "dismiss",
+                "restore", "search", "rematch", "history",
+            )
+        },
+        "labels": netflix_labels.review_labels(),
+    }
+    return render(
+        request, "integrations/netflix_pending.html", {"review_props": review_props},
+    )
+
+
+def _netflix_json_body(request):
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+@require_GET
+def netflix_triage_history(request):
+    """List the latest reviewed plays."""
+    return JsonResponse(netflix_triage.history(request.user))
+
+
+@require_GET
+def netflix_triage_search(request):
+    """Search movies and shows for the title a person is looking for."""
+    query = (request.GET.get("q") or "").strip()
+    media_type = request.GET.get("type")
+    if not query or media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
+        return JsonResponse({"results": []})
+    return JsonResponse(netflix_triage.search(request.user, query, media_type))
+
+
+@require_POST
+def netflix_triage_rematch(request):
+    """Queue auto-matching over every pending row, for the review component."""
+    tasks.retry_netflix_pending.delay(user_id=request.user.id)
+    return JsonResponse({"queued": True})
+
+
+@require_GET
+def netflix_triage_groups(request):
+    """Return the parked-row groups, or one group's rows with ``?group=``."""
+    group_id = request.GET.get("group")
+    if group_id:
+        found = netflix_triage.find_group(request.user, group_id)
+        if found is None:
+            return JsonResponse({"group": None, "rows": []})
+        summary, rows = found
+        return JsonResponse(
+            {
+                "group": summary,
+                "rows": [netflix_triage.row_payload(row) for row in rows],
+            },
+        )
+    return JsonResponse(
+        netflix_triage.overview(request.user),
+    )
+
+
+@require_POST
+def netflix_triage_preview(request):
+    """Say how many of a group's rows one show would match, and where."""
+    body = _netflix_json_body(request)
+    result = netflix_triage.preview_group(request.user, body)
+    if result is None:
+        return JsonResponse({"error": "Unknown group or show."}, status=400)
+    return JsonResponse(result)
+
+
+@require_POST
+def netflix_triage_apply(request):
+    """Record a slice of reviewed rows."""
+    items = _netflix_json_body(request).get("items")
+    return JsonResponse(
+        netflix_triage.apply_items(
+            request.user, items if isinstance(items, list) else [],
+        ),
+    )
+
+
+@require_POST
+def netflix_triage_dismiss(request):
+    """Dismiss several rows at once."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "dismissed": netflix_triage.dismiss(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
+
+
+@require_POST
+def netflix_triage_restore(request):
+    """Undo a dismissal."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "restored": netflix_triage.restore(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
 
 
 @require_POST
@@ -2528,6 +2744,7 @@ def jellyfin_pull_now(request):
         messages.error(request, gettext("Connect Jellyfin before importing history."))
         return redirect(redirect_target)
 
+    media_type_scope.remember(request.user, "jellyfin_playback_reporting", request.POST.getlist("media_types"))
     if _queue_task_or_message(
         request,
         tasks.pull_jellyfin_history,
@@ -2582,6 +2799,7 @@ def jellyfin_playback_reporting_import(request):
         request.user.id,
         "new",
         account.id,
+        **_picked_types("jellyfin_playback_reporting", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return redirect(redirect_target)
@@ -2709,6 +2927,7 @@ def import_audiobookshelf(request):
         messages.error(request, gettext("Connect Audiobookshelf before importing."))
         return _integration_redirect(request)
 
+    media_type_scope.remember(request.user, "audiobookshelf", request.POST.getlist("media_types"))
     queued = _queue_task_or_message(request,
         tasks.import_audiobookshelf, user_id=request.user.id, mode="new"
     )
@@ -2791,6 +3010,7 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
         messages.error(request, gettext("Connect %(value_1)s before importing.") % {"value_1": service})
         return redirect("import_data")
 
+    media_type_scope.remember(request.user, service.lower(), request.POST.getlist("media_types"))
     queued = _queue_task_or_message(
         request, import_task, user_id=request.user.id, mode="new"
     )
@@ -2827,6 +3047,33 @@ def import_bookorbit(request):
     """Queue a BookOrbit sync now."""
     return _reading_server_sync_now(
         request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
+
+
+@require_POST
+def vestigo_connect(request):
+    """Connect Vestigo using its server URL and an API token."""
+    return _reading_server_connect(
+        request,
+        "Vestigo",
+        VestigoAccount,
+        VestigoClient,
+        tasks.import_vestigo,
+        "vestigo",
+    )
+
+
+@require_POST
+def vestigo_disconnect(request):
+    """Disconnect Vestigo."""
+    return _reading_server_disconnect(request, "Vestigo", VestigoAccount)
+
+
+@require_POST
+def import_vestigo(request):
+    """Queue a Vestigo sync now."""
+    return _reading_server_sync_now(
+        request, "Vestigo", "vestigo_account", tasks.import_vestigo
     )
 
 
@@ -3489,6 +3736,7 @@ def import_wetrakr_account(request):
         messages.error(request, gettext("Connect WeTrakr before importing."))
         return _integration_redirect(request)
 
+    media_type_scope.remember(request.user, "wetrakr", request.POST.getlist("media_types"))
     _start_console_import(
         request,
         "WeTrakr",
@@ -3842,7 +4090,7 @@ def pocketcasts_connect(request):
             ) is not False:
                 messages.success(
                     request,
-                    gettext("Connected to Pocket Casts successfully. Initial import queued. Recurring imports will run every 2 hours."),
+                    gettext("Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes."),
                 )
         else:
             messages.success(request, gettext("Connected to Pocket Casts successfully."))
@@ -4310,7 +4558,7 @@ def import_pocketcasts(request):
         if queued is not False:
             messages.info(
                 request,
-                gettext("The task to import media from Pocket Casts has been queued. Recurring imports will run every 2 hours."),
+                gettext("The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes."),
             )
 
         # Set up 2-hour recurring schedule
@@ -4423,6 +4671,7 @@ def import_imdb(request):
         user_id=request.user.id,
         file=staged_file,
         mode=mode,
+        **_picked_types("imdb", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="imdb")
@@ -4762,12 +5011,12 @@ def sync_direction_settings(request):
     ).first()
     if binding is None:
         messages.error(request, gettext("That connection no longer exists."))
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     direction = request.POST.get("direction", settings_view.DIRECTION_OFF)
     if direction not in settings_view.DIRECTION_LABELS:
         messages.error(request, gettext("Unknown synchronization direction."))
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     if direction == settings_view.DIRECTION_OFF:
         identity.deactivate_binding(binding)
@@ -4775,7 +5024,7 @@ def sync_direction_settings(request):
             request,
             gettext("Turned off watched-state sync for %(value_1)s.") % {"value_1": binding.get_client_kind_display()},
         )
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     adapter = outbound.get_adapter(binding)
     supported = set(adapter.CAPABILITIES) if adapter is not None else set()
@@ -4788,7 +5037,7 @@ def sync_direction_settings(request):
                 gettext("%(value_1)s cannot do that yet. Its adapter reports no matching capability.") % {"value_1": binding.get_client_kind_display()}
             ),
         )
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     identity.activate_binding(
         binding,
@@ -4813,7 +5062,7 @@ def sync_direction_settings(request):
             request,
             gettext("Updated watched-state sync for %(value_1)s.") % {"value_1": binding.get_client_kind_display()},
         )
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 @require_POST
@@ -4825,7 +5074,7 @@ def sync_kill_switch(request):
     ).first()
     if binding is None:
         messages.error(request, gettext("That connection no longer exists."))
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     binding.kill_switch = request.POST.get("kill_switch") == "on"
     binding.save(update_fields=["kill_switch", "updated_at"])
@@ -4837,7 +5086,7 @@ def sync_kill_switch(request):
         )
     else:
         messages.success(request, gettext("Resumed %(value_1)s.") % {"value_1": binding.get_client_kind_display()})
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 @require_POST
@@ -4852,7 +5101,7 @@ def sync_resolve_conflict(request):
     ).first()
     if conflict is None:
         messages.error(request, gettext("That conflict is no longer open."))
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     watched = request.POST.get("watched") == "true"
     resolve_conflict(conflict, watched=watched)
@@ -4860,7 +5109,7 @@ def sync_resolve_conflict(request):
         request,
         gettext("Resolved. %(value_1)s is now marked %(value_2)s.") % {"value_1": conflict.item, "value_2": gettext("Watched") if watched else gettext("Unwatched")},
     )
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 def _match_source_for_user(request, item_id):

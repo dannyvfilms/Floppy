@@ -6,19 +6,20 @@ from unittest.mock import patch
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
+from app.tests.migrations import roll_back
 from app.models import Item
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class IdentityUpgradeTests(TransactionTestCase):
     def test_restart_keeps_writes_during_upgrade_and_previously_published_uuids(self):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
         before = [("app", "0237_provider_independent_identity_schema")]
-        executor.migrate(before)
+        roll_back(self, before)
         old = executor.loader.project_state(before).apps
         items = old.get_model("app", "Item").objects
         addresses = old.get_model("app", "FloppyIdentity").objects

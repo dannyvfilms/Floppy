@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlparse
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings, tag
@@ -29,6 +28,7 @@ from app.models import (
     Status,
 )
 from app.providers.services import ProviderAPIError
+from app.tests.live_server import SerialStaticLiveServerTestCase
 from integrations import mal_sync, tasks
 from integrations.imports.helpers import decrypt
 from integrations.models import MALAccount
@@ -486,7 +486,7 @@ class MALOAuthCallbackView(TestCase):
 
         account.refresh_from_db()
         self.assertFalse(account.connection_broken)
-        self.assertTrue(account.sync_enabled)
+        self.assertFalse(account.sync_enabled)
         self.assertEqual(account.mal_username, "OldName")
 
     @patch("requests.Session.get")
@@ -516,10 +516,24 @@ class MALOAuthCallbackView(TestCase):
         account = MALAccount.objects.get(user=self.user)
         self.assertEqual(account.mal_username, "MyMalUser")
         self.assertEqual(decrypt(account.access_token), "new-access-token")
-        self.assertTrue(account.sync_enabled)
+        self.assertFalse(account.sync_enabled)
         self.assertFalse(account.connection_broken)
         self.assertNotIn(state_token, self.client.session)
         self.assertEqual(mock_post.call_args.kwargs["data"]["code"], "authcode")
+
+    @patch("integrations.mal_sync.exchange_code_for_tokens")
+    def test_reauthorization_preserves_explicitly_enabled_sync(self, exchange, *_mocks):
+        """Reauthorizing does not turn off a sync the user already enabled."""
+        exchange.return_value = {
+            "access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 3600,
+        }
+        account = make_mal_account(self.user, sync_enabled=True)
+
+        with patch("integrations.mal_sync.fetch_username", return_value="MyMalUser"):
+            mal_sync.connect_account(self.user, "code", "verifier", "http://x/callback")
+
+        account.refresh_from_db()
+        self.assertTrue(account.sync_enabled)
 
     @patch("requests.Session.post")
     def test_callback_mal_error_shows_message(self, mock_post, *_mocks):
@@ -1043,6 +1057,52 @@ class PushStatus(TestCase):
         self.assertEqual(data["status"], "dropped")
         self.assertEqual(data["num_chapters_read"], 64)
         self.assertEqual(data["score"], 8)
+
+    def test_status_payload_sends_known_volumes_and_omits_unknown(self, *_mocks):
+        known = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=3,
+        )
+        zero = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=0,
+            progress_volumes=0,
+        )
+        unknown = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=None,
+        )
+
+        self.assertEqual(mal_sync.status_payload(known)["num_volumes_read"], 3)
+        self.assertEqual(mal_sync.status_payload(zero)["num_volumes_read"], 0)
+        self.assertNotIn("num_volumes_read", mal_sync.status_payload(unknown))
+
+    @patch("requests.Session.put")
+    def test_push_manga_sends_and_verifies_volumes(self, mock_put, *_mocks):
+        mock_put.return_value = MagicMock(
+            json=lambda: {
+                "status": "reading",
+                "num_chapters_read": 10,
+                "num_volumes_read": 3,
+            },
+        )
+        manga = Manga.objects.create(
+            user=self.user,
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=3,
+        )
+
+        mal_sync.push_status(manga, self.account)
+
+        data = mock_put.call_args.kwargs["data"]
+        self.assertEqual(data["num_volumes_read"], 3)
 
     @patch("requests.Session.put")
     def test_sync_ratings_disabled_omits_score(self, mock_put, *_mocks):
@@ -3728,7 +3788,7 @@ class MALSyncFiltersView(TestCase):
 
 
 @tag("slow", "playwright")
-class MALSyncReportBrowser(StaticLiveServerTestCase):
+class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
     """The saved report remains visible when polling fails, including on reload."""
 
     def test_report_survives_reload_on_desktop_and_mobile(self):
@@ -3768,21 +3828,64 @@ class MALSyncReportBrowser(StaticLiveServerTestCase):
                 page.set_viewport_size({"width": width, "height": height})
                 page.goto(self.live_server_url + reverse("provider_detail", args=["mal"]) + "?tab=sync")
                 for _ in range(2):
-                    expect(page.get_by_text("65 results", exact=True)).to_be_visible()
+                    expect(page.get_by_test_id("tracker-issues").get_by_text("Unmapped Anime")).to_be_visible()
+                    expect(page.get_by_text("Synced Anime 0", exact=True)).to_be_hidden()
+                    page.get_by_role("button", name="Sent").click()
+                    expect(page.get_by_text("Synced Anime 0", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Show more").click()
                     expect(page.get_by_text("Synced Anime 64", exact=True)).to_be_visible()
-                    expect(page.get_by_text("Unmapped Anime", exact=True)).to_be_hidden()
-                    page.get_by_role("tab", name="Mapping Issues").click()
-                    expect(page.get_by_text("Unmapped Anime", exact=True)).to_be_visible()
-                    expect(page.get_by_text("Synced Anime 64", exact=True)).to_be_hidden()
                     self.assertLessEqual(
                         page.evaluate("document.documentElement.scrollWidth"), width,
                     )
-                    page.get_by_text("Anime with mapping issues", exact=True).first.scroll_into_view_if_needed()
                     page.screenshot(path=str(Path(tempfile.gettempdir()) / f"mal-report-{width}.png"))
                     page.reload()
             self.assertEqual(errors, [])
             context.close()
             browser.close()
+
+    def test_review_sends_only_ticked_titles_on_desktop_and_mobile(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        user = _make_user()
+        make_mal_account(user)
+        self.client.force_login(user)
+        change = {"target": "mal", "field": "Status", "from": "plan_to_watch", "to": "completed"}
+        entries = [
+            {"key": key, "title": title, "url": "/", "not_on_list": False, "changes": [change]}
+            for key, title in (("a", "Kept Anime"), ("b", "Skipped Anime"), ("c", "Pulled Anime"))
+        ]
+        sent = []
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{
+                "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                "url": self.live_server_url,
+            }])
+            page = context.new_page()
+            steps = {name: "**" + reverse("api_provider_send_step", args=["mal", name]) + "**" for name in ("preview", "sync")}
+            page.route(steps["preview"], lambda route: route.fulfill(json=(
+                {"pending": True, "token": "t"} if route.request.method == "POST"
+                else {"changes": entries, "mapping_issues": []})))
+            page.route(steps["sync"], lambda route: (
+                sent.append(route.request.post_data_json), route.fulfill(json={"ok": True, "messages": ["ok"]})))
+            for width, height in ((1366, 900), (390, 844)):
+                page.set_viewport_size({"width": width, "height": height})
+                page.goto(self.live_server_url + reverse("provider_detail", args=["mal"]) + "?tab=sync")
+                page.get_by_role("button", name="Review and sync").click()
+                page.get_by_role("checkbox", name="Skipped Anime").click()
+                page.get_by_role("checkbox", name="Pull from MyAnimeList instead").nth(2).click()
+                expect(page.get_by_text("Status: plan to watch \u2192 completed").first).to_be_visible()
+                page.get_by_role("button", name="Sync 2 titles").click()
+                expect(page.get_by_text("Sync queued.", exact=True)).to_be_visible()
+            context.close()
+            browser.close()
+        for values in sent:
+            self.assertEqual(values["selected"], ["a", "c"])
+            self.assertEqual(values["pull"], ["c"])
+            self.assertEqual(values["confirmed"], "true")
+        self.assertEqual(len(sent), 2)
 
 
 class RetryFailedMALStatusTask(TestCase):
@@ -4188,24 +4291,7 @@ class MALFullSyncView(TestCase):
         account.connection_broken = True
         account.save(update_fields=["connection_broken"])
         page = self.client.get(reverse("provider_detail", args=["mal"]), {"tab": "sync"})
-        self.assertContains(page, "Full sync status")
-        self.assertContains(page, 'x-for="(entry, index) in syncResults()"')
-
-    def test_mapping_issues_are_in_page_tab_not_review_modal(self):
-        make_mal_account(self.user)
-        response = self.client.get(reverse("provider_detail", args=["mal"]), {"tab": "sync"})
-        self.assertContains(response, 'id="mal-mapping-tab"')
-        self.assertContains(response, 'aria-labelledby="mal-mapping-tab"')
-        self.assertContains(response, '@click="previewMalSync(false)"')
-        self.assertContains(response, 'class="max-h-96 overflow-y-auto space-y-2 pr-2"')
-        self.assertContains(response, "Fix whole season")
-        self.assertContains(response, "activeModal === 'mal-mapping-wizard'")
-        self.assertContains(response, 'x-for="result in mappingSearchResults"')
-        self.assertContains(response, 'x-for="episode in malEpisodeOptions"')
-        self.assertContains(response, ':aria-valuenow="malSyncPreviewProgress"')
-        page, modal = response.content.decode().split('x-show="activeModal === \'mal-sync-preview\'"', 1)
-        self.assertIn("Anime with mapping issues", page)
-        self.assertNotIn("Anime with mapping issues", modal)
+        self.assertEqual(page.context["tracker_sync"]["report"]["results"], account.full_sync_results)
 
     def test_full_sync_requires_preview_confirmation(self):
         make_mal_account(self.user)
@@ -4470,3 +4556,131 @@ class MALTokenRefreshTransactionScope(TransactionTestCase):
             "the MAL token request ran inside the database write transaction",
         )
         self.assertEqual(token, "refreshed-access")
+
+
+class MALVolumeProgressPull(TestCase):
+    """MAL's volume counter is adopted independently of chapter progress."""
+
+    def setUp(self):
+        self.user = _make_user()
+        self.account = make_mal_account(self.user)
+        self.item = Item.objects.create(
+            media_id="volume-99",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Volume Manga",
+        )
+
+    def test_higher_remote_volumes_are_pulled_without_chapters(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=2,
+            )
+
+        updates = mal_sync._local_pull_updates(
+            MediaTypes.MANGA.value,
+            manga,
+            {"status": "reading", "num_chapters_read": 10, "num_volumes_read": 5},
+            self.account,
+        )
+
+        self.assertEqual(updates, {"progress_volumes": 5})
+
+    def test_missing_remote_volumes_do_not_wipe_local_volumes(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=4,
+            )
+
+        updates = mal_sync._local_pull_updates(
+            MediaTypes.MANGA.value,
+            manga,
+            {"status": "reading", "num_chapters_read": 10},
+            self.account,
+        )
+
+        self.assertEqual(updates, {})
+
+    def test_exact_pull_sets_volumes(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=1,
+            )
+
+        mal_sync.pull_mal_entry(
+            manga,
+            {"status": "reading", "num_chapters_read": 10, "num_volumes_read": 6},
+        )
+
+        manga.refresh_from_db()
+        self.assertEqual(manga.progress_volumes, 6)
+        self.assertEqual(manga.progress, 10)
+
+
+class MALVolumePreview(TestCase):
+    """The full-sync preview reports volume changes separately from chapters."""
+
+    def setUp(self):
+        self.user = _make_user()
+        self.account = make_mal_account(self.user)
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            self.manga = Manga.objects.create(
+                user=self.user,
+                item=Item.objects.create(
+                    media_id="vol-preview",
+                    source=Sources.MAL.value,
+                    media_type=MediaTypes.MANGA.value,
+                    title="Preview Manga",
+                ),
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=2,
+            )
+
+    @patch("integrations.mal_sync.services.api_request")
+    def test_volume_only_advancement_is_previewed(self, mock_request):
+        mock_request.side_effect = [
+            {"data": [], "paging": {}},
+            {
+                "data": [
+                    {
+                        "node": {"id": "vol-preview"},
+                        "list_status": {
+                            "status": "reading",
+                            "num_chapters_read": 10,
+                            "num_volumes_read": 5,
+                        },
+                    }
+                ],
+                "paging": {},
+            },
+        ]
+
+        with override_settings(ROOT_URLCONF="config.celery_urls"):
+            preview = mal_sync.preview_full_sync(self.user, self.account)
+
+        self.assertEqual(len(preview), 1)
+        self.assertEqual(
+            preview[0]["changes"],
+            [
+                {
+                    "target": "floppy",
+                    "target_label": "Floppy",
+                    "field": "Volumes read",
+                    "from": 2,
+                    "to": 5,
+                }
+            ],
+        )

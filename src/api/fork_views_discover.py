@@ -12,6 +12,18 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from api.authentication import APIKeyAuthentication, BearerAuthentication
+from app.anime_seasons import (
+    ANIME_SEASON_ALL,
+    ANIME_SEASON_FORMATS,
+    ANIME_SEASON_PRESETS,
+    ANIME_SEASON_SORTS,
+    ANIME_SEASON_STATUSES,
+    ANIME_SEASONS,
+    anime_season_cards,
+    anime_seasons_page_model,
+    load_anime_season,
+    normalize_query,
+)
 from app.discover import tab_cache as discover_tab_cache
 from app.discover_presentation import MATCH_LABELS
 from app.discover_views import (
@@ -34,6 +46,7 @@ from app.models import (
     Sources,
 )
 from app.providers import services
+from app.services.manual_access import address_is_hidden, openable_item
 from app.templatetags.app_tags import image_url
 from users.home_screen import (
     HomeScreenValidationError,
@@ -218,6 +231,48 @@ class DiscoverStatusView(DiscoverEnabledMixin, drf_views.APIView):
                 "is_refreshing": status["is_refreshing"],
                 "recently_built": status["recently_built"],
                 "built_at": status["built_at"],
+            },
+            status=HTTP.OK,
+        )
+
+
+# /api/v1/discover/anime-seasons/
+class AnimeSeasonsView(DiscoverEnabledMixin, drf_views.APIView):
+    """One MyAnimeList season as the Anime Seasons page model, with its cards."""
+
+    @extend_schema(
+        operation_id="getDiscoverAnimeSeason",
+        parameters=[
+            OpenApiParameter(
+                "season",
+                str,
+                enum=[*ANIME_SEASONS, ANIME_SEASON_ALL, *ANIME_SEASON_PRESETS],
+            ),
+            OpenApiParameter("year", int),
+            OpenApiParameter(
+                "month",
+                int,
+                description="1 to 12: only premieres in that month.",
+            ),
+            OpenApiParameter("format", str, enum=list(ANIME_SEASON_FORMATS)),
+            OpenApiParameter("sort", str, enum=list(ANIME_SEASON_SORTS)),
+            OpenApiParameter("direction", str, enum=["asc", "desc"]),
+            OpenApiParameter(
+                "statuses",
+                str,
+                description="Comma list of: " + ", ".join(ANIME_SEASON_STATUSES),
+            ),
+        ],
+        responses={200: dict, 404: DetailErrorSerializer},
+    )
+    def get(self, request):
+        """Return the page model the web page renders, plus each card's model."""
+        query = normalize_query(request.query_params)
+        entries, total, error = load_anime_season(request.user, query)
+        return Response(
+            {
+                **anime_seasons_page_model(query, entries, total, error),
+                "results": anime_season_cards(request.user, request, entries),
             },
             status=HTTP.OK,
         )
@@ -417,8 +472,10 @@ class DiscoverHiddenView(DiscoverEnabledMixin, drf_views.APIView):
             )
         item = None
         if request.data.get("item_id") is not None:
-            item = Item.objects.filter(id=request.data.get("item_id")).first()
-        elif request.data.get("media_id"):
+            item = openable_item(request.user, request.data.get("item_id"))
+        elif request.data.get("media_id") and not address_is_hidden(
+            request.user, request.data,
+        ):
             media_type = request.data.get("media_type")
             if media_type not in MediaTypes.values:
                 return Response(

@@ -29,6 +29,7 @@ from app import (
     card_surfaces,
     checkin,
     config,
+    custom_metadata,
     helpers,
     image_cache,
     live_playback,
@@ -435,11 +436,23 @@ def episode_queue_label(media):
     if queue["released"]:
         return f"{media.episodes_left} {_('Behind')}"
     days = queue.get("days_until")
-    if days is None:
-        return _("Upcoming")
+    return _("Upcoming") if days is None else _days_label(days)
+
+
+def _days_label(days):
+    """Say how far off a date is: Today, 1 day, 4 days."""
     if days == 0:
         return _("Today")
     return f"{days} {ngettext('day', 'days', days)}"
+
+
+def event_countdown(event, user):
+    """Return the days until an event, or its date when that is far off."""
+    day = timezone.localtime(event.datetime).date()
+    days = (day - timezone.localdate()).days
+    if days < 100:  # noqa: PLR2004  # three digits read worse than a date
+        return _days_label(max(days, 0))
+    return user_date_format(event.datetime, user)
 
 
 @register.filter
@@ -590,7 +603,11 @@ def is_future_date(value):
         except ValueError:
             return False
     if isinstance(value, datetime):
-        value = timezone.localtime(value).date() if timezone.is_aware(value) else value.date()
+        value = (
+            timezone.localtime(value).date()
+            if timezone.is_aware(value)
+            else value.date()
+        )
     return isinstance(value, date) and value > timezone.localdate()
 
 
@@ -744,7 +761,9 @@ def episode_track_button(context, episode, visible):
         **edit,
     }
     recorded = visible["active"] or collection_entry
-    air_date = _episode_value(episode, "air_date") or _episode_value(item, "release_datetime")
+    air_date = _episode_value(episode, "air_date") or _episode_value(
+        item, "release_datetime"
+    )
     tone = "indigo" if visible["watched"] else "amber" if visible["first"] else "gray"
     attrs = {
         "hx_get": media_view_url("track_modal", episode),
@@ -755,9 +774,24 @@ def episode_track_button(context, episode, visible):
     }
     if not recorded:
         if is_future_date(air_date):
-            return icon_button("", _("Track Episode"), "surface", text=_("Unreleased"), alpine="trackOpen", **attrs)
-        return icon_button("eyeClosed", _("Track Episode"), "gray", alpine="trackOpen", **attrs)
-    return icon_button("eye" if visible["active"] else "eyeClosed", _("Track Episode"), tone, alpine="trackOpen", **attrs)
+            return icon_button(
+                "",
+                _("Track Episode"),
+                "surface",
+                text=_("Unreleased"),
+                alpine="trackOpen",
+                **attrs,
+            )
+        return icon_button(
+            "eyeClosed", _("Track Episode"), "gray", alpine="trackOpen", **attrs
+        )
+    return icon_button(
+        "eye" if visible["active"] else "eyeClosed",
+        _("Track Episode"),
+        tone,
+        alpine="trackOpen",
+        **attrs,
+    )
 
 
 @register.simple_tag(takes_context=True)
@@ -768,13 +802,18 @@ def episode_collection_button(context, episode):
     collected = _episode_value(episode, "collection_entry")
     label = _("Edit collection data") if collected else _("Add collection data")
     return icon_button(
-        "cube", label, "indigo" if collected else "gray", alpine="collectionOpen",
+        "cube",
+        label,
+        "indigo" if collected else "gray",
+        alpine="collectionOpen",
         hx_get=media_view_url("collection_modal", episode),
-        hx_vals=json.dumps({
-            "return_url": quote_return_url(context.get("detail_return_url") or ""),
-            "season_number": str(_episode_value(episode, "season_number")),
-            "episode_number": str(_episode_value(episode, "episode_number")),
-        }),
+        hx_vals=json.dumps(
+            {
+                "return_url": quote_return_url(context.get("detail_return_url") or ""),
+                "season_number": str(_episode_value(episode, "season_number")),
+                "episode_number": str(_episode_value(episode, "episode_number")),
+            }
+        ),
         hx_target=f"#{component_id('collection', episode)}",
         data_children_action="collection",
     )
@@ -931,6 +970,10 @@ def short_unit(media_type):
 @register.filter
 def long_unit(media_type):
     """Return the long unit for the media type."""
+    # A show's progress counts episodes. TV has no configured unit, because
+    # that would also prefix its calendar chips and history lines.
+    if media_type == MediaTypes.TV.value:
+        media_type = MediaTypes.SEASON.value
     try:
         return config.get_unit(media_type, short=False)
     except (KeyError, TypeError):
@@ -959,6 +1002,12 @@ def safe_attr(obj, attr):
     if obj is None:
         return None
     return getattr(obj, attr, None)
+
+
+@register.filter
+def progress_activity(media):
+    """Return the entry's last-played progress time, as the sort reads it."""
+    return helpers.progress_activity(media) if media else None
 
 
 @register.filter
@@ -1011,6 +1060,18 @@ def display_title(item, user):
     preference = getattr(user, "title_display_preference", "localized")
     display, _ = _resolve_title_pair(item, preference)
     return display
+
+
+@register.filter
+def own_title(item, user):
+    """Return the title this viewer gave the item, or an empty string."""
+    return custom_metadata.own_display_value(item, user, "title") or ""
+
+
+@register.filter
+def item_cover(item, user):
+    """Return the viewer's own cover for the item, else the shared one."""
+    return custom_metadata.own_display_value(item, user, "image") or getattr(item, "image", "")
 
 
 @register.filter
@@ -1241,10 +1302,25 @@ def music_track_url(track):
 
     track_id = getattr(track, "id", None)
     album = getattr(track, "album", None)
-    if track_id is None or album is None or getattr(album, "id", None) is None:
+    artist = getattr(track, "artist", None) or getattr(album, "artist", None)
+    if track_id is None:
         return ""
+    if album is None or getattr(album, "id", None) is None:
+        artist_id = getattr(artist, "id", None)
+        artist_name = getattr(artist, "name", None)
+        return reverse(
+            "music_track_details_no_album",
+            kwargs={
+                "artist_id": artist_id or 0,
+                "artist_slug": _music_slug(
+                    artist_name or "Unknown Artist",
+                    artist_id or "artist",
+                ),
+                "track_id": track_id,
+                "track_slug": _music_slug(getattr(track, "title", ""), track_id),
+            },
+        )
 
-    artist = getattr(album, "artist", None)
     artist_id = getattr(artist, "id", None)
     artist_name = getattr(artist, "name", None)
     return reverse(
@@ -1368,16 +1444,14 @@ def get_search_media_types(user):
             if mt not in (MediaTypes.EPISODE.value, MediaTypes.SEASON.value)
         ]
     else:
-        enabled_types = user.get_enabled_media_types()
+        enabled_types = user.get_search_media_types()
 
-    # Filter and format the types for search
     search_types = [
         {
             "display": media_type_readable_plural(media_type),
             "value": media_type,
         }
         for media_type in enabled_types
-        if media_type != MediaTypes.SEASON.value
     ]
     if user and user.is_authenticated:
         # Library-wide search across every enabled type (#1160).
@@ -1551,7 +1625,11 @@ def media_url(media, prefer_permanent=True):
             return ""
     else:
         state = getattr(media, "_state", None)
-        if prefer_permanent and state and (identity := state.fields_cache.get("floppy_identity")):
+        if (
+            prefer_permanent
+            and state
+            and (identity := state.fields_cache.get("floppy_identity"))
+        ):
             return reverse(
                 "floppy_identity_detail",
                 kwargs={"kind": identity.kind, "public_id": identity.pk},
@@ -1835,8 +1913,14 @@ def next_episode_url(item, media):
 
 
 @register.simple_tag
-def media_view_url(view_name, media):
-    """Return the modal URL for both metadata and model object cases."""
+def media_view_url(view_name, media, instance=None):
+    """Return the modal URL for both metadata and model object cases.
+
+    Pass the tracked ``instance`` when the URL acts on that row by id: its
+    concrete type (``item.media_type``) then names the URL, because a grouped
+    anime show is a TV row and an "anime" URL would resolve the id against the
+    unrelated flat Anime table.
+    """
     is_dict = isinstance(media, dict)
     if not is_dict and not hasattr(media, "source"):
         return ""
@@ -1852,6 +1936,9 @@ def media_view_url(view_name, media):
             if is_dict
             else getattr(media, "route_media_type", None)
         )
+        instance_type = getattr(getattr(instance, "item", None), "media_type", None)
+        if instance_type:
+            route_media_type = instance_type
 
     # Build kwargs using either dict access or object attribute
     kwargs = {
@@ -2408,7 +2495,8 @@ def score_is_visible(context, rating, media_type=None):
         media_type = getattr(item, "media_type", None)
     if not shows_score(user, media_type):
         return False
-    if rating is None:
+    # A template passes "" for a row that has no score at all.
+    if rating is None or rating == "":
         return False
     try:
         rating_value = float(rating)
@@ -2518,7 +2606,9 @@ def rails_row_props(context, row):
             sort_url = ""
 
     if sort_url:
-        sort_label = str(_("Toggle sort direction for %(title)s") % {"title": title_main})
+        sort_label = str(
+            _("Toggle sort direction for %(title)s") % {"title": title_main}
+        )
     else:
         sort_label = ""
 
@@ -2530,12 +2620,24 @@ def rails_row_props(context, row):
             "external": not bool(row.get("view_all_internal")),
         }
 
+    source_picker = None
+    if row.get("source_picker"):
+        viewer = getattr(context.get("request"), "user", None)
+        source_picker = {
+            "mediaType": row["source_picker"]["media_type"],
+            "scope": str(viewer.pk) if getattr(viewer, "is_authenticated", False) else "device",
+            "label": str(_("Recommendation source")),
+            "close": str(_("Close")),
+        }
+
     return {
         "id": f"rails-row-{uuid4().hex[:8]}",
         "props": {
+            "sourcePicker": source_picker,
             "rowId": str(row_id),
             "title": title_main,
             "titleDetail": title_detail,
+            "titleInfo": str(row.get("title_info") or ""),
             "summary": str(row.get("summary") or ""),
             "summaryInline": summary_inline,
             "direction": str(row.get("direction") or "desc"),
@@ -2544,8 +2646,7 @@ def rails_row_props(context, row):
             "hasMore": loaded < total,
             "seed": _as_int(row.get("seed")),
             "hxUrl": str(
-                context.get("hx_url")
-                or f"{reverse('home')}?load_row={row_id}"
+                context.get("hx_url") or f"{reverse('home')}?load_row={row_id}"
             ),
             "sortUrl": sort_url,
             "sortLabel": sort_label,
@@ -2554,11 +2655,12 @@ def rails_row_props(context, row):
             "viewAll": view_all,
             "hideHeading": bool(context.get("hide_heading")),
             "collapseKey": str(context.get("collapse_key") or ""),
-            "collapseDefault": "true" if context.get("collapse_default") in {True, "true", "True"} else "false",
+            "collapseDefault": "true"
+            if context.get("collapse_default") in {True, "true", "True"}
+            else "false",
             "labels": {
                 "scrollLeft": str(_("Scroll left")),
                 "scrollRight": str(_("Scroll right")),
-                "toggleSection": str(_("Toggle section")),
                 "loadingMore": str(_("Loading more")),
             },
         },
@@ -2596,7 +2698,11 @@ def history_card_react(context, entry, card_class, history_mode):
         "id": f"media-card-{uuid4().hex[:8]}",
         "props": {
             "model": history_card_model(
-                entry, card_class, history_mode, context.get("user"), context.get("request"),
+                entry,
+                card_class,
+                history_mode,
+                context.get("user"),
+                context.get("request"),
             ),
             "labels": {
                 "altTitle": str(_("Show alternative title")),
@@ -2627,7 +2733,10 @@ def list_card_react(context, custom_list, profile_username=None):
         "id": f"media-card-{uuid4().hex[:8]}",
         "props": {
             "model": list_card_model(
-                custom_list, context.get("user"), context.get("request"), profile_username,
+                custom_list,
+                context.get("user"),
+                context.get("request"),
+                profile_username,
             ),
             "labels": {"altTitle": str(_("Show alternative title"))},
         },
@@ -2665,7 +2774,10 @@ def music_tracker_card_react(context, kind, tracker):
         "id": f"media-card-{uuid4().hex[:8]}",
         "props": {
             "model": music_tracker_card_model(
-                kind, tracker, context.get("user"), context.get("request"),
+                kind,
+                tracker,
+                context.get("user"),
+                context.get("request"),
             ),
             "labels": {"altTitle": str(_("Show alternative title"))},
         },
@@ -2685,12 +2797,16 @@ def media_row_react(context, item, media, title, matched_title):
         "id": f"media-card-{uuid4().hex[:8]}",
         "props": {
             "model": row_card_model(
-                item, media, title, matched_title, context.get("user"), context.get("request"),
+                item,
+                media,
+                title,
+                matched_title,
+                context.get("user"),
+                context.get("request"),
             ),
             "labels": {"altTitle": str(_("Show alternative title"))},
         },
     }
-
 
 
 @register.simple_tag(takes_context=True)
@@ -2737,9 +2853,7 @@ def shell_topbar_react(context, public=False):
             "showMenu": not public_view,
             "showSearch": not public_view,
             "themeToggle": bool(
-                user
-                and user.is_authenticated
-                and is_basic_theme(user.theme),
+                user and user.is_authenticated and is_basic_theme(user.theme),
             ),
             "logo": None,
             "logoText": None,
@@ -2820,7 +2934,9 @@ def global_search_react(context, search_type):
                 "barcodeFailed": str(_("Error scanning barcode: ")),
                 "tryAgain": str(_("Please try again.")),
                 "barcodeUnavailable": str(
-                    _("Barcode scanning is not available on this device. Enter an ISBN instead."),
+                    _(
+                        "Barcode scanning is not available on this device. Enter an ISBN instead."
+                    ),
                 ),
                 "suggestions": str(_("Search suggestions")),
                 "suggestionsLoading": str(_("Loading suggestions…")),
@@ -2893,6 +3009,7 @@ def parent_picker_react(context, kind):
             "kind": kind,
             "url": picker["url"],
             "hiddenInputId": f"parent-{kind}-id",
+            "filterInputId": "parent-artist-id" if kind == "album" else "",
             "placeholder": str(picker["placeholder"]),
             "labels": {
                 "empty": str(picker["empty"]),
@@ -2917,60 +3034,9 @@ def sidebar_react(context, media_type):
     return {
         "id": f"sidebar-{uuid4().hex[:8]}",
         # A page rendered without a request keeps the server sidebar.
-        "props": sidebar_model(request, context["user"], media_type) if request else None,
-    }
-
-
-@register.simple_tag
-def filter_chips_react(options, label):
-    """Return the props the shared React chip row needs for ``options``."""
-    from uuid import uuid4
-
-    return {
-        "id": f"filter-chips-{uuid4().hex[:8]}",
-        "props": {
-            "label": str(label),
-            "items": [
-                {"value": str(option["value"]), "label": str(_(option["label"]))}
-                for option in options
-            ],
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_row_react(context, row, selected_media_type, show_more, discover_debug):
-    """Return the shared React row props for one Discover row."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, row_props, surface_labels
-
-    return {
-        "id": f"discover-row-props-{uuid4().hex[:8]}",
-        "props": {
-            "row": row_props(
-                context.flatten(),
-                row,
-                selected_media_type=selected_media_type,
-                show_more=show_more,
-                discover_debug=discover_debug,
-            ),
-            "labels": {**surface_labels(), **card_labels()},
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_hidden_react(context):
-    """Return the shared React props for the hidden Discover grid."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, hidden_props, surface_labels
-
-    props = hidden_props(context.flatten())
-    return {
-        "id": f"discover-hidden-props-{uuid4().hex[:8]}",
-        "props": {**props, "labels": {**surface_labels(), **card_labels()}},
+        "props": sidebar_model(request, context["user"], media_type)
+        if request
+        else None,
     }
 
 
@@ -2990,35 +3056,101 @@ def discover_preview_react(context, row, selected_media_type):
                 selected_media_type=selected_media_type,
                 show_more=False,
                 discover_debug=False,
-            ) if row else None,
+            )
+            if row
+            else None,
             "labels": {**surface_labels(), **card_labels()},
         },
     }
 
 
-@register.simple_tag
-def discover_state_react(kind):
-    """Return the shared React props for a Discover loading or empty state."""
-    from uuid import uuid4
+@register.simple_tag(takes_context=True)
+def list_editor_react(context):
+    """Return the list settings and cover windows' props, for a new or an open list."""
+    from lists.editor import list_editor_props
 
-    from app.discover_presentation import surface_labels
+    props = list_editor_props(
+        context["request"],
+        context.get("custom_list"),
+        url_template=context.get("list_url_template", ""),
+        tags=context.get("available_tags"),
+    )
+    if context.get("editor_open"):
+        props["open"] = True
+    return {"id": f"list-editor-{uuid4().hex[:8]}", "props": props}
 
+
+@register.simple_tag(takes_context=True)
+def list_actions_react(context):
+    """Return the list-actions menu: its rows in order, for React and its fallback.
+
+    Rows stay alphabetical; the primary action lives on the split button and is
+    not governed by this order. Which rows appear follows permission and list type.
+    """
+    request = context["request"]
+    custom_list = context["custom_list"]
+    can_edit = context.get("can_edit")
+    recommends = custom_list.can_recommend()
+    reference = custom_list.public_reference
+    detail_url = reverse("list_detail", args=[reference])
+    rows = [
+        (
+            can_edit and not custom_list.is_smart,
+            "add",
+            _("Add Item"),
+            {"href": reverse("list_add_item", args=[custom_list.id])},
+        ),
+        (
+            recommends,
+            "recommend",
+            _("Add Recommendation"),
+            {"href": reverse("recommend_item", args=[custom_list.id])},
+        ),
+        (can_edit, "cover", _("Change Cover"), {}),
+        (can_edit, "edit", _("Edit List"), {}),
+        (
+            can_edit and custom_list.is_smart and not context.get("smart_edit_mode"),
+            "rules",
+            _("Edit Smart Rules"),
+            {"href": f"{detail_url}?edit_smart_rules=1"},
+        ),
+        (
+            True,
+            "export",
+            _("Export CSV"),
+            {"href": reverse("list_export_csv", args=[reference])},
+        ),
+        (
+            can_edit,
+            "activity",
+            _("List Activity"),
+            {"href": reverse("list_activity", args=[custom_list.id])},
+        ),
+        (request.user.is_authenticated, "pin", _("Pin to Sidebar"), {}),
+        (
+            can_edit,
+            "sync",
+            _("Sync Metadata"),
+            {"url": reverse("list_refresh_metadata", args=[custom_list.id])},
+        ),
+        (
+            recommends and (context.get("recommendation_count") or not can_edit),
+            "recommendations",
+            _("View Recommendations"),
+            {"href": reverse("list_recommendations", args=[custom_list.id])},
+        ),
+    ]
     return {
-        "id": f"discover-state-{uuid4().hex[:8]}",
-        "props": {"kind": str(kind), "labels": surface_labels()},
-    }
-
-
-@register.simple_tag
-def discover_feedback_react():
-    """Return the shared React props for Discover refresh and action feedback."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-feedback-{uuid4().hex[:8]}",
-        "props": {"labels": surface_labels()},
+        "id": f"list-actions-{uuid4().hex[:8]}",
+        "props": {
+            "entries": [
+                {"key": key, "label": str(label), **target}
+                for shown, key, label, target in rows
+                if shown
+            ],
+            "unpinLabel": str(_("Unpin from Sidebar")),
+            "csrfToken": get_token(request),
+        },
     }
 
 
@@ -3170,8 +3302,12 @@ def detail_action_row(context, media, media_type):
         )
         identity = [media_type, source, media_id]
         row["request_props"] = {
-            "plexUrl": reverse("api_media_plex_watchlist", args=identity) if plex else "",
-            "seerrUrl": reverse("api_media_seerr_request", args=identity) if seerr else "",
+            "plexUrl": reverse("api_media_plex_watchlist", args=identity)
+            if plex
+            else "",
+            "seerrUrl": reverse("api_media_seerr_request", args=identity)
+            if seerr
+            else "",
             "plexLogo": static("img/plex-logo.svg"),
             "seerrLogo": static("img/seerr-logo.svg"),
             "csrfToken": get_token(request),
@@ -3239,7 +3375,8 @@ def playback_card_react(context, card):
         "progressPercent": card.get("progress_percent") or 0,
         "staleAfterSeconds": (
             live_playback.PLAYBACK_PAUSE_STALE_SECONDS
-            if card.get("status") in (
+            if card.get("status")
+            in (
                 live_playback.PLAYBACK_STATUS_PAUSED,
                 live_playback.PLAYBACK_STATUS_STOPPED,
             )
@@ -3254,6 +3391,7 @@ def playback_card_react(context, card):
             "nowPlaying": str(_("Now Playing")),
             "playing": str(_("Playing")),
             "paused": str(_("Paused")),
+            "saving": str(_("Saving to your library")),
             "stale": str(_("Last updated")),
             "openDetails": str(_("Open details")),
         },
@@ -3262,18 +3400,23 @@ def playback_card_react(context, card):
         props["labels"]["pauseCheckIn"] = str(_("Pause check-in"))
         props["labels"]["stopCheckIn"] = str(_("Stop check-in"))
         props["labels"]["cancelCheckIn"] = str(_("Cancel check-in"))
-        url = media_view_url("checkin_action", {
-            "source": control.get("source"),
-            "media_type": control.get("media_type"),
-            "media_id": control.get("media_id"),
-        })
+        url = media_view_url(
+            "checkin_action",
+            {
+                "source": control.get("source"),
+                "media_type": control.get("media_type"),
+                "media_id": control.get("media_id"),
+            },
+        )
         props["control"] = {
             "token": control.get("token"),
             "pause": {
                 "url": url,
                 "action": "pause",
                 "token": control.get("token"),
-            } if control.get("action") == "pause" else None,
+            }
+            if control.get("action") == "pause"
+            else None,
             "stop": {
                 "url": url,
                 "action": "finish" if control.get("action") == "pause" else "stop",
@@ -3283,7 +3426,9 @@ def playback_card_react(context, card):
                 "url": url,
                 "action": "cancel",
                 "token": control.get("token"),
-            } if control.get("action") == "stop" else None,
+            }
+            if control.get("action") == "stop"
+            else None,
         }
     return {
         "id": f"playback-card-{uuid4().hex}",

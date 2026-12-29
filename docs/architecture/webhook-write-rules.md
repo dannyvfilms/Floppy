@@ -61,7 +61,7 @@ and a reason:
 | jellyfin | `STOP_ONLY` | Sends stop; manual marks map to `mark` |
 | emby | `STOP_ONLY` | Sends `playback.stop` |
 | kodi | `STOP_ONLY` | Sends stop and end |
-| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier |
+| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier. AIOStreams `watch_state` events share the row: only `start`, a played `stop` and marks write |
 | scrobble | `FINAL_ONLY` | The scrobble API only accepts stop/completion events |
 | check-in | `FINAL_ONLY` | Floppy's own Check-in button; every call is a deliberate user action |
 
@@ -174,3 +174,11 @@ in #1250. While `UserDataSaved` events arrive without `SaveReason`, the
 Integrations page shows "Webhook template needs updating" on the official
 Jellyfin card (a 30-day cache flag, `JELLYFIN_TEMPLATE_OUTDATED_KEY`). When
 the template changes again, key the notice to the new field the same way.
+
+A template change needs no notice when the receiver still reads what the old
+template sends. The season and episode numbers of a deleted episode are such a
+case. Jellyfin 12 reports the episodes of a deleted season or show after the
+season is gone, and the older template then printed nothing for the season
+number, which is not valid JSON. The template now sends null (`if_exist`), and
+`jellyfin_webhook` reads an empty number in an old `ItemDeleted` episode body
+as null. Any other invalid body still gets 400.

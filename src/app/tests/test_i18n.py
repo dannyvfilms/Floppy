@@ -256,6 +256,39 @@ class ItalianPlaceholderTests(SimpleTestCase):
 class RussianPresentationTests(SimpleTestCase):
     """Cover both the Russian plural rule and labels that depend on context."""
 
+    def test_season_picker_uses_russian_labels_and_keeps_query_keys(self):
+        from app.anime_seasons import anime_seasons_page_model, normalize_query
+
+        query = normalize_query({"season": "spring", "year": "2024"})
+        with translation.override("ru"):
+            model = anime_seasons_page_model(query, [], 0, None)
+        self.assertEqual(model["season"]["label"], "Весна 2024")
+        self.assertEqual(model["filters"]["fields"]["releaseSeason"], "spring")
+        self.assertEqual(model["labels"]["title"], "Аниме по сезонам")
+        with translation.override("en"):
+            english = anime_seasons_page_model(query, [], 0, None)
+        self.assertEqual(english["season"]["label"], "Spring 2024")
+
+    def test_video_duration_preserves_seconds_in_each_language(self):
+        from app.history_processor import _watch_duration
+
+        with translation.override("ru"):
+            self.assertEqual(_watch_duration(3723), "1 ч 2 мин 3 с")  # noqa: RUF001 — Cyrillic abbreviation for seconds
+            self.assertEqual(_watch_duration(0), "0 с")  # noqa: RUF001 — Cyrillic abbreviation for seconds
+        with translation.override("en"):
+            self.assertEqual(_watch_duration(3723), "1h 2m 3s")
+
+    def test_manual_music_fields_use_the_current_language_at_render_time(self):
+        from app.custom_metadata import FIELD_SPECS, _build_field
+
+        spec = FIELD_SPECS["artist_name"]
+        with translation.override("ru"):
+            field = _build_field(spec)
+            self.assertEqual(field.label, "Исполнитель")
+            self.assertEqual(field.widget.attrs["placeholder"], "Введите имя исполнителя")
+        with translation.override("en"):
+            self.assertEqual(_build_field(spec).label, "Artist")
+
     def test_token_lifetime_translates_labels_and_keeps_form_values(self):
         from users.templatetags.ui_tags import settings_field
 
@@ -390,6 +423,15 @@ class RussianPresentationTests(SimpleTestCase):
 
 class RussianPreferencesTests(TestCase):
     """A saved language must control both server-rendered and interactive labels."""
+
+    def test_russian_file_import_keeps_the_csv_field_and_translates_its_label(self):
+        user = get_user_model().objects.create_user(username="ru-import", ui_language="ru")
+        self.client.force_login(user)
+        response = self.client.get(reverse("provider_detail", args=["netflix"]), {"tab": "import"})
+        self.assertEqual(response.status_code, 200)
+        upload = response.context["provider_detail"]["fileImport"]
+        self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
+        self.assertEqual(upload["fileField"], "netflix_csv")
 
     def test_saved_russian_overrides_an_english_browser(self):
         user = get_user_model().objects.create_user(username="russian-test")

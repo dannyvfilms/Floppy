@@ -21,7 +21,7 @@ import app.providers
 from app.models import MediaTypes, Sources, Status
 from app.providers.services import ProviderAPIError
 from integrations import import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 
 logger = logging.getLogger(__name__)
@@ -285,6 +285,8 @@ class IMDBImporter:
         title_type = row.get("Title Type", "").strip()
 
         media_type = IMDB_TYPE_MAPPING[title_type]
+        if not media_types.selected(media_type):
+            return
 
         model = apps.get_model(app_label="app", model_name=media_type)
         if (

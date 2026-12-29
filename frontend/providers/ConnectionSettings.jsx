@@ -1,38 +1,21 @@
 import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { Dialog } from '../ui/controls/Dialog';
+import { RatingSheet } from '../ui/RatingSheet';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { GroupNote, GroupedSelectRow, GroupedTextRow, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-};
+});
 
 const defaultLabels = uiLabels({
   save: 'Save',
@@ -59,6 +42,10 @@ const defaultLabels = uiLabels({
   your: 'Your',
   environment: 'Environment',
   bundled: 'Bundled default',
+  removeConfirm: 'Floppy goes back to the fallback key, if there is one.',
+  cancel: 'Cancel',
+  defaultsTitle: 'Make this the default provider for',
+  accessTitle: 'Instance credential access',
 });
 
 function statusPalette(colors, tone) {
@@ -71,8 +58,6 @@ function statusPalette(colors, tone) {
 function fieldHelp(field, labels) {
   if (field.help) return field.help;
   if (field.environment) return `${labels.environment}: ${field.setting}`;
-  if (field.usingDefault) return labels.bundled;
-  if (field.disabled) return labels.stored;
   return undefined;
 }
 
@@ -85,7 +70,7 @@ function FieldRow({ field, value, disabled, onChange, colors, labels }) {
   const masked = field.stored && !value ? field.maskedPreview || '••••••••' : undefined;
   return <GroupedTextRow id={field.name} label={field.label} value={value} editable={!disabled}
     secure={Boolean(field.secret) || field.type === 'password'} keyboardType={field.type === 'url' ? 'url' : undefined}
-    placeholder={field.placeholder || (field.disabled ? fieldHelp(field, labels) : masked ? undefined : labels.notSet)}
+    placeholder={masked ? undefined : field.disabled ? (field.stored ? labels.stored : labels.notSet) : field.placeholder || labels.notSet}
     help={fieldHelp(field, labels)} masked={masked} autoComplete="off" autoCapitalize="none"
     palette={colors} onChangeText={onChange} />;
 }
@@ -95,7 +80,7 @@ function FieldRow({ field, value, disabled, onChange, colors, labels }) {
  * actions; entered secrets stay in local form state and are never serialized by
  * this presentation.
  */
-export function ConnectionSettings({
+export function ConnectionSettings({ renderSheet,
   model,
   onSave,
   onClear,
@@ -105,11 +90,9 @@ export function ConnectionSettings({
   // `{ onPress, linkProps }` replaces the default way the key link opens (a setup dialog, a web anchor).
   keyLink,
   palette = {},
-  buttonPalette = {},
 }) {
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const [instanceValues, setInstanceValues] = useState(() => Object.fromEntries(
     (model.fields || []).filter(field => field.value !== undefined && field.value !== null)
@@ -123,6 +106,7 @@ export function ConnectionSettings({
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const editable = model.editable !== false;
   const badge = statusPalette(colors, model.statusTone || (model.publicAccess ? 'success' : editable ? 'info' : 'warning'));
   const tone = model.statusTone || (model.publicAccess ? 'success' : editable ? 'info' : 'warning');
@@ -160,6 +144,7 @@ export function ConnectionSettings({
     try {
       await onClear?.();
       setInstanceValues({});
+      setClearing(false);
       setNotice({ kind: 'instance', text: labels.saved });
     } catch (reason) {
       setError({ kind: 'instance', text: reason?.message || labels.saveError });
@@ -168,7 +153,7 @@ export function ConnectionSettings({
     }
   }
 
-  const keyLabel = (model.getKeyLabel || labels.getKey || defaultLabels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'));
+  const keyLabel = (model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'));
 
   return <View style={styles.settings}>
     {/* The key link is its own row above both groups, not a chip over the status chip (C-LABEL), and
@@ -198,10 +183,10 @@ export function ConnectionSettings({
           colors={colors} labels={labels} />)}
       </RowGroup>
       {editable ? <View style={styles.actions}>
-        <Button label={labels.save} pendingLabel={labels.saving} busy={pending === 'instance'} width="full"
-          disabled={Boolean(pending)} onPress={() => submit('instance')} palette={buttons} />
-        {model.canClear ? <Button label={labels.remove} tone="ghost-danger" width="full" busy={pending === 'clear'}
-          disabled={Boolean(pending)} onPress={clear} palette={buttons} /> : null}
+        <Button label={pending === 'instance' ? labels.saving : labels.save} busy={pending === 'instance'} width="full"
+          disabled={Boolean(pending)} onPress={() => submit('instance')} size="base" />
+        {model.canClear ? <Button label={labels.remove} tone="ghost-danger" width="full"
+          disabled={Boolean(pending)} onPress={() => setClearing(true)} size="base" /> : null}
       </View> : null}
       {notice?.kind === 'instance' ? <GroupNote tone="success" palette={colors}>{notice.text}</GroupNote> : null}
       {error?.kind === 'instance' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
@@ -210,41 +195,38 @@ export function ConnectionSettings({
       <RowGroup title={model.personalTitle || uiText('Personal credentials')} palette={colors} note={labels.personalHelp}>
         {model.personalFields.map(field => <FieldRow key={field.name}
           field={{ ...field, label: `${labels.your || defaultLabels.your} ${field.label}`, disabled: false,
-            environment: false, usingDefault: false, fallback: false, help: undefined,
+            environment: false, usingDefault: false, fallback: false,
             placeholder: field.placeholder === labels.fallback ? undefined : field.placeholder }}
           value={personalValues[field.name]} disabled={false}
           onChange={value => setField(setPersonalValues, field.name, value)}
           colors={colors} labels={labels} />)}
       </RowGroup>
       <View style={styles.actions}>
-        <Button label={labels.personalSave} pendingLabel={labels.personalSaving} width="full"
-          busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')}
-          palette={buttons} />
+        <Button label={pending === 'personal' ? labels.personalSaving : labels.personalSave} width="full"
+          busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')} size="base" />
       </View>
       {notice?.kind === 'personal' ? <GroupNote tone="success" palette={colors}>{notice.text}</GroupNote> : null}
       {error?.kind === 'personal' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
     </View> : null}
     </View>
-    {model.defaults?.length ? <View style={styles.defaults}>
-      <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.defaultsTitle}</Text>
-      <View style={styles.defaultActions}>
-        {model.defaults.map(item => <Button key={item.mediaType} label={item.label} tone="surface"
-          onPress={() => onSetDefault?.(item)} palette={buttons} />)}
-      </View>
-    </View> : null}
-    <Dialog open={helpOpen} title={labels.readOnlyDialogTitle || uiText('Instance credential access')}
-      closeLabel={labels.close} onClose={() => setHelpOpen(false)} palette={colors}>
+    {model.defaults?.length ? <RowGroup title={labels.defaultsTitle} palette={colors}>
+      {model.defaults.map(item => <GroupedRow key={item.mediaType} label={item.label} tone="accent" palette={colors}
+        onPress={() => onSetDefault?.(item)} />)}
+    </RowGroup> : null}
+    <ConfirmDialog visible={clearing} title={labels.remove} message={labels.removeConfirm} confirmLabel={labels.remove}
+      cancelLabel={labels.cancel} busy={pending === 'clear'} error={error?.kind === 'instance' ? error.text : ''} palette={colors}
+      onCancel={() => setClearing(false)} onConfirm={clear} />
+    {helpOpen ? <RatingSheet renderSheet={renderSheet} open fitContent title={labels.accessTitle} closeLabel={labels.close}
+      palette={colors} onClose={() => setHelpOpen(false)}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
-    </Dialog>
+    </RatingSheet> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  settings: { gap: 12 },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
+  settings: { gap: 24 },
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
   cardColumn: { flexGrow: 1, flexBasis: 320, minWidth: 0, gap: 12 },
-  defaults: { gap: 8 },
-  defaultActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   copy: { fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
 });

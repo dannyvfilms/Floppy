@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AccountSettings } from './AccountSettings';
 import { ConnectionSettings } from './ConnectionSettings';
 import { SetupGuide } from '../ui/SetupGuide';
 import { Chip } from '../settings/Chip';
-import { Dialog } from '../ui/controls/Dialog';
+import { RatingSheet } from '../ui/RatingSheet';
 
 const defaultPalette = {
   text: '#fafafa',
@@ -22,7 +23,9 @@ const tabSections = {
 };
 
 function translated(labels, key, fallback) {
-  return labels?.[key] || fallback;
+  if (labels?.[key]) return labels[key];
+  const value = uiText(key);
+  return value !== key ? value : fallback;
 }
 
 function combinedLabels(source, pageLabels) {
@@ -51,12 +54,10 @@ function credentialField(field, labels, personal = false) {
     placeholder: personal
       ? field.placeholder
       : field.disabled ? undefined : field.fallback
-        ? translated(labels, 'Leave a field blank to keep the current fallback.')
+        ? translated(labels, field.usingDefault ? 'Bundled default' : 'Default')
         : field.placeholder,
     help: personal ? field.help : (field.help
-      || (field.environment ? `${translated(labels, 'Environment', 'Environment')}: ${field.setting}` : undefined)
-      || (field.usingDefault ? translated(labels, 'Bundled default', 'Bundled default') : undefined)
-      || (field.disabled ? translated(labels, 'Stored', 'Stored') : undefined)),
+      || (field.environment ? `${translated(labels, 'Environment', 'Environment')}: ${field.setting}` : undefined)),
     disabled: field.disabled,
     environment: field.environment,
     setting: field.setting,
@@ -165,7 +166,7 @@ export function accountSettingsModel(account, pageLabels = {}) {
     followUp: account.followUp,
     message: account.message,
     messages: account.messages,
-    badges: account.badges,
+    facts: account.facts,
     summary: account.summary,
     instances: account.instances,
     fields: (account.fields || []).map(accountField),
@@ -190,6 +191,8 @@ export function accountSettingsModel(account, pageLabels = {}) {
       disconnectedMessage: account.messages?.disconnected,
       attentionMessage: account.messages?.attention,
       close: translated(labels, 'Close'),
+      server: translated(labels, 'Server'),
+      lastSync: translated(labels, 'Last sync'),
     }),
   };
 }
@@ -217,10 +220,6 @@ function guidesFrom(model) {
   return Array.isArray(source) ? source : [source];
 }
 
-function SectionHeading({ children, palette }) {
-  return <Text role="heading" aria-level={3} style={[styles.heading, { color: palette.text }]}>{children}</Text>;
-}
-
 /**
  * Universal provider settings composition for the connection, import, account
  * and setup surfaces. `model` accepts the web provider view model:
@@ -244,8 +243,8 @@ export function ProviderSettingsView({
   onDisconnect,
   onCopy,
   accountContent,
+  renderSheet,
   palette = {},
-  buttonPalette = {},
 }) {
   const [setupHint, setSetupHint] = useState(null);
   if (!model) return null;
@@ -275,49 +274,46 @@ export function ProviderSettingsView({
     if (section === 'credentials' && credentials) {
       const card = connectionSettingsModel(credentials, pageLabels);
       const keyLabel = (credentials.getKeyLabel || translated(combinedLabels(credentials, pageLabels), 'Get a key from {name}'))
-        .replace('{name}', credentials.label || credentials.providerLabel || 'the provider');
+        .replace('{name}', credentials.label || credentials.providerLabel || uiText('the provider'));
       const keyAction = credentials.getKeyUrl
         ? () => onOpenLink?.(credentials.getKeyUrl)
         : undefined;
       // One heading per group: the group names itself, so no section title sits over it (C-HEADING).
       rendered.push(<React.Fragment key="credentials">
-        <ConnectionSettings model={{ ...card, getKeyLabel: keyLabel, getKeyUrl: credentials.getKeyUrl }}
+        <ConnectionSettings renderSheet={renderSheet} model={{ ...card, getKeyLabel: keyLabel, getKeyUrl: credentials.getKeyUrl }}
           showKeyLink={Boolean(credentials.setupHint || credentials.getKeyUrl)}
           keyLink={credentials.setupHint ? { onPress: () => setSetupHint(credentials) }
             : { onPress: keyAction, linkProps: linkPropsForUrl?.(credentials.getKeyUrl) || {} }}
           onSave={onSave} onClear={onClear}
-          onOpenLink={onOpenLink} onSetDefault={onSetDefault} palette={palette} buttonPalette={buttonPalette} />
+          onOpenLink={onOpenLink} onSetDefault={onSetDefault} palette={palette} />
       </React.Fragment>);
     }
     if (section === 'account' && account) {
       const card = accountSettingsModel(account, pageLabels);
-      const heading = account.heading || translated(combinedLabels(account, pageLabels), 'Connection settings');
       rendered.push(<React.Fragment key="account">
-        {accountContent && heading ? <SectionHeading palette={colors}>{heading}</SectionHeading> : null}
         {accountContent || <AccountSettings model={card} onConnect={onConnect} onDisconnect={onDisconnect}
-          onFollowUp={followUp => (onFollowUp || onOpenLink)?.(followUp?.url)} palette={palette} buttonPalette={buttonPalette} />}
+          onFollowUp={followUp => (onFollowUp || onOpenLink)?.(followUp?.url)} palette={palette} />}
       </React.Fragment>);
     }
     if (section === 'guides') {
-      if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Sign in with your username and password to manage this.</Text>);
+      if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{uiText("Sign in with your username and password to manage this.")}</Text>);
       guides.forEach((guide, index) => rendered.push(<SetupGuide key={`guide-${index}`} grouped
         {...setupGuideProps(guide, copy, pageLabels)} onCopy={onCopy} onOpenLink={onOpenLink}
-        palette={palette} buttonPalette={buttonPalette} />));
+        palette={palette} />));
     }
   }
 
   if (!rendered.length) return null;
   return <View testID="provider-settings" style={styles.stack}>
     {rendered}
-    {setupHint ? <Dialog open title={translated(combinedLabels(setupHint, pageLabels), 'Get a key')}
-      closeLabel={translated(combinedLabels(setupHint, pageLabels), 'Close')} palette={palette}
+    {setupHint ? <RatingSheet renderSheet={renderSheet} open fitContent title={translated(combinedLabels(setupHint, pageLabels), 'Get a key')}
+      closeLabel={translated(combinedLabels(setupHint, pageLabels), 'Close')} palette={colors}
       onClose={() => setSetupHint(null)}>
       <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{setupHint.setupHint}</Text>
-    </Dialog> : null}
+    </RatingSheet> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  heading: { fontSize: 18, fontWeight: '600', lineHeight: 26, flexShrink: 1, minWidth: 0 },
+  stack: { gap: 24 },
 });

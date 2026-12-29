@@ -52,6 +52,8 @@ const SORTS = [
   { value: 'date_added', label: 'Date added' },
   { value: 'title', label: 'Title' },
   { value: 'score', label: 'Rating' },
+  { value: 'audience_rating', label: 'Audience Rating' },
+  { value: 'critic_rating', label: 'Critic Rating' },
   { value: 'release_date', label: 'Release date' },
   { value: 'progress', label: 'Progress' },
   { value: 'end_date', label: 'Last watched' },
@@ -67,6 +69,9 @@ const SORTS = [
   { value: 'activity_or_release', label: 'Activity & Releases' },
   { value: 'time_left', label: 'Time left' },
 ];
+// Which media types have each score, as on the web.
+const AUDIENCE_MEDIA_TYPES = ['tv', 'season', 'movie', 'anime', 'manga', 'game', 'boardgame', 'book', 'comic'];
+const CRITIC_MEDIA_TYPES = ['game', 'movie', 'tv', 'season', 'anime'];
 const RANGE_UNITS = [
   { value: 'days', label: 'Days' }, { value: 'weeks', label: 'Weeks' },
   { value: 'months', label: 'Months' }, { value: 'years', label: 'Years' },
@@ -90,12 +95,16 @@ const RAIL_PALETTE = {
   captionSize: 10,
   letterSize: 12,
 };
+// Web's game Group By and music/comic Media Type choices live in the filter menu (filter_menu.html).
+const GROUP_BY_OPTIONS = [['item', 'Item'], ['series', 'Collection/Series'], ['franchise', 'Franchise']];
+const COMIC_SUBVIEWS = [['comics', 'Comics'], ['issues', 'Issues']];
+const PODCAST_SUBVIEWS = [['shows', 'Shows'], ['items', 'Episodes']];
 // Web's music Media Type menu (filter_menu.html) lists Artists, Albums and Tracks;
 // the podcast library lists shows.
 const MUSIC_SUBVIEWS = [['artists', 'Artists'], ['albums', 'Albums'], ['items', 'Tracks']];
+const SUBVIEWS = { comic: COMIC_SUBVIEWS, music: MUSIC_SUBVIEWS, podcast: PODCAST_SUBVIEWS };
 const ENTITY_SUBVIEWS = ['artists', 'albums', 'shows'];
 const ALL_MATCHING_LIMIT = 200;
-
 
 function defaultSubview(mediaType) {
   if (mediaType === 'comic') return 'comics';
@@ -103,13 +112,6 @@ function defaultSubview(mediaType) {
   if (mediaType === 'podcast') return 'shows';
   return 'items';
 }
-
-const buttonPalette = {
-  primary: { background: palette.accentStrong, pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: palette.surfaceStrong, pressed: palette.surfaceMuted, hovered: palette.surfaceMuted, text: palette.text, border: palette.border },
-  radius: radius.sm,
-  focusStyle: {},
-};
 
 const labels = {
   loading: 'Loading your library…',
@@ -325,13 +327,20 @@ function LibraryPage({ params, navigate }) {
     if (transport.mode !== 'server') return undefined;
     let active = true;
     transport.loadTags().then(payload => {
-      if (active) setTagOptions((payload?.results || []).map(tag => ({ value: String(tag.name), label: tag.name })));
+      // `people` are the "With Sam" filters, which work like tags.
+      if (active) setTagOptions([...(payload?.results || []).map(tag => tag.name), ...(payload?.people || [])]
+        .map(name => ({ value: String(name), label: name })));
     }).catch(() => { if (active) setTagOptions([]); });
     return () => { active = false; };
   }, [transport]);
 
   function changeFilter(intent) {
-    if (intent.type === 'clear') {
+    // Grouping and the library's sub-view are menu choices, kept outside the filter values.
+    if (intent.type === 'field' && intent.key === 'groupBy') {
+      setGroupBy(intent.value);
+    } else if (intent.type === 'field' && intent.key === 'subview') {
+      setSubview(intent.value);
+    } else if (intent.type === 'clear') {
       setFilters(current => ({ ...current, statuses: [], sort: 'date_added', direction: 'desc',
         ranges: Object.fromEntries(Object.entries(current.ranges).map(([key, range]) => [key, { ...range, from: '', to: '', within: '' }])),
         fields: { genre: '', year: '', selectedTags: [] }, modes: { tags: 'or' } }));
@@ -483,8 +492,15 @@ function LibraryPage({ params, navigate }) {
     return value ? String(new Date(value).getUTCFullYear()) : '';
   }).filter(Boolean))].map(value => ({ value, label: value })).sort((a, b) => b.value.localeCompare(a.value)), [rows]);
   const musicSubview = entitySubview;
+  const choiceSection = (key, label, choices, clearValue) => ({ key, label, type: 'single', clearValue, searchable: false,
+    idleLabel: choices.find(([value]) => value === clearValue)?.[1],
+    options: choices.map(([value, text]) => ({ value, label: text })) });
+  const viewSections = [
+    ...(SUBVIEWS[mediaType] ? [choiceSection('subview', 'Media type', SUBVIEWS[mediaType], defaultSubview(mediaType))] : []),
+    ...(mediaType === 'game' ? [choiceSection('groupBy', 'Group By', GROUP_BY_OPTIONS, 'item')] : []),
+  ];
   const filterOptions = {
-    mediaTypes: Object.entries(MEDIA_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+    mediaTypes: SUBVIEWS[mediaType] ? [] : Object.entries(MEDIA_TYPE_LABELS).map(([value, label]) => ({ value, label })),
     statuses: musicSubview ? [
       { value: '0', label: 'Planning' }, { value: '1', label: 'In progress' },
       { value: '2', label: 'Paused' }, { value: '3', label: 'Completed' }, { value: '4', label: 'Dropped' },
@@ -493,7 +509,9 @@ function LibraryPage({ params, navigate }) {
     sorts: (musicSubview ? SORTS.filter(option => ['date_added', 'title', 'score', 'release_date', 'start_date', 'end_date'].includes(option.value)) : SORTS)
       .filter(option => !(option.value === 'time_left' && mediaType !== 'tv')
       && !(option.value === 'time_to_beat' && mediaType !== 'game')
-      && !(option.value === 'platform' && mediaType !== 'game')),
+      && !(option.value === 'platform' && mediaType !== 'game')
+      && !(option.value === 'audience_rating' && !AUDIENCE_MEDIA_TYPES.includes(mediaType))
+      && !(option.value === 'critic_rating' && !CRITIC_MEDIA_TYPES.includes(mediaType))),
     views: [{ value: 'grid', label: 'Grid' }, { value: 'table', label: 'Table' }],
     savedViews: savedViews.map(view => ({ id: String(view.id), label: view.name })),
     ranges: musicSubview ? [
@@ -505,7 +523,8 @@ function LibraryPage({ params, navigate }) {
         placeholder: 'YYYY-MM-DD', relative: true, units: RANGE_UNITS,
       })),
     ],
-    sections: musicSubview ? [] : [
+    sections: musicSubview ? viewSections : [
+      ...viewSections,
       // Server-built sections replace the two the loaded rows could only approximate.
       ...(filterData ? libraryFilterSections(filterData) : [
         { key: 'genre', label: 'Genre', state: 'genre', type: 'single', clearValue: '', searchable: true, options: dynamicGenres },
@@ -644,9 +663,8 @@ function LibraryPage({ params, navigate }) {
           <TextInput value={savedViewName} onChangeText={setSavedViewName} placeholder="Name this view"
             placeholderTextColor={palette.textMuted} accessibilityLabel="Saved view name" autoFocus style={styles.nameInput} />
           <Button label="Save view" tone="surface" disabled={!savedViewName.trim()}
-            onPress={saveCurrentView} palette={buttonPalette} />
-          <Button label="Cancel" tone="surface" onPress={() => { setNamingView(false); setSavedViewName(''); }}
-            palette={buttonPalette} />
+            onPress={saveCurrentView} />
+          <Button label="Cancel" tone="surface" onPress={() => { setNamingView(false); setSavedViewName(''); }} />
         </View>
         {savedViews.map(view => <View key={view.id} style={styles.savedViewRow}>
           <Text style={styles.savedViewName}>{view.name}</Text>
@@ -661,37 +679,10 @@ function LibraryPage({ params, navigate }) {
         </View>)}
       </View> : null}
       filters={<View style={styles.controls}>
-        <FilterBar variant="toolbar" showClear={false} filters={filters} options={filterOptions} palette={palette}
+        <FilterBar variant="toolbar" options={filterOptions}
+          filters={{ ...filters, fields: { ...filters.fields, groupBy, subview } }} palette={palette}
           labels={{ filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort', range: 'Range' }}
           busy={loading || loadingMore} onChange={changeFilter} />
-        {mediaType === 'game' ? <View style={styles.modeRow}>
-          {['item', 'series', 'franchise'].map(value => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: groupBy === value }}
-            onPress={() => setGroupBy(value)} style={[styles.modeButton, groupBy === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{value[0].toUpperCase() + value.slice(1)}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'comic' ? <View style={styles.modeRow}>
-          {['comics', 'issues'].map(value => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{value === 'issues' ? 'Issues' : 'Comics'}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'music' ? <View style={styles.modeRow}>
-          {MUSIC_SUBVIEWS.map(([value, label]) => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{label}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'podcast' ? <View style={styles.modeRow}>
-          {[['shows', 'Shows'], ['items', 'Episodes']].map(([value, label]) => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{label}</Text>
-          </Pressable>)}
-        </View> : null}
         {!entitySubview ? <LibraryBulkActions rows={rows} selectedRows={selectedRows}
           transport={transport} selecting={selectionMode}
           onToggleSelect={() => { setSelectionMode(value => !value); setSelectedRows([]); }}
@@ -700,7 +691,7 @@ function LibraryPage({ params, navigate }) {
         {!entitySubview && selectionMode ? <View style={styles.modeRow}>
           <Button label={total ? `Select all ${total}` : 'Select all'} tone="surface"
             busy={selectingAll} disabled={selectingAll || allSelected || !rows.length}
-            onPress={selectAllMatching} palette={buttonPalette} />
+            onPress={selectAllMatching} />
         </View> : null}
         {notice ? <Text accessibilityRole="alert" style={styles.inlineError}>{notice}</Text> : null}
       </View>}
@@ -726,7 +717,7 @@ function LibraryPage({ params, navigate }) {
             The button stays for the table and the grouped grids, which have no windowed list, and as
             "Try again" when a page failed, because a failed load does not scroll again. */}
         {hasMore && (!autoLoadsMore || error) ? <Button label={autoLoadsMore ? 'Try again' : 'Load more'} tone="surface"
-          busy={loadingMore} disabled={loadingMore} onPress={loadMore} palette={buttonPalette} /> : null}
+          busy={loadingMore} disabled={loadingMore} onPress={loadMore} /> : null}
         {loadingMore ? <ActivityIndicator color={palette.accent} /> : null}
       </View>}
     />;

@@ -12,38 +12,16 @@ import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { ReorderList } from '../ui/ReorderList';
 import { ToggleChip } from '../ui/ToggleChip';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 8,
   focusStyle: {},
-};
-
-const defaultButtons = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(239, 68, 68, 0.18)', hovered: 'rgba(239, 68, 68, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const statusLabels = {
   not_started: uiText('Not started'),
@@ -61,10 +39,6 @@ const runLabels = {
 
 function resolveColors(palette) {
   return { ...defaultPalette, ...(palette || {}) };
-}
-
-function resolveButtons(palette) {
-  return { ...defaultButtons, ...(palette || {}) };
 }
 
 function toneChip(colors, tone) {
@@ -145,13 +119,11 @@ export function OnboardingWizard({
   saveLabel = uiText('Save & finish later'),
   onSaveAndFinish,
   palette,
-  buttonPalette,
   standalone = false,
   heroSource,
   progressArrowIcon,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   const { width } = useWindowDimensions();
 
   if (blocked) {
@@ -174,7 +146,7 @@ export function OnboardingWizard({
         </View>)}
       </View>
       {onSaveAndFinish && status !== 'completed'
-        ? <Button label={saveLabel} tone="surface" onPress={onSaveAndFinish} palette={buttons} />
+        ? <Button label={saveLabel} tone="surface" onPress={onSaveAndFinish} size="base" />
         : null}
     </View>
     {notice ? <OnboardingNotice tone={notice.tone} title={notice.title} palette={colors}>{notice.text}</OnboardingNotice> : null}
@@ -208,7 +180,7 @@ export function OnboardingWizard({
         })}
       </View>
       {onSaveAndFinish && status !== 'completed'
-        ? <Button label={saveLabel} tone="surface" onPress={onSaveAndFinish} palette={buttons} />
+        ? <Button label={saveLabel} tone="surface" onPress={onSaveAndFinish} size="base" />
         : null}
     </View>
     {notice ? <OnboardingNotice tone={notice.tone} title={notice.title} palette={colors}>{notice.text}</OnboardingNotice> : null}
@@ -233,12 +205,10 @@ export function OnboardingMediaTypesStep({
   error,
   busy = false,
   palette,
-  buttonPalette,
   dragIcon,
   onMove,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     {dragIcon ? <ReorderList items={options} keyForItem={option => option.value} labelForItem={option => option.label}
       onMove={onMove} icon={dragIcon} palette={colors} disabled={busy} gap={12}
@@ -258,7 +228,7 @@ export function OnboardingMediaTypesStep({
     </RowGroup>}
     <FormError message={error} palette={colors} />
     <EditorActions label={uiText("Continue")} cancelLabel={uiText("I'll choose later")}
-      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={colors} />
   </View>;
 }
 
@@ -272,10 +242,8 @@ export function OnboardingMetadataStep({
   busy = false,
   error,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   const nested = { ...colors, background: colors.surfaceStrong, border: colors.surfaceMuted };
   return <View style={styles.section}>
     {suggestions.length ? suggestions.map(suggestion => <SettingsCard key={suggestion.slug}
@@ -296,7 +264,7 @@ export function OnboardingMetadataStep({
     </SettingsCard>) : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("Nothing to add for the media types you picked.")}</Text>}
     <FormError message={error} palette={colors} />
     <EditorActions label={uiText("Continue")} cancelLabel={uiText("Skip for now")}
-      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={colors} />
   </View>;
 }
 
@@ -311,10 +279,8 @@ export function OnboardingServicesStep({
   isLast = false,
   busy = false,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     <Text style={[styles.meta, { color: colors.textMuted }]}>
       {uiMessage("Step %(value_1)s of %(value_2)s · %(value_3)s", stepNumber, stepTotal, mediaTypeLabel)}
@@ -327,7 +293,7 @@ export function OnboardingServicesStep({
       {uiMessage("No dedicated services yet for %(value_1)s. You can always bring in existing data with a backup or CSV import later.", String(mediaTypeLabel).toLowerCase())}
     </Text>}
     <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("Shared services stay selected across media types.")}</Text>
-    <EditorActions label={isLast ? uiText('Continue') : uiText('Next')} busy={busy} onSubmit={onNext} palette={{ ...colors, ...buttons }} />
+    <EditorActions label={isLast ? uiText('Continue') : uiText('Next')} busy={busy} onSubmit={onNext} palette={colors} />
   </View>;
 }
 
@@ -338,10 +304,8 @@ export function OnboardingSummaryStep({
   onLater,
   onSetupNow,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     {selectedSources.length ? <View style={styles.optionList}>
       {selectedSources.map(source => <View key={source.slug} style={[styles.sourceRow, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
@@ -351,7 +315,7 @@ export function OnboardingSummaryStep({
       </View>)}
     </View> : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("You didn't pick any services to connect, that's fine, you can add them anytime from Settings > Import.")}</Text>}
     <EditorActions label={uiText("Set up now")} cancelLabel={uiText("Set up later")} disabled={!selectedSources.length}
-      onSubmit={onSetupNow} onCancel={onLater} palette={{ ...colors, ...buttons }} />
+      onSubmit={onSetupNow} onCancel={onLater} palette={colors} />
   </View>;
 }
 
@@ -376,10 +340,8 @@ export function OnboardingServiceSetupStep({
   oauthContent,
   deviceContent,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   if (!source) return null;
   const variant = !source.inlineSupported ? 'device'
     : source.slug === 'trakt' ? 'trakt'
@@ -405,16 +367,16 @@ export function OnboardingServiceSetupStep({
           label={field.label} name={field.name} type={field.type === 'password' ? 'password' : 'text'}
           value={values[field.name] || ''} onChangeText={text => onChange?.(field.name, text)}
           palette={fieldPalette} />)}
-        <Button label={uiText("Connect")} busy={busy} onPress={onConnect} palette={buttons} />
+        <Button label={uiText("Connect")} busy={busy} onPress={onConnect} size="base" />
       </View> : null}
       {variant === 'oauth' ? oauthContent || <View style={styles.fields}>
-        <Button label={uiMessage("Connect %(value_1)s", source.name)} busy={busy} width="full" onPress={onConnect} palette={buttons} />
+        <Button label={uiMessage("Connect %(value_1)s", source.name)} busy={busy} width="full" onPress={onConnect} size="base" />
         <Text style={[styles.hint, { color: colors.textMuted }]}>
           {uiMessage("You will be sent to %(value_1)s to sign in, then brought right back here.", source.name)}
         </Text>
       </View> : null}
       {variant === 'upload' ? <View style={styles.fields}>
-        <Button label={uploadName ? uiMessage("Selected %(value_1)s", uploadName) : uiText('Select File')} busy={busy} onPress={onConnect} palette={buttons} />
+        <Button label={uploadName ? uiMessage("Selected %(value_1)s", uploadName) : uiText('Select File')} busy={busy} onPress={onConnect} size="base" />
         <Text style={[styles.hint, { color: colors.textMuted }]}>{uiMessage("Accepted file: %(value_1)s", source.uploadAccept || '.csv')}</Text>
       </View> : null}
       {variant === 'trakt' ? <View style={styles.fields}>
@@ -424,13 +386,13 @@ export function OnboardingServiceSetupStep({
         {traktProfile === 'public' ? <View style={styles.fields}>
           <TextField id="trakt-public-user" label={uiText("Public Trakt username")} name="user"
             value={values.user || ''} onChangeText={text => onChange?.('user', text)} palette={fieldPalette} />
-          <Button label={uiText("Import")} busy={busy} onPress={onConnect} palette={buttons} />
+          <Button label={uiText("Import")} busy={busy} onPress={onConnect} size="base" />
         </View> : null}
         {traktProfile === 'private' ? oauthContent || <Button label={uiText("Connect with Trakt")} busy={busy} width="full"
-          onPress={onConnect} palette={buttons} /> : null}
+          onPress={onConnect} size="base" /> : null}
         {traktProfile === 'csv' ? <View style={styles.fields}>
           <Button label={uploadName ? uiMessage("Selected %(value_1)s", uploadName) : uiText('Select Export File')} busy={busy}
-            onPress={onConnect} palette={buttons} />
+            onPress={onConnect} size="base" />
           <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("Accepted files: .zip, .json, .csv")}</Text>
         </View> : null}
       </View> : null}
@@ -439,7 +401,7 @@ export function OnboardingServiceSetupStep({
           <TextField id="device-server-url" label={uiText("Server URL")} name="server_url"
             type="url" value={values.server_url || ''} onChangeText={text => onChange?.('server_url', text)}
             palette={fieldPalette} />
-          <Button label={uiText("Start device login")} busy={busy} onPress={onStartDevice} palette={buttons} />
+          <Button label={uiText("Start device login")} busy={busy} onPress={onStartDevice} size="base" />
           <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("This service uses a device-code login rather than a one-step form.")}</Text>
         </View> : <View style={styles.devicePanel}>
           <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Enter this code on your server:")}</Text>
@@ -447,12 +409,12 @@ export function OnboardingServiceSetupStep({
           <Text selectable style={[styles.hint, { color: colors.textMuted }]}>{device.verificationUri}</Text>
           <Text style={[styles.body, { color: colors.warning }]}>{device.status || uiText('Waiting for approval…')}</Text>
           <EditorActions label={uiText("Check again")} cancelLabel={uiText("Open Import setup instead")}
-            onSubmit={onCheckDevice} onCancel={onOpenImport} busy={busy} palette={{ ...colors, ...buttons }} />
+            onSubmit={onCheckDevice} onCancel={onOpenImport} busy={busy} palette={colors} />
         </View>}
       </View> : null}
     </View>
     <FormError message={error} palette={colors} />
-    <Button label={uiText("Skip for now")} tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
+    <Button label={uiText("Skip for now")} tone="surface" disabled={busy} onPress={onSkip} size="base" />
   </View>;
 }
 
@@ -466,10 +428,8 @@ export function OnboardingIntegrationStep({
   onContinue,
   busy = false,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     {/* The guide paints its own card, so this wrapper paints none (L-SURFACE). */}
     <View style={styles.setupIntro}>
@@ -478,10 +438,10 @@ export function OnboardingIntegrationStep({
         {uiMessage("You imported %(value_1)s's history, but that only covers what already happened. Set up a webhook so new plays are tracked as they happen.", source?.name || uiText('this service'))}
       </Text>
       {guide ? <SetupGuide guide={guide} copy={copy} onCopy={onCopy} onOpenLink={onOpenLink}
-        palette={colors} buttonPalette={buttons} /> : null}
+        palette={colors} /> : null}
     </View>
     <EditorActions label={uiText("I’ve added the webhook")} cancelLabel={uiText("Skip for now")}
-      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={colors} />
   </View>;
 }
 
@@ -491,10 +451,8 @@ export function OnboardingImportStatusStep({
   onRefresh,
   refreshing = false,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Your connected services are queued to import. This can take a few minutes depending on how much history they have.")}</Text>
     {sources.length ? <View style={styles.optionList}>
@@ -504,8 +462,8 @@ export function OnboardingImportStatusStep({
         {item.run?.error ? <Text style={[styles.error, { color: colors.danger }]}>{item.run.error}</Text> : null}
       </View>)}
     </View> : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("No services connected yet. You can connect one anytime from Settings > Import.")}</Text>}
-    <Button label={uiText("Refresh progress")} tone="surface" busy={refreshing} onPress={onRefresh} palette={buttons} />
-    <EditorActions label={uiText("Continue")} onSubmit={onContinue} palette={{ ...colors, ...buttons }} />
+    <Button label={uiText("Refresh progress")} tone="surface" busy={refreshing} onPress={onRefresh} size="base" />
+    <EditorActions label={uiText("Continue")} onSubmit={onContinue} palette={colors} />
   </View>;
 }
 
@@ -514,10 +472,8 @@ export function OnboardingCompleteStep({
   connectedSources = [],
   onRestart,
   palette,
-  buttonPalette,
 }) {
   const colors = resolveColors(palette);
-  const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Your setup is saved. You can change media types, services and metadata keys anytime in Settings.")}</Text>
     <View style={[styles.summaryPanel, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
@@ -534,7 +490,7 @@ export function OnboardingCompleteStep({
         <Chip label={uiText("Connected")} palette={toneChip(colors, 'success')} />
       </View>)}
     </View> : null}
-    <Button label={uiText("Run guided setup again")} tone="surface" onPress={onRestart} palette={buttons} />
+    <Button label={uiText("Run guided setup again")} tone="surface" onPress={onRestart} size="base" />
   </View>;
 }
 

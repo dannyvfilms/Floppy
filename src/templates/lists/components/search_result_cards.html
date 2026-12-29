@@ -1,0 +1,15 @@
+{% load i18n app_tags ui_tags %}
+{% comment %}One page of cards for the search that adds or recommends an item. The last card
+   asks for the next page when it scrolls into view and adds it after itself.{% endcomment %}
+{% if error %}
+  {# A later page failed: the results above stay, and the button asks for that page again. #}
+  <div class="col-span-full text-center">
+    <p class="mb-4 text-sm text-[var(--color-text-secondary)]">{{ error }}</p>
+    {% button _("Try again") "surface" "sm" hx_get=request.get_full_path hx_target="closest .col-span-full" hx_swap="outerHTML" hx_indicator="#loading-indicator" %}
+  </div>
+{% endif %}
+{% for result in results %}
+  <div data-search-result{% if forloop.last and has_next %} hx-get="{{ next_url }}" hx-trigger="revealed threshold:200px once" hx-swap="afterend" hx-indicator="#loading-indicator"{% endif %}>
+    {% media_card "search_modal" item=result.item title=result.item.title media=result.media search_preview_url=request.path search_modal_target="#add-item-modal-container" %}
+  </div>
+{% endfor %}

@@ -65,7 +65,9 @@ TV_LIST_RUNTIME_SORT_MAX_QUERIES = (
 TV_LIST_TABLE_PAGE_MAX_QUERIES = 35  # +3 from same prefetch
 TV_LIST_DEFAULT_SORT_MAX_QUERIES = 24  # pinned after Fix 1+2+3 (was 2642 in production)
 TV_LIST_TIME_LEFT_SORT_MAX_QUERIES = (
-    25  # candidate ids + menu values; one released-breakdown read replaces two
+    27  # +1 the viewer's own names and covers, read once a page;
+    # candidate ids + menu values; one released-breakdown read replaces two;
+    # +1 the "With someone" tag options (#962)
 )
 TV_LIST_NEXT_EPISODE_SORT_MAX_QUERIES = (
     35  # +1 narrow representative-glyph lookup for the alphabet rail;
@@ -75,7 +77,10 @@ TV_LIST_NEXT_EPISODE_SORT_MAX_QUERIES = (
     # one query; it was one per show plus one per event's item (49 for these
     # ten shows, 92 for sixty)
 )
-MOVIE_LIST_DEFAULT_SORT_MAX_QUERIES = 16  # +1 narrow alphabet-glyph lookup; +1 bulk tag options
+MOVIE_LIST_DEFAULT_SORT_MAX_QUERIES = (
+    18  # +1 narrow alphabet-glyph lookup; +1 bulk tag options; +1 "With someone" tag options (#962);
+    # +1 the viewer's own names and covers, read once a page
+)
 ANIME_LIST_DEFAULT_SORT_MAX_QUERIES = (
     22  # +2 over the pre-credential-registry pin: resolving the MAL/TMDB
     # credentials reads the instance credential table and the viewer's personal
@@ -94,7 +99,10 @@ ANIME_LIST_GROUPED_MAX_QUERIES = (
 )
 MANGA_LIST_DEFAULT_SORT_MAX_QUERIES = 14
 MANGA_LIST_NO_STATUS_MAX_QUERIES = 19  # +1 from the custom-list collaborators prefetch
-GAME_LIST_DEFAULT_SORT_MAX_QUERIES = 19  # +1 bulk tag options
+GAME_LIST_DEFAULT_SORT_MAX_QUERIES = (
+    21  # +1 bulk tag options; +1 "With someone" tag options (#962);
+    # +1 the viewer's own names and covers, read once a page
+)
 GAME_LIST_START_DATE_SORT_LIBRARY_SIZE = 150
 GAME_LIST_START_DATE_SORT_MAX_QUERIES = (
     15  # pinned after the SQL pushdown fast path (#1004) — was scanning the
@@ -440,7 +448,8 @@ class QueryCountTests(TestCase):
         """Second movie list request hits the media-list cache (issue #865)."""
         self.client.get("/medialist/movie")  # warm the cache
         self._assert_query_budget(
-            "/medialist/movie", 13, "movie list cache hit"
+            # +1 the viewer's own names and covers, read once a page
+            "/medialist/movie", 14, "movie list cache hit"
         )
 
     def test_movie_list_cache_hit_page_two_query_budget(self):
@@ -448,8 +457,9 @@ class QueryCountTests(TestCase):
         self.client.get("/medialist/movie")  # warm the order + filter_data caches
         self._assert_query_budget(
             # +1 from the custom-list collaborators prefetch
+            # +1 the viewer's own names and covers, read once a page
             "/medialist/movie?page=2",
-            13,
+            14,
             "movie list cache hit page 2",
         )
 

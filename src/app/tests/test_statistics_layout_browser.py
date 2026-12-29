@@ -189,7 +189,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
     def test_insight_sheet_sections_are_summary_cards_that_open(self):
         page = self.open_statistics(390)
         for card, label in (
-            ("Avg. Daily", "habits"),
+            ("Avg. Daily", None),
             ("Avg. Rating", "scores"),
             ("Completion", "statuses"),
         ):
@@ -212,6 +212,14 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     expect(page.get_by_role("dialog")).to_have_count(0)
                     continue
                 expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
+                if card == "Avg. Daily":
+                    expect(sheet.get_by_role("heading", name="Daily Mix")).to_be_visible()
+                    self.assertLessEqual(
+                        page.evaluate("document.documentElement.scrollWidth"), 390
+                    )
+                    sheet.get_by_role("button", name="Close").click()
+                    expect(page.get_by_role("dialog")).to_have_count(0)
+                    continue
                 summary = sheet.get_by_role(
                     "button", name=re.compile(f"expand {label}$")
                 ).first
@@ -348,6 +356,19 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 secondary = heading.get_by_test_id("stats-streak-ranking-heading-secondary")
                 expect(rank).to_be_visible()
                 expect(group).to_be_visible()
+                # The drill-down slides up on phones; boxes read mid-slide do not compare.
+                heading.evaluate(
+                    """node => new Promise(done => {
+                        let last, still = 0;
+                        const tick = () => {
+                            const top = node.getBoundingClientRect().top;
+                            still = top === last ? still + 1 : 0;
+                            last = top;
+                            still < 10 ? requestAnimationFrame(tick) : done();
+                        };
+                        tick();
+                    })"""
+                )
                 title_box, rank_box = title.bounding_box(), rank.bounding_box()
                 group_box = group.bounding_box()
                 # Primary selector trails the title on the heading line (vertical centres align).
@@ -822,7 +843,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             page = self.open_statistics(width, height=600)
             toolbar = page.get_by_test_id("stats-toolbar")
             buttons = toolbar.get_by_role("button").all()
-            self.assertEqual(len(buttons), 3)
+            self.assertEqual(len(buttons), 4)  # media, range, share, refresh
             positions = [button.bounding_box() for button in buttons]
             self.assertTrue(
                 all(abs(box["y"] - positions[0]["y"]) <= 1 for box in positions)
@@ -830,7 +851,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             if width >= 768:
                 hero = page.get_by_test_id("stats-hero-count").bounding_box()
                 self.assertLess(positions[0]["y"], hero["y"] + hero["height"])
-            menu_names = ("media", "range")
+            menu_names = ("media", "range", "export")
             for name in menu_names:
                 with self.subTest(width=width, menu=name):
                     page.get_by_test_id(f"stats-{name}-trigger").click()
@@ -876,7 +897,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         trigger.click()
         sheet = page.get_by_role("dialog", name="Statistics Preferences")
         save = sheet.get_by_role("button", name="Save", exact=True)
-        last_setting = sheet.get_by_role("button", name="Rating Scale:")
+        last_setting = sheet.get_by_role("button", name="Week Start Day:")
         save.click(trial=True)
         self.assertLess(sheet.bounding_box()["height"], 500)
         setting_bounds = last_setting.bounding_box()

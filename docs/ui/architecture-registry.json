@@ -12,7 +12,7 @@
         ]
       },
       "example": "expo/app/surfaces/TrackPresentation.jsx",
-      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content.",
+      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content. Shared panels, editor or read-only, are presented with RatingSheet and a platform renderSheet (ModalSheet on web, AdaptivePresentationSheet on Expo): for a read-only panel such as the Statistics insight and ranking sheets, reuse the page's existing renderSheet path (Statistics: renderRankingSheet), with actions passed as `actions` (Duo rail group, bottom bar, or web footer; see C-SHEET-NAV). Dialog is the browser fallback and a small confirmation, not the pick for a panel.",
       "platforms": "Expo uses SheetHost through AdaptivePresentationSheet: system rail owns close and primary action on Duo, Android gates swipe/Back/backdrop while guarded, iOS disables interactive dismissal for the whole editor presentation (toggling modifiers mid-presentation breaks touch), web gates drag/backdrop/Escape. Nested modals register with RailModalHost. Browser Dialog handles focus and escape.",
       "avoid": "Raw Modal, competing backdrops, stacked sheet for each step, scroll-end-only primary actions in editors, toggling iOS sheet modifiers mid-presentation"
     },
@@ -34,6 +34,7 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "gallery": "group",
       "choose": "Use RowGroup once per related set. Lead with an identifying label. Put a value, disclosure or a single editing control at the trailing edge. Use GroupedSwitchRow only for a reversible binary value.",
       "check": "Try an unusually long value and larger type. A switch and its row must change state exactly once.",
       "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
@@ -52,6 +53,7 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "gallery": "selection",
       "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last. Follow the menu and selection layout contract in docs/architecture/ui-modernization.md for indicator, icon and trailing slots.",
       "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger. Change and clear the value and confirm no label, icon or menu moves; search to no results and back.",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
@@ -71,6 +73,7 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "gallery": "action",
       "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
       "check": "Activate twice during a slow save. Verify one request, a spinner beside the retained or pending label (never a bare ellipsis), the original accessible name with busy state, and retry after completion.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
@@ -88,6 +91,7 @@
       "avoid": "Local styled footer, custom colors, small primary submit"
     },
     "confirmation": {
+      "gallery": "confirmation",
       "choose": "Prefer undo for reversible actions. For irreversible loss, name the object and consequence and offer a safe Cancel. ConfirmDialog uses destructive emphasis. Do not use it for routine success.",
       "check": "Cancel, Escape or Back must write nothing. During failure the object and draft must remain recoverable.",
       "search": ["delete", "remove", "removal", "confirmation dialog"],
@@ -122,6 +126,7 @@
       "avoid": "Separate media-specific tracking form"
     },
     "date": {
+      "gallery": "date",
       "choose": "Keep one active TrackDateRow panel in a grouped editor. Preserve local calendar days separately from timestamps. Use DateTimePicker only for standalone input.",
       "check": "Test clear versus untouched, locale order, midnight, daylight saving, seconds and reopening without mutation.",
       "search": ["add listen", "play", "calendar", "date picker", "time picker"],
@@ -139,6 +144,7 @@
       "avoid": "Raw date inputs, custom calendars, ISO text field"
     },
     "rating": {
+      "gallery": "rating",
       "choose": "Use RatingStars for direct scoring and a criteria sheet only when the scale requires detail. Show units. Keep display scale separate from persisted score.",
       "check": "Check half steps, repeat to clear, zero, required criteria and cancellation with the original score intact.",
       "owners": {
@@ -158,6 +164,7 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "gallery": "markdown",
       "choose": "Compose MarkdownNotes with the platform Preview renderer. Keep Write, Preview and formatting together. Retain selection and draft on mode changes.",
       "check": "Edit a range with the keyboard open. Check the last formatting action, empty preview, long notes and return to Write.",
       "search": ["private notes", "formatting", "editor"],
@@ -205,6 +212,7 @@
       "avoid": "Cloned card, full-window width"
     },
     "feedback": {
+      "gallery": "feedback",
       "choose": "Use FormError near the correction and FormStatus for progress or completion. Show an empty explanation only after success. Keep existing content during refresh.",
       "check": "Hear the error once, retry after a failure and verify the same draft. Check loading, zero results and denied access separately.",
       "owners": {
@@ -223,6 +231,41 @@
     }
   },
   "universal": {
+    "frontend/ui/InteractionGallery.jsx": {
+      "components": [
+        "InteractionGallery"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group",
+          "selection",
+          "rating",
+          "markdown",
+          "date",
+          "action",
+          "confirmation",
+          "feedback",
+          "navigation"
+        ],
+        "reuse": "Button, GroupedRow, SelectField, RatingStars, MarkdownNotes, TrackDateRow, ConfirmDialog and FormStatus shown with local values and no styling of their own."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390 px in the dashboard's Components tab (2026-12-21): menu, confirmation, validation, dark and light."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo cover screen (2026-12-21): family picker, buttons, grouped rows and confirmation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Reworked 2026-12-21, not yet run in Expo Go."
+        }
+      }
+    },
     "frontend/ui/ReviewShareFields.jsx": {
       "components": [
         "ReviewShareFields"
@@ -452,7 +495,7 @@
           "action"
         ],
         "kind": "composition",
-        "reuse": "Button in the ghost tone with a chevronLeft icon, named after the screen it returns to, in the sheet header's leading slot"
+        "reuse": "The presenter's own Close control with a chevronLeft glyph and no text, in the sheet header's leading slot; the parent title is the accessible name"
       },
       "verification": {
         "web": {
@@ -517,15 +560,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Expo import dialog has server-owned schedule choices; final browser comparison pending. Browser list import remains server-owned."
+          "evidence": "Browser list import uses Django forms through the Lists adapter, not MdblistConnect."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified on iOS."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Simulator (2026-12-26): inspected the MDBList connection editor with a fixture schedule, masked key field and disabled Connect before entry."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified on Android."
+          "status": "verified",
+          "evidence": "Expo Go Android emulator (2026-12-26): inspected the MDBList connection editor with a fixture schedule, masked key field and disabled Connect before entry."
         }
       }
     },
@@ -536,8 +579,8 @@
       "register": "TRACKING",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo browser: searched and selected Deep Field, created season 99, then removed the test entry and verified absence. Final layout comparison remains pending. Browser /create remains server-owned until parity and a web adapter are complete."
+          "status": "verified",
+          "evidence": "Browser /create mounts this view through mountManualEntry: chose Music, typed an artist and a track and saved ('Web Island Song added successfully'). Large trailing Create Entry button and labelled date fields confirmed. The server-template form is retired."
         },
         "ios": {
           "status": "unverified",
@@ -576,8 +619,8 @@
       "register": "DISCOVER",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not yet a page-level web mount: the browser Discover page keeps its Alpine-owned chrome and mounts the shared row/feedback/state sections because the row islands preserve pre-mount grid measurement. No 1440/390 browser pass was taken for this wrapper."
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "unverified",
@@ -768,7 +811,8 @@
     },
     "frontend/ui/DetailRelated.jsx": {
       "components": [
-        "DetailRelated"
+        "DetailRelated",
+        "RecommendationSourceMenu"
       ],
       "register": "DETAIL-RELATED",
       "verification": {
@@ -999,15 +1043,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium via Playwright on macOS: signed-in Discover mounted the shared form at 1280x900 and 390x844; JSON suggestions, ArrowDown active descendant, type menu, GET search URL and suggestion navigation worked; the book barcode picker opened and an unreadable image showed and dismissed the error toast. Light and dark system palettes resolved distinct input colors. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register."
+          "evidence": "Chromium at phone and desktop widths showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. Chromium via Playwright on macOS: signed-in Discover mounted the shared form at 1280x900 and 390x844; JSON suggestions, ArrowDown active descendant, type menu, GET search URL and suggestion navigation worked; the book barcode picker opened and an unreadable image showed and dismissed the error toast. Light and dark system palettes resolved distinct input colors. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register."
         },
         "ios": {
           "status": "verified",
-          "evidence": "On a physical iOS 27.2 Duo in Expo Go, the Home search field, type menu and empty-result suggestion were exercised; the field was also observed beside the open sidebar. Barcode and VoiceOver remain unverified. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register. Restored adapter runtime: inspected Home, Sidebar, Search and populated library/provider Search Results in Expo Go on the Duo. Initial rendering and search submission only; complete interactions, themes and accessibility remain unverified."
+          "evidence": "iOS Simulator in Expo Go showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. On a physical iOS 27.2 Duo in Expo Go, the Home search field, type menu and empty-result suggestion were exercised; the field was also observed beside the open sidebar. Barcode and VoiceOver remain unverified. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register. Restored adapter runtime: inspected Home, Sidebar, Search and populated library/provider Search Results in Expo Go on the Duo. Initial rendering and search submission only; complete interactions, themes and accessibility remain unverified."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android 15 Pixel 7 AVD: rendered the shared search on Home and Library; no suggestion, type-menu or barcode interaction and no TalkBack pass. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed."
+          "evidence": "Android emulator in Expo Go showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. Android 15 Pixel 7 AVD: rendered the shared search on Home and Library; no suggestion, type-menu or barcode interaction and no TalkBack pass. Expo supplies the reviewed menu and copy through SearchSlot while authenticated suggestions and keyboard overlap remain in native adapters. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed."
         }
       }
     },
@@ -1140,16 +1184,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo web build in a browser at phone width (list detail layout icons); not mounted by the Django web bundle."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Chrome at 320, 390, 768 and 1280 px on a manual list, a smart list and Collection: one line, menu and segmented forms switch layout."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "No simulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an iPhone Duo simulator, list detail: one line, system menu opened, switched to Table."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "No emulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an API 35 emulator, list detail and Collection: one line, menu opened, switched Grid and Table."
         }
       }
     },
@@ -1343,8 +1387,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted by the web bundle; the legacy providers/Credentials.jsx browser form remains the active implementation."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -1356,6 +1400,26 @@
         }
       }
     },
+    "frontend/providers/InstallCredentials.jsx": {
+      "components": [
+        "InstallCredentials"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
+        }
+      }
+    },
     "frontend/providers/AccountSettings.jsx": {
       "components": [
         "AccountSettings"
@@ -1363,12 +1427,12 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Plex, Seerr, KOReader and Hardcover compared between Django and Expo native-variant preview at 375x812. Native AccountSettings retains account context during sign-in; KOReader formContent fixes form-before-status order. Seerr invalid URL rejected and unchanged blank-key save succeeded; KOReader empty connect clicked without credentials. Final geometry/settled validation remains partial; existing web account adapters remain."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared account card through the native Settings provider slot; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: the connected Plex account card."
         },
         "android": {
           "status": "unverified",
@@ -1383,8 +1447,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted by the web bundle; the legacy providers/Import.jsx and ImportPreferences.jsx browser forms remain the active implementations."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -1469,7 +1533,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
           "status": "unverified",
@@ -1477,7 +1541,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -1543,7 +1607,8 @@
     },
     "frontend/ui/ListHeader.jsx": {
       "components": [
-        "ListHeader"
+        "ListHeader",
+        "ListMenuButton"
       ],
       "register": "LISTS",
       "verification": {
@@ -1628,6 +1693,35 @@
         }
       }
     },
+    "frontend/ui/ActivityTimeline.jsx": {
+      "components": [
+        "ActivityTimeline",
+        "WatchEvidence"
+      ],
+      "register": "HISTORY",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup, GroupedRow, ExpandableRow, GroupBody and BreakdownRow for the days and positions; IconButton for removal, confirmed by the consumer's ConfirmDialog"
+      },
+      "purpose": "One title's activity as grouped rows by day, with a video's watch time, its reason and the positions YouTube reported behind one expanding row. Used by the native Activity History sheet for every media type; the web sheet mounts WatchEvidence under its server-rendered video rows.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium on macOS at 390x844 dark and 1280x800 light with sample data: WatchEvidence shows the reason, one position inline and six positions behind an expanding control for a replay, a livestream visit and a Short."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator, light theme, sample data: the sheet at half and full height, positions expanded, and the removal confirmation cancelled. VoiceOver unverified."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android emulator, dark theme, sample data: the sheet at half and full height, positions expanded, scrolled to the calendar, and the removal confirmation cancelled. TalkBack unverified."
+        }
+      }
+    },
     "frontend/ui/HistoryFeed.jsx": {
       "components": [
         "HistoryFeed",
@@ -1706,6 +1800,7 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
+        "Toast",
         "FormError",
         "EditorActions"
       ],
@@ -1787,13 +1882,25 @@
       }
     },
     "frontend/ui/StatisticsRankings.jsx": {
-      "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "components": [
+        "StatisticsRankings",
+        "StatisticsSectionHeading"
+      ],
       "purpose": "Shared rankings use landscape backdrops or History-style contained artwork, with the selected contributor's genre type and platform family labels.",
       "register": "STATISTICS",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
-        "ios": { "status": "verified", "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail." },
-        "android": { "status": "verified", "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down."
+        }
       }
     },
     "frontend/ui/StatisticsSummary.jsx": {
@@ -1872,7 +1979,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
+          "evidence": "List editor, now also the Django pages' settings window, inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
         },
         "ios": {
           "status": "verified",
@@ -1887,21 +1994,22 @@
     "frontend/ui/ListSearchView.jsx": {
       "components": [
         "ListItemSearch",
+        "ListItemDetails",
         "ListItemPreview"
       ],
       "register": "LIST-CURATION",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django add/recommend pages; the existing server search and preview dialogs remain the active web consumers. The web bundle builds."
+          "status": "verified",
+          "evidence": "ListItemPreview is the add and recommend preview on Django pages, checked in Chromium at 1280 and 390 wide: add, already in the list, Escape. ListItemSearch is not mounted on Django, whose search page draws the shared media grid."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised in a simulator."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: search, two columns, preview over the results."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised on an emulator."
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: search, two columns, preview with synopsis and details, Back returns to the results."
         }
       }
     },
@@ -1953,15 +2061,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at 375 px phone width inside the Track modal's General tab through TrackForm groupedContent; throwaway database and test login. Calendar opens and the date picks."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the Tracking sheets; not yet seen on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Pro fixture inspected for 12-hour and 24-hour time pills and SwiftUI wheels."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the Tracking sheets; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -2146,23 +2254,42 @@
         }
       }
     },
-    "frontend/settings/CardsEditor.jsx": {
+    "frontend/settings/CardPreview.jsx": {
+      "components": [
+        "CardPreview"
+      ],
+      "register": "SET-CARDS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run: no Android device was available for this revision."
+        }
+      }
+    },    "frontend/settings/CardsEditor.jsx": {
       "components": [
         "CardsEditor"
       ],
       "register": "SET-CARDS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The browser cards page remains Django/Alpine-owned; the native editor's touch-action dirty baseline is updated. Browser runtime was not checked."
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iOS 27.2 / Expo Go rendered Settings > Media Cards and both touch-action choices. The proof session had no server account, so preference load/save, save-error display and touch-action persistence were not exercised there; transport tests cover preference load/save and failure propagation."
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Expo export compiles the native editor; transport tests cover preference load, save and failure propagation. Touch-action dirty state and Android settings interaction were not exercised for this revision."
+          "evidence": "Not run: no Android device was available for this revision."
         }
       }
     },
@@ -2603,7 +2730,9 @@
         "GroupSection",
         "GroupSurface",
         "RowGroup",
+        "GroupColumns",
         "GroupedRow",
+        "GroupedListRow",
         "ExpandableRow",
         "DisclosureRow",
         "GroupedSwitchRow",
@@ -2702,6 +2831,7 @@
     "frontend/ui/ArtworkPicker.jsx": {
       "components": [
         "ArtworkPicker",
+        "CoverEditor",
         "EditionPicker"
       ],
       "register": "ARTWORK",
@@ -2806,7 +2936,8 @@
       "components": [
         "DiscoverScreen",
         "DiscoverTabs",
-        "DiscoverFeedback",
+        "DiscoverHeader",
+        "DiscoverToast",
         "DiscoverState",
         "DiscoverRow",
         "DiscoverRows",
@@ -2817,7 +2948,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Comfortable recommendations and hidden entries inspected in Chromium desktop and phone component fixtures. Local preview data only."
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "verified",
@@ -2859,15 +2990,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium via Playwright on macOS at 390x844: the signed-in top bar mounted, the hamburger opened the shared mobile overlay, the existing sidebar translated into view, and the backdrop and Escape both closed the overlay. The public header rendered through Django with its sign-in props; no public browser interaction pass was performed."
+          "evidence": "Chromium at phone and desktop widths showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. Chromium via Playwright on macOS at 390x844: the signed-in top bar mounted, the hamburger opened the shared mobile overlay, the existing sidebar translated into view, and the backdrop and Escape both closed the overlay. The public header rendered through Django with its sign-in props; no public browser interaction pass was performed."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Expo Go on a physical iOS 27.2 Duo: a screen-scoped provider reported horizontal insets 84/0 on the left, 0/84 on the right, then 84/0 on return. The foreground shell, Search and Home content moved clear of the rail; movement used an intermediate full-screen state. The sidebar was observed open and closed, and partially open and closed Duo poses were observed. Both fully open to partially open and the reverse triggered drawer geometry animations. Direct side swapping, separate portrait/landscape interaction and accessibility remain unverified."
+          "evidence": "iOS Simulator in Expo Go showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. Expo Go on a physical iOS 27.2 Duo: a screen-scoped provider reported horizontal insets 84/0 on the left, 0/84 on the right, then 84/0 on return. The foreground shell, Search and Home content moved clear of the rail; movement used an intermediate full-screen state. The sidebar was observed open and closed, and partially open and closed Duo poses were observed. Both fully open to partially open and the reverse triggered drawer geometry animations. Direct side swapping, separate portrait/landscape interaction and accessibility remain unverified."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Shared top bar and mobile navigation render in the Expo shell; no Android runtime was exercised."
+          "evidence": "Android emulator in Expo Go showed the signed-in Home shell changing from Gruvbox to Custom to System after mount. Shared top bar and mobile navigation render in the Expo shell; no Android runtime was exercised."
         }
       }
     },
@@ -3330,16 +3461,25 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The previous inline Explore sidebar was exercised in the in-app browser; the new overlay layout has not had a browser interaction pass. No responsive or screen-reader pass was performed. The existing server fallback controller now loads before Alpine and also supports late registration after startup, with its once guard retained. Browser regressions verify script order, late real fallback insertion and Explore toggling; shared React ownership/fallback retirement remain unchanged. This browser adapter check does not verify native runtime. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register."
+          "evidence": "The previous inline Explore sidebar was exercised in the in-app browser; the new overlay layout has not had a browser interaction pass. No responsive or screen-reader pass was performed. The existing server fallback controller now loads before Alpine and also supports late registration after startup, with its once guard retained. Browser regressions verify script order, late real fallback insertion and Explore toggling; shared React ownership/fallback retirement remain unchanged. This browser adapter check does not verify native runtime. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Desktop and mobile Chromium verified saved-view menu activation, Escape, Cancel, focus return, failure, retry and one delete per confirmation. Other responsive states and screen readers remain unverified."
         },
         "ios": {
           "status": "verified",
-          "evidence": "On the physical iOS 27.2 Duo in Expo Go, the sidebar was inspected on both sides against Claude. Screen-scoped safe-area insets changed with the side and the usual sidebar margin was reduced by the inset so the rail side received no duplicate padding. Explore displayed all seven unpinned entries in a content-sized overlay with navigation visible above, with an up chevron when closed and down when open. Direct side swapping and VoiceOver remain unverified. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored adapter runtime: inspected Home, Sidebar, Search and populated library/provider Search Results in Expo Go on the Duo. Initial rendering and search submission only; complete interactions, themes and accessibility remain unverified."
+          "evidence": "On the physical iOS 27.2 Duo in Expo Go, the sidebar was inspected on both sides against Claude. Screen-scoped safe-area insets changed with the side and the usual sidebar margin was reduced by the inset so the rail side received no duplicate padding. Explore displayed all seven unpinned entries in a content-sized overlay with navigation visible above, with an up chevron when closed and down when open. Direct side swapping and VoiceOver remain unverified. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored adapter runtime: inspected Home, Sidebar, Search and populated library/provider Search Results in Expo Go on the Duo. Initial rendering and search submission only; complete interactions, themes and accessibility remain unverified. A connected iOS Simulator displayed the saved-view confirmation after a test fixture invoked the drawer callbacks. Manual taps and VoiceOver remain unverified."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native shell drawer; no Android emulator run was performed. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed."
+          "evidence": "Compiled by the Expo export through the native shell drawer; no Android emulator run was performed. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed. A connected Android emulator exercised saved-view confirmation, Back, network failure and retry. TalkBack remains unverified."
         }
+      }
+    },
+    "frontend/providers/TrackerSyncView.jsx": {
+      "components": ["TrackerSyncView"],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Chromium, 1280 and 390 px, light and dark: last sync, review, matching and saved forms; browser tests cover the report and the posted selection."},
+        "ios": {"status": "unverified", "evidence": "Not run yet."},
+        "android": {"status": "unverified", "evidence": "Not run yet."}
       }
     },
     "frontend/providers/ProviderSendView.jsx": {
@@ -3389,8 +3529,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Shared headings/guide/account order now wrap native browser-account and KOReader form slots. Django and Expo provider pages compared at 375x812; native-only heading/order/frame fixes await final comparison. Existing web provider mount and Django body consumers remain; no full parity claim. Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -3409,12 +3549,12 @@
       "register": "SET-ACTIVITY",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Existing AniList web adapter remains; native ActivitySettingsSlot also consumes bounded all-source schedules, history, import runs and source cleanup. Final Django/Expo populated receipt comparison matches native-only pageCards frames/icons, rounded source/status rows, separate date, wrapped generated counts, red text actions and exact item plurals. All four empty MAL tabs and Undo/Delete confirmation cancellation were exercised. Disposable receipt/history/provenance cleaned afterward; baseline data preserved. Existing web defaults remain unchanged. Connected-provider workflows remain unverified without a configured account."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the universal provider modules; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: Jellyfin Activity with no imports."
         },
         "android": {
           "status": "unverified",
@@ -3450,9 +3590,18 @@
       ],
       "register": "SET-METADATA",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title." },
-        "ios": { "status": "verified", "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." },
-        "android": { "status": "verified", "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        }
       }
     },
     "frontend/providers/ProviderMetadataView.jsx": {
@@ -3463,7 +3612,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium opened the TMDB Metadata tab, saved independent poster priorities and a rating switch, and reset the poster order without altering the rating preference."
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -3475,6 +3624,26 @@
         }
       }
     },
+    "frontend/providers/MediaTypesRow.jsx": {
+      "components": [
+        "MediaTypesRow"
+      ],
+      "register": "SET-IMPORT",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "AniList and MyAnimeList import tabs in Chromium at desktop and 375 px: opened the row and turned a type off."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo app on an iPhone 16 Plus simulator (iOS 18.6): AniList Import, turning Manga off left 'Anime' selected."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android emulator run was performed."
+        }
+      }
+    },
     "frontend/providers/ProviderFileImportView.jsx": {
       "components": [
         "ProviderFileImportView"
@@ -3482,12 +3651,12 @@
       "register": "SET-IMPORT",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The file-import island mounts the universal view with the browser file picker and form transport; browser interaction not yet exercised."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the universal provider modules; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: MyAnimeList Import switched to a private list and hid the public username."
         },
         "android": {
           "status": "unverified",
@@ -3503,7 +3672,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "The real TMDB Metadata settings form in Chromium rejected a duplicate ranked provider, saved a per-field order, submitted one changed rating switch, and reset just that field."
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -3849,15 +4018,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "SettingsView, SettingsNav and SettingsPage observed in Django and Expo at 375x812. Chromium also verified English, French and English through one Django worker after the navigation adapter deferred translation to request time. Native SettingsScreen supplies the shared chevron and top spacing; Data opts into pageCards spacing and title sizing. Other settings pages retain their own parity verification requirements."
+          "evidence": "SettingsView, SettingsNav and SettingsPage observed in Django and Expo at 375x812. Chromium also verified English, French and English through one Django worker after the navigation adapter deferred translation to request time. Native SettingsScreen supplies the shared chevron and top spacing; Data opts into pageCards spacing and title sizing. Chromium verified Account on entry and reselect, Appearance, Data Management and RSS. Other settings pages retain their own parity verification requirements."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Shared settings navigation and page shell added for SettingsView, SettingsNav and SettingsPage; browser adapter and native runtime not exercised in this change."
+          "evidence": "iOS Simulator ran the connected Expo settings shell with timed navigation callbacks. Account opened on entry and reselect, Appearance opened directly and Back from RSS returned to Data Management. Other pages and manual gesture input remain outside this check."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Shared settings navigation and page shell added for SettingsView, SettingsNav and SettingsPage; browser adapter and native runtime not exercised in this change."
+          "evidence": "Android emulator ran the connected Expo settings shell with timed navigation callbacks. Account opened on entry and reselect, Appearance opened directly and Back from RSS returned to Data Management. Other pages and manual gesture input remain outside this check."
         }
       }
     },
@@ -3928,16 +4097,16 @@
       "register": "SET-CARDS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "This revision passes the saved touch-action baseline into CardsEditor; the browser cards page remains server-owned and was not runtime-checked."
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iOS 27.2 / Expo Go opened the native Media Cards settings screen and rendered both touch-action choices. The proof session had no server account, so server preference load/save and save-error handling were not exercised there; transport tests cover these paths."
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Expo export compiles the settings view and CardsEditor; Android settings interaction was not exercised for this revision."
+          "evidence": "Not run: no Android device was available for this revision."
         }
       }
     },
@@ -4295,8 +4464,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Django and Expo Plex/Seerr/KOReader/Hardcover compared at 375x812. Native settings shell, account/guide order, Seerr intro, KOReader form nesting, frame/size and Stremio install consumer were corrected; final pairs pending. Seerr invalid URL and unchanged blank-key save exercised; no real provider credentials entered. Web body retirement still requires full parity. Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -4330,22 +4499,21 @@
     },
     "frontend/providers/ProviderImportPanel.jsx": {
       "components": [
-        "ProviderImportPanel",
-        "ProviderActivityList"
+        "ProviderImportPanel"
       ],
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Bundle compile and node/Django tests only. Not compared with the web page in a browser."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
         }
       }
     },
@@ -4491,7 +4659,10 @@
       }
     },
     "frontend/ui/DetailBackdrop.jsx": {
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "register": "DETAIL",
       "verification": {
         "web": {
@@ -4574,6 +4745,7 @@
       }
     },
     "frontend/ui/MusicParts.jsx": {
+      "purpose": "Shared artist, album, track and show detail pages for MusicScreen. The Expo adapter supplies rows, actions and editors.",
       "components": [
         "MusicDetailHero",
         "MusicDetailLayout",
@@ -4658,6 +4830,147 @@
         }
       }
     },
+    "frontend/pages/RatingsPageView.jsx": {
+      "components": [
+        "RatingsPageView"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360x900 and 390x844 on a seeded local library: all three tabs, coverage, media type and TV level filters, light and dark themes. Screens inspected."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate, My Ratings and Agreement in the light theme inspected. The Agreement media type menu was opened and used; the period and filter menus were not opened on device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "selection",
+          "media",
+          "rating"
+        ],
+        "kind": "composition",
+        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, StatisticsSectionHeading with a ToolbarMenu chip, a ToolbarMenu chip for which titles Agreement covers, RowGroup, GroupColumns and Rail; no new control"
+      }
+    },
+    "frontend/ui/RatingComparison.jsx": {
+      "components": [
+        "RatingComparison"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, a first tie that keeps asking, the confidence bar filling over seven answers, using the rating early, undo by question, result, Adjust."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: three answers by tapping posters, the result, Confirm saved to the server, and Undo."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "action",
+          "media"
+        ],
+        "kind": "composition",
+        "reuse": "MediaCard for both titles and the result, Button for every answer and for using the rating so far, ProgressBar for confidence, PageState when there is nothing to compare; no new control"
+      }
+    },
+    "frontend/ui/RatingSpread.jsx": {
+      "components": [
+        "RatingSpread"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360 and 390 wide, light and dark: 10 and 5 point scales, audiences and critics, hover readout, and the row scrolling on a phone."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: the charts, the row and picking a bar."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup titles and frames the shared Statistics TrendBars chart; no new control"
+      }
+    },
+    "frontend/ui/PageBack.jsx": {
+      "components": [
+        "PageBack"
+      ],
+      "register": "SHELL",
+      "design": {
+        "families": [
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "Button in the surface tone with a chevron; draws nothing where the device rail already shows Back"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360 and 390 px: Back above the Rate and Compare tabs ends the session."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, closed: no Back in the page, and the rail's Back ends the session and returns to Ratings. The top row pose and other iPhones were not run."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/RatingSession.jsx": {
+      "components": [
+        "RatingSession"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium desktop and phone width: plain 10 and 5 point scales, a three-part custom scale, keyboard rating, skip, undo, a failed save with retry, and leaving with browser Back."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: plain and custom scale stars, Confirm and Undo saved to the server, and similar titles. The number wheel was not exercised on device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "rating",
+          "action",
+          "media",
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RatingStars, RowGroup, NumberPickerRow, Tabs, Button, ArtworkImage, MediaCard and Rail; no new control"
+      }
+    },
     "frontend/pages/ProgressPageView.jsx": {
       "components": [
         "ProgressPageView"
@@ -4706,7 +5019,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
+          "evidence": "Chromium desktop and phone fixtures inspected for scrolling, named numeric inputs, keyboard editing, clear and 12/24-hour clocks."
         },
         "ios": {
           "status": "unverified",
@@ -4714,7 +5027,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
+          "evidence": "Expo Go emulator fixture inspected for the grouped time panel, scrolling and direct numeric entry."
         }
       }
     },
@@ -4840,6 +5153,114 @@
           "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
+    },
+    "frontend/ui/NetflixTriage.jsx": {
+      "components": [
+        "NetflixTriage"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "design": {
+        "families": [
+          "action",
+          "date",
+          "feedback",
+          "group",
+          "navigation"
+        ],
+        "kind": "composition",
+        "reuse": "CardRow title rows in the two-across grid, RowGroup with GroupedSelectRow and TrackDateRow, RowMenu, Button, GroupNote and the platform sheet"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/AnimeSeasonsPageView.jsx": {
+      "components": [
+        "AnimeSeasonsPageView"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending the browser pass for this change."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
+    "frontend/ui/PeopleRow.jsx": {
+      "components": [
+        "PeopleRow"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "selection"
+        ],
+        "kind": "extension",
+        "reuse": "GroupedRow with the shared Chip for people already picked and SelectField's menu surface for search results"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: search, pick, remove and save people from the Tracking form."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: picked a person from the search menu, saved, and the invitation was stored."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Expo Go on an Android 15 emulator: the row rendered in the Tracking form; its search menu was not opened."
+        }
+      }
+    },
+    "frontend/ui/WatchTogether.jsx": {
+      "components": [
+        "WatchInvitations",
+        "TrustedPeople"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "action"
+        ],
+        "kind": "extension",
+        "reuse": "Rail and MediaCard with its shared action list for the Home row, and RowGroup with Button for the Access settings list"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: added, removed and always added from the Home card row at 1280, revealed the same buttons by tapping at 390, and removed the person in Access settings."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 simulator, iOS 18: the card row rendered, tapping revealed its buttons, and Remove from the press-and-hold menu answered the invitation. TrustedPeople was not opened."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: the card row rendered and Always add from the press-and-hold menu answered every title from that person. TrustedPeople was not opened."
+        }
+      }
     }
   },
   "legacy": {},
@@ -4864,6 +5285,245 @@
         "android": {
           "status": "unverified",
           "evidence": "English fallback retained. No native device run."
+        }
+      }
+    },
+    "frontend/ui/recommendationSources.js": {
+      "components": [
+        "RECOMMENDATION_SOURCES",
+        "recommendationModeKey",
+        "pickRecommendationSource",
+        "recommendationSources"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/recommendationSources.test.mjs covers the selection rules."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same logic module on native."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same logic module; no Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ratingPrecision.js": {
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves ratingPrecision.web.js instead."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useRatingSettings.js": {
+      "components": [
+        "useRatingSettings",
+        "ratingPresets",
+        "selectedScale",
+        "scalePatch"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: the Ratings gear switched presets and opened the custom scale editor (2026-12-24)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iOS simulator: the Ratings gear menu switched presets (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/useCreditAge.js": {
+      "components": [
+        "useCreditAge"
+      ],
+      "register": "PEOPLE",
+      "purpose": "Native cast cards ask for their age label on mount; the rail mounts only nearby cards.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android run for #1908."
+        }
+      }
+    },
+    "frontend/ui/creditAgeLoader.js": {
+      "components": [
+        "loadCreditAge"
+      ],
+      "register": "PEOPLE",
+      "purpose": "One age-label request per card address, shared by web and native cast cards.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android run for #1908."
+        }
+      }
+    },
+    "frontend/ui/poller.mjs": {
+      "components": [
+        "createPoller",
+        "MAX_BACKOFF_MS"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/usePoller.js": {
+      "components": [
+        "usePoller"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.js": {
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        }
+      }
+    },
+    "frontend/ui/historyRecycling.js": {
+      "components": [
+        "ROWS_PER_BLOCK",
+        "itemsPerRow",
+        "recycledBlocks",
+        "blockSignature",
+        "blockCollapsed"
+      ],
+      "register": "HISTORY",
+      "purpose": "Block sizing and collapse rules for recycled History entries.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Recycling is app only; the web feed does not turn it on."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, closed: one day of 160 videos, scrolled down and back in List with no gaps."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/fieldLocks.js": {
+      "components": [
+        "useFieldLocks",
+        "lockedInput"
+      ],
+      "purpose": "Which metadata fields are locked against a provider refresh, shared by the web and app editors.",
+      "register": "METADATA-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 375px: field icons lock and unlock in the editor."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: locks toggled and saved in the Tracking sheet."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
+    "frontend/ui/dateRowLayout.js": {
+      "components": [
+        "dateRowLayout",
+        "numericDateText"
+      ],
+      "purpose": "Picks text and padding sizes so a date row stays on one line.",
+      "register": "DATE-TIME",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "JavaScript tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "No runtime pass for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
         }
       }
     },
@@ -4909,6 +5569,47 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/foldText.mjs": {
+      "components": [
+        "foldText"
+      ],
+      "register": "FILTERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests; Chromium against a sample library found an accented title from an unaccented query."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
+    "frontend/ui/sidebarWidth.mjs": {
+      "components": [
+        "SIDEBAR_WIDTH",
+        "clampSidebarWidth"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: drag, keyboard limits, reload and reset. Consumed only by the web resize handle."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
         }
       }
     },
@@ -5072,6 +5773,29 @@
         }
       }
     },
+    "frontend/ui/statisticsDeferred.mjs": {
+      "components": [
+        "mergeRankings",
+        "mergeStory",
+        "mergeStreaks",
+        "missingStoryScope"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium loaded the Studios interest mode, the Hours by Media Type daily hours and the TV story on demand; logic tests cover the merges."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo receives the whole model and never calls these merges; the shared components rendered from the full model on an iPhone 16 Pro simulator."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not exercised on an emulator; none was booted."
+        }
+      }
+    },
     "frontend/ui/statisticsSummaryMerge.mjs": {
       "components": [
         "mergeSummary"
@@ -5092,8 +5816,37 @@
         }
       }
     },
+    "frontend/ui/statisticsExportOptions.js": {
+      "components": [
+        "exportLabels",
+        "exportOptionsFor",
+        "exportActionsFor",
+        "exportDoneLabel"
+      ],
+      "purpose": "Menu entries and result lines shared by the web and native Statistics export.",
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
+        }
+      }
+    },
     "frontend/ui/statisticsActivityData.js": {
-      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "components": [
+        "selectActivityCharts",
+        "trendModel",
+        "bucketDailyHours",
+        "heatmapModel"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5111,7 +5864,9 @@
       }
     },
     "frontend/ui/statisticsHighlightScope.js": {
-      "components": ["statisticsHighlightScope"],
+      "components": [
+        "statisticsHighlightScope"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5129,7 +5884,10 @@
       }
     },
     "frontend/ui/statisticsInterestRows.js": {
-      "components": ["interestRows", "timeOrder"],
+      "components": [
+        "interestRows",
+        "timeOrder"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5164,6 +5922,26 @@
         "android": {
           "status": "unverified",
           "evidence": "Not verified; the Android emulator hung in this session. Same shared logic as iOS."
+        }
+      }
+    },
+    "frontend/ui/missingArtwork.js": {
+      "components": [
+        "missingArtwork"
+      ],
+      "register": "ARTWORK-LOADING",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium at 1280 (2026-12-22): Statistics loaded eight times, every failed image showed the picture; History and Home checked once."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
         }
       }
     },
@@ -5206,9 +5984,6 @@
         "displayHour",
         "meridiem",
         "hour24FromDisplay",
-        "stepHour",
-        "stepMinute",
-        "stepSecond",
         "nowParts",
         "isMarkedDay",
         "isSelectableDay"
@@ -5232,6 +6007,7 @@
     "frontend/ui/trackDuration.js": {
       "components": [
         "parseTrackDurationMinutes",
+        "durationToMinutes",
         "formatTrackDuration"
       ],
       "register": "MEDIA-CARD",
@@ -5531,6 +6307,132 @@
         }
       }
     },
+    "frontend/ui/infoIconSize.js": {
+      "components": [
+        "infoIconSize"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        }
+      }
+    },
+    "frontend/ui/theme.js": {
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themeTokens.js": {
+      "components": [
+        "createTheme",
+        "darkTokens"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themePalette.js": {
+      "components": [
+        "themePalette"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/buttonTones.js": {
+      "components": [
+        "BUTTON_TONES",
+        "buttonTone",
+        "buttonRadius",
+        "setButtonTheme"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web, which draws the tones in controls.css; scripts/buttonTones.test.mjs compares them."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.js": {
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 px touch (2026-12-22): buttons 32, 36 and 44 high; 44 px touch reach."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
@@ -5572,12 +6474,36 @@
         }
       }
     },
+    "frontend/ui/searchFilters.js": {
+      "components": [
+        "searchFilterParams",
+        "applySearchFilter",
+        "useSearchFilterBar",
+        "personOptions"
+      ],
+      "register": "SEARCH",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium on macOS with live TMDB data: picking people, genre, year and certification reloads the rows and the URL."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, Expo Go: name search with a People row, the filter menu, choosing two people in the sheet, and the filtered library and TMDB rows."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not exercised on Android in this change."
+        }
+      }
+    },
     "frontend/ui/searchRows.js": {
       "components": [
         "searchRowParams",
         "searchRowUrl",
         "mergeSearchRowPage",
         "onlineRowParams",
+        "withPersonCards",
         "useStreamedRows"
       ],
       "register": "SEARCH",
@@ -5751,7 +6677,8 @@
       "components": [
         "rowProximity",
         "rowsToStart",
-        "rowPriority"
+        "rowPriority",
+        "isUpNextRow"
       ],
       "register": "HOME",
       "verification": {
@@ -5788,6 +6715,33 @@
           "status": "unverified",
           "evidence": "Not run on an emulator: pure JavaScript shared with iOS through HistoryScreen and the Home row watcher (homeRowWatcherCore, measureInWindow), which Android already runs for Home lazy rows."
         }
+      }
+    },
+    "frontend/ui/searchTransportCore.js": {
+      "components": ["localResultFromMedia", "onlineResultFromSearch", "localResultsFromPayload", "onlineResultsFromPayload", "searchQuery", "suggestionsFromPayload", "searchBarFromPayload", "resultsQuery", "searchBoxId", "createRemoteSearchActions", "createLocalSearchActions"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Browser /create loaded the manual-entry options, searched parents and created a music track through this core over the cookie session."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API, moved from expo/app/data (which re-exports it unchanged); native transport tests pass. The native create-entry form was captured on the simulator before the move."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; native transport tests pass. Not run on an emulator in this change."}
+      }
+    },
+    "frontend/ui/payloadGuard.js": {
+      "components": ["expectObject"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Used by the search core on the browser Custom Entry page."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript, moved from expo/app/data with a re-export; native transport tests pass."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript; native transport tests pass."}
+      }
+    },
+    "frontend/pages/useManualEntryForm.js": {
+      "components": ["useManualEntryForm"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Drives the browser /create island: options, parent search and submit."},
+        "ios": {"status": "verified", "evidence": "Same hook drives native SearchScreen create-entry mode, captured on the iPhone 16 Pro simulator before the mechanical extraction; JS tests pass."},
+        "android": {"status": "unverified", "evidence": "Not verified on an emulator."}
       }
     },
     "frontend/ui/homeTransportCore.js": {
@@ -5884,6 +6838,94 @@
         }
       }
     },
+    "frontend/pages/useRatingsPage.js": {
+      "components": [
+        "useRatingsPage",
+        "ratingsRoute",
+        "stateFromRoute",
+        "listQuery"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsPageView in Chromium, including restoring filters from the address."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsScreen in Expo Go."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useRatingSession.js": {
+      "components": [
+        "useRatingSession"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Exercised through RatingSession in Chromium: queue, save order, undo and retry."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsScreen in Expo Go: queue and save."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/ratingSessionModel.js": {
+      "components": [
+        "draftFor",
+        "draftBody",
+        "typeDigit",
+        "compareAnswer",
+        "compareSuggestion",
+        "nextOffset"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "scripts/ratingSessionModel.test.mjs covers scale conversion, number keys, custom criteria, undo bodies, comparisons and paging."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "The same pure module; no platform code."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "The same pure module; no platform code."
+        }
+      }
+    },
+    "frontend/pages/useDiscoverPage.js": {
+      "components": [
+        "useDiscoverPage"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro, signed in: All Media shelves, long-press menu, hiding from the second shelf and undo."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Used by expo/app/surfaces/DiscoverSlot.jsx. Android was not run on this revision."
+        }
+      }
+    },
     "frontend/pages/useProgressPage.js": {
       "components": [
         "useProgressPage",
@@ -5902,6 +6944,60 @@
         "android": {
           "status": "unverified",
           "evidence": "Imported by the native Progress screen; no runtime exercised."
+        }
+      }
+    },
+    "frontend/providers/trackerSyncCore.js": {
+      "components": ["syncSelection", "episodeChoices", "matchValues"],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Used by the MyAnimeList Sync tab in Chromium; logic tests in scripts/trackerSyncCore.test.mjs."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."}
+      }
+    },
+    "frontend/ui/serverUrl.js": {
+      "components": [
+        "resolveServerUrl"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Used by every provider tab in Chromium; covered by the provider transport tests."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        }
+      }
+    },
+    "frontend/providers/providersTransportCore.js": {
+      "components": [
+        "directoryFromPayload",
+        "detailFromPayload",
+        "importBody",
+        "credentialsBody",
+        "createRemoteProvidersActions",
+        "createLocalProvidersActions"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Used by every provider tab in Chromium; logic tests in expo/app/data/providersTransportCore.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
         }
       }
     },
@@ -5974,9 +7070,192 @@
           "evidence": "Not run."
         }
       }
+    },
+    "frontend/ui/netflixTriageModel.js": {
+      "components": [
+        "splitGroups",
+        "openQuestion",
+        "playState",
+        "recordItem"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useAnimeSeasonsPage.js": {
+      "components": [
+        "useAnimeSeasonsPage",
+        "applyAnimeSeasonsIntent",
+        "animeSeasonsParams"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "applyAnimeSeasonsIntent and animeSeasonsParams are imported by the web adapter and covered by scripts/animeSeasonsPage.test.mjs; the hook itself runs only on native."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
+    "frontend/ui/trackWhen.js": {
+      "components": [
+        "WHEN_LABELS",
+        "whenKind",
+        "openWhen",
+        "chooseWhen",
+        "changeValue",
+        "lateRuntime",
+        "whenOptions",
+        "whenNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: the When row set status and dates for movies and games. Rules covered by Node tests."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: Just finished on a movie and a typed game session saved the dates shown."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: Finished the game set the status and kept both dates in step, and saving stored them."
+        }
+      }
+    },
+    "frontend/ui/watchTogetherApi.js": {
+      "components": [
+        "createWatchTogether",
+        "sharedNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: people search, invitations and answers used it."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: people search and the Home prompt used it."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled through Expo export; no runtime pass."
+        }
+      }
     }
   },
   "platform": {
+    "frontend/ui/ratingPrecision.web.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Read and write star precision on the Django page's html element, so separately mounted bundles agree.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: whole and decimal presets changed star picking without a reload (2026-12-24)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/ratingPrecision.native.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Hold star precision in memory on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on the web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.web.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the tab is visible and online.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.native.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the app is in the foreground.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",
@@ -6018,6 +7297,54 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.web.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export in the browser: clipboard, browser share sheet where present, file download.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900, dark theme, local seeded data (2020-2026): Share as Text opens the full preview, Copy puts the text on the clipboard and shows Copied to clipboard (2026-12-21). Phone-width layout and the Download and browser-share buttons not checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.native.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export on iOS and Android: clipboard and the system share sheet (CSV shares as text).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: Share as Text shows the full preview, Share opens the system share sheet with the report as text and Copy / Save to Files (2026-12-21). Copy button and CSV not exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
         }
       }
     },
@@ -6775,6 +8102,64 @@
         }
       }
     },
+    "frontend/ui/Spinner.web.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "Spinner keeps its props and draws the loading ring with the existing .ui-spinner CSS animation."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Turn the loading ring with the shared .ui-spinner CSS animation, because React Native Web plays a native-driver loop once and then stops.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: users.tests.test_spinner_browser samples the ring through a delayed list search that starts after the first turn, on public and private lists, at normal and slowed CPU speed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        }
+      }
+    },
+    "frontend/ui/Spinner.native.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "The shared Spinner in Spinner.jsx; no new control."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Keep the shared native-driver ring on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not applicable to this native implementation."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not rerun on a simulator for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not run."
+        }
+      }
+    },
     "frontend/ui/Reveal.web.jsx": {
       "kind": "presentation",
       "register": "SHELL",
@@ -7510,6 +8895,98 @@
         }
       }
     },
+    "frontend/ui/theme.web.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the page theme's CSS variables.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses theme.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses theme.native.js."
+        }
+      }
+    },
+    "frontend/ui/theme.native.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the theme the app registers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.web.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Select the base button sizes for browsers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Unit test only (scripts/buttonSize.test.mjs)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.native.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Button heights and touch targets for iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): 36, 44 and 50 pt; a tap 3 pt above a 36 pt button activated it."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): 36 dp default; a tap 5 dp above a 36 dp button activated it."
+        }
+      }
+    },
     "frontend/ui/separatorColor.native.js": {
       "kind": "adapter",
       "components": [
@@ -7588,7 +9065,10 @@
     "frontend/ui/DetailBackdrop.native.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7608,7 +9088,10 @@
     "frontend/ui/DetailBackdrop.web.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7715,6 +9198,26 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/menuPalette.web.js": {
+      "register": "TOKENS",
+      "purpose": "Reads the theme's CSS variables into the palette the shared header dropdown takes. Web-only: native palettes are JavaScript tokens."
+    },
+    "frontend/ui/relatedModeStorage.web.js": {
+      "register": "DETAIL-RELATED",
+      "purpose": "localStorage read and merge-write of the per-account Related Titles and recommendation source choices. Web-only: native keeps them in relatedTitlePreferences files."
+    },
+    "frontend/ui/useCreditAge.web.js": {
+      "register": "PEOPLE",
+      "purpose": "Web cast cards ask for their age label when they scroll near (IntersectionObserver)."
+    },
+    "frontend/ui/livePoll.web.js": {
+      "register": "LIVE-UPDATES",
+      "purpose": "Runs the shared poller for Django templates marked data-live-poll by triggering their htmx request and repeating the server's change stamp. Web-only because native has no htmx; it uses usePoller directly."
+    },
+    "frontend/ui/mountInteractionGallery.web.js": {
+      "register": "FORM-CONTROLS",
+      "purpose": "Mount one family's live examples in the Expo dashboard with browser theme tokens, icons and Markdown preview."
+    },
     "frontend/ui/mountCreateEntryScore.jsx": {
       "register": "RATING",
       "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
@@ -7727,6 +9230,10 @@
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
+    },
+    "frontend/settings/mountCards.jsx": {
+      "register": "SET-CARDS",
+      "purpose": "Browser adapter for the shared card layout editor: theme colours, the server-drawn preview card, one address per media type with Back support, and the Django form post that saves the page."
     },
     "frontend/settings/mountHomeScreen.jsx": {
       "register": "SET-HOME",
@@ -7758,7 +9265,7 @@
     },
     "frontend/ui/mountListsPage.jsx": {
       "register": "LISTS",
-      "purpose": "Wire the release Lists hub into ListsPageView: the server heading/actions, Alpine search and sort/type toolbar, htmx card grid or empty state, create/import modals and loading indicator are adopted as slots so sorting, creation and links keep their release behaviour."
+      "purpose": "Wire the release Lists hub into ListsPageView: the server heading/actions, Alpine search and sort/type toolbar, htmx card grid or empty state, create/import modals and loading indicator are adopted as slots. Guard repeat import submissions and dismissal while Django navigates."
     },
     "frontend/ui/mountListDetailPage.jsx": {
       "register": "LISTS",
@@ -7782,7 +9289,33 @@
     },
     "frontend/ui/mountSidebar.jsx": {
       "register": "SHELL",
-      "purpose": "Django/browser integration for the shared sidebar: resolve theme tokens, read and write the existing pin, pinned-list and saved-view-localStorage keys, supply HTMX-boosted anchors and Sortable drag, submit saved-view and logout forms, lift the server onboarding slot, and control the aside's mobile open state while the Alpine server fallback remains. The coexisting savedViews.js fallback adapter is loaded before Alpine and also supports registration against an already-running Alpine instance."
+      "purpose": "Django/browser integration for the shared sidebar: resolve theme tokens, read and write the existing pin, pinned-list and saved-view-localStorage keys, supply HTMX-boosted anchors and Sortable drag, delete saved views through the library API and submit the logout form, lift the server onboarding slot, and control the aside's mobile open state while the Alpine server fallback remains. The coexisting savedViews.js fallback adapter is loaded before Alpine and also supports registration against an already-running Alpine instance."
+    },
+    "frontend/ui/useSidebarEdge.web.js": {
+      "register": "SHELL",
+      "purpose": "Browser hook behind the shared Sidebar's draggable edge: pointer and keyboard changes, localStorage and the width CSS variable. Web-only: native apps have no draggable sidebar edge."
+    },
+    "frontend/ui/mountListItemPreview.jsx": {
+      "register": "LIST-CURATION",
+      "purpose": "Web add and recommend preview: mounts the shared ListItemPreview and submits the server form behind it.",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup and GroupedTextRow take the optional name and note under the shared ListItemPreview"
+      }
+    },
+    "frontend/ui/mountListActionsMenu.jsx": {
+      "register": "LISTS",
+      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, cover, sidebar pin and Sync Metadata. Also mounts the windows those rows open: the shared ListForm and CoverEditor, saved through the list routes and the cover API.",
+      "design": {
+        "families": [
+          "selection"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownItem carries every row; no new control"
+      }
     },
     "frontend/ui/mountGlobalSearch.jsx": {
       "register": "SEARCH",
@@ -7831,10 +9364,6 @@
     },
     "frontend/ui/mountBadge.jsx": {
       "register": "BADGE",
-      "purpose": "Django/browser integration for the registered surface."
-    },
-    "frontend/ui/mountFilterChips.jsx": {
-      "register": "SHELL",
       "purpose": "Django/browser integration for the registered surface."
     },
     "frontend/providers/mount.jsx": {
@@ -8006,6 +9535,18 @@
       "register": "ARTWORK",
       "purpose": "Browser mount for the shared edition picker over the existing search and selection forms."
     },
+    "frontend/ui/mountAlbumMergeIsland.jsx": {
+      "register": "MUSIC",
+      "purpose": "Browser adapter for the superuser-only Merge albums action: mounts the shared AlbumMergePicker in a modal over the artist page and calls the same /api/v1 album-merge endpoints as the app, with the session cookie and CSRF token.",
+      "design": {
+        "families": [
+          "selection",
+          "confirmation"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownMenu and DropdownItem carry the More actions command; RatingSheet presents the shared AlbumMergePicker and ConfirmDialog confirms the merge, no new control"
+      }
+    },
     "frontend/ui/mountMarkdownIslands.jsx": {
       "register": "NOTES",
       "purpose": "Browser integration for the shared Markdown editor and preview: mount over the server note field and preview placeholder, mirror typed text into the enclosing Django textarea, resolve theme tokens and translated labels, and re-initialize after full and htmx loads while keeping the server fallback."
@@ -8013,6 +9554,10 @@
     "frontend/ui/PlaybackTheme.web.jsx": {
       "register": "PLAYBACK",
       "purpose": "Resolve browser theme tokens and hand the shared Now Playing card and detail check-in state their stop/cancel and action intents while htmx owns the server fragments."
+    },
+    "frontend/ui/playbackRefresh.web.mjs": {
+      "register": "PLAYBACK",
+      "purpose": "Hand each Now Playing check to the cards already mounted instead of swapping the row. Web-only because native has no htmx fragment; PlaybackSlot updates its cards from JSON."
     },
     "frontend/ui/mountPlaybackCard.jsx": {
       "register": "PLAYBACK",
@@ -8040,7 +9585,7 @@
     },
     "frontend/ui/mountShell.jsx": {
       "register": "SHELL",
-      "purpose": "Django/browser integration for the shared shell top bar and mobile navigation: resolve theme tokens, bridge the existing sidebar open state, lift the HTMX-boosted search island into the shared bar, keep public sign-in link semantics and render the overlay while the server fallback remains."
+      "purpose": "Django/browser integration for the shared shell top bar and mobile navigation: resolve theme tokens, bridge the existing sidebar open state, lift the HTMX-boosted search island into the shared bar, keep public sign-in link semantics and host the mobile backdrop separately from the focusable server drawer while the fallback remains."
     },
     "frontend/errors/mountErrorRecovery.jsx": {
       "register": "ERRORS-DOCS",
@@ -8094,18 +9639,6 @@
       "register": "SET-PROVIDERS",
       "purpose": "Browser mount for the universal provider directory: reads the current filters, owns URL history, JSON fetch and pin posts."
     },
-    "frontend/providers/mountCredentials.jsx": {
-      "register": "SET-METADATA",
-      "purpose": "Browser mount for the universal credential card: restores fallback drafts and posts saves through real browser forms."
-    },
-    "frontend/providers/mountAccountConnection.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the universal account connection card: connect and disconnect form posts."
-    },
-    "frontend/providers/mountAccountImportAction.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the account-backed manual import action link or POST."
-    },
     "frontend/providers/mountImportPreferences.jsx": {
       "register": "SET-IMPORT",
       "purpose": "Browser mount for the universal import preferences card: live preference broadcast and 204 auto-save."
@@ -8118,9 +9651,9 @@
       "register": "SET-IMPORT",
       "purpose": "Browser mount for the universal provider settings form: preference-following mode and form transport."
     },
-    "frontend/providers/mountSetupGuide.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the universal setup guide: server fallback copy values, clipboard and link intents."
+    "frontend/providers/mountTrackerSync.jsx": {
+      "register": "SET-PROVIDERS",
+      "purpose": "Browser mount for the tracker sync view: session requests, real form posts for starting a sync, and its settings forms."
     },
     "frontend/providers/transport.web.js": {
       "register": "SET-PROVIDERS",
@@ -8145,6 +9678,14 @@
     "frontend/ui/mountPodcastEpisodeManager.jsx": {
       "register": "PODCAST-EPISODES",
       "purpose": "Browser adapter for the shared manual podcast episode manager: mount the island, read the current theme palette, load the show's manual episodes as JSON, and POST create/edit/delete through the existing Django forms and CSRF contract."
+    },
+    "frontend/ui/statisticsDetail.web.js": {
+      "register": "STATISTICS",
+      "purpose": "Browser adapter that reads the parts of the Statistics model the page leaves out of its first response (daily hours, other interest modes, per-type stories) from /statistics/detail, once each, scoped to the page's range and snapshot. Expo receives the whole model from the API and needs no loader."
+    },
+    "frontend/ui/alpineScope.web.js": {
+      "register": "DISCOVER",
+      "purpose": "Browser adapter that mirrors the page's Alpine scope into a React island and waits for Alpine when the island draws first. Used by the Discover heading, chips and messages, the filter bar and media cards. Expo has no Alpine scope."
     },
     "frontend/ui/shelfWidth.web.js": {
       "register": "HOME",
@@ -8194,13 +9735,29 @@
       "register": "OWNERSHIP",
       "purpose": "Browser adapter that renders the shared Details, Streaming, Genres and Studios cards (and the grouped section headings for Your History and Collection) from the page's server-projected data, replacing the server-rendered card in place. The Django wrapper keeps layout ordering, permissions and the no-JS fallback; the adapter mirrors the legacy carousel rule that hides promoted facts and genres."
     },
+    "frontend/ui/mountWatchEvidence.js": {
+      "register": "HISTORY",
+      "purpose": "Mount WatchEvidence under each video row of the web Activity history sheet from the row's server-projected reason and positions; the server row stays readable without it."
+    },
     "frontend/ui/mountProgressPage.jsx": {
       "register": "PROGRESS",
       "purpose": "Mount ProgressPageView on /progress over the Django heading, loading the list and season breakdowns from same-origin /api/v1 and opening shows by their detail URL."
     },
-    "frontend/ui/mountRatingScaleEditor.jsx": {
+    "frontend/pages/mountRatingsPage.jsx": {
       "register": "RATING",
-      "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
+      "purpose": "Mount RatingsPageView on /ratings: same-origin transport, theme colours, filters in the address, number keys and browser Back for Rapid Rating."
+    },
+    "frontend/pages/mountManualEntry.jsx": {
+      "register": "TRACKING",
+      "purpose": "Mount the shared ManualEntryView on /create: the signed-in cookie session and CSRF token supply the same search transport the native app uses, so parent search, options and saving behave identically."
+    },
+    "frontend/pages/mountNetflixReview.jsx": {
+      "register": "NETFLIX-REVIEW",
+      "purpose": "Browser transport for the Netflix review: JSON requests to the netflix_triage endpoints; the server keeps the routes and permissions."
+    },
+    "frontend/pages/mountAnimeSeasonsPage.jsx": {
+      "register": "DISCOVER",
+      "purpose": "Mount AnimeSeasonsPageView on /discover/anime-seasons from the server page model, adopt the server media-card grid through a page slot, and load the page for the next query on a filter change."
     }
   }
 }

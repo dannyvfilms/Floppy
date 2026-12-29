@@ -7,14 +7,16 @@ from django.apps import apps
 from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext_noop
 
 import app
 import app.providers.mal
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials
 from integrations import import_progress, mal_sync
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
+from integrations.models import MALAccount
 from integrations.webhooks import anime_mappings
 
 logger = logging.getLogger(__name__)
@@ -23,9 +25,9 @@ logger = logging.getLogger(__name__)
 HELD_STATUSES = frozenset({Status.PAUSED.value, Status.DROPPED.value})
 
 
-def importer(username, user, mode):
+def importer(username, user, mode, private=False):
     """Import anime and manga from MyAnimeList."""
-    mal_importer = MyAnimeListImporter(username, user, mode)
+    mal_importer = MyAnimeListImporter(username, user, mode, private=private)
     return mal_importer.import_data()
 
 
@@ -46,6 +48,14 @@ def forward_only_updates(media_type, media, list_status, parse_date):
     progress_raised = isinstance(remote_progress, int) and remote_progress > local_progress
     if progress_raised:
         updates["progress"] = remote_progress
+
+    if media_type == MediaTypes.MANGA.value:
+        remote_volumes = list_status.get("num_volumes_read")
+        local_volumes = media.progress_volumes
+        if isinstance(remote_volumes, int) and (
+            local_volumes is None or remote_volumes > local_volumes
+        ):
+            updates["progress_volumes"] = remote_volumes
 
     target = mal_sync.MAL_STATUS_TO_FLOPPY[media_type].get(list_status.get("status"))
     status = _forward_status(media.status, target, progress_raised, local_progress)
@@ -86,7 +96,7 @@ def _forward_status(local, target, progress_raised, local_progress):
 class MyAnimeListImporter:
     """Class to handle importing user data from MyAnimeList."""
 
-    def __init__(self, username, user, mode):
+    def __init__(self, username, user, mode, private=False):
         """Initialize the importer with username, user, and mode.
 
         Args:
@@ -97,6 +107,19 @@ class MyAnimeListImporter:
         self.username = username
         self.user = user
         self.mode = mode
+        self.private = private
+        self.access_token = None
+        if private:
+            try:
+                mal_account = user.mal_account
+            except MALAccount.DoesNotExist as error:
+                msg = gettext_noop("Connect your MyAnimeList account before importing its private list.")
+                raise MediaImportError(msg) from error
+            if not mal_account.is_connected:
+                msg = gettext_noop("Reconnect your MyAnimeList account before importing its private list.")
+                raise MediaImportError(msg)
+            self.access_token = mal_sync.get_valid_access_token(mal_account)
+            self.username = "@me"
         self.warnings = []
         self.base_url = "https://api.myanimelist.net/v2/users"
 
@@ -123,8 +146,9 @@ class MyAnimeListImporter:
 
     def import_data(self):
         """Import all user data from MyAnimeList."""
-        self._process_media_type(MediaTypes.ANIME.value)
-        self._process_media_type(MediaTypes.MANGA.value)
+        for media_type in (MediaTypes.ANIME.value, MediaTypes.MANGA.value):
+            if media_types.selected(media_type):
+                self._process_media_type(media_type)
 
         helpers.cleanup_existing_media(self.to_delete, self.user)
         helpers.bulk_create_media(self.bulk_media, self.user)
@@ -156,8 +180,8 @@ class MyAnimeListImporter:
         logger.info("Fetching %s from MyAnimeList", media_type)
         params = {
             "fields": (
-                "num_episodes,num_chapters,alternative_titles,"
-                "list_status{comments,num_times_rewatched,num_times_reread}"
+                "num_episodes,num_chapters,num_volumes,alternative_titles,"
+                "list_status{comments,num_times_rewatched,num_times_reread,num_volumes_read}"
             ),
             "nsfw": "true",
             "limit": 1000,
@@ -170,7 +194,10 @@ class MyAnimeListImporter:
             if error.response.status_code == requests.codes.not_found:
                 msg = f"User {self.username} not found."
                 raise MediaImportError(msg) from error
-            if error.response.status_code == requests.codes.forbidden:
+            if (
+                error.response.status_code == requests.codes.forbidden
+                and not self.private
+            ):
                 logger.warning(
                     "MyAnimeList %s list is private for user %s, skipping.",
                     media_type,
@@ -194,7 +221,11 @@ class MyAnimeListImporter:
 
     def _get_whole_response(self, url, params):
         """Fetch whole data from user."""
-        headers = {"X-MAL-CLIENT-ID": credentials.get("mal", "client_id")}
+        headers = (
+            {"Authorization": f"Bearer {self.access_token}"}
+            if self.private
+            else {"X-MAL-CLIENT-ID": credentials.get("mal", "client_id")}
+        )
 
         data = app.providers.services.api_request(
             "MAL",
@@ -266,6 +297,8 @@ class MyAnimeListImporter:
         updated_at = parse_datetime(list_status.get("updated_at"))
 
         # Handle completed repeats
+        total_volumes = None
+        progress_volumes = None
         if media_type == MediaTypes.ANIME.value:
             progress = list_status["num_episodes_watched"]
             repeats = list_status["num_times_rewatched"]
@@ -280,6 +313,12 @@ class MyAnimeListImporter:
                 if repeats == 0:
                     repeats = 1
                 status = Status.IN_PROGRESS.value
+            node_volumes = content["node"].get("num_volumes")
+            if isinstance(node_volumes, int) and node_volumes > 0:
+                total_volumes = node_volumes
+            remote_volumes = list_status.get("num_volumes_read")
+            if isinstance(remote_volumes, int):
+                progress_volumes = remote_volumes
 
         if repeats >= 1:
             for _ in range(repeats):
@@ -298,6 +337,8 @@ class MyAnimeListImporter:
                     end_date=self._parse_mal_date(list_status.get("finish_date")),
                     notes=list_status["comments"],
                 )
+                if media_type == MediaTypes.MANGA.value:
+                    instance.progress_volumes = total_volumes
 
                 instance._history_date = updated_at
                 self.bulk_media[media_type].append(instance)
@@ -313,6 +354,8 @@ class MyAnimeListImporter:
             end_date=self._parse_mal_date(list_status.get("finish_date")),
             notes=list_status["comments"],
         )
+        if media_type == MediaTypes.MANGA.value:
+            instance.progress_volumes = progress_volumes
         instance._history_date = updated_at
         self.bulk_media[media_type].append(instance)
 

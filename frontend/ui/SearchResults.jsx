@@ -2,25 +2,18 @@ import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from './Button';
+import { FilterBar } from './FilterBar';
 import { HomeShelves } from './HomeShelves';
 import { Spinner } from './Spinner';
 import { mergeSearchRowPage, useStreamedRows } from './searchRows';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentText', 'link', 'danger',
+], {
   radius: 8,
-};
+});
 
 const defaultLabels = uiLabels({
   title: 'Search results',
@@ -60,7 +53,7 @@ function RowGrid({ row, renderCard, itemWidth, onLoadMore, palette, labels }) {
     </View>
     {canLoadMore ? <View style={styles.loadMore}>
       <Button tone="surface" width="full" size="base" label={labels.loadMore || uiText('Load more')}
-        onPress={loadMore} busy={loading} palette={palette} />
+        onPress={loadMore} busy={loading} />
     </View> : null}
   </View>;
 }
@@ -87,6 +80,10 @@ export function SearchResults({
   labels = {},
   palette: paletteOverrides,
   notes = [],
+  filterBar,
+  filterPalette,
+  onChangeFilter,
+  onSearchPeople,
   rows: baseRows = [],
   onlineSources = [],
   onLoadOnlineRow,
@@ -125,6 +122,9 @@ export function SearchResults({
   const shelfRows = onFocusRow && !focused ? rows.map(row => ({ ...row, url: row.url || String(row.rowId) })) : rows;
   const groups = shelfRows.length ? [{ mediaType: 'search', label: '', rows: shelfRows }] : [];
   return <View style={styles.wrapper} testID={testID}>
+    {filterBar ? <FilterBar variant="toolbar" above="heading" filters={filterBar.filters}
+      options={filterBar.options} labels={{ ...labels, ...filterBar.labels }} palette={filterPalette || palette}
+      onChange={onChangeFilter} onLookup={onSearchPeople} /> : null}
     {failed.map(label => <Text key={label} style={[styles.note, { color: palette.textMuted }]}>{`${label} ${copy.unavailable}`}</Text>)}
     {notes.map((note, index) => <Text key={index} style={[styles.note, { color: palette.textMuted }]}>{note}</Text>)}
     {state === 'loading' ? <View style={styles.state}>
@@ -135,7 +135,7 @@ export function SearchResults({
       <Text role="heading" aria-level={2} style={[styles.stateTitle, { color: palette.text }]}>{copy.errorTitle}</Text>
       <Text style={[styles.stateText, { color: palette.textMuted }]}>{copy.errorBody}</Text>
       <View>
-        <Button label={copy.retry} palette={palette} size="base" onPress={onRetry} />
+        <Button label={copy.retry} size="base" onPress={onRetry} />
       </View>
     </View> : null}
     {state === 'empty' || (state === 'ready' && !rows.length && !pending)

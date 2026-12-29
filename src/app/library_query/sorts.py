@@ -45,6 +45,7 @@ from app.library_query.filters import (
     latest_value,
 )
 from app.models.choices import Status
+from app.models.item import rating_expression
 from app.title_sort import title_sort_expr
 
 if TYPE_CHECKING:
@@ -500,7 +501,8 @@ _MEDIA_RUNTIME = frozenset({NEEDS_MEDIA, NEEDS_MAX_PROGRESS, NEEDS_RUNTIME})
 SORTS: tuple[SortDef, ...] = (
     SortDef(("title", ""), sql=lambda ctx, seed: title_sort_expr("title")),
     SortDef(("release_date", "release_datetime"), sql=_field("release_datetime")),
-    SortDef(("critic_rating",), sql=_field("provider_rating")),
+    SortDef(("audience_rating",), sql=lambda ctx, seed: rating_expression("audience_rating")),
+    SortDef(("critic_rating",), sql=lambda ctx, seed: rating_expression("critic_rating")),
     SortDef(("popularity",), sql=_field("trakt_popularity_rank")),
     SortDef(("id", "itemid", "mediaid"), sql=_field("media_id")),
     SortDef(("source",), sql=_field("source")),
@@ -603,6 +605,7 @@ CHILD_SORTS: tuple[ChildSortDef, ...] = (
     ChildSortDef("release_date", aliases=("published", "air_date", "cover_date", "date")),
     ChildSortDef("runtime", default_direction="desc", aliases=("duration",)),
     ChildSortDef("score", default_direction="desc"),
+    ChildSortDef("audience_rating", default_direction="desc"),
     ChildSortDef("critic_rating", default_direction="desc"),
     ChildSortDef("popularity", default_direction="desc"),
     ChildSortDef("status"),
@@ -624,7 +627,7 @@ CHILD_SORTS_BY_KEY = {
 # activity on that child, so only surfaces that join the viewer's rows may
 # advertise them.
 CHILD_VIEWER_SORT_KEYS = frozenset({
-    "score", "critic_rating", "popularity", "status", "plays", "time_watched",
+    "score", "audience_rating", "critic_rating", "popularity", "status", "plays", "time_watched",
     "date_added", "start_date", "end_date", "time_left",
 })
 
@@ -676,6 +679,7 @@ def child_sort_options(capabilities, *, media_type=None, number_label=None, rele
         "release_date": release_label or MediaSortChoices.RELEASE_DATE.label,
         "runtime": MediaSortChoices.RUNTIME.label,
         "score": MediaSortChoices.SCORE.label,
+        "audience_rating": MediaSortChoices.AUDIENCE_RATING.label,
         "critic_rating": MediaSortChoices.CRITIC_RATING.label,
         "popularity": MediaSortChoices.POPULARITY.label,
         "status": ListDetailSortChoices.STATUS.label,

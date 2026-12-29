@@ -10,7 +10,7 @@
       <span>{{ group_label }}</span>
     </a>
     <button type="button"
-            class="mr-2 p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer{% if not group_current %} pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100{% endif %}"
+            class="mr-2 p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer{% if not group_current %} pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100{% endif %}"
             :aria-expanded="open.toString()"
             aria-label="{% blocktrans with name=group_label %}Saved {{ name }} views{% endblocktrans %}"
             @click="toggle()">
@@ -41,7 +41,7 @@
              :class="reordering && 'pointer-events-none'"
              class="flex-1 min-w-0 truncate py-1.5">{{ saved_view.name }}</a>
           <button type="button"
-                  class="shrink-0 p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100"
+                  class="shrink-0 p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100"
                   :class="menu && 'pointer-fine:opacity-100'"
                   x-show="!reordering"
                   :aria-expanded="menu.toString()"

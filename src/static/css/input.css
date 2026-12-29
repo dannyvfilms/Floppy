@@ -576,6 +576,12 @@ html :where(.rounded,
   border-radius: var(--theme-radius);
 }
 
+/* F-SHAPE: a hand-written button takes the shared Button's corner, never the card
+   radius above. Only a custom theme changes it. */
+.ui-corner {
+  border-radius: var(--button-radius, 0.375rem);
+}
+
 @keyframes theme-reveal {
   from {
     opacity: 0;
@@ -667,8 +673,11 @@ main>.container,
   animation-delay: 70ms;
 }
 
-/* Cached posters must not replay the page/card entrance on every navigation. */
-main > .container:has(img[data-artwork-ready="true"]),
+/* Cached posters must not replay the page/card entrance on every navigation.
+   The page is marked once (artwork-loading.js) and stays marked. Asking whether it
+   holds a warm image right now replayed the whole page's fade each time React took
+   over a refreshed fragment and that image left the page (#2649). */
+main > .container[data-entered],
 :is(.media-grid, .detail-media-grid, .home-row-scrollbar-hidden) > :has(img[data-artwork-ready="true"]) {
   animation: none;
 }
@@ -2381,6 +2390,15 @@ html.light .theme-toggle-icon-moon {
   }
 }
 
+/* Gap between the React sidebar cards. A card that renders nothing takes none. */
+.detail-sidebar-card--spaced {
+  margin-top: 1.5rem;
+}
+
+.detail-sidebar-card--spaced:empty {
+  margin-top: 0;
+}
+
 @media (min-width: 600px) and (max-width: 767.98px) {
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-promoted-content {
     display: grid;
@@ -2544,11 +2562,13 @@ html.light .theme-toggle-icon-moon {
     border-bottom: 1px solid var(--color-border);
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 0;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:has(> .detail-sidebar-card--spaced:not(:empty)) ~ .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 1.5rem;
   }
 
@@ -3213,7 +3233,8 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__title {
   grid-column: 1 / -1;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -3268,6 +3289,7 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__value {
   font-size: 1.125rem;
+  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -3283,7 +3305,8 @@ html.light .theme-toggle-icon-moon {
 .detail-personal-score-card__prompt {
   color: var(--color-text);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
 }
 
 .detail-personal-score-card__stars {
@@ -3453,6 +3476,38 @@ html.light .theme-toggle-icon-moon {
   }
 }
 
+/* React puts the commands beside one artwork link. Let the empty parts of
+   their overlay pass through to that link, including after a touch reveal. */
+.media-card .media-card-react-overlay,
+.media-card:hover .media-card-react-overlay {
+  pointer-events: none;
+}
+.media-card-react-overlay:focus-within {
+  opacity: 1;
+}
+.media-card-react-overlay:is(:focus-within, .media-card-overlay-revealed) :is(.media-card-control, .drag-handle) {
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .media-card:hover .media-card-react-overlay :is(.media-card-control, .drag-handle) {
+    pointer-events: auto;
+  }
+}
+.media-card-control:focus-visible,
+.media-card-visual > :is(.media-card-art-link, [role="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.media-card-visual > :is(.media-card-art-link, [role="checkbox"]):focus-visible {
+  outline-offset: -3px;
+  z-index: 1;
+}
+.media-card-alt-trigger {
+  width: 24px;
+  height: 24px;
+  margin: -5px;
+}
+
 .media-card-body {
   position: relative;
   z-index: 10;
@@ -3469,15 +3524,20 @@ html.light .theme-toggle-icon-moon {
   z-index: 6;
 }
 
+/* Keep the selection checkbox and the status visible on narrow artwork. */
+.media-card-status-selecting :is(.media-status-chip, .media-type-chip) {
+  top: 38px;
+}
+
 /* Desktop has room for the expanded status; touch cards keep their compact badge. */
 .media-quick-status { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 601px) {
   .media-quick-status-original { display: none; }
-  .media-quick-status { display: block; position: absolute; top: 8px; left: 8px; z-index: 31; }
-  .media-quick-status-button { display: flex; align-items: center; gap: 0; height: 24px; padding: 4px 8px;
+  .media-quick-status { display: block; position: absolute; top: 8px; left: 8px; z-index: 31; max-width: calc(100% - 16px); }
+  .media-quick-status-button { display: flex; align-items: center; gap: 0; height: 24px; padding: 4px 8px; max-width: 100%;
     color: white; background: rgba(17, 24, 39, .9); border-radius: 6px; box-shadow: 0 4px 6px #0004; }
   .media-quick-status-icon { flex: none; width: 16px; height: 16px; line-height: 16px; }
-  .media-quick-status-label { display: block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  .media-quick-status-label { display: block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     font-size: 12px; transition: max-width .2s ease, opacity .2s ease, margin .2s ease; }
   .media-quick-status-active .media-quick-status-label { max-width: 130px; opacity: 1; margin-left: 6px; }
   .media-card-visual [data-next-episode="true"] { transition: opacity .2s ease; }
@@ -3606,7 +3666,7 @@ html.light .theme-toggle-icon-moon {
 /* Every wrapper between the card and its image fills the card, so artwork that
    is not 2:3 still covers the card down to the bottom edge. */
 :is(.search-result-card, .search-result-card-square) .media-card-visual,
-:is(.search-result-card, .search-result-card-square) .media-card-visual>:is(a, div.cursor-pointer):first-child {
+:is(.search-result-card, .search-result-card-square) .media-card-visual>:is(a, div.cursor-pointer, .media-card-selection):first-child {
   display: block;
   width: 100%;
   height: 100%;
@@ -4449,8 +4509,14 @@ html.light .theme-toggle-icon-moon {
 
   .list-detail-filter-toolbar .filter-control {
     width: auto;
-    min-width: fit-content;
-    flex: 0 0 auto;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  /* One line at every width: the filters shorten, the layout switch keeps its size. */
+  .list-detail-filter-toolbar [data-filter-bar-root]:not([data-view-toggle]) {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .list-detail-filter-toolbar .filter-control>button {
@@ -4461,8 +4527,8 @@ html.light .theme-toggle-icon-moon {
 
   .list-detail-filter-toolbar .filter-control>button span {
     white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: none;
   }
 
@@ -4892,6 +4958,20 @@ button.tier-label:focus-visible .tier-label-edit {
 .home-row-card.home-row-card-video {
   width: 17rem;
 }
+/* Discover's server-drawn shelf cards: shelfCardWidth() in frontend/ui/HomeShelves.jsx,
+   so they line up with the React shelves on the same page. */
+.discover-shelf-card {
+  flex-shrink: 0;
+  width: 11rem;
+}
+@media (max-width: 600px) {
+  .discover-shelf-card {
+    width: 110px;
+  }
+  [data-mobile-grid="comfortable"] .discover-shelf-card {
+    width: min(calc((100vw - 44px) / 2), 10.5rem);
+  }
+}
 /* Mixed shelves share the poster height while retaining native artwork shapes. */
 .home-row-card.home-row-card-mixed-square {
   width: 16.5rem;
@@ -4964,12 +5044,14 @@ button.tier-label:focus-visible .tier-label-edit {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .media-card:hover .media-card-visual:has(.media-card-overlay) .media-card-poster {
+  .media-card:hover .media-card-visual:has(.media-card-overlay)
+    :is(.media-card-artwork, .media-card-poster:not(.media-card-artwork *)) {
     filter: brightness(0.5);
   }
 }
 
-.media-card-visual:has(.media-card-overlay-revealed) .media-card-poster {
+.media-card-visual:has(.media-card-overlay-revealed, .media-card-react-overlay:focus-within)
+  :is(.media-card-artwork, .media-card-poster:not(.media-card-artwork *)) {
   filter: brightness(0.5);
 }
 
@@ -4984,8 +5066,18 @@ button.tier-label:focus-visible .tier-label-edit {
   background-color: transparent !important;
 }
 
-:is(.search-result-card, .search-result-card-square) .media-card-poster {
+:is(.search-result-card, .search-result-card-square) :is(.media-card-poster, .media-card-artwork) {
   clip-path: inset(0 round 13px);
+}
+:is(.search-result-card, .search-result-card-square) .media-card-artwork {
+  height: 100%;
+  aspect-ratio: unset !important;
+}
+:is(.search-result-card, .search-result-card-square) .media-card-artwork .media-card-poster {
+  clip-path: none;
+}
+.search-result-card .media-card-artwork-contain .media-card-poster {
+  object-fit: contain !important;
 }
 
 /*
@@ -5243,3 +5335,46 @@ html[data-viewport-inset] {
 .floppy-article del {
   text-decoration-line: line-through;
 }
+
+/* Phone: the history button joins the season picker's line and shortens with an ellipsis. Kept outside
+   the layers so it beats the button's own utility classes. */
+.detail-season-line > button {
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Desktop: the Details column lines up under the poster, which is 25% of the row less its share of the gap. */
+@media (min-width: 768px) {
+  /* Never narrower than a label and a date need, so the rows stay on one line. */
+  .detail-flat-top__poster {
+    min-width: 210px;
+  }
+
+  .detail-secondary-layout > .detail-secondary-sidebar {
+    width: clamp(210px, calc(25% - 10px), 250px);
+    flex: none;
+  }
+
+  /* The sidebar no longer shrinks, so the content column must, whatever its rails hold. */
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
+  }
+}
+
+/* In bulk mode the native checkbox covers the artwork. */
+.media-card-selection { position: relative; }
+.media-card-selection > .absolute { inset: 0; }
+.media-card-selection input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.media-card-selection > .absolute::after {
+  content: ''; position: absolute; top: 6px; left: 6px; width: 24px; height: 24px;
+  border: 2px solid white; border-radius: 4px; background: rgba(0, 0, 0, .55);
+  pointer-events: none; display: grid; place-items: center; color: white;
+}
+.media-card-selection:has(input:checked) > .absolute::after { content: '✓'; background: var(--color-accent-strong); }
+.media-card-selection:focus-within { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+.media-card-control:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }

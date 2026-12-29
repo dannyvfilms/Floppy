@@ -27,6 +27,35 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
     .filter(Boolean).join(' ');
 }
 
+// Daily contributions can be shorter than a minute. Round once, at the
+// second, so small shares remain visible and carries are correct.
+export function formatDailyMinutes(minutes, format = 'hours_minutes') {
+  const seconds = Math.round(Math.max(0, number(minutes)) * 60);
+  if (!seconds) return number(minutes) > 0 ? uiText('<1s') : uiText('0m');
+  // Seconds only say something when there is less than a minute to show.
+  const shown = seconds < 60 ? seconds : Math.round(seconds / 60) * 60;
+  const days = format === 'long_units' ? Math.floor(shown / 86400) : 0;
+  const hours = Math.floor((shown - days * 86400) / 3600);
+  const mins = Math.floor(shown % 3600 / 60);
+  const secs = shown % 60;
+  return [days && uiMessage('%(value_1)sd', days), hours && uiMessage('%(value_1)sh', hours), mins && uiMessage('%(value_1)sm', mins), secs && uiMessage('%(value_1)ss', secs)]
+    .filter(Boolean).join(' ');
+}
+
+export function timeShare(minutes, total) {
+  if (!(total > 0) || !(minutes > 0)) return '0%';
+  const percent = minutes / total * 100;
+  return percent < 0.1 ? '<0.1%' : `${Number(percent.toFixed(1))}%`;
+}
+
+export function dailyActivityMetric(row, days, total, format) {
+  const daily = days > 0 ? row.minutes / days : 0;
+  const share = timeShare(row.minutes, total);
+  return { ...row, metricLabel: formatDailyMinutes(daily, format), metricWide: true,
+    metricAccessibilityLabel: uiMessage('%(value_1)s per day, %(value_2)s of tracked time', formatDailyMinutes(daily, format), share),
+    barValue: total > 0 ? row.minutes / total : 0, dailyShare: share };
+}
+
 const amount = value => number(value).toLocaleString(undefined, {
   maximumFractionDigits: number(value) < 10 ? 1 : 0,
 });
@@ -81,27 +110,22 @@ function history(kinds, types) {
   const series = [[uiText('Plays'), plays], [uiText('Finished reads'), finished]].filter(([, years]) => Object.keys(years).length);
   const years = [...new Set(series.flatMap(([, values]) => Object.keys(values)))].sort((a, b) => b - a);
   const reading = [];
+  const add = (key, icon, label, figure) => reading.push({ key, icon, label, value: figure });
   for (const kind of kinds.filter(value => READING.includes(value))) {
     const type = types[kind];
-    for (const [key, column] of [['units', type.rates?.primary], ['finished', type.rates?.secondary]]) {
-      if (!number(column?.total)) continue;
-      reading.push({ key: `${kind}-${key}`, label: key === 'units'
-        ? uiMessage('%(value_1)s: %(value_2)s read', type.label, uiText(column.unit).toLowerCase())
-        : uiMessage('%(value_1)s finished', type.label), value: amount(column.total),
-      ...(key === 'finished' ? { finished: number(column.total), color: type.color } : {}) });
-    }
-    if (type.listening) reading.push({ key: `${kind}-listening`,
-      label: uiMessage('%(value_1)s: audiobook listening', type.label), value: type.listening });
+    const unit = uiText(type.rates?.primary?.unit || 'Pages').toLowerCase();
+    if (number(type.rates?.primary?.total)) add(`${kind}-units`, 'book', uiMessage('%(value_1)s read', uiText(type.rates.primary.unit)), amount(type.rates.primary.total));
+    if (number(type.rates?.secondary?.total)) add(`${kind}-finished`, 'circleCheck', uiText('Finished reads'), amount(type.rates.secondary.total));
+    if (type.listening) add(`${kind}-listening`, 'audioLines', uiText('Audiobook time'), type.listening);
     for (const [bucket, count] of Object.entries(type.finishedByLength || {})) {
-      const unit = uiText(type.rates?.primary?.unit || 'Pages').toLowerCase();
-      reading.push({ key: `${kind}-length-${bucket}`,
-        label: uiMessage('%(value_1)s finished at %(value_2)s %(value_3)s', type.label, bucket, unit), value: amount(count) });
+      add(`${kind}-length-${bucket}`, 'book', uiMessage('Reads, %(value_1)s %(value_2)s', bucket, unit), amount(count));
     }
   }
   return {
     years: years.length > 1 ? {
       columns: series.map(([label]) => label),
-      rows: years.map(year => ({ key: year, label: year, values: series.map(([, values]) => amount(values[year] || 0)) })),
+      rows: years.map(year => ({ key: year, label: year, counts: series.map(([, values]) => number(values[year])),
+        values: series.map(([, values]) => amount(values[year] || 0)) })),
     } : null,
     reading,
     longest: kinds.includes('podcast') ? types.podcast?.longest || [] : [],
@@ -115,51 +139,58 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const duration = minutes => formatMinutes(minutes, format);
   const source = rates(insights, selected || [], kinds, totalMinutes, rangeDays);
   const columns = [source.primary, source.secondary].filter(Boolean);
-  const value = (column, key) => column.unit === 'Hours' ? duration(number(column[key]) * 60) : amount(column[key]);
   // A range shorter than a period has no honest average for it.
   const periods = [['per_year', uiText('Per year'), 365], ['per_month', uiText('Per month'), 31], ['per_day', uiText('Per day'), 1]]
     .filter(([, , minimum]) => number(rangeDays) >= minimum);
   const days = activeDays(kinds, types);
-  const habits = [];
+  const short = minutes => formatDailyMinutes(minutes, format);
+  const figures = [];
+  const add = (key, icon, label, figure) => figures.push({ key, icon, label, value: figure });
+  // Tiles, not lines under the headline, which carries one sentence only.
+  if (days && number(rangeDays)) {
+    add('active-days', 'calendar', uiText('Active days'), uiMessage('%(value_1)s of %(value_2)s', amount(days), amount(rangeDays)));
+    add('active-day', 'clock', uiText('Per active day'), short(number(totalMinutes) / days));
+  }
   const playKinds = kinds.filter(kind => !READING.includes(kind));
   const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
-  if (plays) habits.push({ key: 'plays', label: uiText('Total plays'), value: amount(plays) });
+  if (plays) add('plays', 'play', uiText('Total plays'), amount(plays));
   const playedMinutes = sum(playKinds.map(kind => types[kind].minutes));
-  if (plays && playedMinutes) {
-    habits.push({ key: 'per-play', label: uiText('Average length of a play'), value: duration(playedMinutes / plays) });
-  }
-  if (days) {
-    habits.push({ key: 'active-share', label: uiText('Days with activity'), value: number(rangeDays)
-      ? uiMessage('%(value_1)s of %(value_2)s (%(value_3)s)',
-        days.toLocaleString(), number(rangeDays).toLocaleString(), `${Math.round(days / rangeDays * 100)}%`)
-      : days.toLocaleString() });
-    habits.push({ key: 'active-day', label: uiText('Average on an active day'), value: duration(number(totalMinutes) / days) });
-  }
+  if (plays && playedMinutes) add('per-play', 'clock', uiText('Average play'), short(playedMinutes / plays));
   const gameKinds = kinds.filter(kind => GAMES.includes(kind));
   const gameDays = activeDays(gameKinds, types);
-  // With only games selected this is the active day figure above.
+  // With only games selected this is the per active day figure.
   if (gameDays && gameKinds.length < kinds.length) {
-    habits.push({ key: 'gaming-day', label: uiText('Average on a day you played games'),
-      value: duration(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays) });
+    add('gaming-day', 'gamepad', uiText('Per gaming day'), short(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays));
   }
   if (insights?.readingLength && kinds.some(kind => READING.includes(kind))) {
-    habits.push({ key: 'reading-length', label: uiText('Average length of a finished read'),
-      value: uiMessage('%(value_1)s pages', amount(insights.readingLength)) });
+    add('reading-length', 'book', uiText('Pages per read'), amount(insights.readingLength));
   }
-  const mix = kinds.map(kind => ({
+  const past = history(kinds, types);
+  // A single type also gets its pace. Hours are left out: they are the daily average again.
+  if (selected?.length === 1) {
+    for (const column of columns.filter(item => item.unit !== 'Hours')) {
+      for (const [key, label] of periods) {
+        if (amount(column[key]) === '0') continue;
+        add(`${column.unit}-${key}`, 'calendar', `${uiText(column.unit)} ${label.toLowerCase()}`, amount(column[key]));
+      }
+    }
+    figures.push(...past.reading);
+  }
+  const mix = (number(totalMinutes) > 0 && number(rangeDays) > 0 ? kinds : []).map(kind => ({
     kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
   })).filter(type => type.minutes > 0).sort((a, b) => b.minutes - a.minutes)
-    .map(type => ({ ...type, time: duration(type.minutes) }));
+    .map(type => ({ ...type, time: duration(type.minutes), tracked: formatDailyMinutes(type.minutes, format),
+      daily: formatDailyMinutes(number(rangeDays) > 0 ? type.minutes / rangeDays : 0, format),
+      share: timeShare(type.minutes, number(totalMinutes)) }));
   return {
-    ...history(kinds, types),
+    years: past.years,
+    longest: past.longest,
+    figures,
     mix,
     total: duration(totalMinutes),
+    daily: formatDailyMinutes(number(rangeDays) > 0 ? number(totalMinutes) / rangeDays : 0, format),
+    rangeDays: number(rangeDays),
     activeDays: days,
-    activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
-    activeDay: days ? duration(number(totalMinutes) / days) : null,
-    columns: columns.map(column => column.unit),
-    rows: periods.map(([key, label]) => ({ key, label, values: columns.map(column => value(column, key)) })),
-    habits,
   };
 }
 
@@ -252,6 +283,8 @@ export function streakInsight(insights, selected = [], summary = {}) {
       grouping: item.grouping || '',
       groupings: (item.groupings || []).map(group => ({ ...group })),
       rankings,
+      // The rows are read when the drill-down opens (statistics_deferred.py).
+      rankingsDeferred: Boolean(item.rankings_deferred),
       contentCount: number(item.content_count),
       ...streak,
     };

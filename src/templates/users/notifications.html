@@ -156,12 +156,12 @@
 
         <div class="pt-4 border-t border-gray-700 flex justify-between">
           <a href="{% url 'test_notification' %}"
-             class="flex items-center px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors text-sm cursor-pointer">
+             class="flex items-center px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors text-sm cursor-pointer">
             {% include "app/icons/bell.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Test Notifications" %}
           </a>
           <button type="submit"
-                  class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Save Settings" %}
           </button>

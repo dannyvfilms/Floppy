@@ -136,6 +136,7 @@ class MusicHistoryConsistencyTests(TestCase):
             if entry["media_type"] == MediaTypes.MUSIC.value
         ]
         self.assertEqual(len(music_entries), 1)
-        self.assertEqual(music_entries[0]["title"], "Current Album")
+        self.assertEqual(music_entries[0]["title"], "Current Track")
+        self.assertEqual(music_entries[0]["album"]["title"], "Current Album")
         self.assertEqual(music_entries[0]["artist_name"], "Current Artist")
         self.assertEqual(music_entries[0]["runtime_minutes"], 4)

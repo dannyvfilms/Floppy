@@ -22,6 +22,7 @@ from integrations.imports import (
     helpers,
     mal,
 )
+from integrations.models import MALAccount
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 app_mock_path = (
@@ -190,6 +191,49 @@ class ImportMAL(TestCase):
         self.assertNotIn(MediaTypes.MANGA.value, imported_counts)
         self.assertIn("manga", warnings)
         self.assertIn("private", warnings)
+
+    @patch("integrations.imports.mal.mal_sync.get_valid_access_token")
+    @patch("integrations.imports.mal.app.providers.services.api_request")
+    def test_private_import_uses_connected_account_and_bearer_auth(
+        self, mock_api_request, mock_access_token
+    ):
+        """Private list requests use @me and the connected OAuth bearer token."""
+        MALAccount.objects.create(
+            user=self.user,
+            access_token="encrypted-access",
+            refresh_token="encrypted-refresh",
+            token_expires_at=datetime.now(UTC),
+            sync_enabled=False,
+        )
+        with Path(mock_path / "import_mal_anime.json").open(encoding="utf-8") as file:
+            anime_response = json.load(file)
+        with Path(mock_path / "import_mal_manga.json").open(encoding="utf-8") as file:
+            manga_response = json.load(file)
+        mock_access_token.return_value = "current-access-token"
+        mock_api_request.side_effect = [anime_response, manga_response]
+
+        mal.importer(None, self.user, "new", private=True)
+
+        self.assertEqual(Anime.objects.filter(user=self.user).count(), 6)
+        self.assertEqual(Manga.objects.filter(user=self.user).count(), 3)
+        requested_urls = [call.args[2] for call in mock_api_request.call_args_list]
+        self.assertEqual(
+            requested_urls,
+            [
+                "https://api.myanimelist.net/v2/users/@me/animelist",
+                "https://api.myanimelist.net/v2/users/@me/mangalist",
+            ],
+        )
+        for call in mock_api_request.call_args_list:
+            self.assertEqual(
+                call.kwargs["headers"],
+                {"Authorization": "Bearer current-access-token"},
+            )
+        mock_access_token.assert_called_once()
+
+    def test_private_import_without_connected_account_fails_closed(self):
+        with self.assertRaises(helpers.MediaImportError):
+            mal.importer(None, self.user, "new", private=True)
 
     @patch("app.models.media.Media.process_status")
     @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
@@ -519,3 +563,51 @@ class ImportMALExistingTitles(TestCase):
         self.assertFalse(Anime.objects.filter(pk=row.pk).exists())
         replaced = Anime.objects.get(user=self.user, item__media_id="1")
         self.assertEqual(replaced.progress, 4)
+
+    def test_manga_volumes_advance_without_chapter_progress(self):
+        row = self._track(
+            MediaTypes.MANGA.value,
+            progress=10,
+            progress_volumes=2,
+            status=Status.IN_PROGRESS.value,
+        )
+        entry = self._entry("manga", num_chapters_read=10, num_volumes_read=5)
+        entry["node"]["num_volumes"] = 20
+
+        self._run(manga=[entry])
+
+        row.refresh_from_db()
+        self.assertEqual((row.progress, row.progress_volumes), (10, 5))
+
+    def test_missing_remote_volumes_do_not_wipe_local_volumes(self):
+        row = self._track(
+            MediaTypes.MANGA.value,
+            progress=10,
+            progress_volumes=4,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        self._run(manga=[self._entry("manga", num_chapters_read=10)])
+
+        row.refresh_from_db()
+        self.assertEqual(row.progress_volumes, 4)
+
+    def test_new_manga_import_keeps_current_volumes_and_completed_reread_total(self):
+        entry = self._entry(
+            "manga",
+            num_chapters_read=20,
+            num_volumes_read=4,
+            num_times_reread=1,
+            status="completed",
+        )
+        entry["node"]["num_volumes"] = 10
+
+        self._run(manga=[entry])
+
+        rows = list(
+            Manga.objects.filter(user=self.user).order_by("progress_volumes"),
+        )
+        self.assertEqual(
+            [(row.progress, row.progress_volumes) for row in rows],
+            [(20, 4), (0, 10)],
+        )

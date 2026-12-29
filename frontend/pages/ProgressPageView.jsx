@@ -1,4 +1,4 @@
-import { uiText } from '../ui/uiText';
+import { uiCount, uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -43,8 +43,8 @@ export function ProgressPageView({
   return <View style={[styles.root, style]} testID={testID}>
     {chrome ? <PageHeading title={text.title} subtitle={summary?.text}
       count={page.status === 'ready' || page.status === 'empty' ? shows : undefined}
-      countLabel={shows === 1 ? 'show' : 'shows'} palette={palette} /> : null}
-    <FilterBar variant="toolbar" showClear={false} filters={page.filters} options={filterOptions}
+      countLabel={uiCount('show', 'shows', shows ?? 0, 'progress heading')} palette={palette} /> : null}
+    <FilterBar variant="toolbar" filters={page.filters} options={filterOptions}
       labels={filterLabels} palette={palette} busy={page.status === 'loading'} onChange={page.changeFilter} />
     <PageState state={page.status === 'ready' ? 'ready' : page.status} labels={text} palette={palette}
       empty={{ title: text.emptyTitle, body: text.emptyBody }}
@@ -56,7 +56,7 @@ export function ProgressPageView({
         onOpen={page.openDialog} onOpenShow={onOpenShow} onOpenEpisode={onOpenEpisode}
         onToggleSeasons={page.toggleSeasons} />)}
       {page.hasMore ? <View style={styles.more}>
-        <Button label={text.loadMore} tone="surface" palette={palette} busy={page.loadingMore} onPress={page.loadMore} />
+        <Button label={text.loadMore} tone="surface" busy={page.loadingMore} onPress={page.loadMore} />
       </View> : null}
     </View> : null}
     {dialog && dialog.status === 'ready' ? <ProgressDialog renderSheet={renderSheet} visible title={dialog.row.title}

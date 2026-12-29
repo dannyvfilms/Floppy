@@ -626,6 +626,7 @@ up if you rely on the generated one.
 - `GOOGLE_BOOKS_API_KEY` - optional Google Books book metadata ([Google Books API](https://developers.google.com/books/docs/v1/using)); supports `GOOGLE_BOOKS_API_KEY_FILE` for Docker secrets
 - `YOUTUBE_API_KEY` - optional [YouTube Data API](https://developers.google.com/youtube/v3/getting-started) key. Without it Floppy reads a video's category and keywords from the watch page. With it, Floppy also looks up the topics and languages of the videos you watch, 50 per request (1 of 10,000 free daily quota units). Stored API data is refreshed every 20 days and deleted after 30, as YouTube's developer policies require. Supports `YOUTUBE_API_KEY_FILE`; can also be set in Settings > Metadata
 - `OPENCRITIC_API_KEY` - optional OpenCritic critic scores for games, from a [RapidAPI key](https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api). The free plan (25 searches and 200 requests a day) is enough: a score is fetched when a game page is opened, and quota left over in the hour before the daily reset fills in tracked games. Supports `OPENCRITIC_API_KEY_FILE`; can also be set in Settings > Metadata
+- `BACKLOGGD_ENABLED` - leave unset. Reserved for Backloggd community ratings, which stay off until Backloggd approves access: it has no official API and its bot protection refuses automated requests
 - `PODCASTINDEX_API_KEY` and `PODCASTINDEX_API_SECRET` - optional [Podcast Index](https://api.podcastindex.org/signup) podcast search (free, both are needed). Supports `_FILE` variants; can also be set in Settings > Metadata
 - `COMICVINE_API` - comic metadata
 - `MANGABAKA_NSFW` - optional, set to `true` to include erotica and pornographic series in [MangaBaka](https://mangabaka.org/) manga search results. MangaBaka needs no API key and is available as a manga source next to MyAnimeList and MangaUpdates; light novels are left out
@@ -637,7 +638,7 @@ up if you rely on the generated one.
 - `WETRAKR_CLIENT_ID` - optional [WeTrakr](https://api.wetrakr.com/) application key, for sending plays, statuses and ratings out to WeTrakr. Floppy ships no shared key: bring your own here, or each member can paste theirs in Settings > Metadata. Supports `WETRAKR_CLIENT_ID_FILE`; see [WeTrakr](integrations/wetrakr.md)
 - `LASTFM_API_KEY` - Last.fm integration and scrobble polling
 - `MUSICBRAINZ_URL` - custom MusicBrainz-compatible API root, including `/ws/2` (defaults to `https://musicbrainz.org/ws/2`)
-- `ROTTEN_TOMATOES` - defaults to `True`. Adds a Rotten Tomatoes link chip to movie, show, anime and season detail pages, and a Tomatometer pill to episode pages. Rotten Tomatoes has no public API, so pages resolve titles through rottentomatoes.com search results lazily (loaded after the page renders, then cached for a week). Set to `False` to disable all of it
+- `ROTTEN_TOMATOES` - defaults to `True`. Adds a Rotten Tomatoes link chip to movie, show, anime and season detail pages, and a Tomatometer pill to episode pages. Rotten Tomatoes has no public API, so pages resolve titles through rottentomatoes.com search results lazily (loaded after the page renders, then cached for a week). Set to `False` to disable all of it Scores are also saved so movie, show, season and anime pages, lists and libraries can sort by Critic Rating: while this is on, a background task looks up the titles you track or list, 50 every 15 minutes, and refreshes them monthly. Set it to `False` to stop all requests to rottentomatoes.com.
 - `RT_TITLE_MATCH_THRESHOLD` - defaults to `0.75`. Minimum title similarity (0 to 1) a Rotten Tomatoes search result must reach to be used. Raise it for fewer, stricter matches
 - `TRAKT_API` / `TRAKT_API_SECRET` - Trakt private-profile OAuth imports
 - `URLS` - your public URL if using a reverse proxy, for example `https://floppy.mydomain.com`
@@ -834,6 +835,12 @@ container image instead of also pulling in lint/test tooling. `pyproject.toml`
 and `uv.lock` are the dependency source of truth (see "Local development"
 below); skipping this step after a `git pull` leaves new dependencies
 uninstalled and can crash Celery with a `ModuleNotFoundError` at runtime.
+The web interface is built from source and is not part of the checkout.
+`collectstatic` runs `scripts/build_ui.sh` first when those files are missing or
+older than their source, using this computer's Node.js or a private copy that
+`uv` fetches. Watch its output: if the build fails, pages look unstyled until
+`scripts/build_ui.sh` and `collectstatic` succeed. `manage.py check` warns when
+the files are missing.
 
 Gunicorn does not write a request access log. A request line holds the query
 string, and a query string can hold an OAuth code or an integration token, so

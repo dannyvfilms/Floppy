@@ -4,8 +4,9 @@
 {% load user_tags %}
 {% load humanize %}
 {% load static %}
+{% load ui_tags %}
 {# Score chips #}
-{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or rt_extras_url or rt_scores or observed_rating_chips or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
+{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or backloggd_score or rt_extras_url or rt_scores or observed_rating_chips or album_tracker and user.ratings_enabled or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
   <div class="detail-score-card-shell order-2 mt-0 mb-5 w-full sm:order-1 sm:mt-4"
        x-data="{ hasOverflow: false, atStart: true, atEnd: true, updateScroll() { const row = this.$refs.scoreRow; this.hasOverflow = row.scrollWidth > row.clientWidth + 2; this.atStart = row.scrollLeft < 2; this.atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2 } }"
        x-init="$nextTick(() => { updateScroll(); new ResizeObserver(() => updateScroll()).observe($refs.scoreRow) })"
@@ -103,15 +104,17 @@
             <div role="dialog" aria-modal="true" aria-labelledby="trakt-series-graph-title-{{ media.media_id }}" class="max-h-[90dvh] w-full max-w-4xl overflow-auto rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-page-bg)] p-4 shadow-2xl sm:p-6">
               <div class="mb-2 flex items-center justify-between gap-3">
                 <h2 id="trakt-series-graph-title-{{ media.media_id }}" class="text-lg font-semibold text-[var(--color-text)]">{% translate "Series Graph" %}</h2>
-                {% if trakt_url %}<a href="{{ trakt_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-rose-500/20"><img src="{% static 'img/trakt-logo.svg' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% translate "Trakt" %}</a>{% endif %}
-                <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="rounded-lg p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
+                {% if trakt_url %}<a href="{{ trakt_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 ui-corner border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-rose-500/20"><img src="{% static 'img/trakt-logo.svg' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% translate "Trakt" %}</a>{% endif %}
+                <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="ui-corner p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
               </div>
               {# x-if mounts the poller only while open; htmx does not scan Alpine-inserted DOM, so x-init processes it. Closing removes it and stops polling. #}
               <template x-if="graphOpen">
               <div x-init="htmx.process($el)">
               <div id="trakt-series-graph-{{ display_provider }}-{{ media.media_id }}"
                    hx-get="{% url 'trakt_series_graph_fragment' source=display_provider media_id=media.media_id %}"
-                   hx-trigger="load delay:300ms, every 5s"
+                   hx-trigger="live-poll"
+                   data-live-poll="5"
+                   data-live-first="0.3"
                    hx-target="this"
                    hx-swap="outerHTML">
               <div class="flex items-center gap-2 py-5 px-1 text-xs text-[var(--color-text-muted)]">
@@ -187,6 +190,27 @@
       </{% if link_url %}a{% else %}div{% endif %}>{% endwith %}
     {% endif %}
 
+    {% if backloggd_score %}
+      {# The shared ScoreChip replaces the fallback inside this link. #}
+      <a href="{{ backloggd_score.url }}" target="_blank" rel="noopener noreferrer" class="shrink-0" style="width:var(--detail-card-width,auto)">
+        {{ backloggd_chip|json_script:"backloggd-score-chip" }}
+        <div data-score-chip-root data-props-id="backloggd-score-chip" x-ignore>
+          <div class="detail-provider-score-card detail-provider-score-card--backloggd inline-flex h-[1.875rem] min-w-0 shrink-0 items-center gap-0.5 overflow-hidden rounded-full border border-indigo-400/18 bg-indigo-500/[0.07] pl-0 pr-1.5 text-[12px] text-white shadow-sm sm:h-8 sm:gap-2 sm:pr-3 sm:text-sm">
+            <span class="sr-only">{% translate "Backloggd score" %}</span>
+            <span class="-my-px -ml-px flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-indigo-400/28 bg-indigo-500/14 sm:h-8 sm:w-8">
+              <img src="{% static 'img/backloggd-logo.svg' %}"
+                   alt=""
+                   aria-hidden="true"
+                   class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+            </span>
+            <span class="text-[12px] font-semibold text-[var(--color-text)] sm:text-sm">{{ backloggd_score.rating }}</span>
+            <span class="text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
+            <span class="truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=backloggd_score.rating_count|intcomma count count=backloggd_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
+          </div>
+        </div>
+      </a>
+    {% endif %}
+
     {% if opencritic_score %}
       <a href="{{ opencritic_score.url }}"
          target="_blank"
@@ -226,7 +250,25 @@
 
     {% include "app/components/detail_observed_rating_chips.html" %}
 
+    {% if album_tracker and user.ratings_enabled %}
+      {% url 'update_album_score' album.id as rating_post_url %}
+      {% rating_chip album_tracker "album" rating_post_url %}
+    {% endif %}
+
     {% include "app/components/detail_score_chip_slot.html" with media=media current_instance=current_instance media_type=media_type user=user user_medias=user_medias public_view=public_view csrf_token=csrf_token only %}
+
+    {% if current_instance and user.ratings_enabled and not public_view|default:False and media_type != "podcast" and media_type != "season" %}
+      {# Picks up ratings written through the API or webhooks, which have no open #}
+      {# response to OOB-swap into. The endpoint swaps the slot only when the #}
+      {# stored score differs from the displayed one. A season page asks through #}
+      {# episode-history-poll instead, so each page has one timer. #}
+      <div id="detail-score-poll"
+           hx-get="{% url 'detail_score_poll' current_instance.item.media_type|default:media_type current_instance.id %}"
+           hx-trigger="live-poll"
+           data-live-poll="15"
+           hx-vals='js:{current: document.querySelector("[data-detail-score-slot]")?.dataset.score ?? "", derived: document.querySelector("[data-detail-score-slot]")?.dataset.derived ?? ""}'
+           hx-swap="none"></div>
+    {% endif %}
 
   </div>
   <button type="button"

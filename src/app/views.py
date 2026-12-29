@@ -286,13 +286,15 @@ from app.music_views import (
     music_artist_details,
     music_repair_status,
     music_track_details,
+    music_track_details_no_album,
     music_track_notes,
+    music_track_play,
     prefetch_artist_covers,
     prefetch_artist_relation_images,
     sync_artist_discography_view,
     track_detail,
 )
-from app.people_views import person_detail, studio_detail
+from app.people_views import person_credit_facts, person_detail, studio_detail
 from app.podcast_views import (
     podcast_episode_add,
     podcast_episode_delete,
@@ -317,6 +319,7 @@ from app.providers import (
     services,
     tmdb,
 )
+from app.quick_dates import quick_progress_time
 from app.save_views import (
     episode_bulk_save,
     episode_drop,
@@ -329,6 +332,7 @@ from app.save_views import (
 from app.score_views import (
     _collect_music_history_day_keys_for_album_ids,
     _collect_music_history_day_keys_for_artist,
+    detail_score_poll,
     update_album_score,
     update_artist_score,
     update_episode_score,
@@ -347,7 +351,9 @@ from app.services import (
     anime_migration,
     bulk_episode_tracking,
     bulk_music_tracking,
+    manual_music,
     metadata_resolution,
+    rottentomatoes_scores,
 )
 from app.services import game_lengths as game_length_services
 from app.services import music as sync_services
@@ -391,6 +397,8 @@ from app.statistics_views import (
     refresh_statistics,
     select_featured_person,
     statistics,
+    statistics_detail,
+    statistics_export_view,
     statistics_talent_fragment,
     update_statistics_compare_mode,
     update_statistics_media_types,
@@ -842,12 +850,18 @@ def rt_extras(
                 [season_number],
             )
             rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores, season_number,
+            )
             rt_link = (rt_scores or {}).get("url")
         elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
             media_metadata = services.get_media_metadata(
                 media_type, media_id, source
             )
             rt_scores = rottentomatoes.media_scores(media_metadata)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores,
+            )
             rt_link = (rt_scores or {}).get("url")
     except services.ProviderAPIError:
         # the page already showed any provider error; just leave the extras out
@@ -902,6 +916,10 @@ def progress_edit(request, media_type, instance_id):
                 increase_kwargs["watch_operation_id"] = request.POST.get(
                     "watch_operation_id"
                 )
+            media.quick_time = quick_progress_time(
+                request.headers.get("X-Timezone"),
+                keep_instant=False,
+            )
             media.increase_progress(**increase_kwargs)
         except ValidationError:
             return HttpResponseBadRequest("Invalid watch operation")
@@ -1507,6 +1525,7 @@ def _create_manual_podcast_show(request, form):
 
     item = form.save()
     show = PodcastShow.objects.create(
+        created_by=request.user,
         podcast_uuid=item.media_id,
         source=Sources.MANUAL.value,
         title=item.title,
@@ -1535,28 +1554,59 @@ def _create_manual_podcast_show(request, form):
     return redirect("create_entry")
 
 
+def _create_manual_music(request, form):
+    """Create a music track with its manual Artist, optional Album and Track."""
+    item = form.save(commit=False)
+    updated_request = request.POST.copy()
+    updated_request.update({"source": item.source, "media_id": item.media_id})
+    if updated_request.get("progress") in (None, ""):
+        updated_request["progress"] = "0"
+    media_form = get_form_class(item.media_type)(updated_request, user=request.user)
+    if not media_form.is_valid():
+        logger.error(media_form.errors.as_json())
+        helpers.form_error_messages(media_form, request)
+        return redirect("create_entry")
+
+    try:
+        item, _music = manual_music.save_manual_music(
+            user=request.user,
+            item_form=form,
+            tracker_form=media_form,
+            item=item,
+        )
+    except manual_music.ManualMusicError as error:
+        logger.exception("Manual music validation failed")
+        for field, messages_for_field in error.errors.items():
+            for message in messages_for_field:
+                messages.error(request, f"{field}: {message}")
+        return redirect("create_entry")
+    except IntegrityError:
+        logger.exception("Manual music could not be created")
+        messages.error(
+            request,
+            gettext("This music entry already exists in the database."),
+        )
+        return redirect("create_entry")
+
+    msg = gettext("%(value_1)s added successfully.") % {"value_1": item}
+    messages.success(request, msg)
+    logger.info(msg)
+    return redirect("create_entry")
+
+
 @require_http_methods(["GET", "POST"])
 def create_entry(request):
     """Return the form for manually adding media items."""
     if request.method == "GET":
-        media_types = MediaTypes.values
-        score_field = None
-        if request.user.ratings_enabled:
-            score_form = get_form_class(MediaTypes.MOVIE.value)(user=request.user)
-            score_form.fields["score"].widget.attrs.update(
-                {
-                    "inputmode": "decimal",
-                    "class": "w-full p-2 pr-12 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                },
-            )
-            score_field = score_form["score"]
         return render(
             request,
             "app/create_entry.html",
             {
-                "media_types": media_types,
-                "default_status": helpers.default_status_for_new_entry(),
-                "score_field": score_field,
+                "manual_entry_props": {
+                    "csrfToken": get_token(request),
+                    "loading": gettext("Loading..."),
+                    "retry": gettext("Try again"),
+                },
             },
         )
 
@@ -1570,6 +1620,9 @@ def create_entry(request):
 
     if form.cleaned_data["media_type"] == MediaTypes.PODCAST.value:
         return _create_manual_podcast_show(request, form)
+
+    if form.cleaned_data["media_type"] == MediaTypes.MUSIC.value:
+        return _create_manual_music(request, form)
 
     # Try to save the item
     try:
@@ -1653,7 +1706,7 @@ def search_parent_tv(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.TV.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -1699,7 +1752,7 @@ def search_parent_season(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.SEASON.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -2013,6 +2066,34 @@ def date_range_script(request):
 
 @login_not_required
 @require_GET
+def web_manifest(request):
+    """Serve the installed app's addresses under its deployment prefix."""
+    manifest_path = Path(settings.STATICFILES_DIRS[0]) / "favicon" / "site.webmanifest"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    prefix = reverse("home").rstrip("/")
+
+    def prefix_addresses(value):
+        if isinstance(value, list):
+            return [prefix_addresses(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                key: (
+                    prefix + item
+                    if key in {"id", "start_url", "scope", "url", "src"}
+                    and isinstance(item, str)
+                    and item.startswith("/")
+                    and not item.startswith("//")
+                    else prefix_addresses(item)
+                )
+                for key, item in value.items()
+            }
+        return value
+
+    return JsonResponse(prefix_addresses(manifest), content_type="application/manifest+json")
+
+
+@login_not_required
+@require_GET
 def service_worker(request):
     """Serve the service worker file from static files."""
     sw_path = Path(settings.STATICFILES_DIRS[0]) / "js" / "serviceworker.js"
@@ -2236,6 +2317,7 @@ __all__ = [
     "defaultdict",
     "delete_all_album_plays_view",
     "delete_all_artist_plays_view",
+    "detail_score_poll",
     "discover",
     "discover_action",
     "discover_page",
@@ -2278,9 +2360,12 @@ __all__ = [
     "music_artist_details",
     "music_repair_status",
     "music_track_details",
+    "music_track_details_no_album",
     "music_track_notes",
+    "music_track_play",
     "openlibrary",
     "parse_date",
+    "person_credit_facts",
     "person_detail",
     "podcast_episode_add",
     "podcast_episode_delete",
@@ -2321,6 +2406,8 @@ __all__ = [
     "song_save",
     "static",
     "statistics",
+    "statistics_detail",
+    "statistics_export_view",
     "statistics_talent_fragment",
     "stats",
     "studio_detail",

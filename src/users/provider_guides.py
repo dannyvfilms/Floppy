@@ -11,7 +11,7 @@ from django.utils.translation import gettext_noop
 
 from app import helpers as app_helpers
 
-JELLYFIN_TEMPLATE = '{\n  "ServerId": "{{ServerId}}",\n  "UserId": "{{UserId}}",\n  "MediaSourceId": "{{MediaSourceId}}",\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{SeasonNumber}},\n    "IndexNumber": {{EpisodeNumber}}\n    {{/if_equals}}\n  }\n}'
+JELLYFIN_TEMPLATE = '{\n  "ServerId": "{{ServerId}}",\n  "UserId": "{{UserId}}",\n  "MediaSourceId": "{{MediaSourceId}}",\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}{{else}}null{{/if_exist}},\n    "IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}{{else}}null{{/if_exist}}\n    {{/if_equals}}\n  }\n}'
 
 SEERR_TEMPLATE = """{
   "media_type": "{{media_type}}",
@@ -88,13 +88,13 @@ def _tautulli_guide(request, account):
     guide, copy = _guide(
         _("Tautulli webhook"),
         _("Optional. Floppy syncs within about a minute of playback ending instead of within the hour."), [
-            [_t("In Tautulli, go to"), _b("Settings > Notification Agents"), _t(", click"), _b("Add a new notification agent"),
-             _t("and choose"), _b("Webhook"), _t(".")],
-            [_t("Set the webhook URL to:"), _copy("webhook")],
-            [_t("Set the webhook method to"), _b("POST"), _t(".")],
-            [_t("Under"), _b("Triggers"), _t(", turn on"), _b("Playback Stop"), _t("and"), _b("Watched"), _t(".")],
-            [_t("Under"), _b("Data"), _t(", paste this into JSON Data for both triggers:"), _pre(TAUTULLI_TEMPLATE)],
-            [_t("Save, then use"), _b("Test Notifications"), _t(". This page shows when it arrives.")],
+            [_t(gettext_noop("In Tautulli, go to")), _b(gettext_noop("Settings > Notification Agents")), _t(gettext_noop(", click")), _b(gettext_noop("Add a new notification agent")),
+             _t(gettext_noop("and choose")), _b("Webhook"), _t(".")],
+            [_t(gettext_noop("Set the webhook URL to:")), _copy("webhook")],
+            [_t(gettext_noop("Set the webhook method to")), _b("POST"), _t(".")],
+            [_t("Under"), _b("Triggers"), _t(gettext_noop(", turn on")), _b(gettext_noop("Playback Stop")), _t("and"), _b("Watched"), _t(".")],
+            [_t("Under"), _b("Data"), _t(gettext_noop(", paste this into JSON Data for both triggers:")), _pre(TAUTULLI_TEMPLATE)],
+            [_t(gettext_noop("Save, then use")), _b(gettext_noop("Test Notifications")), _t(gettext_noop(". This page shows when it arrives."))],
         ], {"webhook": url},
         notes=[
             _("Tautulli may skip Playback Stop once the watched percentage is passed. The setting is Notifications & Newsletters > Show Advanced > Allow Playback Stop Notifications Exceeding Watched Percent."),
@@ -148,48 +148,57 @@ def setup_guide(request, slug):
     if slug == "emby":
         url = absolute(reverse("emby_webhook", args=[request.user.token]))
         guide, copy = _guide(_("Emby Integration"), _("Connect Emby to automatically track your watching progress."), [
-            [_t("In Emby, go to"), _b("Settings > Notifications"), _t(".")],
-            [_t("Click"), _b("Add Notification"), _t(".")],
-            {"parts": [_t("Configure the notification with the following settings:")], "items": [
-                [_t("Request content type:"), _b("multipart/form-data")],
-                [_t("Events:"), _b("Play"), _t("and"), _b("Stop")],
-                [_t("Limit user events to: your Emby user")],
-                [_b("Limit library events to"), _t("and"), _b("Limit devices events to"), _t("are optional.")],
+            [_t(gettext_noop("In Emby, go to")), _b(gettext_noop("Settings > Notifications")), _t(".")],
+            [_t(gettext_noop("Click")), _b(gettext_noop("Add Notification")), _t(".")],
+            {"parts": [_t(gettext_noop("Configure the notification with the following settings:"))], "items": [
+                [_t(gettext_noop("Request content type:")), _b("multipart/form-data")],
+                [_t(gettext_noop("Events:")), _b("Play"), _t("and"), _b("Stop")],
+                [_t(gettext_noop("Limit user events to: your Emby user"))],
+                [_b(gettext_noop("Limit library events to")), _t("and"), _b(gettext_noop("Limit devices events to")), _t(gettext_noop("are optional."))],
             ]},
-            [_t("Set the webhook URL to:"), _copy("webhook")],
+            [_t(gettext_noop("Set the webhook URL to:")), _copy("webhook")],
         ], {"webhook": url})
         _primary(guide, "Webhook URL")["collapsed"] = True
         return guide, copy
     if slug == "kodi":
         url = absolute(reverse("kodi_webhook", args=[request.user.token]))
         return _guide(_("Kodi Integration"), _("Connect Kodi to automatically track your watching progress."), [
-            [_t("You will need TMDB and/or TVDB metadata sources enabled in Kodi so that external IDs are included in webhook payloads.")],
-            [_t("Download and install the"), _a("HTTP Scrobbler add-on", "https://github.com/sboddy/KodiAddon-HttpScrobbler"), _t(".")],
-            [_t("In Kodi, go to"), _b("Settings > Services > Control"), _t("and enable"), _b("Allow remote control via HTTP"), _t(".")],
-            [_t("In the HTTP Scrobbler add-on settings, set the webhook URL to:"), _copy("webhook")],
-            [_em("Tip: open the Kodi web interface at"), ("code", "http://<kodi-ip>:8080"), _em("to configure the add-on, which is easier than using the remote.")],
-            [_t("Leave the username and password fields blank.")],
-            [_t("If you use the add-on's"), _b("Skip all events after sending stop/end"),
-             _t("option, turn it off. It can suppress the events Floppy needs to mark an episode watched.")],
-            [_t("An item is marked watched when playback reaches 80% or Kodi reports"), _em("Playback finished"), _t(".")],
+            [_t(gettext_noop("You will need TMDB and/or TVDB metadata sources enabled in Kodi so that external IDs are included in webhook payloads."))],
+            [_t(gettext_noop("Download and install the")), _a(gettext_noop("HTTP Scrobbler add-on"), "https://github.com/sboddy/KodiAddon-HttpScrobbler"), _t(".")],
+            [_t(gettext_noop("In Kodi, go to")), _b(gettext_noop("Settings > Services > Control")), _t(gettext_noop("and enable")), _b(gettext_noop("Allow remote control via HTTP")), _t(".")],
+            [_t(gettext_noop("In the HTTP Scrobbler add-on settings, set the webhook URL to:")), _copy("webhook")],
+            [_em(gettext_noop("Tip: open the Kodi web interface at")), ("code", "http://<kodi-ip>:8080"), _em(gettext_noop("to configure the add-on, which is easier than using the remote."))],
+            [_t(gettext_noop("Leave the username and password fields blank."))],
+            [_t(gettext_noop("If you use the add-on's")), _b(gettext_noop("Skip all events after sending stop/end")),
+             _t(gettext_noop("option, turn it off. It can suppress the events Floppy needs to mark an episode watched."))],
+            [_t(gettext_noop("An item is marked watched when playback reaches 80% or Kodi reports")), _em(gettext_noop("Playback finished")), _t(".")],
         ], {"webhook": url})
     if slug == "navidrome":
         url = absolute("/apis/listenbrainz/1/")
         return _guide(_("Navidrome Integration"),
                       _("Record what you play in Navidrome through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
-            [_t("Set ND_LISTENBRAINZ_BASEURL in Navidrome to this address and restart it. This applies to every Navidrome user."), _copy("webhook")],
-            [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
-            [_t("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret.")],
+            [_t(gettext_noop("Set ND_LISTENBRAINZ_BASEURL in Navidrome to this address and restart it. This applies to every Navidrome user.")), _copy("webhook")],
+            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access & Tokens and copy its secret."))],
+            [_t(gettext_noop("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret."))],
+        ], {"webhook": url})
+    if slug == "gonic":
+        # No trailing slash: Gonic appends "/1/submit-listens" to this itself.
+        url = absolute("/apis/listenbrainz")
+        return _guide(_("Gonic Integration"),
+                      _("Record what you play in Gonic through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
+            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access & Tokens and copy its secret."))],
+            [_t(gettext_noop("Sign in to Gonic's web page as the person who listens, find")), _b("listenbrainz"), _t(gettext_noop(", and set")), _b(gettext_noop("server addr")), _t(gettext_noop("to this address.")), _copy("webhook")],
+            [_t(gettext_noop("Paste the secret into")), _b(gettext_noop("api key")), _t(gettext_noop("and click update. Each Gonic user links their own account."))],
         ], {"webhook": url})
     if slug == "nuvio":
         url = absolute("/")
         return _guide(_("Nuvio Integration"),
                       _("Not supported yet. A Floppy tracker for Nuvio TV has been proposed but isn't in any Nuvio release."), [
-            [_t("Create an"), _a("app token", tokens),
-             _t("in Access & Tokens, named after the device. The default permissions already cover everything Nuvio needs.")],
-            [_t("Copy the token secret when it's shown. Floppy only displays it once.")],
-            [_t("In a Nuvio TV build with the Floppy tracker, enter this Server URL and the token secret you copied:"), _copy("webhook")],
-            [_t("Revoke the token in"), _a("App tokens", tokens), _t("to disconnect the device. This never deletes your tracking data.")],
+            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens),
+             _t(gettext_noop("in Access & Tokens, named after the device. The default permissions already cover everything Nuvio needs."))],
+            [_t(gettext_noop("Copy the token secret when it's shown. Floppy only displays it once."))],
+            [_t(gettext_noop("In a Nuvio TV build with the Floppy tracker, enter this Server URL and the token secret you copied:")), _copy("webhook")],
+            [_t(gettext_noop("Revoke the token in")), _a(gettext_noop("App tokens"), tokens), _t(gettext_noop("to disconnect the device. This never deletes your tracking data."))],
         ], {"webhook": url})
     return None, {}
 
@@ -218,6 +227,19 @@ def _plex_webhook_badge(user, context):
 
 def setup_guides(request, slug, context):
     """Return ([guide models], {copy key: value}); a provider can show several guides."""
+    if slug == "simkl":
+        redirect_uri = app_helpers.build_absolute_app_url(request, reverse("import_simkl_private"))
+        guide, copy = _guide(_("SIMKL app"), _("Importing from SIMKL needs your own SIMKL app."), [
+            [_t(gettext_noop("Create a Server app at")), _a(gettext_noop("SIMKL Developer"), "https://simkl.com/settings/developer/"), _t(gettext_noop("and choose")), _b(gettext_noop("Server apps & services")), _t(".")],
+            [_t(gettext_noop("Set its Redirect URI to the value above. It must match exactly."))],
+            [_t(gettext_noop("Enter the app's Client ID and Client secret on Connection."))],
+        ], {"redirect": redirect_uri}, notes=[
+            _("On localhost the port is ignored, so you can leave it out."),
+            _("If SIMKL says the redirect_uri must match, compare the scheme, host, port, path and trailing slash."),
+        ])
+        guide["primary"] = {"label": _("Redirect URI"), "key": "redirect"}
+        guide["collapsed"] = True
+        return [guide], copy
     if slug == "youtube":
         return _youtube_guide(context.get("youtube_account"))
     if slug == "tautulli":
@@ -231,36 +253,36 @@ def setup_guides(request, slug, context):
         official, _copy_values = _guide(
             _("Jellyfin Integration (Official Repo)"),
             _("Use this if your server can reach the official Jellyfin plugin repository."), [
-                [_t("You will need to have TMDB and TVDB as metadata providers in Jellyfin.")],
-                [_t("Install the Webhook plugin from the Jellyfin Stable repo via your server's Plugin Catalog.")],
-                [_t("Restart your server, then open the Webhook plugin and click"), _b("Add Generic Destination"), _t(".")],
-                {"parts": [_t("Configure the webhook with the following settings:")], "items": [
-                    [_t("Name:"), _b("Floppy")],
-                    [_t("Notification Type:"), _b("Playback Start"), _b("Playback Stop"), _b("Playback Progress"), _b("User Data Saved"),
-                     _b("Item Added"), _t(", and"), _b("Item Deleted")],
-                    [_t("User Filter: your Jellyfin user")],
+                [_t(gettext_noop("You will need to have TMDB and TVDB as metadata providers in Jellyfin."))],
+                [_t(gettext_noop("Install the Webhook plugin from the Jellyfin Stable repo via your server's Plugin Catalog."))],
+                [_t(gettext_noop("Restart your server, then open the Webhook plugin and click")), _b(gettext_noop("Add Generic Destination")), _t(".")],
+                {"parts": [_t(gettext_noop("Configure the webhook with the following settings:"))], "items": [
+                    [_t(gettext_noop("Name:")), _b("Floppy")],
+                    [_t(gettext_noop("Notification Type:")), _b(gettext_noop("Playback Start")), _b(gettext_noop("Playback Stop")), _b(gettext_noop("Playback Progress")), _b(gettext_noop("User Data Saved")),
+                     _b(gettext_noop("Item Added")), _t(gettext_noop(", and")), _b(gettext_noop("Item Deleted"))],
+                    [_t(gettext_noop("User Filter: your Jellyfin user"))],
                 ]},
-                [_t("Set the webhook URL to:"), _copy("webhook")],
-                [_t("Under the"), _b("Template"), _t("section, paste the following JSON:"), _pre(JELLYFIN_TEMPLATE)],
-                [_b("KefinTweaks watchlist users:"),
-                 _t("KefinTweaks stores watchlist membership as a rating of 1, which Floppy cannot tell apart from a real 1-star rating. "
-                    "Remove the"), _code("{{#if Rating}}"),
-                 _t("block (the comma and the"), _code('"Rating": {{Rating}}'),
-                 _t("line it guards) from the template above. Otherwise every item you add to a KefinTweaks watchlist is saved with a 1-star rating.")],
+                [_t(gettext_noop("Set the webhook URL to:")), _copy("webhook")],
+                [_t(gettext_noop("Under the")), _b(gettext_noop("Template")), _t(gettext_noop("section, paste the following JSON:")), _pre(JELLYFIN_TEMPLATE)],
+                [_b(gettext_noop("KefinTweaks watchlist users:")),
+                 _t(gettext_noop("KefinTweaks stores watchlist membership as a rating of 1, which Floppy cannot tell apart from a real 1-star rating. "
+                    "Remove the")), _code("{{#if Rating}}"),
+                 _t(gettext_noop("block (the comma and the")), _code('"Rating": {{Rating}}'),
+                 _t(gettext_noop("line it guards) from the template above. Otherwise every item you add to a KefinTweaks watchlist is saved with a 1-star rating."))],
             ], {"webhook": url}, warning=warning)
         unofficial, _copy_values = _guide(
             _("Jellyfin Integration (Unofficial Repo)"),
             _("Use this if your server cannot reach the official Jellyfin plugin repository."), [
-                [_t("You will need to have TMDB and TVDB as metadata providers in Jellyfin.")],
-                [_t("In Jellyfin, go to"), _b("Dashboard > Plugins > Repositories"), _t("and add the community repository:"),
-                 _a("Plugin repository manifest", "https://raw.githubusercontent.com/shemanaev/jellyfin-plugin-repo/master/manifest.json")],
-                [_t("From the Plugin Catalog, install the"), _a("Unofficial Webhooks plugin", "https://github.com/shemanaev/jellyfin-plugin-webhooks"), _t(".")],
-                {"parts": [_t("Restart your server, then open the Unofficial Webhooks plugin and configure it:")], "items": [
-                    [_t("Payload format:"), _b("Default")],
-                    [_t("Events:"), _b("Play"), _b("Stop"), _b("MarkPlayed"), _b("MarkUnplayed"), _b("ItemAdded"), _t(", and"), _b("ItemRemoved")],
-                    [_t("User Filter: your Jellyfin user")],
+                [_t(gettext_noop("You will need to have TMDB and TVDB as metadata providers in Jellyfin."))],
+                [_t(gettext_noop("In Jellyfin, go to")), _b(gettext_noop("Dashboard > Plugins > Repositories")), _t(gettext_noop("and add the community repository:")),
+                 _a(gettext_noop("Plugin repository manifest"), "https://raw.githubusercontent.com/shemanaev/jellyfin-plugin-repo/master/manifest.json")],
+                [_t(gettext_noop("From the Plugin Catalog, install the")), _a(gettext_noop("Unofficial Webhooks plugin"), "https://github.com/shemanaev/jellyfin-plugin-webhooks"), _t(".")],
+                {"parts": [_t(gettext_noop("Restart your server, then open the Unofficial Webhooks plugin and configure it:"))], "items": [
+                    [_t(gettext_noop("Payload format:")), _b("Default")],
+                    [_t(gettext_noop("Events:")), _b("Play"), _b("Stop"), _b(gettext_noop("MarkPlayed")), _b(gettext_noop("MarkUnplayed")), _b(gettext_noop("ItemAdded")), _t(gettext_noop(", and")), _b(gettext_noop("ItemRemoved"))],
+                    [_t(gettext_noop("User Filter: your Jellyfin user"))],
                 ]},
-                [_t("Set the webhook URL to:"), _copy("webhook")],
+                [_t(gettext_noop("Set the webhook URL to:")), _copy("webhook")],
             ], {"webhook": url})
         _primary(official, "Webhook URL")
         _primary(unofficial, "Webhook URL")
@@ -278,13 +300,13 @@ def setup_guides(request, slug, context):
         copy = {"webhook": url}
         guides = [_guide(
             _("Seerr Integration"), _("Use a Seerr webhook to automatically add requested/approved media into Floppy."), [
-                [_t("In Seerr, go to"), _b("Settings > Notifications > Webhook"), _t(".")],
-                [_t("Create a webhook with method"), _b("POST"), _t("and content type"), _b("application/json"), _t(".")],
-                [_t("Set the webhook URL to:"), _copy("webhook")],
-                [_t("Paste this"), _b("JSON Payload"), _t("template into Seerr:"), _pre(SEERR_TEMPLATE),
-                 _t("Important: Seerr's default payload will not work with Floppy. You must use the template above. If you see logs like"),
-                 _code("unsupported media_type='{media_type}'"), _t(", Seerr is sending the literal template (it was pasted/escaped incorrectly).")],
-                [_t("Select the notification types you want (commonly request/approval events).")],
+                [_t(gettext_noop("In Seerr, go to")), _b(gettext_noop("Settings > Notifications > Webhook")), _t(".")],
+                [_t(gettext_noop("Create a webhook with method")), _b("POST"), _t(gettext_noop("and content type")), _b("application/json"), _t(".")],
+                [_t(gettext_noop("Set the webhook URL to:")), _copy("webhook")],
+                [_t(gettext_noop("Paste this")), _b(gettext_noop("JSON Payload")), _t(gettext_noop("template into Seerr:")), _pre(SEERR_TEMPLATE),
+                 _t(gettext_noop("Important: Seerr's default payload will not work with Floppy. You must use the template above. If you see logs like")),
+                 _code("unsupported media_type='{media_type}'"), _t(gettext_noop(", Seerr is sending the literal template (it was pasted/escaped incorrectly)."))],
+                [_t(gettext_noop("Select the notification types you want (commonly request/approval events)."))],
             ], copy)[0]]
         _primary(guides[0], "Webhook URL")
         guides[0]["collapsed"] = True
@@ -293,11 +315,11 @@ def setup_guides(request, slug, context):
             guides.append(_guide(
                 _("Global Webhook (multi-user households)"),
                 _("Seerr only supports one webhook per instance. If multiple Floppy users share the same Seerr/Overseerr instance, point Seerr at this single global URL instead of a per-user one."), [
-                    [_t("In Seerr, go to"), _b("Settings > Notifications > Webhook"), _t(".")],
-                    [_t("Create a webhook with method"), _b("POST"), _t("and content type"), _b("application/json"), _t(".")],
-                    [_t("Set the webhook URL to:"), _copy("global")],
-                    [_t("Paste this"), _b("JSON Payload"), _t("template into Seerr, replacing"), _code("REPLACE_WITH_SHARED_SECRET"),
-                     _t("with the value your administrator configured in"), _code("SEERR_GLOBAL_WEBHOOK_SECRET"), _t(":"),
+                    [_t(gettext_noop("In Seerr, go to")), _b(gettext_noop("Settings > Notifications > Webhook")), _t(".")],
+                    [_t(gettext_noop("Create a webhook with method")), _b("POST"), _t(gettext_noop("and content type")), _b("application/json"), _t(".")],
+                    [_t(gettext_noop("Set the webhook URL to:")), _copy("global")],
+                    [_t(gettext_noop("Paste this")), _b(gettext_noop("JSON Payload")), _t(gettext_noop("template into Seerr, replacing")), _code("REPLACE_WITH_SHARED_SECRET"),
+                     _t(gettext_noop("with the value your administrator configured in")), _code("SEERR_GLOBAL_WEBHOOK_SECRET"), _t(":"),
                      _pre(SEERR_TEMPLATE.replace('"{{requestedBy_username}}"', '"{{requestedBy_username}}",\n  "secret": "REPLACE_WITH_SHARED_SECRET"'))],  # pragma: allowlist secret
                 ], copy)[0])
             _primary(guides[1], "Global webhook URL", "global")
@@ -308,9 +330,9 @@ def setup_guides(request, slug, context):
         url = app_helpers.build_absolute_app_url(request, reverse("plex_webhook", args=[user.token]))
         guide, _copy_values = _guide(
             _("Plex webhook"), _("Plex sends what you watch to this URL. Webhooks need a Plex Pass subscription."), [
-                [_t("In Plex, go to"), _b("Settings > Server > Network"), _t("and enable Webhooks.")],
-                [_t("Go to"), _a("Settings > Webhooks", "https://app.plex.tv/desktop/#!/settings/webhooks"), _t("and click"), _b("Add Webhook"),
-                 _t(", then enter the URL above.")],
+                [_t(gettext_noop("In Plex, go to")), _b(gettext_noop("Settings > Server > Network")), _t(gettext_noop("and enable Webhooks."))],
+                [_t(gettext_noop("Go to")), _a(gettext_noop("Settings > Webhooks"), "https://app.plex.tv/desktop/#!/settings/webhooks"), _t(gettext_noop("and click")), _b(gettext_noop("Add Webhook")),
+                 _t(gettext_noop(", then enter the URL above."))],
             ], {"webhook": url})
         guide["primary"] = {"label": _("Webhook URL"), "key": "webhook"}
         guide["collapsed"] = True
@@ -323,15 +345,15 @@ def setup_guides(request, slug, context):
         configure = reverse("stremio_addon_configure", args=[request.user.token])
         guide, _copy_values = _guide(
             _("Stremio Integration"),
-            _("Install the Floppy Scrobbler addon in Stremio to mark movies and episodes as in progress the moment playback starts."), [
-                [_t("Copy your personal addon URL:"), _copy("webhook")],
-                [_t("Optional:"), _clink("choose which catalogs", "configure"),
-                 _t("the addon publishes, then use the URL it gives you in place of the one above.")],
-                [_t("In Stremio, open"), _b("Addons"), _t(", paste the URL into the search box at the top, and click"), _b("Install"), _t(".")],
-                [_t("Floppy must be reachable from your Stremio device over"), _b("HTTPS"), _t("(plain HTTP only works for localhost).")],
-                [_t("Playback start marks the item in progress; the recurring library import marks items watched.")],
+            _("Marks titles in progress as they start in Stremio."), [
+                [_t(gettext_noop("Optional:")), _clink(gettext_noop("choose which catalogs"), "configure"),
+                 _t(gettext_noop("the addon publishes, then use the URL it gives you in place of the one above."))],
+                [_t(gettext_noop("In Stremio, open")), _b(gettext_noop("Addons")), _t(gettext_noop(", paste the URL into the search box at the top, and click")), _b(gettext_noop("Install")), _t(".")],
+                [_t(gettext_noop("Floppy must be reachable from your Stremio device over")), _b("HTTPS"), _t(gettext_noop("(plain HTTP only works for localhost)."))],
+                [_t(gettext_noop("Playback start marks the item in progress; the recurring library import marks items watched."))],
             ], {"webhook": addon})
-        guide["bare"] = True
+        guide["primary"] = {"label": _("Addon URL"), "key": "webhook"}
+        guide["collapsed"] = True
         return [guide], {"webhook": addon, "configure": configure}
     guide, copy = setup_guide(request, slug)
     if guide and slug in {"emby", "kodi"}:

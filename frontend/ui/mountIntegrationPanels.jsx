@@ -2,26 +2,18 @@ import React from 'react';
 import { mountRoot } from '../settings/root';
 import { ArrLibraryPanels } from './IntegrationPanels';
 import { copyText } from './clipboard.web';
+import { themePalette } from './themePalette';
 
-export const palette = {
-  background: 'var(--color-surface-dim)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
+export const palette = themePalette([
+  'surface', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accentStrong', 'link',
+  'warning', 'danger', 'background:surfaceDim', 'surfaceStrong:surface',
+], {
   accent: 'var(--color-info-text)',
-  accentStrong: 'var(--color-accent-strong)',
-  link: 'var(--color-link)',
   success: 'var(--color-success-text)',
-  warning: 'var(--color-warning-text)',
-  danger: 'var(--color-error-text)',
   // Follows the theme's corner radius, like the server panel's rounded classes.
   radius: 'var(--theme-radius)',
   focusStyle: {},
-};
+});
 
 // The web renders Open-in links as real anchors so they open in a new tab and
 // keep middle-click and copy-link behavior.

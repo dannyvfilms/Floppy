@@ -16,6 +16,7 @@ from django.db import models
 from django.db.models.functions import Coalesce
 
 from app.models import Album, AlbumTracker, Music
+from app.models.music import visible_music_catalog
 
 ARTIST_ALBUM_PAGE_SIZE = 24
 _LIST_FIELDS = (
@@ -26,6 +27,7 @@ _LIST_FIELDS = (
     "image",
     "musicbrainz_release_id",
     "musicbrainz_release_group_id",
+    "source",
 )
 
 
@@ -40,8 +42,11 @@ def artist_albums(user, artist, *, merge=True):
     from app.services.music import canonicalize_albums
 
     raw_albums = list(
-        Album.objects.filter(
-            models.Q(artist=artist) | models.Q(artist_credits__artist=artist),
+        visible_music_catalog(
+            Album.objects.filter(
+                models.Q(artist=artist) | models.Q(artist_credits__artist=artist),
+            ),
+            user,
         )
         .only(*_LIST_FIELDS)
         .distinct()
@@ -51,6 +56,18 @@ def artist_albums(user, artist, *, merge=True):
     for album in canonicalize_albums(raw_albums, user=user, merge=merge):
         albums_by_id[album.id] = album
     return list(albums_by_id.values())
+
+
+def standalone_tracks(user, artist):
+    """Return albumless catalog tracks that belong to ``artist`` and ``user``."""
+    from app.models import Track
+
+    return list(
+        visible_music_catalog(
+            Track.objects.filter(artist=artist, album__isnull=True),
+            user,
+        ).order_by("title"),
+    )
 
 
 def parse_shown(values):

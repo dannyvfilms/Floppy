@@ -33,7 +33,8 @@ function messages(source) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
       const [first, second] = node.arguments;
-      if (['uiText', 'uiMessage', 'uiLabels'].includes(node.callee.name)) label(first);
+      if (['uiText', 'uiMessage', 'uiLabels', 't', 'translate'].includes(node.callee.name)) label(first);
+      if (node.callee.name === 'translated') label(second);
       if (node.callee.name === 'uiCount' && literal(first) && literal(second)) {
         const context = literal(node.arguments[3]);
         const forms = `${JSON.stringify(literal(first))}, ${JSON.stringify(literal(second))}, 2`;

@@ -20,6 +20,8 @@ class CardSurface:
     show_next_event_subtitle: bool = False
     show_episode_identity: bool = False
     show_episode_queue: bool = False
+    # The chip counts down to the next date instead of naming the episode.
+    event_countdown: bool = False
     hover_action_mode: str = "standard"
     is_recommend_mode: bool = False
     rating_read_only: bool = False
@@ -46,6 +48,13 @@ SURFACES = {
         show_next_event_subtitle=True,
         react_card=True,
         hide_alt_title=True,
+    ),
+    # A Home row limited to titles with a date ahead.
+    "upcoming": CardSurface(
+        show_next_event_chip=True,
+        show_next_event_subtitle=True,
+        event_countdown=True,
+        react_card=True,
     ),
     # Home card with the Behind or countdown chip in the next-episode slot.
     "up_next": CardSurface(
@@ -90,6 +99,15 @@ SURFACES = {
         show_status_chip=False,
         show_release_year_placeholder=False,
         hover_action_mode="discover",
+        react_card=True,
+    ),
+    # Watched with the viewer by someone else, waiting for a yes on Home. Its
+    # add and remove buttons belong to the invitation, not to the title.
+    "invitation": CardSurface(
+        show_status_chip=False,
+        show_release_year_placeholder=False,
+        hover_action_mode="none",
+        rating_read_only=True,
         react_card=True,
     ),
     # The subtitle is the date it was hidden, not the release year.

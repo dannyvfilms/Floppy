@@ -2,7 +2,8 @@ import json
 from unittest.mock import MagicMock, patch
 
 import redis
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 
 from app.models import Item, MediaTypes, Sources
 from app.services import game_lengths
@@ -342,3 +343,73 @@ class GameLengthsServiceTests(TestCase):
         self.assertEqual(payload["summary"]["completely_seconds"], 46800)
         self.assertEqual(payload["summary"]["count"], 13)
         self.assertEqual(payload["raw"][0]["game_id"], 325609)
+
+
+def _challenge_response():
+    response = _mock_response(
+        text="<!doctype html><title>Client Challenge</title>"
+        '<script src="/_fs-ch-abc/script.js"></script>',
+    )
+    response.headers = {"content-type": "text/html; charset=utf-8"}
+    response.json.side_effect = json.JSONDecodeError("Expecting value", "<", 0)
+    return response
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@patch(
+    "app.services.game_lengths.fetch_igdb_time_to_beat",
+    return_value={"game_id": 1, "summary": {"normally_seconds": 3600}},
+)
+@patch("app.services.game_lengths.provider_services.session.get")
+class HLTBBotCheckTests(TestCase):
+    """HLTB answering with its bot check is expected, not a crash (#2601)."""
+
+    METADATA = {"title": "Ace Combat 7: Skies Unknown", "details": {}}
+
+    def setUp(self):
+        cache.clear()
+        self.item = Item.objects.create(
+            media_id="14758",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title=self.METADATA["title"],
+        )
+
+    def _refresh(self, **kwargs):
+        metadata = {**self.METADATA, "details": {"release_date": "2019-01-18"}}
+        return game_lengths.refresh_game_lengths(
+            self.item, igdb_metadata=metadata, **kwargs
+        )
+
+    def test_logs_one_line_without_traceback_and_keeps_igdb_times(
+        self, mock_get, _mock_igdb
+    ):
+        mock_get.return_value = _challenge_response()
+
+        with self.assertLogs(game_lengths.logger, "WARNING") as logs:
+            result = self._refresh()
+
+        self.assertEqual(result["active_source"], "igdb")
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("hltb_blocked_by_bot_check", logs.output[0])
+        self.assertIsNone(logs.records[0].exc_info)
+
+    def test_stops_asking_until_a_forced_refresh(self, mock_get, _mock_igdb):
+        mock_get.return_value = _challenge_response()
+
+        self._refresh()
+        self._refresh()
+        self.assertEqual(mock_get.call_count, 1)
+
+        self._refresh(force=True)
+        self.assertEqual(mock_get.call_count, 2)
+
+    def test_game_page_bot_check_is_detected_for_direct_links(
+        self, mock_get, _mock_igdb
+    ):
+        mock_get.return_value = _challenge_response()
+
+        with self.assertRaises(game_lengths.HLTBBlockedError):
+            game_lengths.fetch_hltb_detail(10270)

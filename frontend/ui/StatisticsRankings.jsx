@@ -1,11 +1,12 @@
 import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
 import { interestRows, timeOrder } from './statisticsInterestRows';
+import { dailyActivityMetric } from './statisticsInsights.mjs';
 import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
@@ -25,7 +26,7 @@ export const TYPE_ICONS = {
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
-  genres: uiText('Genre'), tags: uiText('Tag'), studios: uiText('Studio'), authors: uiText('Author'), years: uiText('Release Year'), decades: uiText('Decade'), countries: uiText('Country'),
+  genres: uiText('Genre'), tags: uiText('Tag'), studios: uiText('Studio'), franchises: uiText('Franchise'), authors: uiText('Author'), years: uiText('Release Year'), decades: uiText('Decade'), countries: uiText('Country'),
   languages: uiText('Language'), platforms: uiText('Platform'), artists: uiText('Artist'), albums: uiText('Album'),
 };
 const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
@@ -121,7 +122,7 @@ function Metric({ row, denominator, color, palette }) {
   const percent = share == null ? null : Math.round(share * 100);
   const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
   const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
-  return <View style={styles.metric}>
+  return <View style={[styles.metric, row.metricWide && styles.metricWide]}>
     <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
       : uiMessage('%(value_1)s percent of tracked time', percent === 0 ? uiText('Less than one') : percent))}
       style={[styles.metricValue, { color: palette.text }]}>
@@ -167,21 +168,39 @@ function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, pale
     closeLabel={uiText("Close")} palette={palette} />;
 }
 
-export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false }) {
+// A mode is offered when it has rows for a chosen type, whether those rows came
+// with the page or are listed in interestKinds and read on demand.
+export function interestModeKeys(data, kinds, rating) {
+  const groups = rating ? data?.ratingInterests : data?.interests;
+  const listed = rating ? data?.ratingInterestKinds : data?.interestKinds;
+  return Object.keys(data?.interestModes || {}).filter(key =>
+    kinds.some(kind => groups?.[key]?.[kind]?.length || listed?.[key]?.includes(kind)));
+}
+
+export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false, dailyDays, durationFormat }) {
   const groups = rating ? data?.ratingInterests : data?.interests;
   const contributors = rating ? data?.ratingContributorRows : data?.contributorRows;
   const modes = data?.interestModes || {};
-  const keys = Object.keys(modes).filter(key => kinds.some(kind => groups?.[key]?.[kind]?.length));
+  const keys = interestModeKeys(data, kinds, rating);
   const active = keys.includes(mode) ? mode : keys[0];
+  // A mode the page did not carry is read when it is first shown; the loader
+  // is absent where the whole model arrived at once (Expo).
+  const loaded = Boolean(active && groups?.[active]);
+  const requestMode = data?.requestInterestMode;
+  useEffect(() => {
+    if (active && !loaded) requestMode?.(active, rating);
+  }, [active, loaded, rating, requestMode]);
   if (!active) return null;
-  const rows = interestRows(groups[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
-  const title = rating ? uiText('Ratings by Interest') : uiText('Top Interests');
+  const rows = interestRows(groups?.[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
+  const daily = dailyDays != null;
+  const title = rating ? uiText('Ratings by Interest') : daily ? uiText('Activity by Interest') : uiText('Top Interests');
   const gold = palette.light ? '#805600' : palette.ratingStar;
   return <View>
     <StatisticsSectionHeading title={title}
-      subtitle={rating ? uiText('Highest average personal ratings.') : uiText('What held your attention this period.')}
+      subtitle={rating ? uiText('Highest average personal ratings.') : !daily ? uiText('What held your attention this period.')
+        : active === 'mediaTypes' ? uiText('Average daily time by interest.') : uiText('Average daily time. Interests can overlap.')}
       icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
-      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : 'top-interests'} title={title}
+      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : daily ? 'activity-interests' : 'top-interests'} title={title}
         modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
     <RankedRows rows={rows.map(row => ({
       ...row,
@@ -190,8 +209,12 @@ export function InterestSection({ data, kinds, mode, onMode, palette, Menu = Too
         : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || uiText('Media Type'),
       unit: (INTEREST_UNITS[active] || 'title') + (row.count === 1 ? '' : 's'),
       ...(rating ? { subtitle: uiCount('%(count)s rated title', '%(count)s rated titles', row.count) } : {}),
-    }))} palette={palette} narrow={narrow} limit={!rating} testID={rating ? 'stats-rating-interests' : 'stats-top-interests'}
-      canOpen={rating ? () => true : undefined}
+      ...(daily ? { ...dailyActivityMetric(row, dailyDays, denominator, durationFormat),
+        subtitle: uiMessage('%(value_1)s · %(value_2)s of tracked time',
+          uiCount('%(count)s title', '%(count)s titles', row.count), dailyActivityMetric(row, dailyDays, denominator, durationFormat).dailyShare) } : {}),
+    }))} palette={palette} narrow={narrow} limit={!rating && !daily}
+      testID={rating ? 'stats-rating-interests' : daily ? 'stats-activity-interests' : 'stats-top-interests'}
+      canOpen={rating || daily ? () => true : undefined}
       denominator={rating ? undefined : denominator} metricColor={rating ? gold : undefined}
       onSelect={row => onSelect(row, active)} />
   </View>;
@@ -224,8 +247,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   // One selected type has nothing to compare.
   if (content.types.length < 2) content.types = [];
   const contentKeys = Object.keys(CONTENT_MODES).filter(key => content[key]?.length);
-  const interestKeys = Object.keys(data.interestModes || {}).filter(key =>
-    kinds.some(kind => data.interests?.[key]?.[kind]?.length));
+  const interestKeys = interestModeKeys(data, kinds, false);
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
@@ -323,6 +345,7 @@ const styles = StyleSheet.create({
   lastRow: { borderBottomWidth: 0 },
   visibleRows: { maxHeight: ROW_HEIGHT * VISIBLE_ROWS },
   metric: { width: 47, gap: 5, alignItems: 'flex-end', marginRight: 3 },
+  metricWide: { width: 88 },
   metricValue: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
   track: { width: '100%', height: 5, borderRadius: 3 },
   detailTotal: { fontSize: 26, lineHeight: 30, fontWeight: '700' },

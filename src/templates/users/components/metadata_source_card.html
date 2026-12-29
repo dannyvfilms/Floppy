@@ -21,7 +21,7 @@
                   {% include "users/components/provider_status_badge.html" with label=entry.current_label tone="warning" %}
                   <button type="button"
                           @click="openModal('media-type-{{ entry.media_type }}')"
-                          class="px-3 py-1.5 text-sm rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+                          class="px-3 py-1.5 text-sm ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
                     {% translate "Configure" %}
                   </button>
                 </div>
@@ -37,7 +37,7 @@
                       {% csrf_token %}
                       <input type="hidden" name="next" value="{{ request.get_full_path }}">
                       <button type="submit"
-                              class="inline-flex items-center rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]">
+                              class="inline-flex items-center ui-corner border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]">
                         {% blocktranslate with label=entry.current_label %}Move them to {{ label }}{% endblocktranslate %}
                       </button>
                     </form>
@@ -52,7 +52,7 @@
                       {% csrf_token %}
                       <input type="hidden" name="next" value="{{ request.get_full_path }}">
                       <button type="submit"
-                              class="inline-flex items-center rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]">
+                              class="inline-flex items-center ui-corner border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]">
                         {% translate "Convert existing anime" %}
                       </button>
                     </form>

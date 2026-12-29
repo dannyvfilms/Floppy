@@ -70,9 +70,12 @@ class AppConfig(AppConfig):
 
     def ready(self):
         """Import signals when the app is ready."""
+        import_module("app.checks")
         import_module("app.signals")
         import_module("app.signals_watch_state")
         import_module("app.library_changes")
+        # Registers the ``folded`` lookup every text search uses.
+        import_module("app.text_search")
         from app.signals_music import load_music_listen_hooks
 
         load_music_listen_hooks()

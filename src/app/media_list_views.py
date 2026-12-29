@@ -20,7 +20,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 from django.views.decorators.http import require_POST
 
 from app import cache_utils, helpers, history_cache
@@ -53,6 +53,7 @@ from app.media_list_filters import (
     apply_media_list_status_filter,
     media_list_entries_for_items,
     parse_media_list_filters,
+    progress_sort_value,
 )
 from app.models import (
     TV,
@@ -66,11 +67,12 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
+from app.models.item import RATING_SORTS, critic_rating_media_types
 from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
 from app.search_views import _mark_grouped_anime_route
-from app.services import metadata_resolution
+from app.services import metadata_resolution, watch_together
 from app.stats_music import _country_name_from_code
 from app.table_browser import build_table_browser_props, table_json_url
 from app.templatetags import app_tags
@@ -111,9 +113,9 @@ RECENTLY_NOT_RATED_DAYS = 7
 
 
 GAME_GROUP_BY_CHOICES = (
-    ("item", "Item"),
-    ("series", "Collection/Series"),
-    ("franchise", "Franchise"),
+    ("item", gettext_noop("Item")),
+    ("series", gettext_noop("Collection/Series")),
+    ("franchise", gettext_noop("Franchise")),
 )
 
 
@@ -139,6 +141,102 @@ def _game_group_name_for_item(item, group_by):
     return str(getattr(item, "provider_franchise_name", "") or "").strip()
 
 
+GAME_ONLY_GROUP_BY_VALUES = frozenset({"series", "franchise"})
+GENERIC_GROUP_BY_CHOICES = (
+    ("genre", gettext_noop("Genre")),
+    ("status", gettext_noop("Status")),
+)
+AUTHOR_GROUP_BY_CHOICE = ("author", gettext_noop("Author"))
+GROUP_STYLE_CHOICES = (
+    ("lanes", gettext_noop("Lanes")),
+    ("tiles", gettext_noop("Tiles")),
+)
+# A lane shows this many titles, then a "See all" link to the group's page.
+GROUP_LANE_LIMIT = 20
+# A group tile shows up to this many covers from its titles.
+GROUP_TILE_COVERS = 4
+
+
+def group_by_choices_for(media_type):
+    """Return the Group By choices offered on one media type's library."""
+    choices = [GAME_GROUP_BY_CHOICES[0]]
+    if media_type == MediaTypes.GAME.value:
+        choices.extend(GAME_GROUP_BY_CHOICES[1:])
+    choices.extend(GENERIC_GROUP_BY_CHOICES)
+    if media_type in AUTHOR_FILTER_MEDIA_TYPES:
+        choices.append(AUTHOR_GROUP_BY_CHOICE)
+    return tuple(choices)
+
+
+def _entry_status(entry):
+    """Return the tracker status for one list entry, or None when untracked."""
+    media = getattr(entry, "media", None)
+    if media is None:
+        return None
+    return getattr(media, "aggregated_status", None) or getattr(
+        media, "status", None
+    )
+
+
+def _status_label(status):
+    """Return the display label for one stored status value."""
+    try:
+        return gettext(Status(status).label)
+    except ValueError:
+        return str(status)
+
+
+def _named_group_keys(prefix, names):
+    """Return de-duplicated (key, name) pairs, matched case-insensitively."""
+    pairs = []
+    seen = set()
+    for raw in names:
+        value = raw.get("name") if isinstance(raw, dict) else raw
+        name = str(value or "").strip()
+        folded = name.casefold()
+        if not name or folded in seen:
+            continue
+        seen.add(folded)
+        pairs.append((f"{prefix}:{folded}", name))
+    return pairs
+
+
+def _group_keys_for_entry(entry, group_by):
+    """Return every (key, name) group one entry belongs to.
+
+    Genre and author are multi-valued, so an entry can sit in several groups,
+    like a book shelved under each of its genres. An empty list means the
+    entry is ungrouped.
+    """
+    item = getattr(entry, "item", None)
+    if group_by in GAME_ONLY_GROUP_BY_VALUES:
+        key = _game_group_key_for_item(item, group_by)
+        return [(key, _game_group_name_for_item(item, group_by) or key)] if key else []
+    if group_by == "genre":
+        return _named_group_keys("genre", getattr(item, "genres", None) or [])
+    if group_by == "author":
+        return _named_group_keys("author", _extract_item_authors(item))
+    if group_by == "status":
+        status = _entry_status(entry)
+        return [(f"status:{status}", _status_label(status))] if status else []
+    return []
+
+
+# Status groups follow the life of an entry instead of the alphabet.
+_STATUS_GROUP_ORDER = {
+    f"status:{status.value}": index
+    for index, status in enumerate(
+        (
+            Status.IN_PROGRESS,
+            Status.PLANNING,
+            Status.COMPLETED,
+            Status.PAUSED,
+            Status.DROPPED,
+        ),
+    )
+}
+
+
 def _release_year(value):
     """Return the display year for one release datetime."""
     if value is None:
@@ -148,21 +246,27 @@ def _release_year(value):
     return str(value.year)
 
 
+def _iter_group_memberships(entries, group_by):
+    """Yield (entry, key, name, ungrouped) once per group an entry belongs to."""
+    for entry in entries:
+        memberships = _group_keys_for_entry(entry, group_by)
+        if not memberships:
+            yield entry, "__ungrouped__", gettext("Ungrouped"), True
+            continue
+        for key, name in memberships:
+            yield entry, key, name, False
+
+
 def _build_game_groups(entries, group_by, *, sort_key, direction):
     """Return the filtered Games library rolled up into catalog groups."""
     groups = {}
-    for entry in entries:
+    for entry, key, name, ungrouped in _iter_group_memberships(entries, group_by):
         item = entry.item
-        key = _game_group_key_for_item(item, group_by)
-        ungrouped = not key
-        if ungrouped:
-            key = "__ungrouped__"
-        name = _game_group_name_for_item(item, group_by) or key
         group = groups.setdefault(
             key,
             {
                 "key": key,
-                "name": "Ungrouped" if ungrouped else name,
+                "name": gettext("Ungrouped") if ungrouped else name,
                 "ungrouped": ungrouped,
                 "entries": [],
                 "played_count": 0,
@@ -182,6 +286,7 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
                 # until then a tracked member game's poster is the fallback.
                 "image": "",
                 "scores": [],
+                "ratings": [],
             },
         )
         group["entries"].append(entry)
@@ -251,8 +356,25 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             score = getattr(media, "score", None)
         if score is not None:
             group["scores"].append(float(score))
+        if sort_key in RATING_SORTS:
+            rating = getattr(item, sort_key)
+            if rating is not None:
+                group["ratings"].append(rating)
     for group in groups.values():
         group["game_count"] = len(group["entries"])
+        group["lane_entries"] = group["entries"][:GROUP_LANE_LIMIT]
+        group["lane_has_more"] = len(group["entries"]) > GROUP_LANE_LIMIT
+        covers = []
+        for entry in group["entries"]:
+            media = entry.media
+            image = (
+                getattr(media, "card_image_override", "") if media is not None else ""
+            ) or getattr(entry.item, "image", "")
+            if image and image != settings.IMG_NONE and image not in covers:
+                covers.append(image)
+            if len(covers) == GROUP_TILE_COVERS:
+                break
+        group["covers"] = covers
         group["image"] = group["image"] or settings.IMG_NONE
         group["average_score"] = (
             sum(group["scores"]) / len(group["scores"]) if group["scores"] else None
@@ -335,8 +457,13 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             return group["last_ended"] or group["last_played"]
         if sort_key == "release_date":
             return group["last_release"]
-        if sort_key in {"score", "critic_rating"}:
+        if sort_key == "score":
             return group["average_score"]
+        if sort_key in RATING_SORTS:
+            ratings = group["ratings"]
+            return sum(ratings) / len(ratings) if ratings else None
+        if group_by == "status":
+            return _STATUS_GROUP_ORDER.get(group["key"], len(_STATUS_GROUP_ORDER))
         return group["name"].casefold()
 
     grouped = [group for group in groups.values() if not group["ungrouped"]]
@@ -1241,7 +1368,7 @@ def _build_media_list_tag_data(user, media_items):
         ),
     )
     return {
-        "tags": [tag["name"] for tag in tags],
+        "tags": [tag["name"] for tag in tags] + watch_together.people_tags(user),
         "tag_counts": {tag["name"]: tag_counts.get(tag["id"], 0) for tag in tags},
     }
 
@@ -1255,7 +1382,8 @@ AUTHOR_MEDIA_TYPES = (
 # A video's channel is stored as its author, so videos filter, sort and show by
 # it too. Formats stay with the reading types.
 AUTHOR_FILTER_MEDIA_TYPES = (*AUTHOR_MEDIA_TYPES, MediaTypes.VIDEO.value)
-CRITIC_RATING_MEDIA_TYPES = {
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
+AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,
     MediaTypes.MOVIE.value,
@@ -1363,13 +1491,6 @@ def _sort_media_items_by_platform(
 
 def _runtime_sort_value(media):
     return getattr(media, "total_runtime_minutes", None)
-
-
-def _plays_sort_value(media):
-    aggregated_progress = getattr(media, "aggregated_progress", None)
-    if aggregated_progress is not None:
-        return aggregated_progress
-    return getattr(media, "progress", 0) or 0
 
 
 def _time_watched_sort_value(media):
@@ -1494,6 +1615,9 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview, pe
     elif (
         sort_filter == "critic_rating"
         and effective_media_type not in CRITIC_RATING_MEDIA_TYPES
+    ) or (
+        sort_filter == "audience_rating"
+        and effective_media_type not in AUDIENCE_RATING_MEDIA_TYPES
     ) or (
         sort_filter == "popularity"
         and effective_media_type not in POPULARITY_MEDIA_TYPES
@@ -1667,7 +1791,7 @@ def _build_artist_list_context(
 
     # Apply search filter to artists
     if search_query:
-        artist_trackers = artist_trackers.filter(artist__name__icontains=search_query)
+        artist_trackers = artist_trackers.filter(artist__name__folded__contains=search_query)
     artist_trackers = artist_trackers.filter(
         initial_condition(initial, name_field="artist__name")
     )
@@ -2028,9 +2152,13 @@ def media_list(request, media_type):
     except (ValueError, TypeError):
         page = 1
 
+    group_by_choices = group_by_choices_for(media_type)
     group_by = request.GET.get("group_by", "item")
-    if group_by not in dict(GAME_GROUP_BY_CHOICES) or media_type != MediaTypes.GAME.value:
+    if group_by not in dict(group_by_choices):
         group_by = "item"
+    group_style = request.GET.get("group_style", "lanes")
+    if group_style not in dict(GROUP_STYLE_CHOICES):
+        group_style = "lanes"
     game_group = request.GET.get("group", "").strip() if group_by != "item" else ""
     grouped_game_overview = group_by != "item" and not game_group
     current_game_group_name = ""
@@ -2800,27 +2928,35 @@ def media_list(request, media_type):
                 if sort_filter == "popularity":
                     val = getattr(item, "trakt_popularity_rank", None)
                     return (val if val is not None else _none_sentinel, title)
-                if sort_filter == "critic_rating":
-                    val = getattr(item, "provider_rating", None)
+                if sort_filter in RATING_SORTS:
+                    val = getattr(item, sort_filter, None)
                     return (val if val is not None else _none_sentinel, title)
                 return title
 
             media_list = sorted(media_list, key=_untracked_sort_key, reverse=_reverse)
 
         if game_group:
-            media_list = [
-                entry
-                for entry in media_list
-                if _game_group_key_for_item(entry.item, group_by) == game_group
-            ]
-            current_game_group_name = next(
-                (
-                    _game_group_name_for_item(entry.item, group_by)
+            group_names = {}
+            for entry in media_list:
+                for key, name in _group_keys_for_entry(entry, group_by):
+                    group_names.setdefault(key, name)
+            if game_group == "__ungrouped__":
+                media_list = [
+                    entry
                     for entry in media_list
-                    if _game_group_name_for_item(entry.item, group_by)
-                ),
-                "",
-            )
+                    if not _group_keys_for_entry(entry, group_by)
+                ]
+                group_names[game_group] = gettext("Ungrouped")
+            else:
+                media_list = [
+                    entry
+                    for entry in media_list
+                    if any(
+                        key == game_group
+                        for key, _name in _group_keys_for_entry(entry, group_by)
+                    )
+                ]
+            current_game_group_name = group_names.get(game_group, "")
 
         filter_data_source_items = media_list
         if (
@@ -2978,7 +3114,7 @@ def media_list(request, media_type):
             )
         if sort_filter == "plays" and media_type in PLAYS_MEDIA_TYPES:
             media_list = _sort_media_items_by_numeric_value(
-                media_list, direction, _plays_sort_value
+                media_list, direction, progress_sort_value
             )
         if sort_filter == "time_watched" and media_type in RUNTIME_MEDIA_TYPES:
             BasicMedia.objects.annotate_max_progress(
@@ -3043,10 +3179,7 @@ def media_list(request, media_type):
                         score = getattr(media, "score", None)
                     return (score is None, score or 0, title.lower())
                 if sort_filter == "progress":
-                    progress = getattr(media, "aggregated_progress", None)
-                    if progress is None:
-                        progress = getattr(media, "progress", 0)
-                    return (progress, title.lower())
+                    return (progress_sort_value(media), title.lower())
                 if sort_filter == "release_date":
                     release_dt = getattr(item, "release_datetime", None)
                     return (_sortable_dt(release_dt), title.lower())
@@ -3055,8 +3188,8 @@ def media_list(request, media_type):
                     if rank is None:
                         rank = math.inf if direction == "asc" else -math.inf
                     return (rank, title.lower())
-                if sort_filter == "critic_rating":
-                    rating = getattr(item, "provider_rating", None)
+                if sort_filter in RATING_SORTS:
+                    rating = getattr(item, sort_filter, None)
                     if rating is None:
                         rating = math.inf if direction == "asc" else -math.inf
                     return (rating, title.lower())
@@ -3392,7 +3525,7 @@ def media_list(request, media_type):
 
     if filter_data is not None:
         filter_data.setdefault("departments", [])
-        filter_data["show_group_by"] = group_by != "item" or media_type == MediaTypes.GAME.value
+        filter_data["show_group_by"] = len(group_by_choices) > 1
 
     media_groups = (
         _build_game_groups(
@@ -3487,11 +3620,13 @@ def media_list(request, media_type):
         if media_page
         else "#empty_list",
         "current_group_by": group_by,
+        "current_group_style": group_style,
+        "group_style_choices": GROUP_STYLE_CHOICES,
         "current_game_group": game_group,
         "current_game_group_name": current_game_group_name,
         "group_back_href": group_back_href,
-        "group_by_choices": GAME_GROUP_BY_CHOICES,
-        "group_by_label": dict(GAME_GROUP_BY_CHOICES).get(group_by, ""),
+        "group_by_choices": group_by_choices,
+        "group_by_label": gettext(dict(group_by_choices).get(group_by, "")),
         "media_groups": media_groups,
         "ungrouped_page": ungrouped_page,
         "ungrouped_next_url": ungrouped_next_url,
@@ -3542,6 +3677,7 @@ def media_list(request, media_type):
         "filter_data": filter_data,
         "is_artist_list": False,
         "is_album_list": False,
+        "supports_audience_rating_sort": media_type in AUDIENCE_RATING_MEDIA_TYPES,
         "supports_critic_rating_sort": media_type in CRITIC_RATING_MEDIA_TYPES,
     }
     if comic_subview:
@@ -3566,7 +3702,7 @@ def media_list(request, media_type):
 
         # Apply search filter to shows
         if search_query:
-            show_trackers = show_trackers.filter(show__title__icontains=search_query)
+            show_trackers = show_trackers.filter(show__title__folded__contains=search_query)
         show_trackers = show_trackers.filter(
             initial_condition(initial, name_field="show__title")
         )
@@ -3799,6 +3935,7 @@ def media_list(request, media_type):
             "filter_data": filter_data,
             "is_artist_list": False,
             "is_album_list": False,
+            "supports_audience_rating_sort": False,
             "supports_critic_rating_sort": False,
         }
         context["enable_bulk_select"] = False
@@ -3830,7 +3967,7 @@ def media_list(request, media_type):
 
             if search_query:
                 album_trackers = album_trackers.filter(
-                    album__title__icontains=search_query
+                    album__title__folded__contains=search_query
                 )
 
             if rating_filter == "rated":
@@ -4261,7 +4398,7 @@ def update_table_columns(request, media_type):
             }
         )
         or (
-            current_sort == "critic_rating"
+            current_sort in RATING_SORTS
             and media_type
             in {
                 MediaTypes.MUSIC.value,

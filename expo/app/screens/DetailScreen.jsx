@@ -18,7 +18,8 @@ import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
 import StatisticsMenu from '../surfaces/StatisticsMenu';
 import { readRelatedTitlePreferences, writeRelatedTitlePreferences } from '../data/relatedTitlePreferences';
-import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
+import { recommendationModeKey } from '../../../frontend/ui/recommendationSources';
+import { changeVideoGame, loadCreditAge, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
 import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
 import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
@@ -426,9 +427,12 @@ export default function DetailScreen({ params, onBack, navigate }) {
       relatedMenu={StatisticsMenu}
       relatedMode={relatedModesState[relatedModeKey] || 'all'}
       onRelatedModeChange={value => changeRelatedMode(relatedModeKey, value)}
+      recommendationSource={relatedModesState[recommendationModeKey(relatedModeKey)]}
+      onRecommendationSourceChange={value => changeRelatedMode(recommendationModeKey(relatedModeKey), value)}
       onRateChild={rateChild}
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
+      onLoadCreditAge={loadCreditAge}
       onOpenStudio={openStudio}
       onOpenGameGroup={openGameGroup}
       actionsSlot={features.actionsSlot}

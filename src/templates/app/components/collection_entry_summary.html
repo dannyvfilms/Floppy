@@ -129,7 +129,7 @@
           <button type="button"
                     @click="editing = true; $dispatch('collection-edit', 1)"
                     x-show="!editing"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+                    class="inline-flex h-8 w-8 items-center justify-center ui-corner text-[var(--color-text-muted)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                     title="{% translate "Edit collection entry" %}"
                     aria-label="{% translate "Edit collection entry" %}">
               {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
@@ -138,7 +138,7 @@
                   hx-post="{{ delete_url }}{% if return_url %}?next={{ return_url }}{% endif %}"
                   hx-swap="none"
                   hx-on::after-request="if(event.detail.successful){window.location.reload()}"
-                  class="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors cursor-pointer"
+                  class="inline-flex h-8 w-8 items-center justify-center ui-corner text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors cursor-pointer"
                   title="{% translate "Remove collection entry" %}"
                   aria-label="{% translate "Remove collection entry" %}">
             {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
@@ -156,7 +156,7 @@
       <button type="button"
               @click="editing = true; $dispatch('collection-edit', 1)"
               x-show="!editing"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+              class="inline-flex h-8 w-8 items-center justify-center ui-corner text-[var(--color-text-muted)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
               title="{% translate "Edit collection entry" %}"
               aria-label="{% translate "Edit collection entry" %}">
         {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
@@ -166,7 +166,7 @@
               hx-post="{{ delete_url }}{% if return_url %}?next={{ return_url }}{% endif %}"
               hx-swap="none"
               hx-on::after-request="if(event.detail.successful){window.location.reload()}"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors cursor-pointer"
+              class="inline-flex h-8 w-8 items-center justify-center ui-corner text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors cursor-pointer"
               title="{% translate "Remove collection entry" %}"
               aria-label="{% translate "Remove collection entry" %}">
         {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
@@ -192,7 +192,7 @@
       <div class="flex justify-end gap-2 mt-2">
         <button type="button"
                 @click="editing = false; $dispatch('collection-edit', -1)"
-                class="px-4 py-2 rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-hover-dim)] cursor-pointer">
+                class="px-4 py-2 ui-corner text-[var(--color-text-secondary)] hover:bg-[var(--color-hover-dim)] cursor-pointer">
           {% translate "Cancel" %}
         </button>
         {% button _("Save") "primary" "base" submit=True %}

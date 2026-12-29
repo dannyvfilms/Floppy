@@ -118,7 +118,11 @@ The engine also pages separate entries by tracker row. Several specialized surfa
   - **"Last Watched" is activity; "End Date" is completion.** The media list
     and Home map their `end_date` choice to the `last_watched` key, which uses
     `end_date` when set and `progressed_at` otherwise, so an in-progress item
-    sorts by when it was last played. Custom list detail keeps `end_date` as
+    sorts by when it was last played. Two rows contribute no activity: a
+    completed row without a watch date, and a planned row with no progress
+    recorded (#1797) — the latter was never played, and its progress time is
+    its creation time, so counting it would push a just-added planned title
+    above titles actually in progress. Custom list detail keeps `end_date` as
     the literal completion date because its label says "End Date". The API
     accepts both: `end_date` is unchanged, `last_watched` is opt-in.
   - **"Activity & Releases" is the later of activity and release.** Its value
@@ -137,6 +141,17 @@ The engine also pages separate entries by tracker row. Several specialized surfa
 A query runs on the SQL path when its sort has a SQL form and no active filter
 needs Python. A sort's SQL form is either `sql` (one value) or `sql_order`
 (composite keys over annotations). No list of "SQL-safe" filters is kept.
+
+```mermaid
+flowchart TD
+    Q[LibraryQuery] --> D{"Sort has a SQL form, and no active filter needs Python?"}
+    D -->|yes| S["SQL path: filter, order, count and page in the database"]
+    D -->|no| N["Scan path: SQL conditions narrow the candidates first"]
+    N --> B[Read the rest in batches, keep a compact rank row per match]
+    B --> O[Rank in Python]
+    S --> P[One page of results]
+    O --> P
+```
 
 - **SQL path:** filtering, ordering, `COUNT` and `LIMIT`/`OFFSET` all run in
   the database.

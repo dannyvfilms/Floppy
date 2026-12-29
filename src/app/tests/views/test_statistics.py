@@ -58,6 +58,13 @@ class StatisticsViewTests(TestCase):
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
 
+    def _interest_mode(self, response, mode):
+        """An interest mode the page leaves to the detail endpoint."""
+        url = response.context["statistics_react_props"]["summary"]["detailUrl"]
+        detail = self.client.get(f"{url}&section=interests&mode={mode}&rating=0")
+        self.assertEqual(detail.status_code, 200)
+        return detail.json()
+
     def _create_movie_play(self, media_id, title, played_on, runtime_minutes):
         played_at = timezone.make_aware(
             datetime.combine(played_on, datetime.min.time()),
@@ -243,6 +250,7 @@ class StatisticsViewTests(TestCase):
         self.assertIn("dailyHours", activity)
         self.assertEqual(activity["selected"], {"trend": "month", "view": "heatmap"})
 
+    @override_settings(TEST_RUN_HISTORY_REFRESH=True)
     def test_statistics_react_props_include_play_highlights(self):
         """Highlights and summary values are built from tracked play data."""
         played_on = timezone.localdate() - timedelta(days=2)
@@ -429,8 +437,9 @@ class StatisticsViewTests(TestCase):
         self.assertContains(response, album_url)
         rankings = response.context["statistics_react_props"]["summary"]["rankings"]
         self.assertEqual(rankings["content"]["music"][0]["href"], album_url)
-        album_row = rankings["interests"]["albums"]["music"][0]["rows"][0]
-        self.assertEqual(rankings["contributorRows"][album_row]["href"], album_url)
+        albums = self._interest_mode(response, "albums")
+        album_row = albums["groups"]["music"][0]["rows"][0]
+        self.assertEqual(albums["contributorRows"][album_row]["href"], album_url)
 
     def test_rankings_use_activity_and_rating_from_the_selected_range(self):
         today = timezone.localdate()
@@ -459,7 +468,8 @@ class StatisticsViewTests(TestCase):
         self.assertEqual([row["title"] for row in rankings["rated"]["movie"]], ["Short Visit"])
         drama = rankings["interests"]["genres"]["movie"][0]
         self.assertEqual((drama["title"], drama["minutes"], drama["count"]), ("Drama", 145, 2))
-        self.assertEqual([row["title"] for row in rankings["interests"]["tags"]["movie"]], ["Favorites"])
+        tags = self._interest_mode(response, "tags")["groups"]
+        self.assertEqual([row["title"] for row in tags["movie"]], ["Favorites"])
         self.assertEqual(
             [rankings["contributorRows"][key]["href"] for key in drama["rows"]],
             [media_url(long.item), media_url(fast.item)],
@@ -1307,9 +1317,7 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(top_authors[1]["name"], "Guest Author")
         self.assertEqual(top_authors[1]["units"], second_book.progress)
         self.assertEqual(top_authors[1]["titles"], 1)
-        ranked = response.context["statistics_react_props"]["summary"]["rankings"][
-            "interests"
-        ]["authors"]["book"]
+        ranked = self._interest_mode(response, "authors")["groups"]["book"]
         profiles = {row["title"]: row["person"]["href"] for row in ranked}
         self.assertEqual(
             profiles["Primary Author"],
@@ -1457,9 +1465,7 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(len(top_authors), 1)
         self.assertEqual(top_authors[0]["name"], "Year Author")
         self.assertEqual(top_authors[0]["titles"], 1)
-        ranked = response.context["statistics_react_props"]["summary"]["rankings"][
-            "interests"
-        ]["authors"]["book"]
+        ranked = self._interest_mode(response, "authors")["groups"]["book"]
         self.assertEqual([row["title"] for row in ranked], ["Year Author"])
         self.assertEqual(ranked[0]["person"]["personId"], "OL5A")
 

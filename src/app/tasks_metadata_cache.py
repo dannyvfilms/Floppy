@@ -5,6 +5,7 @@ Extracted from tasks.py. Re-exported from app.tasks for backward compatibility.
 
 import logging
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 from app.log_safety import exception_summary
@@ -96,11 +97,13 @@ def _clear_items_metadata_cache(items):
                 continue
 
 
-def provider_key_scope(item: Item):
+def provider_key_scope(item: Item, user_id=None):
     """Return the scope that lets a background fetch use the tracking user's keys.
 
     A Celery task runs no middleware, so a personal IGDB key is ignored unless
     the task opens the scope itself. Only IGDB games carry per-user keys.
+    ``user_id`` is whoever asked for the work: their key comes first, which
+    also covers a game nobody tracks yet.
     """
     user = None
     if (
@@ -109,7 +112,10 @@ def provider_key_scope(item: Item):
     ):
         from app.tasks_game_groups import _users_by_item
 
-        user = _users_by_item([item])(item)
+        if user_id:
+            user = get_user_model().objects.filter(pk=user_id).first()
+        if user is None or not credentials.is_configured("igdb", user):
+            user = _users_by_item([item])(item) or user
     return credentials.current_user_scope(user)
 
 

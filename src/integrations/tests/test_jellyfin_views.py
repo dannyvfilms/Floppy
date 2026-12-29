@@ -415,12 +415,7 @@ class JellyfinViewTests(TestCase):
 
     @staticmethod
     def _account_connection_props(response):
-        match = re.search(
-            r'<script id="account-connection-props" type="application/json">(.*?)</script>',
-            response.content.decode(),
-            re.DOTALL,
-        )
-        return json.loads(match.group(1))
+        return response.context["provider_detail"]["connection"]["account"]
 
     def test_integrations_page_explains_rejected_key(self):
         """Only a rejected key shows the reconnect hint; a transient error does not."""

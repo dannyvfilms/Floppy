@@ -45,6 +45,7 @@ export function CollectionView({
   onLoadMoreGroup,
   mobileGridLayout,
   renderCard,
+  renderViewMenu,
   header,
   footer,
   children,
@@ -58,7 +59,7 @@ export function CollectionView({
     {subheading ? <Text style={[styles.subtitle, { color: palette.textMuted || '#a1a1aa' }]}>{subheading}</Text> : null}
     {error ? <View style={[styles.notice, { borderColor: palette.danger || '#ef4444' }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.danger || '#ef4444' }]}>{error || copy.error}</Text>
-      {onRetry ? <Button label={copy.retry} tone="surface" palette={palette} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={palette.accent || '#6366f1'} />
@@ -81,6 +82,7 @@ export function CollectionView({
       onOpenItem={onOpenItem}
       onLoadMore={onLoadMore}
       onLoadMoreGroup={onLoadMoreGroup}
+      renderViewMenu={renderViewMenu}
       mobileGridLayout={mobileGridLayout}
       renderCard={renderCard} />}
     {notice ? <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.textMuted || '#a1a1aa' }]}>{notice}</Text> : null}

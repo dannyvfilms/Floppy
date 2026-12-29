@@ -14,6 +14,7 @@ import re
 from contextlib import suppress
 from datetime import date
 
+from app import custom_metadata
 from app.models import Item
 
 # YouTube's standard video categories. The player response gives only the
@@ -121,6 +122,9 @@ def apply_to_item(item, metadata, previous_label=""):
         changed.append("provider_keywords")
     if changed:
         Item.objects.filter(pk=item.pk).update(
-            **{field: getattr(item, field) for field in changed}
+            **{
+                **{field: getattr(item, field) for field in changed},
+                **custom_metadata.locked_columns(item),
+            }
         )
     return bool(changed)

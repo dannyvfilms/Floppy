@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import zlib
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -164,6 +165,19 @@ def measure(operation):
 def export_fixture(models, target):
     """Stream dependency-ordered Django JSON; gzip header excludes date/path."""
     from django.core import serializers
+    from django.core.serializers.json import DjangoJSONEncoder
+
+    class MillisecondEncoder(DjangoJSONEncoder):
+        """Write a time the same way before and after a reload.
+
+        Django keeps milliseconds only: 05.000123 becomes "05.000Z", which loads
+        as 05 and would then be written as "05Z", changing the checksum.
+        """
+
+        def default(self, o):
+            if isinstance(o, datetime):
+                o = o.replace(microsecond=o.microsecond // 1000 * 1000)
+            return super().default(o)
 
     def rows():
         for model in models:
@@ -179,7 +193,9 @@ def export_fixture(models, target):
         ) as compressed,
         io.TextIOWrapper(compressed, encoding="utf-8") as stream,
     ):
-        serializers.serialize("json", rows(), stream=stream, ensure_ascii=True)
+        serializers.serialize(
+            "json", rows(), stream=stream, ensure_ascii=True, cls=MillisecondEncoder
+        )
     digest = hashlib.sha256()
     with target.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):

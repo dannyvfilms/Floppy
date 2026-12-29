@@ -18,7 +18,7 @@ from app.discover.service_helpers import (
     MAX_ITEMS_PER_ROW,
     _model_for_media_type,
 )
-from app.models import MediaTypes, Status
+from app.models import MediaTypes, Sources, Status
 
 if TYPE_CHECKING:
     from app.discover.schemas import CandidateItem
@@ -337,6 +337,18 @@ def _select_top_picks_anchors(user, media_type: str, *, max_anchors: int = 5):
     return selected
 
 
+def _anchor_tmdb_id(item) -> str | None:
+    """Return the TMDB id of a tracked title, or None when it has none.
+
+    Another provider's id can be a plain number too, and TMDB would answer with
+    recommendations for whatever title owns that number there.
+    """
+    if item.source == Sources.TMDB.value:
+        return str(item.media_id)
+    tmdb_id = (item.provider_external_ids or {}).get("tmdb_id")
+    return str(tmdb_id) if tmdb_id else None
+
+
 def _related_candidates_for_anchors(
     anchors,
     media_type: str,
@@ -348,7 +360,10 @@ def _related_candidates_for_anchors(
     seen = set()
 
     for anchor in anchors:
-        related = TMDB_ADAPTER.related(media_type, anchor.item.media_id, limit=120)
+        tmdb_id = _anchor_tmdb_id(anchor.item)
+        if tmdb_id is None:
+            continue
+        related = TMDB_ADAPTER.related(media_type, tmdb_id, limit=120)
         for candidate in related:
             identity = candidate.identity()
             if identity in seen:

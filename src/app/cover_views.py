@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import helpers, image_cache, local_covers
+from app import custom_metadata, helpers, image_cache, local_covers
 from app.log_safety import exception_summary
 from app.models import CollectionEntry, CollectionField, Item, MediaTypes
 from app.providers import services
@@ -61,14 +61,25 @@ def serve_local_cover(request, name):
     return response
 
 
-def _set_cover(item, value):
-    """Point ``item`` at a new cover and tidy up the one it replaces."""
+def set_cover(user, item, value):
+    """Point ``item`` at a new cover and tidy up the one it replaces.
+
+    On a title someone else made, only this user's own view of it changes.
+    Raises ``ValidationError`` when the user may not change the cover at all.
+    """
+    if custom_metadata.save_personal_image(item, user, value):
+        return
     previous = item.image
+    if previous == value:
+        return
     item.image = value
     update_fields = ["image"]
     # A manual item's Metadata form reads its image from here first, so a stale
     # link would bring the old cover back the next time that form is saved.
-    if isinstance(item.manual_metadata, dict) and item.manual_metadata.get("image"):
+    if isinstance(item.manual_metadata, dict) and (
+        item.manual_metadata.get("image")
+        or "image_url" in custom_metadata.locked_fields(item)
+    ):
         item.manual_metadata = {**item.manual_metadata, "image": value}
         update_fields.append("manual_metadata")
     item.save(update_fields=update_fields)
@@ -99,6 +110,9 @@ def update_item_cover(request, item_id):
             request, gettext("You can only change covers for items in your library.")
         )
         return helpers.redirect_back(request)
+    if not custom_metadata.may_set_image(item, request.user):
+        messages.error(request, custom_metadata.creator_only_message())
+        return helpers.redirect_back(request)
 
     try:
         value = _cover_from_request(request)
@@ -106,10 +120,10 @@ def update_item_cover(request, item_id):
         messages.error(request, str(error))
         return helpers.redirect_back(request)
 
-    if item.image == value:
+    if (custom_metadata.personal_image(item, request.user) or item.image) == value:
         messages.success(request, gettext("That cover is already in use."))
     else:
-        _set_cover(item, value)
+        set_cover(request.user, item, value)
         messages.success(request, gettext("Cover updated."))
     return helpers.redirect_back(request)
 

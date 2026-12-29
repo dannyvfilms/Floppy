@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import re
+import unicodedata
 from datetime import UTC, datetime
 from http import HTTPStatus
 
@@ -14,6 +15,7 @@ from app import fork_services_play_dedupe as play_dedupe
 from app import live_playback
 from app.log_safety import exception_summary
 from app.models import MediaTypes, ProviderMetadataStatus, Sources, Status
+from app.models.item import stored_bucket
 from app.providers import tvmaze
 from app.providers.services import ProviderAPIError
 from app.services.completion import select_preferred_activity_entry
@@ -1275,8 +1277,17 @@ class BaseWebhookProcessor:
         """Normalize series titles for loose webhook-vs-TMDB comparisons."""
         if not title:
             return None
-        title_str = str(title)[:500]
-        return re.sub(r"\s*\(\d{4}\)$", "", title_str).strip().casefold()
+        # NFKC so "Ranma \u00bd" and "Ranma1/2" compare equal (#2525).
+        title_str = unicodedata.normalize("NFKC", str(title)[:500]).strip()
+        title_str = re.sub(r"\s*\(\d{4}\)$", "", title_str).strip().casefold()
+        # Providers also disagree on spacing and punctuation. NFKC turns a
+        # vulgar fraction's slash into U+2044, which is a symbol, not punctuation.
+        compact = "".join(
+            char
+            for char in title_str
+            if char != "\u2044" and unicodedata.category(char)[0] not in "PZ"
+        )
+        return compact or title_str
 
     def _remember_tvdb_override(self, media_id, ids):
         """Persist a preferred TVDB ID for a resolved TMDB show when available."""
@@ -2396,7 +2407,9 @@ class BaseWebhookProcessor:
             )
             if library_media_type is not None:
                 unplayed_items = unplayed_items.filter(
-                    library_media_type=library_media_type,
+                    library_media_type=stored_bucket(
+                        MediaTypes.EPISODE.value, library_media_type
+                    ),
                 )
 
             unplayed_item = unplayed_items.first()

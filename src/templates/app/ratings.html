@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+  {% translate "Ratings - Floppy" %}
+{% endblock title %}
+
+{% block content %}
+  {{ ratings_props|json_script:"ratings-page-props" }}
+  <div data-ratings-page-root data-props-id="ratings-page-props"></div>
+{% endblock content %}

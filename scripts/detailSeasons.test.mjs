@@ -24,6 +24,8 @@ async function loadRenderer() {
       export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
       export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
       export { TrackingModal } from './expo/app/components/MusicParts';
+      export * as musicAdapters from './expo/app/components/MusicParts';
+      export * as musicPages from './frontend/ui/MusicParts';
       export { TrackForm } from './frontend/ui/TrackForm';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
@@ -59,7 +61,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
-  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
+  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm, musicAdapters, musicPages,
   MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
@@ -370,6 +372,13 @@ test('rating editors use the canonical sheet toolbar contract', () => {
   assert.equal(sheet.dismissGuarded, true, 'a pending save guards dismissal');
 });
 
+test('shared music details have no competing Expo page exports', () => {
+  for (const name of ['ArtistPage','AlbumPage','TrackPage','ShowPage']) {
+    assert.equal(typeof musicPages[name], 'function');
+    assert.equal(Object.hasOwn(musicAdapters, name), false);
+  }
+});
+
 test('a delayed album response cannot reopen or overwrite a release picker', async t => {
   const doc = installFakeDom();
   const root = createRoot(doc.createElement('div'));
@@ -387,7 +396,10 @@ test('a delayed album response cannot reopen or overwrite a release picker', asy
     const screen = MusicScreen({ params: { albumId: 5 }, transport });
     function inspect(element) {
       if (!React.isValidElement(element)) return;
-      if (element.props.onChooseRelease) album = element.props;
+      if (element.props.onChooseRelease) {
+        assert.equal(element.type, musicPages.AlbumPage);
+        album = element.props;
+      }
       if (element.props.state?.releases) picker = element.props;
       React.Children.forEach(element.props.children, inspect);
     }
@@ -417,7 +429,7 @@ test('music contributes a field model to Tracking, including null and decimal sc
   function Probe() {
     const sheet = TrackingModal({ open: true, status: 'Planning', score: 8, notes: 'notes', onSave: draft => saves.push(draft) });
     // Framed like the main Tracking sheet: a padded body around the shared form.
-    form = sheet.props.children.props.children;
+    form = React.Children.toArray(sheet.props.children.props.children).find(child => child.type === TrackForm);
     return null;
   }
   try {
@@ -449,12 +461,26 @@ test('management keeps primary editing and the visible menu separate from deleti
   assert.equal(busy.match(/aria-disabled="true"/g)?.length, 2);
 });
 
-test('the shared time stepper does not repeat the calendar below the date row', () => {
+test('the shared time wheel does not repeat the calendar below the date row', () => {
   const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
     date: new Date(2026, 10, 30, 15, 20, 12), trackTime: true, onValue() {},
   }));
-  assert.match(body, /Later minute/i);
+  for (const [label, value] of [['Hour', '15'], ['Minute', '20'], ['Second', '12']]) {
+    assert.match(body, new RegExp(`<input[^>]*aria-label="${label}"[^>]*value="${value}"`));
+  }
   assert.doesNotMatch(body, /November|Previous month/i);
+});
+
+test('midnight and noon both select 12 with the correct period and retain two-digit units', () => {
+  for (const [hour, period] of [[0, 'AM'], [12, 'PM']]) {
+    const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
+      date: new Date(2026, 10, 30, hour, 0, 5), trackTime: true, use12Hour: true, onValue() {},
+    }));
+    assert.match(body, /aria-label="Hour"[^>]*value="12"/);
+    assert.match(body, /aria-label="Minute"[^>]*value="00"/);
+    assert.match(body, /aria-label="Second"[^>]*value="05"/);
+    assert.match(body, new RegExp(`>${period}<`));
+  }
 });
 
 test('a visible release choice exposes selection, its description and the disabled state', () => {

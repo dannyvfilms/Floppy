@@ -1654,6 +1654,19 @@ def resolve_detail_metadata(
             on_deferred=on_persistence_deferred,
         )
 
+    if (
+        provider != Sources.MANUAL.value
+        and item is not None
+        and isinstance(header_metadata, dict)
+    ):
+        from app import custom_metadata
+
+        # Fields edited on top of a provider display stay applied whichever
+        # provider is shown; untouched fields keep following the provider.
+        header_metadata = custom_metadata.build_provider_overlay_metadata(
+            header_metadata, item
+        )
+
     return MetadataResolutionResult(
         display_provider=provider,
         identity_provider=identity_provider,

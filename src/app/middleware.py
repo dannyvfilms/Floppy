@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.sessions.exceptions import SessionInterrupted
 from django.db import DatabaseError, connection
 from django.db.utils import OperationalError
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, resolve_url
 from django.urls import reverse
 from django.utils import translation
@@ -636,6 +636,8 @@ class DemoAccountGuardMiddleware:
             "socialaccount_connections",
             "notifications",
             "update_tmdb_proxy",
+            "tmdb_sync_ratings",
+            "tmdb_resolve_conflicts",
             "plex_connect",
             "plex_push_send",
             "jellyfin_connect",
@@ -678,3 +680,46 @@ class DemoAccountGuardMiddleware:
             return response
         messages.error(request, self.MESSAGE)
         return redirect(request.path)
+
+
+class ManualTitleAccessMiddleware:
+    """Answer 404 when a page or form addresses someone else's manual title.
+
+    Every route that names a title in its URL, or posts one as a source and an
+    id, is covered here, so a new route is private without opting in. Ids inside
+    other request bodies are checked where they are read
+    (``app.services.manual_access``). API requests are only authenticated inside
+    the view, so ``api.authentication.CanOpenManualTitle`` asks there.
+    """
+
+    def __init__(self, get_response):
+        """Initialize the middleware."""
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Pass the request through; the check needs the resolved route."""
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, _view_args, view_kwargs):
+        """Raise the same 404 for a private title and an unknown one."""
+        # Webhooks and the API read their own raw body and credentials.
+        if getattr(view_func, "csrf_exempt", False):
+            return
+        from app.services.manual_access import address_is_hidden
+
+        user = getattr(request, "user", None)
+        if address_is_hidden(user, view_kwargs) or (
+            request.method == "POST"
+            and request.POST.get("source") == Sources.MANUAL.value
+            and address_is_hidden(
+                user,
+                {
+                    name: request.POST.get(name)
+                    for name in (
+                        "source", "media_type", "media_id", "season_number", "episode_number",
+                    )
+                },
+            )
+        ):
+            msg = translation.gettext("Title not found.")
+            raise Http404(msg)

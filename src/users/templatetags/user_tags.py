@@ -47,6 +47,32 @@ _IMPORT_MEDIA_LABELS = {
 }
 
 
+# Celery stores English messages. Translate them when the viewer opens
+# Activity, without changing task results, provider data or tracebacks.
+_IMPORT_NOTICES = (
+    gettext_noop("%(count)s play(s) could not be matched automatically; resolve them on the Netflix review page."),
+    gettext_noop("TMDB was unavailable for %(count)s play(s). Floppy will try them again on its own."),
+    gettext_noop("%(count)s trailer(s) were skipped."),
+    gettext_noop("%(count)s play(s) were left out because you skipped the same title before."),
+    gettext_noop("%(count)s row(s) with an empty title were skipped."),
+)
+
+
+@register.filter
+def translate_import_notice(value):
+    """Render an import warning, retaining any unknown message verbatim."""
+    for message in _IMPORT_NOTICES:
+        before, after = message.split("%(count)s")
+        if value.startswith(before) and value.endswith(after):
+            count = value[len(before):-len(after)]
+            if count.isdecimal():
+                return gettext(message) % {"count": count}
+    if value.startswith("Could not read ") and value.endswith(" from Vestigo"):
+        title = value.removeprefix("Could not read ").removesuffix(" from Vestigo")
+        return gettext("Could not read %(title)s from Vestigo") % {"title": title}
+    return gettext(value)
+
+
 @register.filter
 def translate_import_summary(value):
     """Localize legacy English import summaries stored by background tasks."""
@@ -64,6 +90,12 @@ def translate_import_summary(value):
     }
     if value in exact:
         return exact[value]
+
+    removed = re.fullmatch(r"Removed (\d+) of (\d+) pending row\(s\)\.", str(value))
+    if removed:
+        return gettext("Removed %(removed)s of %(total)s pending row(s).") % {
+            "removed": removed[1], "total": removed[2],
+        }
 
     match = re.fullmatch(r"Imported (.+)\.", str(value))
     if not match:
@@ -227,6 +259,10 @@ SOURCES_CONFIG = {
         "name": "BookOrbit",
         "logo": static("img/bookorbit-logo.svg"),
     },
+    "vestigo": {
+        "name": "Vestigo",
+        "logo": static("img/vestigo-logo.svg"),
+    },
     "komga": {
         "name": "Komga",
         "logo": static("img/komga-logo.svg"),
@@ -255,6 +291,18 @@ SOURCES_CONFIG = {
         "name": "Tautulli",
         "logo": static("img/tautulli-logo.svg"),
     },
+    "gonic": {
+        "name": "Gonic",
+        "logo": static("img/gonic-logo.png"),
+    },
+    "navidrome": {
+        "name": "Navidrome",
+        "logo": static("img/navidrome-logo.png"),
+    },
+    "kodi": {
+        "name": "Kodi",
+        "logo": static("img/kodi-logo.png"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
@@ -270,6 +318,10 @@ SOURCES_CONFIG = {
     "igdb": {
         "name": "IGDB",
         "logo": static("img/igdb-logo.png"),
+    },
+    "backloggd": {
+        "name": "Backloggd",
+        "logo": static("img/backloggd-logo.svg"),
     },
     "opencritic": {
         "name": "OpenCritic",
@@ -405,8 +457,10 @@ def detail_section_attrs(user, family, zone, section, visibility_only=False):
 
 
 @register.simple_tag
-def detail_layout_family(media_type):
+def detail_layout_family(media_type, music_detail_kind=""):
     """Map generic media types to their shared detail layout family."""
+    if music_detail_kind == "album":
+        return "music_album"
     if media_type in {"tv", "anime", "season"}:
         return "series"
     if media_type in {"game", "boardgame"}:
@@ -434,7 +488,13 @@ def time_format_display(format_value):
 @register.filter
 def user_uses_12_hour_format(user):
     """Return whether the user's time format preference is 12-hour."""
-    return getattr(user, "time_format", None) in (
+    preference = getattr(user, "time_format", None)
+    if preference == TimeFormatChoices.SYSTEM_DEFAULT:
+        # Match user_time_format in the active language. H and G are Django's
+        # 24-hour directives, while P (the English default) uses a 12-hour clock.
+        pattern = formats.get_format("TIME_FORMAT")
+        return "H" not in pattern and "G" not in pattern
+    return preference in (
         TimeFormatChoices.H_MM_AMPM,
         TimeFormatChoices.HH_MM_AMPM,
     )

@@ -29,7 +29,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_uses_playback_reporting_tier_when_available(
@@ -60,7 +60,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient._submit_custom_query")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_cursor_advances_when_plugin_returns_string_rowids(
@@ -99,7 +99,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_reprobes_after_a_prior_unavailable_result(
@@ -245,7 +245,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_max_playback_activity_rowid")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
@@ -361,7 +361,7 @@ class PullJellyfinConnectionHealthTests(TestCase):
         self.assertFalse(self.account.connection_broken)
         self.assertIsNotNone(self.account.last_pull_at)
 
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.healthcheck")
     def test_broken_account_stays_broken_when_probe_is_rejected(
         self,

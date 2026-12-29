@@ -6,36 +6,17 @@ import { Tooltip } from './controls/Tooltip';
 import { SelectField } from './SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
 import { Chip } from '../settings/Chip';
-import { GroupBody, RowGroup } from './GroupedRows';
+import { DisclosureRow, GroupBody, GroupedRow, RowGroup } from './GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'danger', 'warning', 'success', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const defaultLabels = uiLabels({
   showSteps: 'Show steps',
@@ -59,26 +40,26 @@ function copyLabel(labels, state) {
 }
 
 /** One value to paste elsewhere: its name, the value in a box, Copy beside it. */
-function CopyValue({ value, label, name, colors, buttonPalette, labels, state, onCopy }) {
+function CopyValue({ value, label, name, colors, labels, state, onCopy, boxed = true }) {
   return <View style={styles.field}>
-    {name ? <Text style={[styles.label, { color: colors.textMuted }]}>{name}</Text> : null}
-    <View style={[styles.copyRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    {name ? <Text style={boxed ? [styles.label, { color: colors.textMuted }] : [styles.rowTitle, { color: colors.text }]}>{name}</Text> : null}
+    <View style={boxed ? [styles.copyRow, { backgroundColor: colors.surface, borderColor: colors.border }] : styles.copyPlain}>
       <Text selectable style={[styles.code, styles.codeBlock, { color: colors.text }]}>{value}</Text>
       <Button label={copyLabel(labels, state)} tone="surface" size="sm" width="auto"
         accessibilityLabel={label ? `${labels.copy} ${label}` : labels.copy}
-        busy={state === 'copying'} onPress={() => onCopy(value)} palette={buttonPalette} />
+        busy={state === 'copying'} onPress={() => onCopy(value)} />
     </View>
   </View>;
 }
 
 /** A pasteable template, with Copy in its header so it never trails the block. */
-function PreBlock({ text, colors, buttonPalette, labels, state, onCopy }) {
+function PreBlock({ text, colors, labels, state, onCopy }) {
   const kind = text.trim().startsWith('{') ? 'JSON' : '';
   return <View style={[styles.preBlock, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={[styles.preHeader, { borderBottomColor: colors.border }]}>
       <Text style={[styles.label, { color: colors.textMuted }]}>{kind}</Text>
       <Button label={copyLabel(labels, state)} tone="surface" size="sm" width="auto"
-        busy={state === 'copying'} onPress={() => onCopy(text)} palette={buttonPalette} />
+        busy={state === 'copying'} onPress={() => onCopy(text)} />
     </View>
     <ScrollView style={styles.pre} nestedScrollEnabled>
       <Text selectable style={[styles.preText, { color: colors.text }]}>{text}</Text>
@@ -104,7 +85,7 @@ function InlineParts({ parts, colors, copy, onOpenLink }) {
   </Text>;
 }
 
-function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
+function Parts({ parts, copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
   const segments = [];
   let inline = [];
   function flush() {
@@ -127,11 +108,11 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
   return <View style={styles.partGroup}>
     {segments.map(segment => {
       if (segment.kind === 'copy') return <CopyValue key={`copy-${segment.index}`}
-        value={copy[segment.key] || ''} label={segment.key} colors={colors} buttonPalette={buttonPalette}
+        value={copy[segment.key] || ''} label={segment.key} colors={colors}
         labels={labels} state={copyState[`${copyKey}:${segment.key}`]}
         onCopy={value => onCopy(value, `${copyKey}:${segment.key}`)} />;
       if (segment.kind === 'pre') return <PreBlock key={`pre-${segment.index}`} text={segment.text}
-        colors={colors} buttonPalette={buttonPalette} labels={labels}
+        colors={colors} labels={labels}
         state={copyState[`${copyKey}:pre-${segment.index}`]}
         onCopy={value => onCopy(value, `${copyKey}:pre-${segment.index}`)} />;
       return <InlineParts key={`text-${segment.index}`} parts={segment.parts} colors={colors}
@@ -140,8 +121,8 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
   </View>;
 }
 
-function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
-  const shared = { copy, colors, buttonPalette, labels, copyState, onCopy, onOpenLink };
+function Steps({ steps = [], boxed = true, copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
+  const shared = { copy, colors, labels, copyState, onCopy, onOpenLink };
   return <View role="list" style={styles.steps}>
     {steps.map((step, index) => {
       const parts = Array.isArray(step) ? step : step.parts || [];
@@ -151,8 +132,8 @@ function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, cop
         </View>
         <View style={styles.stepBody}>
           <Parts {...shared} parts={parts} copyKey={`${copyKey}:${index}`} />
-          {step.items ? <View style={[styles.items, { borderColor: colors.border }]}>{step.items.map((item, itemIndex) =>
-            <View key={itemIndex} style={[styles.itemRow, itemIndex ? { borderTopWidth: 1, borderTopColor: colors.border } : null]}>
+          {step.items ? <View style={boxed ? [styles.items, { borderColor: colors.border }] : styles.itemsPlain}>{step.items.map((item, itemIndex) =>
+            <View key={itemIndex} style={[boxed ? styles.itemRow : styles.itemPlain, itemIndex ? { borderTopWidth: 1, borderTopColor: colors.border } : null]}>
               <Parts {...shared} parts={item} copyKey={`${copyKey}:${index}:${itemIndex}`} />
             </View>)}</View> : null}
         </View>
@@ -188,15 +169,14 @@ export function SetupGuide({
   onAction,
   labels,
   palette = {},
-  buttonPalette = {},
   grouped = false,
 }) {
-  const [open, setOpen] = useState(false);
+  // A guide that does not ask to be folded opens on its steps.
+  const [open, setOpen] = useState(!guide.collapsed);
   const [method, setMethod] = useState(0);
   const [copyState, setCopyState] = useState({});
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultLabels, ...labels };
   const badge = guide.badge ? badgePalette(colors, guide.badge.tone) : colors;
   // Code and value boxes sit one shade below the card they are drawn on.
@@ -223,6 +203,38 @@ export function SetupGuide({
   const collapsible = guide.collapsed && !guide.bare;
   const showSteps = !collapsible || open;
 
+  if (grouped && !guide.bare) {
+    const plain = value => [styles.body, { color: value || colors.textSecondary }];
+    const instructions = <View style={styles.instructions}>
+      {methods.length ? <SelectField id="setup-method" name="setup-method" label={guide.methodLabel || text.method}
+        value={String(method)} palette={colors}
+        options={methods.map((item, index) => ({ value: String(index), label: item.title }))}
+        onChange={event => setMethod(Number(event.target.value))} /> : null}
+      {chosen?.description ? <Text style={[styles.small, { color: colors.textMuted }]}>{chosen.description}</Text> : null}
+      <Steps key={method} boxed={false} steps={steps || []} copy={copy} colors={inner} labels={text} copyState={copyState}
+        copyKey={`steps-${method}`} onCopy={copyValue} onOpenLink={onOpenLink} />
+      {(guide.notes || []).map(note => <Text key={note} style={[styles.small, { color: colors.textMuted }]}>{note}</Text>)}
+    </View>;
+    // The value to copy and its actions are rows; the steps open beneath their own row.
+    return <RowGroup title={guide.title} intro={guide.description || null} palette={colors}
+      accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
+      {guide.warning ? <GroupBody key="warning"><View accessibilityRole="alert">
+        <Text style={[plain(toneText(colors, 'warning')), styles.bold]}>{guide.warning.title}</Text>
+        <Text style={plain()}>{guide.warning.text}</Text>
+      </View></GroupBody> : null}
+      {guide.badge?.summary ? <GroupedRow key="status" label={guide.badge.summary} palette={colors}
+        after={guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} palette={colors} /> : null} /> : null}
+      {guide.primary ? <GroupBody key="value"><CopyValue boxed={false} name={guide.primary.label} value={copy[guide.primary.key] || ''}
+        label={guide.primary.label} colors={colors} labels={text}
+        state={copyState[`primary:${guide.primary.key}`]}
+        onCopy={value => copyValue(value, `primary:${guide.primary.key}`)} /></GroupBody> : null}
+      {onAction ? (guide.actions || []).map(action => <GroupedRow key={action.key} label={action.hint || action.label} palette={colors}
+        accessory={<Button label={action.label} tone="surface" size="sm" width="auto" onPress={() => onAction(action.key)} />} />) : null}
+      <DisclosureRow key="steps" label={open ? text.hideSteps : text.showSteps} open={open} palette={colors}
+        onPress={() => setOpen(current => !current)}>{instructions}</DisclosureRow>
+    </RowGroup>;
+  }
+
   const body = <View style={styles.content}>
     {!guide.bare && guide.description ? <Text style={[styles.body, { color: colors.textSecondary }]}>{guide.description}</Text> : null}
     {guide.warning ? <View accessibilityRole="alert" style={[styles.callout, { borderColor: colors.warning }]}>
@@ -230,17 +242,17 @@ export function SetupGuide({
       <Text style={[styles.body, { color: colors.textSecondary }]}>{guide.warning.text}</Text>
     </View> : null}
     {guide.badge?.summary ? <View style={styles.statusRow}>
-      {guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} palette={colors} /> : null}
+      {guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} textSize={12} palette={colors} /> : null}
       <Text style={[styles.small, { color: colors.textMuted }]}>{guide.badge.summary}</Text>
     </View> : null}
     {guide.primary ? <CopyValue name={guide.primary.label} value={copy[guide.primary.key] || ''}
-      label={guide.primary.label} colors={inner} buttonPalette={buttons} labels={text}
+      label={guide.primary.label} colors={inner} labels={text}
       state={copyState[`primary:${guide.primary.key}`]}
       onCopy={value => copyValue(value, `primary:${guide.primary.key}`)} /> : null}
     {guide.actions?.length && onAction ? <View style={styles.actions}>
       {guide.actions.map(action => <View key={action.key} style={styles.action}>
         <Button label={action.label} tone="surface" size="sm" width="auto"
-          onPress={() => onAction(action.key)} palette={buttons} />
+          onPress={() => onAction(action.key)} />
         {action.hint ? <Text style={[styles.small, { color: colors.textMuted }]}>{action.hint}</Text> : null}
       </View>)}
     </View> : null}
@@ -255,8 +267,7 @@ export function SetupGuide({
           onChange={event => setMethod(Number(event.target.value))} />
         {chosen?.description ? <Text style={[styles.small, { color: colors.textMuted }]}>{chosen.description}</Text> : null}
       </View> : null}
-      {showSteps ? <Steps key={method} steps={steps || []} copy={copy} colors={inner}
-        buttonPalette={buttons} labels={text} copyState={copyState} copyKey={`steps-${method}`}
+      {showSteps ? <Steps key={method} steps={steps || []} copy={copy} colors={inner} labels={text} copyState={copyState} copyKey={`steps-${method}`}
         onCopy={copyValue} onOpenLink={onOpenLink} /> : null}
       {showSteps && guide.notes?.length ? <View style={[styles.callout, { borderColor: colors.border }]}>
         {guide.notes.map(note => <Text key={note} style={[styles.small, { color: colors.textMuted }]}>{note}</Text>)}
@@ -265,10 +276,6 @@ export function SetupGuide({
   </View>;
 
   if (guide.bare) return body;
-  if (grouped) return <RowGroup title={guide.title} palette={colors}
-    accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
-    <GroupBody key="guide">{body}</GroupBody>
-  </RowGroup>;
   return <SettingsCard title={guide.title} badge={guide.badge?.label} palette={badge}>{body}</SettingsCard>;
 }
 
@@ -281,8 +288,10 @@ const styles = StyleSheet.create({
   code: { fontFamily: 'Courier', fontSize: 12, lineHeight: 18 },
   codeBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, wordBreak: 'break-all', overflowWrap: 'anywhere' },
   link: { textDecorationLine: 'underline' },
+  rowTitle: { fontSize: 16, lineHeight: 22 },
   label: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
   field: { gap: 6, minWidth: 0 },
+  copyPlain: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
   copyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0, borderWidth: 1, borderRadius: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   preBlock: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 8, minWidth: 0, overflow: 'hidden' },
   preHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, paddingLeft: 12, paddingRight: 8, paddingVertical: 6 },
@@ -291,6 +300,7 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
   actions: { gap: 8 },
   action: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  instructions: { gap: 14, minWidth: 0, paddingBottom: 14 },
   section: { gap: 14, paddingTop: 12, minWidth: 0 },
   callout: { gap: 6, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   heading: { fontSize: 15, fontWeight: '600', lineHeight: 22 },
@@ -301,6 +311,8 @@ const styles = StyleSheet.create({
   stepBody: { flex: 1, gap: 8, minWidth: 0 },
   partGroup: { gap: 8, flexShrink: 1, minWidth: 0 },
   items: { borderWidth: 1, borderRadius: 8, minWidth: 0 },
+  itemsPlain: { minWidth: 0 },
+  itemPlain: { paddingVertical: 8, minWidth: 0 },
   itemRow: { paddingHorizontal: 12, paddingVertical: 8, minWidth: 0 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 2 },
   summaryMarker: { fontSize: 11 },

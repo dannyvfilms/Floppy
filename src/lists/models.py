@@ -1,3 +1,4 @@
+import secrets
 from http import HTTPStatus
 
 import requests
@@ -9,6 +10,7 @@ from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 from app.models import Item, MediaTypes, Sources
+from app.models.item import stored_bucket
 from app.providers import credentials, services
 from lists import smart_rules
 
@@ -28,6 +30,12 @@ MIN_ARTWORK_ASPECT_RATIO = 1.5
 MAX_ARTWORK_ASPECT_RATIO = 1.778
 
 LINK_VISIBLE_VISIBILITIES = ("public", "unlisted")
+
+
+def new_private_link():
+    """Return a random address for an unlisted list, too long to guess."""
+    # The leading letter keeps it from ever reading as a list number.
+    return f"u{secrets.token_hex(16)}"
 
 
 def list_membership_item_ids(item, viewer):
@@ -58,7 +66,7 @@ class CustomListManager(models.Manager):
 
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search),
+                Q(name__folded__contains=search) | Q(description__folded__contains=search),
             )
 
         return (
@@ -73,7 +81,7 @@ class CustomListManager(models.Manager):
 
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search),
+                Q(name__folded__contains=search) | Q(description__folded__contains=search),
             )
 
         return (
@@ -152,25 +160,23 @@ class CustomListManager(models.Manager):
         )
         if reference.isdigit():
             return queryset.filter(id=int(reference)).first()
-        return queryset.filter(
+        custom_list = queryset.filter(
             public_slug=reference,
             visibility__in=LINK_VISIBLE_VISIBILITIES,
         ).first()
+        if custom_list is not None:
+            custom_list.opened_by_link = True
+        return custom_list
 
     def get_public_list(self, list_reference):
-        """Return a link-accessible list by numeric ID or custom slug."""
-        reference = str(list_reference or "").strip()
-        if not reference:
-            return None
+        """Return a list anyone may open with this reference, else None.
 
-        queryset = (
-            self.filter(visibility__in=LINK_VISIBLE_VISIBILITIES)
-            .select_related("owner")
-            .prefetch_related("collaborators", "viewers")
-        )
-        if reference.isdigit():
-            return queryset.filter(id=int(reference)).first()
-        return queryset.filter(public_slug=reference).first()
+        A public list opens by number or slug, an unlisted one by slug only.
+        """
+        custom_list = self.get_by_reference(list_reference)
+        if custom_list is not None and custom_list.user_can_view(None):
+            return custom_list
+        return None
 
 
 class CustomList(models.Model):
@@ -182,6 +188,7 @@ class CustomList(models.Model):
         ("mdblist", "MDBList"),
         ("wetrakr", "WeTrakr"),
         ("letterboxd", "Letterboxd"),
+        ("audiobookshelf", "Audiobookshelf"),
     ]
 
     VISIBILITY_CHOICES = [
@@ -251,6 +258,12 @@ class CustomList(models.Model):
         default=dict,
         help_text="Saved filter criteria for smart lists.",
     )
+    cover_image = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="Local cover chosen for this list; empty shows its first item.",
+    )
     tiers = models.JSONField(
         blank=True,
         default=list,
@@ -258,6 +271,9 @@ class CustomList(models.Model):
     )
 
     objects = CustomListManager()
+
+    # Set by ``get_by_reference`` when the request named the list by its slug.
+    opened_by_link = False
 
     class Meta:
         """Meta options for the model."""
@@ -289,6 +305,12 @@ class CustomList(models.Model):
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
                 kwargs["update_fields"] = set(update_fields) | {"include_notes"}
+        if self.is_unlisted and not self.public_slug:
+            # Its link is all that opens an unlisted list to other people.
+            self.public_slug = new_private_link()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"public_slug"}
         return super().save(*args, **kwargs)
 
     def get_absolute_url(self):
@@ -296,13 +318,16 @@ class CustomList(models.Model):
         return reverse("list_detail", args=[self.public_reference])
 
     def user_can_view(self, user):
-        """Check if the user can view the list."""
-        # Public and unlisted lists are viewable by anyone with the link.
-        if self.is_viewable_by_link:
+        """Check if the user can view the list.
+
+        Anyone may view a public list, and an unlisted one they opened by its
+        link. An unlisted list found by number is private to its own people.
+        """
+        if self.is_public or (self.is_unlisted and self.opened_by_link):
             return True
         if not user or not user.is_authenticated:
             return False
-        # Private lists are viewable by the owner, editors and viewers.
+        # Otherwise only the owner, editors and viewers.
         return (
             self.owner == user
             or user in self.collaborators.all()
@@ -363,7 +388,9 @@ class CustomList(models.Model):
             "item__media_type": media_type,
         }
         if library_media_type:
-            filters["item__library_media_type"] = library_media_type
+            filters["item__library_media_type"] = stored_bucket(
+                media_type, library_media_type
+            )
 
         if season_number is not None:
             filters["item__season_number"] = season_number
@@ -458,13 +485,27 @@ class CustomList(models.Model):
             )
 
     @property
+    def picker_cover(self):
+        """Return the cover to show as current in the cover picker, without a provider call."""
+        if self.cover_image:
+            return self.cover_image
+        membership = (
+            self.customlistitem_set.select_related("item")
+            .order_by("date_added", "pk")
+            .first()
+        )
+        return membership.item.image if membership else settings.IMG_NONE
+
+    @property
     def image(self):
-        """Return the image of the first item in the list.
+        """Return the chosen cover, else the image of the first item in the list.
 
         For TMDB movies and TV shows, prefer horizontal backdrop image
         over the 2:3 poster for better display in list cards.
         For IGDB games, prefer widescreen screenshots or artworks over cover art.
         """
+        if self.cover_image:
+            return self.cover_image
         first_item = None
         prefetched_list_items = getattr(self, "_prefetched_objects_cache", {}).get(
             "customlistitem_set",

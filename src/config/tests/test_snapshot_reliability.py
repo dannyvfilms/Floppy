@@ -328,7 +328,9 @@ class SnapshotUnderWritesTests(SimpleTestCase):
         self.assertTrue(outcome.get("pinned"))
         self.assertGreater(outcome.get("steps"), 100)
         # WAL readers never block the writer: commits stay quick during the copy.
-        self.assertLess(committer.slowest, 0.5)
+        # A held writer would wait about the whole pass; the margin covers a
+        # slow shared runner (0.53 s seen on CI).
+        self.assertLess(committer.slowest, 0.8)
         self.assert_complete_copy(snapshot)
 
     def test_wal_pin_ends_so_checkpoint_can_shrink_the_wal(self):
@@ -360,7 +362,9 @@ class SnapshotUnderWritesTests(SimpleTestCase):
             snapshot = self.snapshot(database, outcome)
             time.sleep(0.2)
         self.assertFalse(outcome.get("pinned"))
-        self.assertLess(committer.slowest, 0.5)
+        # A held writer waits about the whole pass (~1 s). The margin below that
+        # covers a slow shared runner (0.61 s seen on CI).
+        self.assertLess(committer.slowest, 0.8)
         if snapshot is None:
             self.assertGreater(
                 outcome["restarts"], sqlite_integrity._SNAPSHOT_MAX_RESTARTS

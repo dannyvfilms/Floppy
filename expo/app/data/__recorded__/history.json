@@ -59,9 +59,9 @@
           },
           "artist_name": "Shot Band",
           "created_at": "2026-01-15T12:00:00Z",
-          "display_title": "Shot Album",
+          "display_title": "Track 1",
           "end_date": "2026-01-15T11:00:00Z",
-          "entry_key": "1-20260115",
+          "entry_key": "music-1-20260115T110000000000p0000",
           "episode_code": null,
           "episode_label": null,
           "genres": [
@@ -79,19 +79,97 @@
             "title": "Track 1"
           },
           "media_type": "music",
-          "play_count": 3,
+          "play_count": 1,
           "played_at_local": "2026-01-15T11:00:00Z",
           "poster": "data:image/svg+xml;base64,PHN2ZyBpZD0iZ2x5cGhpY29ucy1iYXNpYyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMzIgMzIiPgogIDxwYXRoIGZpbGw9IiNiNWI1YjUiIGlkPSJwaWN0dXJlIiBkPSJNMjcuNSw1SDQuNUExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMyw2LjV2MTlBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDQuNSwyN2gyM0ExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMjksMjUuNVY2LjVBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDI3LjUsNVpNMjYsMTguNWwtNC43OTQyNS01LjIzMDFhLjk5MzgzLjk5MzgzLDAsMCAwLTEuNDQ0MjgtLjAzMTM3bC01LjM0NzQxLDUuMzQ3NDFMMTkuODI4MTIsMjRIMTdsLTQuNzkyOTEtNC43OTNhMS4wMDAyMiwxLjAwMDIyLDAsMCAwLTEuNDE0MTgsMEw2LDI0VjhIMjZabS0xNy45LTZhMi40LDIuNCwwLDEsMSwyLjQsMi40QTIuNDAwMDUsMi40MDAwNSwwLDAsMSw4LjEsMTIuNVoiLz4KPC9zdmc+Cg==",
-          "runtime_display": "9min",
-          "runtime_minutes": 9,
+          "runtime_display": "3min",
+          "runtime_minutes": 3,
           "score": 9.0,
           "start_date": null,
-          "time_range_display": "9:00 AM - 11:00 AM",
-          "title": "Shot Album"
+          "time_range_display": "11:00 AM",
+          "title": "Track 1"
+        },
+        {
+          "album": {
+            "artist_name": "Shot Band",
+            "id": 1,
+            "image": "",
+            "title": "Shot Album"
+          },
+          "artist_name": "Shot Band",
+          "created_at": "2026-01-15T12:00:00Z",
+          "display_title": "Track 2",
+          "end_date": "2026-01-15T10:00:00Z",
+          "entry_key": "music-2-20260115T100000000000p0000",
+          "episode_code": null,
+          "episode_label": null,
+          "genres": [
+            "Rock"
+          ],
+          "instance_id": 2,
+          "item": {
+            "id": 23,
+            "library_media_type": "music",
+            "localized_title": null,
+            "media_id": "sample-track-2",
+            "media_type": "music",
+            "original_title": null,
+            "source": "musicbrainz",
+            "title": "Track 2"
+          },
+          "media_type": "music",
+          "play_count": 1,
+          "played_at_local": "2026-01-15T10:00:00Z",
+          "poster": "data:image/svg+xml;base64,PHN2ZyBpZD0iZ2x5cGhpY29ucy1iYXNpYyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMzIgMzIiPgogIDxwYXRoIGZpbGw9IiNiNWI1YjUiIGlkPSJwaWN0dXJlIiBkPSJNMjcuNSw1SDQuNUExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMyw2LjV2MTlBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDQuNSwyN2gyM0ExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMjksMjUuNVY2LjVBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDI3LjUsNVpNMjYsMTguNWwtNC43OTQyNS01LjIzMDFhLjk5MzgzLjk5MzgzLDAsMCAwLTEuNDQ0MjgtLjAzMTM3bC01LjM0NzQxLDUuMzQ3NDFMMTkuODI4MTIsMjRIMTdsLTQuNzkyOTEtNC43OTNhMS4wMDAyMiwxLjAwMDIyLDAsMCAwLTEuNDE0MTgsMEw2LDI0VjhIMjZabS0xNy45LTZhMi40LDIuNCwwLDEsMSwyLjQsMi40QTIuNDAwMDUsMi40MDAwNSwwLDAsMSw4LjEsMTIuNVoiLz4KPC9zdmc+Cg==",
+          "runtime_display": "3min",
+          "runtime_minutes": 3,
+          "score": 9.0,
+          "start_date": null,
+          "time_range_display": "10:00 AM",
+          "title": "Track 2"
+        },
+        {
+          "album": {
+            "artist_name": "Shot Band",
+            "id": 1,
+            "image": "",
+            "title": "Shot Album"
+          },
+          "artist_name": "Shot Band",
+          "created_at": "2026-01-15T12:00:00Z",
+          "display_title": "Track 3",
+          "end_date": "2026-01-15T09:00:00Z",
+          "entry_key": "music-3-20260115T090000000000p0000",
+          "episode_code": null,
+          "episode_label": null,
+          "genres": [
+            "Rock"
+          ],
+          "instance_id": 3,
+          "item": {
+            "id": 24,
+            "library_media_type": "music",
+            "localized_title": null,
+            "media_id": "sample-track-3",
+            "media_type": "music",
+            "original_title": null,
+            "source": "musicbrainz",
+            "title": "Track 3"
+          },
+          "media_type": "music",
+          "play_count": 1,
+          "played_at_local": "2026-01-15T09:00:00Z",
+          "poster": "data:image/svg+xml;base64,PHN2ZyBpZD0iZ2x5cGhpY29ucy1iYXNpYyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMzIgMzIiPgogIDxwYXRoIGZpbGw9IiNiNWI1YjUiIGlkPSJwaWN0dXJlIiBkPSJNMjcuNSw1SDQuNUExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMyw2LjV2MTlBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDQuNSwyN2gyM0ExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMjksMjUuNVY2LjVBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDI3LjUsNVpNMjYsMTguNWwtNC43OTQyNS01LjIzMDFhLjk5MzgzLjk5MzgzLDAsMCAwLTEuNDQ0MjgtLjAzMTM3bC01LjM0NzQxLDUuMzQ3NDFMMTkuODI4MTIsMjRIMTdsLTQuNzkyOTEtNC43OTNhMS4wMDAyMiwxLjAwMDIyLDAsMCAwLTEuNDE0MTgsMEw2LDI0VjhIMjZabS0xNy45LTZhMi40LDIuNCwwLDEsMSwyLjQsMi40QTIuNDAwMDUsMi40MDAwNSwwLDAsMSw4LjEsMTIuNVoiLz4KPC9zdmc+Cg==",
+          "runtime_display": "3min",
+          "runtime_minutes": 3,
+          "score": 9.0,
+          "start_date": null,
+          "time_range_display": "9:00 AM",
+          "title": "Track 3"
         }
       ],
       "entries_truncated": false,
-      "entry_count": 2,
+      "entry_count": 4,
       "total_minutes": 9,
       "total_runtime_display": "9min",
       "weekday": "Thursday"

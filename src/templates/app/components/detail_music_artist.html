@@ -1,3 +1,4 @@
+{% load static %}
 
 {% load i18n %}
 {% load ui_tags %}
@@ -74,7 +75,7 @@
     <div class="{% if not music_artist_activity_subtitle and not music_artist_rating.rating and not artist_tracker %}mt-5 {% elif not music_artist_activity_subtitle and not music_artist_rating.rating and not user.ratings_enabled %}mt-5 {% endif %}mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
       <div x-data="{ trackOpen: false }" class="sm:shrink-0">
         <button type="button"
-                class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if detail_primary_action.active %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
+                class="inline-flex w-full items-center justify-center gap-3 ui-corner px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if detail_primary_action.active %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
                 hx-get="{{ detail_primary_action.modal_url }}"
                 hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"}'
                 hx-target="#{{ detail_primary_action.target_id }}"
@@ -105,7 +106,7 @@
                @mouseleave="if (!linksPinned) linksOpen = false"
                @keydown.escape.window="linksOpen = false; linksPinned = false"
                @click.outside="linksOpen = false; linksPinned = false">
-            <button class="size-11 inline-flex items-center justify-center shrink-0 rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer"
+            <button class="size-11 inline-flex items-center justify-center shrink-0 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer"
                     title="{% translate "View source and external links" %}"
                     aria-haspopup="true"
                     :aria-expanded="linksOpen.toString()"
@@ -161,7 +162,7 @@
           {% else %}
             <button type="button"
                     title="{{ action.title }}"
-                    class="size-11 inline-flex items-center justify-center shrink-0 rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer disabled:opacity-75 {% if action.button_classes %}{{ action.button_classes }}{% endif %}"
+                    class="size-11 inline-flex items-center justify-center shrink-0 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer disabled:opacity-75 {% if action.button_classes %}{{ action.button_classes }}{% endif %}"
                     hx-post="{{ action.hx_post }}"
                     hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                     hx-swap="none"
@@ -179,6 +180,12 @@
             </button>
           {% endif %}
         {% endfor %}
+        {% if can_merge_albums %}
+          <div data-album-merge-root x-ignore
+               data-artist-id="{{ artist.id }}" data-artist-name="{{ artist.name }}"
+               data-title="{% translate 'Merge duplicate albums' %}"></div>
+          <script type="module" src="{% static 'ui/album-merge-island.js' %}{% get_static_file_mtime 'ui/album-merge-island.js' %}"></script>
+        {% endif %}
       </div>
     </div>
 
@@ -293,22 +300,42 @@
     </div>
 
     <section class="mb-8" {% detail_section_attrs user "music_artist" "content" "discography" %}>
-      <h2 class="text-xl font-bold mb-4">{% translate "Discography" %}</h2>
+      {% if standalone_tracks %}
+        <div class="mb-6">
+          <h2 class="text-xl font-bold mb-4">{% translate "Tracks without an album" %}</h2>
+          <div class="bg-[var(--color-surface)] rounded-lg divide-y divide-[var(--color-surface-border)]">
+            {% for track in standalone_tracks %}
+              <a href="{{ track|music_track_url }}"
+                 class="flex items-center justify-between gap-4 px-4 py-3 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] transition-colors duration-200">
+                <span class="truncate">{{ track.title }}</span>
+                <span class="shrink-0 text-[var(--color-text-muted)]">{% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h2 class="text-xl font-bold">{% translate "Discography" %}</h2>
+      </div>
       {% if discography_groups %}
         {% include "app/components/artist_discography_container.html" with discography_groups=discography_groups artist=artist missing_cover_count=missing_cover_count poll_for_covers=poll_for_covers user=user only %}
       {% else %}
         <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
           <p class="text-[var(--color-text-muted)]">
-            {% if artist.musicbrainz_id %}
+            {% if artist.source == 'manual' %}
+              {% translate "This artist was created manually. Add releases with Create Custom Entry." %}
+            {% elif artist.musicbrainz_id %}
               {% translate "No releases found for this artist on MusicBrainz." %}
             {% else %}
               {% translate "This artist doesn't have a MusicBrainz ID, so releases can't be populated automatically." %}
             {% endif %}
           </p>
-          <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
-             class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
-            {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
-          </a>
+          {% if artist.source != 'manual' %}
+            <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
+               class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white ui-corner hover:bg-rose-700 transition-colors">
+              {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
+            </a>
+          {% endif %}
         </div>
       {% endif %}
     </section>

@@ -7,6 +7,8 @@ honour: showing only the first would tell someone a direction is on when
 nothing will ever travel down it.
 """
 
+from django.utils.translation import gettext_noop
+
 from integrations.models import (
     CAPABILITY_WATCHED_PUSH_PLAYED,
     CAPABILITY_WATCHED_PUSH_UNPLAYED,
@@ -27,9 +29,9 @@ DIRECTION_BOTH = "both"
 
 DIRECTION_CHOICES = (
     (DIRECTION_OFF, "Off"),
-    (DIRECTION_INBOUND, "Provider to Floppy"),
-    (DIRECTION_OUTBOUND, "Floppy to provider"),
-    (DIRECTION_BOTH, "Both"),
+    (DIRECTION_INBOUND, gettext_noop("Provider to Floppy")),
+    (DIRECTION_OUTBOUND, gettext_noop("Floppy to provider")),
+    (DIRECTION_BOTH, gettext_noop("Both")),
 )
 DIRECTION_LABELS = dict(DIRECTION_CHOICES)
 
@@ -44,11 +46,11 @@ OUTBOUND_CAPABILITIES = (
 )
 
 CAPABILITY_LABELS = {
-    CAPABILITY_WATCHED_READ: "Read watched state",
-    CAPABILITY_WATCHED_WRITE_PLAYED: "Accept 'watched' from the provider",
-    CAPABILITY_WATCHED_WRITE_UNPLAYED: "Accept 'unwatched' from the provider",
-    CAPABILITY_WATCHED_PUSH_PLAYED: "Send 'watched' to the provider",
-    CAPABILITY_WATCHED_PUSH_UNPLAYED: "Send 'unwatched' to the provider",
+    CAPABILITY_WATCHED_READ: gettext_noop("Read watched state"),
+    CAPABILITY_WATCHED_WRITE_PLAYED: gettext_noop("Accept 'watched' from the provider"),
+    CAPABILITY_WATCHED_WRITE_UNPLAYED: gettext_noop("Accept 'unwatched' from the provider"),
+    CAPABILITY_WATCHED_PUSH_PLAYED: gettext_noop("Send 'watched' to the provider"),
+    CAPABILITY_WATCHED_PUSH_UNPLAYED: gettext_noop("Send 'unwatched' to the provider"),
 }
 
 
@@ -70,7 +72,7 @@ def current_direction(binding):
 def capabilities_for_direction(direction, supported):
     """Return the capabilities to grant for a chosen direction.
 
-    Intersected with what the adapter supports, so choosing "Both" on a
+    Intersected with what the adapter supports, so choosing gettext_noop("Both") on a
     read-only provider grants the reads and silently grants no writes rather
     than recording a permission that cannot be exercised.
     """

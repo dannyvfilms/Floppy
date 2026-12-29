@@ -85,6 +85,7 @@ from app.models.metadata_observation import MetadataFieldOverride, MetadataObser
 from app.models.music import (
     Album,
     AlbumArtist,
+    AlbumMergeAlias,
     AlbumTracker,
     Artist,
     ArtistMember,
@@ -98,6 +99,7 @@ from app.models.playback_surface import PlaybackSurfaceDevice
 from app.models.podcast import (
     Podcast,
     PodcastEpisode,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
@@ -123,7 +125,7 @@ from app.models.tv import (
     RewatchAlreadyCompleteError,
     Season,
 )
-from app.models.video import Video, VideoPlay
+from app.models.video import Video, VideoPlay, YouTubePositionObservation
 from app.models.video_game_tag import (
     VideoGameLink,
     VideoGameTag,
@@ -137,6 +139,7 @@ from app.models.watch_state import (
     WatchStateSequence,
     calculate_state_digest,
 )
+from app.models.watch_together import SharedWatch, TrustedWatcher
 
 __all__ = [
     "CREDITS_BACKFILL_VERSION",
@@ -149,6 +152,7 @@ __all__ = [
     "ActiveAnimeQuerySet",
     "Album",
     "AlbumArtist",
+    "AlbumMergeAlias",
     "AlbumTracker",
     "Anime",
     "ApplicationSettings",
@@ -218,6 +222,7 @@ __all__ = [
     "PlaybackSurfaceDevice",
     "Podcast",
     "PodcastEpisode",
+    "PodcastListenSession",
     "PodcastPlay",
     "PodcastShow",
     "PodcastShowTracker",
@@ -228,6 +233,7 @@ __all__ = [
     "RewatchAlreadyCompleteError",
     "RewatchCancellation",
     "Season",
+    "SharedWatch",
     "Sources",
     "StatisticsDirtyDay",
     "StatisticsSnapshot",
@@ -236,6 +242,7 @@ __all__ = [
     "Studio",
     "Tag",
     "Track",
+    "TrustedWatcher",
     "UserProviderCredential",
     "Video",
     "VideoGameLink",
@@ -247,6 +254,7 @@ __all__ = [
     "WatchStateOrigin",
     "WatchStateSequence",
     "YouTubeApiMetadata",
+    "YouTubePositionObservation",
     "build_episode_runtime_index",
     "calculate_state_digest",
     "prefill_episode_runtime_index",

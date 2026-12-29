@@ -9,6 +9,7 @@ import { FormError, FormStatus } from './MediaCardFormControls';
 import { RatingSheet } from './RatingSheet';
 import { TrackDateRow } from './TrackDateRow';
 import { renderTimeSteppers } from './trackDatePanels';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = uiLabels({
   trigger: 'Manage episodes',
@@ -45,20 +46,13 @@ const DEFAULT_LABELS = uiLabels({
   deleteFailed: 'Could not delete the episode.',
 });
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 const EMPTY_FORM = {
   title: '',
@@ -101,7 +95,7 @@ function episodeMeta(episode, labels) {
   return parts.join(' · ');
 }
 
-function ManagerForm({ values, errors, labels, palette, onChange, renderMonthYear, renderTime }) {
+function ManagerForm({ use12Hour, values, errors, labels, palette, onChange, renderMonthYear, renderTime }) {
   const [dateMode, setDateMode] = useState(null);
   const message = name => (Array.isArray(errors[name]) ? errors[name].join(' ') : errors[name]);
   const row = (name, label, options = {}) => <GroupedTextRow key={name} label={text(labels, label)}
@@ -117,7 +111,7 @@ function ManagerForm({ values, errors, labels, palette, onChange, renderMonthYea
       {row('episode_number', 'episodeNumberField', { keyboardType: 'number-pad' })}
     </RowGroup>
     <RowGroup variant="inset" palette={palette}>
-      <TrackDateRow label={text(labels, 'publishedField')} value={values.published} trackTime
+      <TrackDateRow label={text(labels, 'publishedField')} value={values.published} trackTime use12Hour={use12Hour}
         error={message('published')} mode={dateMode} onModeChange={setDateMode} palette={palette} labels={labels}
         onChange={value => onChange('published', value)} renderMonthYear={renderMonthYear} renderTime={renderTime} />
       {row('duration', 'durationField', { placeholder: text(labels, 'durationHelp') })}
@@ -135,6 +129,7 @@ export function PodcastEpisodeManager({
   renderSheet,
   renderMonthYearWheels,
   renderTimeWheels = renderTimeSteppers,
+  use12Hour,
   status = 'idle',
   episodes = [],
   loadError = '',
@@ -231,7 +226,7 @@ export function PodcastEpisodeManager({
     primaryBusy={saving} primaryDisabled={!values.title.trim()} dismissGuarded={dirty}
     onPrimary={submit} onClose={requestCloseForm}>
     {saveError ? <FormError message={saveError} palette={palette} /> : null}
-    <ManagerForm key={editing?.id ?? 'new'} values={values} errors={fieldErrors} labels={labels} palette={palette}
+    <ManagerForm use12Hour={use12Hour} key={editing?.id ?? 'new'} values={values} errors={fieldErrors} labels={labels} palette={palette}
       onChange={change} renderMonthYear={renderMonthYearWheels} renderTime={renderTimeWheels} />
     <ConfirmDialog visible={view === 'form' && discarding} title={text(labels, 'discardTitle')}
       message={text(labels, 'discardMessage')} confirmLabel={text(labels, 'discard')}
@@ -248,7 +243,7 @@ export function PodcastEpisodeManager({
     {status === 'error' ? <View style={styles.stack}>
       <FormError message={loadError || text(labels, 'loadFailed')} palette={palette} />
       <View style={styles.actionRow}>
-        <Button label={text(labels, 'retry')} tone="surface" palette={palette} onPress={onRetry} />
+        <Button label={text(labels, 'retry')} tone="surface" onPress={onRetry} />
       </View>
     </View> : null}
     {status === 'ready' ? <EpisodeList {...listProps}>
@@ -276,7 +271,7 @@ export function PodcastEpisodeManager({
   const title = text(labels, 'title');
   if (renderSheet) return renderSheet({ open, title, onClose, children: body });
   return <View>
-    <Button label={text(labels, 'trigger')} tone="primary" palette={palette} onPress={onOpen} />
+    <Button label={text(labels, 'trigger')} tone="primary" onPress={onOpen} />
     {open ? <Dialog open title={title} closeLabel={text(labels, 'close')} onClose={onClose}
       palette={palette}>{body}</Dialog> : null}
   </View>;

@@ -24,7 +24,7 @@ function videoClock(seconds) {
     : `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
-function videoWatchLabel(history) {
+export function videoWatchLabel(history) {
   if (history.watch_seconds == null) return history.unknown_label || uiText('Watch time unknown');
   const total = Math.max(0, Math.floor(history.watch_seconds));
   const hours = Math.floor(total / 3600);
@@ -56,7 +56,7 @@ export function historyRowText(entry) {
     };
   }
   if (entry.mediaType === 'music') {
-    return { title: entry.title, detail: entry.item?.title || entry.album?.artist_name || '' };
+    return { title: entry.title, detail: [entry.album?.title || entry.album?.artist_name, entry.subtitle].filter(Boolean).join(' · ') };
   }
   if (entry.mediaType === 'video') return { title: entry.title, detail: entry.subtitle || '' };
   return {
@@ -134,7 +134,8 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         <Text numberOfLines={2} style={[styles.date, { color: palette.textSecondary }]}>{watchLabel}</Text>
       </> : <>
         {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
-        {dateLabel ? <Text numberOfLines={1} style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
+        {dateLabel ? <Text numberOfLines={2}
+          style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
       </>}
     </View>
   </RowBody>;
