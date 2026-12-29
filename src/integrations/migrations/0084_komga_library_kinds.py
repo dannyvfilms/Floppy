@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
 
@@ -10,7 +12,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="komgaaccount",
             name="libraries",
             field=models.JSONField(
@@ -19,7 +21,7 @@ class Migration(migrations.Migration):
                 help_text="The server's libraries and what each one holds",
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="komgabooklink",
             name="cover_checked_at",
             field=models.DateTimeField(blank=True, null=True),
