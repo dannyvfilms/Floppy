@@ -1445,6 +1445,7 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 
 - `frontend/providers/ProviderFileImportView.jsx`
 - `frontend/providers/ProviderSettingsFormView.jsx`
+- `frontend/providers/MediaTypesRow.jsx`
 - `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
 - `src/users/provider_forms.py`
 - `src/templates/users/components/file_import_fallback.html`
@@ -2228,4 +2229,6 @@ boundary.
 - 2026-12-28 (#2426) `frontend/ui/TrackDialog.jsx` (asks before dropping edits; consumers `mountTrackForm.jsx`, `MediaCardSlot.jsx`, `DetailFeatures.jsx` through `TrackPresentation.jsx`), `expo/app/components/MusicParts.jsx`, `expo/app/surfaces/ShellSlot.jsx` (Android header margins, search text per page)
 - 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
+- 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx`, consumed by `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` (web `mountFileImport.jsx`/`mount.jsx`, Expo `ProviderDetailScreen.jsx`). Server model: `integrations/imports/media_types.py` via `users/provider_ui.py` and `users/provider_forms.py`.
+- 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
 - 2026-12-29 (#2189) TMDB rating sync and display switch: server form models in `src/users/provider_forms.py` (`tmdb_forms`), actions in `src/integrations/tmdb_views.py`, comparison in `src/integrations/state/rating_pull.py`; rendered by `frontend/providers/ProviderSettingsFormView.jsx` for web and `ProviderDetailScreen.jsx`.
