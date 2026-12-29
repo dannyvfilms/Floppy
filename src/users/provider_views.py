@@ -198,6 +198,9 @@ ACCOUNT_CONNECTIONS = {
     "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
                                         ("api_key", "API Key", "password", "bok_...", True),
                                         ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "tubehaus": ("Connect TubeHaus", (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
+                                      ("username", "Username", "text", "Your TubeHaus username", False),
+                                      ("password", "Password", "password", "Your TubeHaus password", False))),
     "vestigo": ("Connect Vestigo", (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
                                     ("api_key", "API Token", "password", "vg_...", True),
                                     ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -222,6 +225,11 @@ CONNECTION_HELP = {
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
+    "tubehaus": {
+        "disconnected": "Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none.",
+        "connected": "Your watch history syncs every 15 minutes.",
+        "attention": "TubeHaus rejected the sign-in. Enter the current one to reconnect.",
     },
     "vestigo": {
         "disconnected": "In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below.",
