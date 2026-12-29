@@ -94,10 +94,12 @@ test('appearance payloads and bodies fall back to the system theme', () => {
 });
 
 test('cards and home payloads round-trip and drop the server icon svg', () => {
-  assert.deepEqual(cardsFromPayload(undefined), { catalog: [], values: { saved: {}, touchActions: false } });
+  assert.deepEqual(cardsFromPayload(undefined), {
+    catalog: [], availabilityProviders: [], values: { saved: {}, touchActions: false, availability: [] },
+  });
   assert.deepEqual(
     cardsBody({ saved: { movie: ['poster'] }, touchActions: true }),
-    { card_metadata: { types: { movie: ['poster'] } }, clickable_media_cards: true },
+    { card_metadata: { types: { movie: ['poster'] } }, clickable_media_cards: true, availability_providers: [] },
   );
   assert.deepEqual(homeFromPayload(undefined).values, {
     rows: [],

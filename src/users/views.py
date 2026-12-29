@@ -84,6 +84,12 @@ from integrations import (
     seerr_api,
     tasks,
 )
+from integrations import tasks as integration_tasks
+from integrations.availability import (
+    provider_choices,
+    selected_providers,
+    set_selection,
+)
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -1504,6 +1510,11 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
+        "availability": gettext("On your servers"),
+        "availabilityHelp": gettext(
+            "Badge cards with the titles these servers hold. "
+            "Turning on Plex or Jellyfin also adds what they hold to your Collection."
+        ),
         "touchActions": gettext("Actions on touch"),
         "touchActionsHelp": gettext("Desktop keeps them on hover."),
         "preferences": gettext("Title language and progress"),
@@ -1547,7 +1558,16 @@ def cards(request, media_type=None):
                 request.POST.get("clickable_media_cards") == "on"
             )
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "availability_providers" in request.POST:
+            listing_due = set_selection(
+                request.user,
+                request.POST.get("availability_providers").split(","),
+            )
+            fields.append("availability_providers")
         request.user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(request.user.id)
         messages.success(request, "Media cards updated")
         return _cards_redirect(media_type)
     if media_type is None:
@@ -1562,6 +1582,8 @@ def cards(request, media_type=None):
         "users/cards.html",
         {
             "cards_props": {
+                "availabilityProviders": provider_choices(request.user),
+                "availability": selected_providers(request.user),
                 "catalog": _cards_catalog(),
                 "saved": saved,
                 "touchActions": request.user.clickable_media_cards,

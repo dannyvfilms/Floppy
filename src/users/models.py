@@ -877,6 +877,11 @@ class User(AbstractUser):
         default=False,
         help_text="Hide hover overlay on touch devices",
     )
+    availability_providers = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Connected servers shown as availability badges on media cards",
+    )
     title_display_preference = models.CharField(
         max_length=20,
         default=TitleDisplayPreferenceChoices.LOCALIZED,

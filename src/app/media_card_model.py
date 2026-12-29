@@ -18,6 +18,7 @@ from app.custom_metadata import own_display_value
 from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
+from integrations.availability import labels_for_item
 from users.templatetags import user_tags
 
 _EPISODE_PATH = re.compile(r"/season/(\d+)/episode/(\d+)")
@@ -498,7 +499,36 @@ def _corner_chips(ctx, media_type):
                 chip["expandedText"] = _("Next episode: %(code)s") % {"code": code}
                 chip["expandedShortText"] = f"{chip['text']}: {code}"
             chips.append(chip)
+    _add_availability_chip(ctx, chips)
     return chips
+
+
+def _add_availability_chip(ctx, chips):
+    """Add one badge naming the viewer's servers that hold this title.
+
+    Top right, or bottom right when another chip already has that corner.
+    Only the viewer's own cards: a public or shared page must not tell a
+    visitor what is on the owner's servers.
+    """
+    user = ctx.get("user")
+    if (
+        ctx.get("public_view")
+        or ctx.get("public_list_reference")
+        or not getattr(user, "is_authenticated", False)
+    ):
+        return
+    item = _tracking_item(ctx["item"], ctx.get("media"))
+    labels = labels_for_item(user, _safe(item, "id"), ctx.get("request"))
+    if not labels:
+        return
+    taken = any(chip["kind"] in {"next-episode", "queue"} for chip in chips)
+    chips.append({
+        "kind": "text",
+        "text": "",
+        "icon": file_icon("server"),
+        "position": "bottom-right" if taken else "top-right",
+        "title": _("Available in %(servers)s") % {"servers": ", ".join(labels)},
+    })
 
 
 def card_model(ctx):

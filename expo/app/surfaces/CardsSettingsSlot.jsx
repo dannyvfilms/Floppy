@@ -41,6 +41,9 @@ function CardsForm({ transport, payload, onOpenPreferences }) {
     initialSaved={savedValues.saved}
     initialTouchActions={savedValues.touchActions}
     touchActions={values.touchActions}
+    availabilityProviders={model.availabilityProviders}
+    availability={values.availability}
+    initialAvailability={savedValues.availability}
     onChange={setValues}
     onSave={save}
     palette={settingsPalette}

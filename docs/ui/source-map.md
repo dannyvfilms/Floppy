@@ -1324,6 +1324,7 @@ Status: `Web Migrated`
 - `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
 - `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
 - `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
+- `src/integrations/availability.py`: the connected-server choices the editor lists and the badge `src/app/media_card_model.py` adds to every card surface
 
 ## SET-HOME
 

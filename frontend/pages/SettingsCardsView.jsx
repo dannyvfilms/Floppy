@@ -17,6 +17,9 @@ export function SettingsCardsView({
   initialTouchActions = false,
   active,
   touchActions = false,
+  availabilityProviders = [],
+  availability = [],
+  initialAvailability,
   onChange,
   onSave,
   validate,
@@ -36,7 +39,8 @@ export function SettingsCardsView({
     {content || <>
     <CardsEditor catalog={catalog} saved={saved} initialSaved={initialSaved}
       initialTouchActions={initialTouchActions} active={active}
-      touchActions={touchActions} onChange={onChange} onSave={onSave} validate={validate}
+      touchActions={touchActions} availabilityProviders={availabilityProviders}
+      availability={availability} initialAvailability={initialAvailability} onChange={onChange} onSave={onSave} validate={validate}
       labels={labels} palette={palette} disabled={disabled} renderPreview={renderPreview}
       renderPicker={renderPicker} onTypeChange={onTypeChange} preferencesLink={preferencesLink} SaveBar={SaveBar} />
     </>}

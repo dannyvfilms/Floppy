@@ -57,6 +57,8 @@ const defaultLabels = {
   everyType: 'All media types',
   touchActions: 'Actions on touch',
   touchActionsHelp: 'Desktop keeps them on hover.',
+  availability: 'On your servers',
+  availabilityHelp: 'Badge cards with the titles these servers hold. Turning on Plex or Jellyfin also adds what they hold to your Collection.',
   preferences: 'Title language and progress',
   save: 'Save',
   saving: 'Saving…',
@@ -190,6 +192,9 @@ export function CardsEditor({
   initialTouchActions = false,
   active,
   touchActions = false,
+  availabilityProviders = [], // connected servers, [{ key, label }]
+  availability = [], // the keys shown as badges
+  initialAvailability,
   onChange,
   onSave,
   validate,
@@ -212,10 +217,10 @@ export function CardsEditor({
   const [saving, setSaving] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
   const [localError, setLocalError] = useState('');
-  const values = { saved, touchActions: Boolean(touchActions) };
-  const serialized = useMemo(() => JSON.stringify(values), [saved, touchActions]);
-  const baseline = { saved: initialSaved || saved, touchActions: Boolean(initialTouchActions) };
-  const dirty = useMemo(() => !sameValues(values, baseline), [saved, touchActions, initialSaved, initialTouchActions]);
+  const values = { saved, touchActions: Boolean(touchActions), availability };
+  const serialized = useMemo(() => JSON.stringify(values), [saved, touchActions, availability]);
+  const baseline = { saved: initialSaved || saved, touchActions: Boolean(initialTouchActions), availability: initialAvailability || availability };
+  const dirty = useMemo(() => !sameValues(values, baseline), [saved, touchActions, availability, initialSaved, initialTouchActions, initialAvailability]);
   const current = catalog.find(entry => entry.id === currentType) || catalog[0];
   const profile = useMemo(() => normalizeProfile(saved[currentType] || initialSaved?.[currentType] || { lines: [] }), [saved, initialSaved, currentType]);
 
@@ -234,8 +239,8 @@ export function CardsEditor({
     setOpenLine(null);
   }
 
-  function update(nextSaved, nextTouch = touchActions) {
-    onChange?.({ saved: nextSaved, touchActions: Boolean(nextTouch) });
+  function update(nextSaved, nextTouch = touchActions, nextAvailability = availability) {
+    onChange?.({ saved: nextSaved, touchActions: Boolean(nextTouch), availability: nextAvailability });
   }
 
   function setProfile(nextProfile) {
@@ -457,7 +462,7 @@ export function CardsEditor({
     setLocalError('');
     setSaving(true);
     try {
-      await onSave?.({ values: { saved: normalized, touchActions: Boolean(touchActions) }, payload: { version: 1, types: normalized } });
+      await onSave?.({ values: { saved: normalized, touchActions: Boolean(touchActions), availability }, payload: { version: 1, types: normalized } });
     } catch (reason) {
       setLocalError(reason?.message || copy.saveError);
     } finally {
@@ -550,6 +555,13 @@ export function CardsEditor({
         palette={colors} onValueChange={value => update(saved, !value)} />
       {preferencesLink ? <GroupedRow key="preferences" label={copy.preferences} chevron palette={colors} {...preferencesLink} /> : null}
     </RowGroup>
+
+    {availabilityProviders.length ? <RowGroup key="availability" {...group} title={copy.availability} note={copy.availabilityHelp}>
+      {availabilityProviders.map(provider => <GroupedSwitchRow key={provider.key} label={provider.label}
+        value={availability.includes(provider.key)} disabled={disabled} palette={colors}
+        onValueChange={on => update(saved, touchActions, availabilityProviders.map(item => item.key)
+          .filter(key => (key === provider.key ? on : availability.includes(key))))} />)}
+    </RowGroup> : null}
 
     <SaveBar dirty={dirty} saving={saving} disabled={disabled} error={localError} onSave={save}
       saveLabel={copy.save} labels={copy} palette={colors} />
