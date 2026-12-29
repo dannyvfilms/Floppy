@@ -13,7 +13,7 @@ from app import helpers as app_helpers
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services
 from integrations import import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 
 logger = logging.getLogger(__name__)
@@ -263,6 +263,8 @@ class SimklImporter:
 
     def _process_tv_list(self, tv_list):
         """Process TV list from Simkl."""
+        if not media_types.selected(MediaTypes.TV.value):
+            return
         logger.info("Processing tv shows")
         existing_tv_ids = set()
 
@@ -611,6 +613,8 @@ class SimklImporter:
 
     def _process_movie_list(self, movie_list):
         """Process movie list from Simkl."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return
         logger.info("Processing movies")
         existing_movie_ids = set()
 
@@ -706,6 +710,8 @@ class SimklImporter:
 
     def _process_anime_list(self, anime_list):
         """Process anime list from Simkl."""
+        if not media_types.selected(MediaTypes.ANIME.value):
+            return
         logger.info("Processing anime")
         existing_anime_ids = set()
 

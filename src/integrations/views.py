@@ -63,6 +63,7 @@ from integrations.cover_proxy_views import (
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
 from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
+from integrations.imports import media_types as media_type_scope
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports.audiobookshelf import (
@@ -621,6 +622,12 @@ def _save_lastfm_history_reset(account, cutoff_uts: int):
     )
 
 
+def _picked_types(source, chosen):
+    """Return the task kwargs for a media type choice, empty when it is everything."""
+    picked = media_type_scope.clean(source, chosen)
+    return {"media_types": picked} if picked else {}
+
+
 @require_POST
 def trakt_oauth(request):
     """View for initiating Trakt OAuth2 authorization flow."""
@@ -640,6 +647,7 @@ def trakt_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
     state_token = secrets.token_urlsafe(32)
     client_id = credentials.get("trakt", "client_id")
@@ -663,6 +671,8 @@ def _finish_trakt_connection(request, oauth_result, state_data):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("trakt", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_trakt,
@@ -671,6 +681,7 @@ def _finish_trakt_connection(request, oauth_result, state_data):
             mode=mode,
             username=oauth_result["username"],
             redirect_uri=oauth_result.get("redirect_uri"),
+            **picked,
         ) is False:
             return
         messages.info(request, "The task to import media from Trakt has been queued.")
@@ -683,7 +694,7 @@ def _finish_trakt_connection(request, oauth_result, state_data):
             import_time,
             "Trakt",
             token=enc_token,
-            extra_kwargs={"redirect_uri": oauth_result.get("redirect_uri")},
+            extra_kwargs={"redirect_uri": oauth_result.get("redirect_uri"), **picked},
             replace_existing=True,
         )
 
@@ -708,6 +719,7 @@ def _start_trakt_device_flow(request):
         "frequency": request.POST["frequency"],
         "time": request.POST["time"],
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     })
     return redirect("trakt_device_verify")
 
@@ -859,6 +871,7 @@ def import_trakt_public(request):
             user_id=request.user.id,
             mode=mode,
             username=username,
+            **_picked_types("trakt", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="trakt")
         messages.info(request, "The task to import media from Trakt has been queued.")
@@ -870,6 +883,7 @@ def import_trakt_public(request):
             frequency=frequency,
             import_time=import_time,
             source="Trakt",
+            extra_kwargs=_picked_types("trakt", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="trakt")
 
@@ -906,7 +920,8 @@ def import_mdblist(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_mdblist, user_id=request.user.id, mode=mode
+            tasks.import_mdblist, user_id=request.user.id, mode=mode,
+            **_picked_types("mdblist", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="mdblist")
         messages.info(request, "The task to import media from MDBList has been queued.")
@@ -918,6 +933,7 @@ def import_mdblist(request):
             frequency=frequency,
             import_time=import_time,
             source="MDBList",
+            extra_kwargs=_picked_types("mdblist", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="mdblist")
 
@@ -1154,7 +1170,7 @@ def import_plex(request):
             frequency=frequency,
             import_time=import_time,
             source="Plex",
-            extra_kwargs={"library": library},
+            extra_kwargs={"library": library, **_picked_types("plex", request.POST.getlist("media_types"))},
         )
         return redirect("import_data")
 
@@ -1163,6 +1179,7 @@ def import_plex(request):
         library=library,
         user_id=request.user.id,
         mode=mode,
+        **_picked_types("plex", request.POST.getlist("media_types")),
     ) is not False:
         messages.info(request, "The task to import media from Plex has been queued.")
     return redirect("import_data")
@@ -1206,6 +1223,7 @@ def simkl_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
     state_token = secrets.token_urlsafe(32)
     query = (
@@ -1274,12 +1292,15 @@ def import_simkl_private(request):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("simkl", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_simkl,
             token=enc_token,
             user_id=request.user.id,
             mode=mode,
+            **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="simkl", next_url=return_to)
         messages.info(request, "The task to import media from Simkl has been queued.")
@@ -1293,11 +1314,14 @@ def import_simkl_private(request):
             "SIMKL",
             token=enc_token,
             # AUTH V2 access tokens expire after 7 days; V1 has no refresh token
-            extra_kwargs=(
-                {"refresh_token": helpers.encrypt(oauth_callback["refresh_token"])}
-                if oauth_callback["refresh_token"]
-                else None
-            ),
+            extra_kwargs={
+                **picked,
+                **(
+                    {"refresh_token": helpers.encrypt(oauth_callback["refresh_token"])}
+                    if oauth_callback["refresh_token"]
+                    else {}
+                ),
+            },
         )
 
     return _integration_redirect(request, connected_slug="simkl", next_url=return_to)
@@ -1333,6 +1357,7 @@ def import_mal(request):
             user_id=request.user.id,
             mode=mode,
             private=private,
+            **_picked_types("mal", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="myanimelist")
         messages.info(
@@ -1348,7 +1373,7 @@ def import_mal(request):
             frequency,
             import_time,
             "MyAnimeList",
-            extra_kwargs={"private": True} if private else None,
+            extra_kwargs={**({"private": True} if private else {}), **_picked_types("mal", request.POST.getlist("media_types"))},
         )
     return _integration_redirect(request, connected_slug="myanimelist")
 
@@ -1437,6 +1462,7 @@ def anilist_oauth(request):
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
         "return_to": request.POST.get("next"),
+        "media_types": request.POST.getlist("media_types"),
     }
 
     state_token = secrets.token_urlsafe(32)
@@ -1468,6 +1494,8 @@ def import_anilist_private(request):
     mode = state_data["mode"]
     import_time = state_data["time"]
 
+    picked = _picked_types("anilist", state_data.get("media_types"))
+
     if frequency == "once":
         if _queue_task_or_message(request,
             tasks.import_anilist,
@@ -1475,6 +1503,7 @@ def import_anilist_private(request):
             mode=mode,
             username=username,
             token=enc_token,
+            **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="anilist", next_url=return_to)
         messages.info(request, "AniList import queued.")
@@ -1487,6 +1516,7 @@ def import_anilist_private(request):
             import_time=import_time,
             source="AniList",
             token=enc_token,
+            extra_kwargs=picked,
         )
     return _integration_redirect(request, connected_slug="anilist", next_url=return_to)
 
@@ -1509,6 +1539,7 @@ def import_anilist_public(request):
             user_id=request.user.id,
             mode=mode,
             username=username,
+            **_picked_types("anilist", request.POST.getlist("media_types")),
         ) is False:
             return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
         messages.info(request, "AniList import queued.")
@@ -1520,6 +1551,7 @@ def import_anilist_public(request):
             frequency=frequency,
             import_time=import_time,
             source="AniList",
+            extra_kwargs=_picked_types("anilist", request.POST.getlist("media_types")),
         )
     return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
 
@@ -1537,7 +1569,8 @@ def import_kitsu(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_kitsu, username=kitsu_id, user_id=request.user.id, mode=mode
+            tasks.import_kitsu, username=kitsu_id, user_id=request.user.id, mode=mode,
+            **_picked_types("kitsu", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request)
         messages.info(request, "The task to import media from Kitsu has been queued.")
@@ -1550,6 +1583,7 @@ def import_kitsu(request):
             frequency,
             import_time,
             "Kitsu",
+            extra_kwargs=_picked_types("kitsu", request.POST.getlist("media_types")),
         )
     return _integration_redirect(request, connected_slug="kitsu")
 
@@ -1574,6 +1608,7 @@ def import_yamtrack(request):
         user_id=request.user.id,
         file=staged_file,
         mode=mode,
+        **_picked_types("yamtrack", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="yamtrack")
@@ -1700,6 +1735,7 @@ def import_trakt_export_file(request):
         user_id=request.user.id,
         file=archive_path,
         mode=mode,
+        **_picked_types("trakt_export", request.POST.getlist("media_types")),
         staged_paths=(archive_path,),
     ) is False:
         return _integration_redirect(request, connected_slug="trakt")
@@ -4638,6 +4674,7 @@ def import_imdb(request):
         user_id=request.user.id,
         file=staged_file,
         mode=mode,
+        **_picked_types("imdb", request.POST.getlist("media_types")),
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="imdb")

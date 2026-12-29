@@ -3622,6 +3622,26 @@
         }
       }
     },
+    "frontend/providers/MediaTypesRow.jsx": {
+      "components": [
+        "MediaTypesRow"
+      ],
+      "register": "SET-IMPORT",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "AniList and MyAnimeList import tabs in Chromium at desktop and 375 px: opened the row and turned a type off."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo app on an iPhone 16 Plus simulator (iOS 18.6): AniList Import, turning Manga off left 'Anime' selected."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android emulator run was performed."
+        }
+      }
+    },
     "frontend/providers/ProviderFileImportView.jsx": {
       "components": [
         "ProviderFileImportView"
