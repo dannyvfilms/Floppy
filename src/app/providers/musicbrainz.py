@@ -128,40 +128,39 @@ def get_wikipedia_data(title):
         # Wikipedia API uses underscores for spaces in titles
         # A "/" in a title ("AC/DC") must not become a path separator.
         url = f"{WIKIPEDIA_API_BASE}/{quote(normalized_title, safe='')}"
-        response = requests.get(
+        data = services.api_request(
+            "WIKIPEDIA",
+            "GET",
             url,
             headers={"User-Agent": USER_AGENT},
-            timeout=10,
         )
 
-        if response.ok:
-            data = response.json()
+        # Disambiguation pages have a short "extract" too, but it's not a
+        # bio - it's a list of unrelated things sharing the title (e.g.
+        # "Tool" the band vs. "Tool" the implement). Treat as a miss.
+        if data.get("type") != "disambiguation":
+            extract = data.get("extract", "")
+            result["extract"] = extract or None
 
-            # Disambiguation pages have a short "extract" too, but it's not a
-            # bio - it's a list of unrelated things sharing the title (e.g.
-            # "Tool" the band vs. "Tool" the implement). Treat as a miss so
-            # callers fall through to a more specific lookup strategy.
-            if data.get("type") != "disambiguation":
-                extract = data.get("extract", "")
-                result["extract"] = extract or None
+            # Get the image - prefer originalimage, fall back to thumbnail
+            original = data.get("originalimage", {})
+            thumbnail = data.get("thumbnail", {})
 
-                # Get the image - prefer originalimage, fall back to thumbnail
-                original = data.get("originalimage", {})
-                thumbnail = data.get("thumbnail", {})
+            # Use original if available and reasonable size, otherwise thumbnail
+            if original.get("source"):
+                result["image"] = original["source"]
+            elif thumbnail.get("source"):
+                result["image"] = thumbnail["source"]
 
-                # Use original if available and reasonable size, otherwise thumbnail
-                if original.get("source"):
-                    result["image"] = original["source"]
-                elif thumbnail.get("source"):
-                    result["image"] = thumbnail["source"]
+        # Cache for 7 days on a real hit, 1 day on a miss/disambiguation
+        ttl = 60 * 60 * 24 * 7 if result["extract"] else 60 * 60 * 24
+        cache.set(cache_key, result, ttl)
 
-            # Cache for 7 days on a real hit, 1 day on a miss/disambiguation
-            ttl = 60 * 60 * 24 * 7 if result["extract"] else 60 * 60 * 24
-            cache.set(cache_key, result, ttl)
-        else:
-            # Cache the miss to avoid repeated failed lookups
-            cache.set(cache_key, result, 60 * 60 * 24)  # Cache miss for 1 day
-
+    except requests.exceptions.HTTPError as error:
+        # Only a missing page is remembered. A rate limit or outage is not an
+        # answer about the artist, so the next lookup asks again.
+        if error.response.status_code == HTTPStatus.NOT_FOUND:
+            cache.set(cache_key, result, 60 * 60 * 24)
     except Exception as e:
         logger.debug("Failed to fetch Wikipedia data for %s: %s", title, e)
 
@@ -230,7 +229,10 @@ def _wikidata_english_title(entity_id):
         return cached or None
 
     try:
-        response = requests.get(
+        # The shared request helper waits out a 429, which Wikidata sends often.
+        payload = services.api_request(
+            "WIKIDATA",
+            "GET",
             WIKIDATA_API_BASE,
             params={
                 "action": "wbgetentities",
@@ -240,12 +242,14 @@ def _wikidata_english_title(entity_id):
                 "format": "json",
             },
             headers={"User-Agent": USER_AGENT},
-            timeout=10,
         )
-        response.raise_for_status()
-        entity = response.json().get("entities", {}).get(entity_id, {})
+        entity = payload.get("entities", {}).get(entity_id, {})
         title = entity.get("sitelinks", {}).get("enwiki", {}).get("title", "")
-    except (requests.RequestException, ValueError) as error:
+    except (
+        services.ProviderAPIError,
+        requests.RequestException,
+        ValueError,
+    ) as error:
         logger.debug(
             "Failed to fetch Wikidata item %s: %s",
             entity_id,

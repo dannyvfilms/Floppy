@@ -505,15 +505,17 @@ class MusicBrainzWikipediaDataTests(SimpleTestCase):
     """Test disambiguation-page handling in get_wikipedia_data (issue #979)."""
 
     def test_disambiguation_page_is_treated_as_a_miss(self):
-        mock_response = Mock(ok=True)
-        mock_response.json.return_value = {
+        payload = {
             "type": "disambiguation",
             "extract": "Tool may refer to: Tool, an implement...",
         }
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set") as mock_cache_set,
-            patch("app.providers.musicbrainz.requests.get", return_value=mock_response),
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value=payload,
+            ),
         ):
             result = musicbrainz.get_wikipedia_data("Tool")
 
@@ -524,15 +526,17 @@ class MusicBrainzWikipediaDataTests(SimpleTestCase):
         self.assertEqual(mock_cache_set.call_args.args[2], 60 * 60 * 24)
 
     def test_standard_page_extract_is_returned_unchanged(self):
-        mock_response = Mock(ok=True)
-        mock_response.json.return_value = {
+        payload = {
             "type": "standard",
             "extract": "Tool is an American rock band.",
         }
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set"),
-            patch("app.providers.musicbrainz.requests.get", return_value=mock_response),
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value=payload,
+            ),
         ):
             result = musicbrainz.get_wikipedia_data("Tool_(band)")
 
@@ -633,7 +637,7 @@ class MusicBrainzGetArtistBioTests(SimpleTestCase):
                 return_value=self._base_mb_response(relations=relations),
             ),
             patch("app.providers.musicbrainz.get_lastfm_bio", return_value=None),
-            patch("app.providers.musicbrainz.requests.get") as mock_get,
+            patch("app.providers.musicbrainz.services.api_request") as mock_get,
             patch(
                 "app.providers.musicbrainz.get_wikipedia_data",
                 side_effect=lambda title: {
@@ -642,7 +646,7 @@ class MusicBrainzGetArtistBioTests(SimpleTestCase):
                 },
             ) as mock_wiki,
         ):
-            mock_get.return_value.json.return_value = {
+            mock_get.return_value = {
                 "entities": {
                     "Q184": {"sitelinks": {"enwiki": {"title": "Tool (band)"}}},
                 },
@@ -681,12 +685,29 @@ class MusicBrainzGetArtistBioTests(SimpleTestCase):
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set"),
-            patch("app.providers.musicbrainz.requests.get") as mock_get,
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value={},
+            ) as mock_get,
         ):
-            mock_get.return_value.ok = False
             musicbrainz.get_wikipedia_data("AC/DC")
 
-        self.assertTrue(mock_get.call_args.args[0].endswith("/summary/AC%2FDC"))
+        self.assertTrue(mock_get.call_args.args[2].endswith("/summary/AC%2FDC"))
+
+    def test_rate_limit_is_not_remembered_as_no_bio(self):
+        error = requests.exceptions.HTTPError(response=Mock(status_code=429))
+        with (
+            patch("app.providers.musicbrainz.cache.get", return_value=None),
+            patch("app.providers.musicbrainz.cache.set") as mock_set,
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                side_effect=error,
+            ),
+        ):
+            result = musicbrainz.get_wikipedia_data("Air (French band)")
+
+        self.assertIsNone(result["extract"])
+        mock_set.assert_not_called()
 
     def test_prefers_mb_wikipedia_relation_over_band_guess(self):
         response = self._base_mb_response(
