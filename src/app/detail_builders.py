@@ -8,6 +8,7 @@ from django.utils.text import slugify
 
 from app import helpers
 from app.models import Item, MediaTypes, Sources
+from app.providers import backloggd
 from app.services import game_lengths as game_length_services
 from app.services import trakt_popularity as trakt_popularity_service
 from app.templatetags import app_tags
@@ -689,6 +690,22 @@ def _build_mal_rating_context(detail_item, route_media_type):
     return {
         "rating": rating,
         "rating_count": detail_item.mal_rating_count,
+    }
+
+
+def _build_backloggd_context(detail_item, route_media_type):
+    """Return the stored Backloggd community score for a game."""
+    if (
+        not backloggd.is_enabled()
+        or not detail_item
+        or route_media_type != MediaTypes.GAME.value
+        or detail_item.backloggd_rating is None
+    ):
+        return None
+    return {
+        "rating": round(detail_item.backloggd_rating, 1),
+        "rating_count": detail_item.backloggd_rating_count,
+        "url": detail_item.backloggd_url,
     }
 
 

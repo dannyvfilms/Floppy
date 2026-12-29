@@ -61,7 +61,7 @@ and a reason:
 | jellyfin | `STOP_ONLY` | Sends stop; manual marks map to `mark` |
 | emby | `STOP_ONLY` | Sends `playback.stop` |
 | kodi | `STOP_ONLY` | Sends stop and end |
-| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier |
+| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier. AIOStreams `watch_state` events share the row: only `start`, a played `stop` and marks write |
 | scrobble | `FINAL_ONLY` | The scrobble API only accepts stop/completion events |
 | check-in | `FINAL_ONLY` | Floppy's own Check-in button; every call is a deliberate user action |
 
@@ -139,6 +139,19 @@ retains the recorded provenance under the importing viewer and attaches it
 to an existing catalog address only when the complete native address agrees.
 Restored observations cannot claim a live delivery, recreate a play, suppress
 a new event or authorize a shared catalog change.
+
+## Multi-episode files
+
+Jellyfin and Emby report one file such as S03E11E12 by its first episode, with
+the last one in `IndexNumberEnd`. A play, mark or unmark of that file applies to
+every episode in the range (`_merged_episode_offsets`, at most ten, stopping at
+the end of the season). Later episodes are addressed by number: the webhook's
+provider ids name only the first. In a custom episode order each later
+episode is mapped from its air-order position, and the whole file is written in
+one transaction so a failed delivery retries in full. Ratings, live playback and imports still use
+the first episode. Jellyfin users need the current webhook template, which sends
+the field as null for ordinary files; an episode event without it shows the
+outdated-template warning. Plex and Kodi are not covered by this rule.
 
 ## Manual marks and echoes
 

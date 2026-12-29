@@ -29,8 +29,9 @@ from integrations.state import outbound
 from integrations.state.adapters.base import RemoteRating, TransientAdapterError
 from integrations.state.adapters.tmdb import TMDbRatingAdapter
 from integrations.state.identity import activate_binding, get_or_create_binding
+from integrations.state.rating_pull import latest_rating
 from integrations.state.ratings import rating_edit
-from integrations.tasks._ratings import _latest_rating, export_tmdb_ratings
+from integrations.tasks._ratings import export_tmdb_ratings
 from integrations.tmdb_api import TMDbAuthError, TMDbClient
 from lists.models import CustomList, CustomListItem
 
@@ -264,7 +265,7 @@ class DirectRatingTests(RatingSyncTestCase):
         self.assertTrue(Episode.ratings.get(item=item).rating_only)
         self.assertEqual(self.client.post(url, {"score": "null"}).status_code, 200)
         self.assertFalse(Episode.ratings.filter(item=item).exists())
-        self.assertEqual(_latest_rating(self.user, item), (True, None))
+        self.assertEqual(latest_rating(self.user, item), (True, None))
         self.assertIsNone(
             OutboundStateDelivery.objects.filter(item=item).latest("pk").rating
         )
@@ -607,7 +608,7 @@ class ExportTests(RatingSyncTestCase):
         self.movie.refresh_from_db()
         self.movie.score = 9
         self.movie.save()
-        self.assertEqual(_latest_rating(self.user, self.item), (True, Decimal(9)))
+        self.assertEqual(latest_rating(self.user, self.item), (True, Decimal(9)))
 
     def test_export_stops_when_sync_is_disabled(self):
         self.edit(7)

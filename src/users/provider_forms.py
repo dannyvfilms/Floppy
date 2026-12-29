@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from app.log_safety import redact_secrets
+from integrations.imports import media_types
 
 
 def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
@@ -110,10 +111,16 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
             forms.append((f"jellyfin_history_{account.id}", history))
             # Not drawn as its own card: it is the server source of the import
             # card, kept here so a native client can submit it.
-            pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
+            pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now",
+                         _media_fields(user, "jellyfin_playback_reporting"), base, submit="Import history now")
             pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
     return forms
+
+
+def _media_fields(user, source):
+    """Declare the Media types field, or a native form post would drop it."""
+    return [media_types.field(source, media_types.saved(user, source))]
 
 
 def tautulli_forms(request, tab, account):
@@ -138,8 +145,8 @@ def tautulli_forms(request, tab, account):
         forms["tautulli_user"] = picker
     elif tab == "import" and account.tautulli_user_id:
         # No ``tab``: the Source card submits these, so they are not drawn alone.
-        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
-        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
+        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", _media_fields(request.user, "tautulli"), submit="Sync now")
+        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", _media_fields(request.user, "tautulli"), {"full": "on"}, submit="Import all history")
     elif tab == "tracking":
         reset = _form(request, "tautulli-webhook-reset", "tautulli_webhook_reset", [], submit="New webhook URL")
         # No ``tab``: the webhook guide draws this as one of its actions.
@@ -163,7 +170,7 @@ SCROBBLE_SERVERS = frozenset({"plex", "jellyfin", "emby", "kodi", "stremio"})
 IMPORT_FREQUENCIES = (("once", "One Time Import"), ("daily", "Every Day"), ("2days", "Every 2 Days"))
 
 
-def _account_import_form(request, form_id, action, hidden=None):
+def _account_import_form(request, form_id, action, hidden=None, source=None):
     """Rebuild a connected-account import for the native client's Source card."""
     user = request.user
     return _form(request, form_id, action, [
@@ -171,6 +178,7 @@ def _account_import_form(request, form_id, action, hidden=None):
          "options": [{"value": value, "label": _(label)} for value, label in IMPORT_FREQUENCIES]},
         {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
          "showWhen": {"name": "frequency", "not": "once"}},
+        *filter(None, [media_types.field(source, media_types.saved(user, source) if source else None)]),
     ], {"mode": user.import_mode, **(hidden or {})}, submit="Import")
 
 
@@ -195,7 +203,7 @@ def mal_forms(request, tab, context):
         return {}
     if tab == "import":
         return {"mal_private_import": _account_import_form(
-            request, "mal-private-import", "import_mal", {"private": "on"})}
+            request, "mal-private-import", "import_mal", {"private": "on"}, source="mal")}
     if tab != "sync":
         return {}
     settings = _form(request, "mal-sync-settings", "mal_toggle", [
@@ -242,26 +250,96 @@ def mal_forms(request, tab, context):
     return _on_sync_tab(forms)
 
 
+def _tmdb_report_line(report):
+    """One line under the run action; the counts are rows on the Activity tab."""
+    if report.get("running"):
+        return _("Working. Reload to see the result.")
+    if report.get("error"):
+        return _("Last run failed. See Activity.")
+    if "mode" not in report:
+        return _("Differences become conflicts.")
+    return _("Last run is listed under Activity.")
+
+
+def _tmdb_run_form(request, sync):
+    """Offer only the runs the chosen directions allow."""
+    pull, push = sync.get("import_enabled"), sync["enabled"]
+    options = [{"value": "compare", "label": _("Compare only")}]
+    if pull:
+        options.append({"value": "import", "label": _("Bring in TMDB ratings")})
+    if push:
+        options.append({"value": "export", "label": _("Send ratings TMDB is missing")})
+    if pull and push:
+        options.append({"value": "merge", "label": _("Fill the gaps on both sides")})
+    # The result sits under the field: a long intro is cut off behind "More".
+    form = _form(request, "tmdb-run", "tmdb_sync_ratings", [
+        {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options,
+         "help": _tmdb_report_line(sync.get("report") or {})},
+    ], submit="Run")
+    form["title"] = _("Existing ratings")
+    return form
+
+
+def _tmdb_conflict_form(request, sync):
+    """List each disagreement with both scores."""
+    fields = []
+    for row, local in sync["conflicts"]:
+        item = row.item
+        name = item.title
+        if item.media_type == "episode":
+            name = f"{name} S{item.season_number}E{item.episode_number}"
+        unrated = _("not rated")
+        mine, theirs = (unrated if score is None else f"{float(score):g}" for score in (local, row.remote_score))
+        options = [{"value": "", "label": _("Decide later")}]
+        if sync["enabled"]:
+            options.append({"value": "floppy", "label": _("Keep Floppy: %(score)s") % {"score": mine}})
+        if sync["import_enabled"]:
+            options.append({"value": "provider", "label": _("Use TMDB: %(score)s") % {"score": theirs}})
+        fields.append({
+            "name": f"conflict_{row.pk}", "type": "select", "label": name, "value": "", "options": options,
+            "help": _("Floppy: %(mine)s. TMDB: %(theirs)s.") % {"mine": mine, "theirs": theirs},
+        })
+    form = _form(request, "tmdb-conflicts", "tmdb_resolve_conflicts", fields, submit="Resolve")
+    form["title"] = _("Conflicts")
+    form["intro"] = _("%(shown)d of %(total)d shown.") % {"shown": len(fields), "total": sync["conflict_count"]}
+    return form
+
+
 def tmdb_forms(request, tab, context):
-    """Build the TMDB ratings switch, and a one-off export once it is on."""
+    """Build the TMDB score display switch, and rating sync once connected."""
     sync = context.get("tmdb_rating_sync") or {}
+    if tab == "connection":
+        visibility = request.user.metadata_field_preferences.get("rating_visibility", {})
+        display = _form(request, "tmdb-display", "tmdb_display_ratings", [
+            {"name": "display", "type": "toggle", "label": _("Display ratings"), "value": visibility.get("tmdb", True),
+             "help": _("TMDB's score on title pages.")},
+        ], submit="Save")
+        display["title"] = _("Community ratings")
+        display["tab"] = "connection"
+        return {"tmdb_display": display}
     if tab != "sync" or not sync.get("account"):
         return {}
     settings = _form(request, "tmdb-sync", "tmdb_settings", [
         {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
-         "help": _("Scores round to the nearest half point. Clearing one removes it from TMDB. "
-                   "TMDB may drop rated titles from its watchlist, depending on your TMDB settings.")},
+         "help": _("TMDB may drop rated titles from watchlist.")},
+        {"name": "import_enabled", "type": "toggle", "label": _("Bring in my TMDB ratings"), "value": bool(sync.get("import_enabled")),
+         "help": _("Rates library titles. Checks every 6 hours.")},
     ], submit="Save")
     settings["title"] = _("Ratings")
-    settings["intro"] = _("Movies, shows and episodes. Season ratings stay in Floppy.")
+    settings["intro"] = _("Season ratings stay in Floppy.")
     forms = {"tmdb_sync": settings}
+    if sync["enabled"] or sync.get("import_enabled"):
+        forms["tmdb_run"] = _tmdb_run_form(request, sync)
+    if sync.get("conflicts"):
+        forms["tmdb_conflicts"] = _tmdb_conflict_form(request, sync)
     if sync["enabled"]:
         export = _form(request, "tmdb-export", "tmdb_export_ratings", [], submit="Export existing ratings")
         export["title"] = _("Export")
-        export["intro"] = _("Sends your latest rating for each title, including cleared ones.")
+        export["intro"] = _("Replaces TMDB's scores with yours.")
         export["tone"] = "surface"
         forms["tmdb_export"] = export
-    return _on_sync_tab(forms)
+    _on_sync_tab(forms)
+    return forms
 
 
 def destination_forms(request, slug, tab, context):
@@ -345,6 +423,7 @@ def plex_import_forms(request, account):
             })
     if options:
         fields.append({**_library_field("library", options, []), "help": _("Leave everything off to import all libraries.")})
+    fields.append(media_types.field("plex"))
     form = _form(request, "plex-import", "import_plex", [*fields, *music], _preferred(request.user), submit="Import")
     form.update(tab="import", title=_("Import options"), followPreferences=True, anyMode=True,
                 intro=_("Import what you watched and listened to on your Plex server.") if options else _(
@@ -425,6 +504,7 @@ def account_import_forms(request, slug, tab, context):
         fields = [] if connected else [
             {"name": "api_key", "type": "password", "label": _("API key"), "required": True, "autoComplete": "off",
              "help": _("Find it in your MDBList preferences.")}]
+        fields.append(media_types.field("mdblist"))
         form = _form(request, "mdblist-import", "import_mdblist", fields, _preferred(user), submit="Import" if connected else "Connect & Import")
         form.update(tab=tab, title=_("MDBList account"), followPreferences=True, blockedLabel=_("This import mode is not supported by this provider."),
                     intro=_("Watched history, watchlist, ratings, dropped shows and collection. Lists sync from the Lists page."))
@@ -561,7 +641,9 @@ def build(request, slug, tab, context):
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
-        forms["wetrakr_import"] = _account_import_form(request, "wetrakr-import", "import_wetrakr_account")
+        forms["wetrakr_import"] = _account_import_form(
+            request, "wetrakr-import", "import_wetrakr_account", source="wetrakr",
+        )
     elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
         # Rebuilt from this form when the native client submits the account source.
         forms["mangabaka_import"] = _account_import_form(request, "mangabaka-import", "import_mangabaka")

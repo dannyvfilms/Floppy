@@ -90,7 +90,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
         watchlist_status: values.watchlistStatus, clz_wishlist_status: values.clzWishlistStatus,
       }).filter(([, value]) => value)))}
       onUpload={write((files, values) => transport.importUpload(slug, files, values))}
-      onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
+      onImportFile={write(({ name, content, contentBase64, mode, accountId, media_types }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId, media_types }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
       onLoadFieldPreferences={transport.loadFieldPreferences}
       onSaveFieldPreferences={transport.saveFieldPreferences}

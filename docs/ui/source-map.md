@@ -391,7 +391,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/detail_score_and_actions.html`
 - `src/templates/app/components/detail_score_chip.html` (score URLs use the concrete `item.media_type`, so grouped anime posts as `tv` — #2363; the slot id keeps the library type)
 - `src/templates/app/components/detail_score_chip_slot.html`
-- `src/templates/app/components/detail_score_chips.html`
+- `src/templates/app/components/detail_score_chips.html` (includes the optional Backloggd chip for games)
 - `src/templates/app/components/detail_observed_rating_chips.html` (web-only fallback for enabled ratings from stored provider observations in title, season and episode rows; retires when those rows adopt the shared React score row)
 - `expo/app/data/detailTransportCore.js` (supplies the separate Rotten Tomatoes labels, counts and links to the Expo score cards)
 - `src/templates/app/components/rt_extras.html`
@@ -1324,6 +1324,7 @@ Status: `Web Migrated`
 - `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
 - `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
 - `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
+- `src/integrations/availability.py`: the server names on the card's collection chip (`src/app/media_card_model.py`) and the "On <server>" choices of the Collection filter (`src/app/filter_bar.py`, `filter_menu.html`, the filter-options API); the "Top-left badge" dropdown that turns the chip on is in `frontend/settings/CardsEditor.jsx`; `MediaCard.web.jsx` draws the collection and slotless date chips
 
 ## SET-HOME
 
@@ -1343,7 +1344,7 @@ Status: `Web Migrated`
 
 ## SET-PROVIDERS
 
-`frontend/ui/SetupGuide.jsx` owns the shared step list. `ProviderSettingsView`, `ProviderDetailView` and `OnboardingWizard` reuse the guide, including the Expo provider-detail and onboarding screens. Chrome verified list semantics on the mounted Jellyfin guide. iOS and Android each displayed the Navidrome Tracking guide. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
+`frontend/ui/SetupGuide.jsx` owns the shared step list. `ProviderSettingsView`, `ProviderDetailView` and `OnboardingWizard` reuse the guide, including the Expo provider-detail and onboarding screens. Chrome verified list semantics on the mounted Jellyfin guide. iOS and Android each displayed the Navidrome Tracking guide. The Gonic guide (#2003) is data for the same component on the same surfaces; its browser evidence is in the component register, and it was not run on iOS or Android. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
 
 Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified.
 
@@ -1445,7 +1446,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 
 - `frontend/providers/ProviderFileImportView.jsx`
 - `frontend/providers/ProviderSettingsFormView.jsx`
-- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
+- `frontend/providers/MediaTypesRow.jsx`
+- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning and, for #2016, the `IndexNumberEnd` template field and its warning copy)
 - `src/users/provider_forms.py`
 - `src/templates/users/components/file_import_fallback.html`
 - `src/templates/users/import_data.html`
@@ -1970,7 +1972,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountProgressDetail.jsx`
 - `frontend/ui/mountProgressPage.jsx`
 - `frontend/ui/mountRails.jsx`
-- `frontend/ui/mountRatingChip.jsx`
+- `frontend/ui/mountRatingChip.jsx` (also mounts the shared `ScoreChip` from `DetailPage.jsx` for web source scores)
 - `frontend/ui/mountReleaseCalendar.jsx`
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
@@ -2228,3 +2230,11 @@ boundary.
 - 2026-12-28 (#2426) `frontend/ui/TrackDialog.jsx` (asks before dropping edits; consumers `mountTrackForm.jsx`, `MediaCardSlot.jsx`, `DetailFeatures.jsx` through `TrackPresentation.jsx`), `expo/app/components/MusicParts.jsx`, `expo/app/surfaces/ShellSlot.jsx` (Android header margins, search text per page)
 - 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
+
+
+- 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx`, consumed by `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` (web `mountFileImport.jsx`/`mount.jsx`, Expo `ProviderDetailScreen.jsx`). Server model: `integrations/imports/media_types.py` via `users/provider_ui.py` and `users/provider_forms.py`.
+- 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
+- 2026-12-28 (#1636) `frontend/providers/ProviderImportPanel.jsx`: the Sync now card takes the shared `MediaTypesRow` when the account brings in more than one type (Audiobookshelf, Kavita, Komga, BookOrbit, Stremio), and the choice is saved for scheduled syncs. `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` start the row from the saved choice. Consumers: web `providers/mount.jsx` and `ProviderDetailScreen.jsx`. Android not verified.
+- 2026-12-29 (#2189) TMDB rating sync and display switch: server form models in `src/users/provider_forms.py` (`tmdb_forms`), actions in `src/integrations/tmdb_views.py`, comparison in `src/integrations/state/rating_pull.py`; rendered by `frontend/providers/ProviderSettingsFormView.jsx` for web and `ProviderDetailScreen.jsx`.
+
+Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` -> `ProviderFileImportView` (web and Expo) -> `POST /integrations/import/trakt/export` or `api/v1/providers/trakt/file-import/` (`keep_plays`, `preview`).

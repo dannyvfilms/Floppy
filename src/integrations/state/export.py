@@ -212,7 +212,7 @@ def queue_library(
     """
     # Imported here: the URL modules load this file, and the task modules they
     # would pull in must stay out of web startup.
-    from integrations.tasks._ratings import _latest_rating
+    from integrations.state.rating_pull import latest_rating
 
     hold = outbound.release_time(binding.delivery_schedule)
     total = 0
@@ -257,7 +257,7 @@ def queue_library(
 
     if rate and binding.allows(SyncDirection.OUTBOUND.value, CAPABILITY_RATING_PUSH):
         for item in rated_items(user).iterator(chunk_size=EXPORT_CHUNK):
-            found, score = _latest_rating(user, item)
+            found, score = latest_rating(user, item)
             if found:
                 total += len(
                     outbound.enqueue_rating_change(

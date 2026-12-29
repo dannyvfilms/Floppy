@@ -259,6 +259,18 @@ SOURCES_CONFIG = {
         "name": "Tautulli",
         "logo": static("img/tautulli-logo.svg"),
     },
+    "gonic": {
+        "name": "Gonic",
+        "logo": static("img/gonic-logo.png"),
+    },
+    "navidrome": {
+        "name": "Navidrome",
+        "logo": static("img/navidrome-logo.png"),
+    },
+    "kodi": {
+        "name": "Kodi",
+        "logo": static("img/kodi-logo.png"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
@@ -274,6 +286,10 @@ SOURCES_CONFIG = {
     "igdb": {
         "name": "IGDB",
         "logo": static("img/igdb-logo.png"),
+    },
+    "backloggd": {
+        "name": "Backloggd",
+        "logo": static("img/backloggd-logo.svg"),
     },
     "opencritic": {
         "name": "OpenCritic",

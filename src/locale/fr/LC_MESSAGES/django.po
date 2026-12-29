@@ -12670,3 +12670,8 @@ msgstr "Saisir une URL"
 #: src/lists/editor.py
 msgid "Looking for other covers…"
 msgstr "Recherche d’autres couvertures…"
+
+#: integrations/availability.py
+#, python-format
+msgid "On %(server)s"
+msgstr "Sur %(server)s"

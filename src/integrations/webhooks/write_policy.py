@@ -49,7 +49,8 @@ WEBHOOK_WRITE_POLICIES = {
     "stremio": (
         WritePolicy.START_ONLY,
         "Stremio only sends a start ping; completion comes from the delayed "
-        "verifier, so the start is the only In Progress signal there is.",
+        "verifier, so the start is the only In Progress signal there is. "
+        "AIOStreams shares this row: its pause and unfinished stop never ask.",
     ),
     "scrobble": (
         WritePolicy.FINAL_ONLY,

@@ -36,7 +36,7 @@ from integrations import (
     plex_audiobook_sync,
 )
 from integrations import plex as plex_api
-from integrations.imports import helpers, plex_audiobooks
+from integrations.imports import helpers, media_types, plex_audiobooks
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.matching import unique_title_match
 from integrations.webhooks import anime_mappings
@@ -1035,7 +1035,11 @@ class PlexHistoryImporter:
             media_type = MediaTypes.MOVIE.value
 
         if media_type == MediaTypes.MUSIC.value:
-            if self._should_import_as_audiobook(metadata):
+            audiobook = self._should_import_as_audiobook(metadata)
+            chosen_type = MediaTypes.BOOK if audiobook else MediaTypes.MUSIC
+            if not media_types.selected(chosen_type.value):
+                return
+            if audiobook:
                 self._process_audiobook_entry(metadata)
             else:
                 self._process_music_entry(metadata)
@@ -1043,6 +1047,8 @@ class PlexHistoryImporter:
 
         if media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
             self._track_unknown_type(metadata)
+            return
+        if not media_types.selected(media_type):
             return
 
         reference = external_references.lookup_plex_reference(
@@ -2093,6 +2099,10 @@ class PlexHistoryImporter:
         section_type = (section.get("type") or "").lower()
         if section_type not in ("movie", "show"):
             # Only import ratings for movies and TV shows
+            return
+        if not media_types.selected(
+            (MediaTypes.MOVIE if section_type == "movie" else MediaTypes.TV).value,
+        ):
             return
 
         section_key = section.get("key") or section.get("id")

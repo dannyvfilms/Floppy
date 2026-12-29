@@ -877,6 +877,10 @@ class User(AbstractUser):
         default=False,
         help_text="Hide hover overlay on touch devices",
     )
+    card_collection_badge = models.BooleanField(
+        default=False,
+        help_text="Show collection instead of status in the top-left of media cards",
+    )
     title_display_preference = models.CharField(
         max_length=20,
         default=TitleDisplayPreferenceChoices.LOCALIZED,
@@ -1370,6 +1374,8 @@ class User(AbstractUser):
     watchlist_import_tag = models.ForeignKey("app.Tag", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     clz_wishlist_status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNING.value, blank=True)
     clz_wishlist_tag = models.CharField(max_length=50, default="", blank=True)
+    # Media types chosen for each connected account's sync; absent means all.
+    import_media_types = models.JSONField(default=dict, blank=True)
 
     onboarding_status = models.CharField(
         max_length=20,

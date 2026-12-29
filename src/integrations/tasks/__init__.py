@@ -6,6 +6,8 @@ from django.contrib.auth import get_user_model
 
 _EXPORT_MODULES = {
     "export_tmdb_ratings": "integrations.tasks._ratings",
+    "schedule_incoming_rating_sync": "integrations.tasks._ratings",
+    "sync_incoming_ratings": "integrations.tasks._ratings",
     "export_wetrakr_library": "integrations.tasks._wetrakr_export",
     "export_simkl_library": "integrations.tasks._simkl_export",
     **dict.fromkeys(
@@ -33,6 +35,10 @@ _EXPORT_MODULES = {
             "store_jellyfin_media_info",
         ),
         "integrations.tasks._jellyfin_collection",
+    ),
+    **dict.fromkeys(
+        ("AVAILABILITY_TASK_NAME", "queue_availability_sync", "sync_server_availability"),
+        "integrations.tasks._availability",
     ),
     **dict.fromkeys(
         (
@@ -248,6 +254,7 @@ def scheduled_backup_export(
 
 
 __all__ = [
+    "AVAILABILITY_TASK_NAME",
     "COMPACT_CHANGE_LOG_TASK_NAME",
     "COMPACT_RECEIPTS_TASK_NAME",
     "ERROR_TITLE",
@@ -367,15 +374,19 @@ __all__ = [
     "process_webhook",
     "pull_jellyfin_history",
     "push_jellyfin_watched",
+    "queue_availability_sync",
     "reconcile_watched_state",
     "refresh_plex_sections",
     "remove_tautulli_schedule",
     "remove_youtube_history_schedule",
     "retry_failed_mal_status",
+    "schedule_incoming_rating_sync",
     "sweep_watched_state_deliveries",
+    "sync_incoming_ratings",
     "sync_mal_status",
     "sync_plex_mark_watched",
     "sync_plex_watchlist",
+    "sync_server_availability",
     "update_collection_metadata_from_plex",
     "update_collection_metadata_from_plex_webhook",
     "verify_stremio_playback",

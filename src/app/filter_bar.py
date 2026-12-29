@@ -8,6 +8,8 @@ normalized state the universal FilterBar renders.
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
+from integrations.availability import filter_options
+
 # Lazy: built once per process, translated per request.
 DEFAULT_RELATIVE_UNITS = [
     ("days", gettext_lazy("Days")),
@@ -100,6 +102,12 @@ def adult_section():
     )
 
 
+def _server_options(context):
+    """Return an "On <server>" collection choice per connected server."""
+    user = context.get("user") or getattr(context.get("request"), "user", None)
+    return filter_options(user)
+
+
 def _has_any(filter_data, key):
     return bool(filter_data.get(key))
 
@@ -131,7 +139,8 @@ def _sections(context, filter_data, state, *, platform_multi, show_title):
         "collection", _("Collection"), "collection",
         [{"value": "all", "label": _("All")},
          {"value": "collected", "label": _("Collected")},
-         {"value": "not_collected", "label": _("Not Collected")}],
+         {"value": "not_collected", "label": _("Not Collected")},
+         *_server_options(context)],
         clear_value="all",
     ))
     if show("show_adult_filter"):
