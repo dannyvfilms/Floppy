@@ -9,6 +9,7 @@ written back to Komga. See ``docs/integrations/komga.md``.
 
 import logging
 import re
+from collections import defaultdict
 from datetime import timedelta
 from http import HTTPStatus
 
@@ -222,6 +223,8 @@ class KomgaImporter(ReadingServerImporter):
         """Import every book with reading progress newer than the cutoff."""
         self._kinds = self._refresh_libraries()
         series_kinds = {}
+        # Per series: each book's link key and whether it was imported on its own.
+        series_books = defaultdict(list)
         for index, book in enumerate(self.client.recently_read_books(), start=1):
             # Pages arrive lazily, so there is no total to report.
             import_progress.report(index, None, "Komga")
@@ -238,16 +241,29 @@ class KomgaImporter(ReadingServerImporter):
             series_id = book.get("seriesId")
             if series_id and kind in (COMICS, MANGA):
                 series_kinds[series_id] = kind
-            if kind == MANGA:
-                if not media_types.selected(MediaTypes.MANGA.value):
-                    continue
-                # Manga is tracked by series, so an earlier per-book entry goes.
-                self._release_link(links, str(book.get("id") or ""), None)
-            else:
-                self._import_book(book, links, counts, kind)
+            imported = None
+            if kind != MANGA:
+                imported = self._import_book(book, links, counts, kind)
+            if series_id:
+                series_books[series_id].append((str(book.get("id") or ""), imported))
 
-        for series_id, kind in series_kinds.items():
-            self._import_series(series_id, kind, links, counts)
+        tracked = {
+            series_id
+            for series_id, kind in series_kinds.items()
+            if self._import_series(series_id, kind, links, counts)
+        }
+        # Old entries go only once what replaces them has been saved.
+        for series_id, books in series_books.items():
+            kind = series_kinds.get(series_id)
+            if kind == MANGA:
+                if series_id in tracked:
+                    for book_id, _imported in books:
+                        self._release_link(links, book_id)
+            elif kind is None and cutoff is None:
+                # Back to per-book tracking: every book must have made it over.
+                results = {imported for _book_id, imported in books}
+                if True in results and False not in results:
+                    self._release_link(links, f"{SERIES_KEY}{series_id}")
         self._fill_covers()
 
     def _warn_type_off(self, library_id, kind):
@@ -293,19 +309,39 @@ class KomgaImporter(ReadingServerImporter):
             retry_on_lock(lambda: self.account.save(update_fields=["libraries"]))
         return {row["id"]: row["kind"] for row in libraries}
 
-    def _release_link(self, links, key, media_type):
-        """Drop a link whose item no longer fits its library's type.
+    def _release_link(self, links, key):
+        """Drop a link that something else now replaces.
 
-        The entry goes with it only if this sync made it and nobody has touched
-        it. Returns False when an entry the user changed is kept instead.
+        The entry goes with it only if this sync made it, nobody has touched it
+        and no other Komga book or series still points at it.
         """
         link = links.get(key)
-        if link is None or link.item.media_type == media_type:
-            return True
-        model = TRACKING_MODELS.get(link.item.media_type)
-        if model is None:
-            return True
-        entries = list(model.objects.filter(user=self.user, item=link.item))
+        if link is None:
+            return
+        shared = self._is_shared(links, key, link.item)
+        if not shared and self._keep_edited(link.item):
+            return
+        if not shared:
+            self._delete_entries(link.item)
+        retry_on_lock(link.delete)
+        del links[key]
+
+    @staticmethod
+    def _is_shared(links, key, item):
+        """Whether another Komga book or series is tracked on this item."""
+        return any(
+            other.item_id == item.id
+            for other_key, other in links.items()
+            if other_key != key
+        )
+
+    def _entries(self, item):
+        model = TRACKING_MODELS.get(item.media_type)
+        return list(model.objects.filter(user=self.user, item=item)) if model else []
+
+    def _keep_edited(self, item):
+        """Warn and return True when the user has made an entry their own."""
+        entries = self._entries(item)
         touched = len(entries) > 1 or any(
             entry.entry_source != ENTRY_SOURCE
             or entry.score is not None
@@ -315,23 +351,58 @@ class KomgaImporter(ReadingServerImporter):
         )
         if touched:
             self.warnings.append(
-                f"Kept your edited entry for {link.item.title}. Remove it and sync "
+                f"Kept your edited entry for {item.title}. Remove it and sync "
                 "again to import it under the library's new type.",
             )
-            return False
-        for entry in entries:
+        return touched
+
+    def _delete_entries(self, item):
+        for entry in self._entries(item):
             retry_on_lock(entry.delete)
-        retry_on_lock(link.delete)
-        del links[key]
-        return True
+
+    def _import_linked(
+        self, links, key, label, counts, media_type, resolve, write
+    ):
+        """Import one entry and return True once it is tracked as ``media_type``.
+
+        A link made under another library type keeps its old entry until the
+        replacement is matched and saved.
+        """
+        old = links.get(key)
+        if old is None or old.item.media_type == media_type.value:
+            self.import_entry(
+                links, key, label, counts, media_type, resolve, write
+            )
+        else:
+            old_item = old.item
+            shared = self._is_shared(links, key, old_item)
+            if not shared and self._keep_edited(old_item):
+                counts["skipped"] += 1
+                return False
+            item = retry_on_lock(resolve)
+            if item is None:
+                self.warnings.append(f"Could not match {self.service} item {label}")
+                counts["skipped"] += 1
+                return False
+            del links[key]
+            self.import_entry(
+                links, key, label, counts, media_type, lambda: item, write
+            )
+            if not shared:
+                self._delete_entries(old_item)
+        link = links.get(key)
+        return link is not None and link.item.media_type == media_type.value
 
     def _import_book(self, book, links, counts, kind=AUTO):
-        """Write one Komga book's progress, counting the outcome."""
+        """Write one Komga book's progress, counting the outcome.
+
+        Returns None when there is nothing to import, else whether it is tracked.
+        """
         progress = book.get("readProgress") or {}
         completed = bool(progress.get("completed"))
         page = int(progress.get("page") or 0)
         if not completed and page <= 0:
-            return
+            return None
 
         metadata = book.get("metadata") or {}
         title = metadata.get("title") or book.get("name") or ""
@@ -341,14 +412,10 @@ class KomgaImporter(ReadingServerImporter):
         )
         media_type = MediaTypes.BOOK if is_book else MediaTypes.COMIC_ISSUE
         if not media_types.selected(media_type.value):
-            return
+            return False
         book_id = str(book.get("id") or "")
 
-        if not self._release_link(links, book_id, media_type.value):
-            counts["skipped"] += 1
-            return
-
-        self.import_entry(
+        return self._import_linked(
             links,
             book_id,
             title or book_id,
@@ -406,18 +473,21 @@ class KomgaImporter(ReadingServerImporter):
         )
 
     def _import_series(self, series_id, kind, links, counts):
-        """Write one manga or comic series from everything the server holds."""
+        """Write one manga or comic series from everything the server holds.
+
+        Returns True once the series is tracked.
+        """
         series = self.client.series(series_id)
         books = self.client.series_books(series_id)
         metadata = series.get("metadata") or {}
         title = metadata.get("title") or series.get("name") or series_id
         media_type = MediaTypes.MANGA if kind == MANGA else MediaTypes.COMIC
         if not media_types.selected(media_type.value):
-            return
+            return False
 
         started = [book for book in books if _is_started(book)]
         if not started:
-            return
+            return False
         read = [
             book
             for book in books
@@ -442,10 +512,6 @@ class KomgaImporter(ReadingServerImporter):
             and len(_distinct_numbers(read)) >= total
         )
 
-        key = f"{SERIES_KEY}{series_id}"
-        if not self._release_link(links, key, media_type.value):
-            counts["skipped"] += 1
-            return
         if kind == MANGA:
             chapters, volumes = _manga_progress(read)
             if read and not chapters and not volumes:
@@ -458,9 +524,9 @@ class KomgaImporter(ReadingServerImporter):
             chapters, volumes = len(_distinct_numbers(read)), None
             resolve = lambda: self._resolve_comic_item(title, metadata)  # noqa: E731
 
-        self.import_entry(
+        return self._import_linked(
             links,
-            key,
+            f"{SERIES_KEY}{series_id}",
             title,
             counts,
             media_type,

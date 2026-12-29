@@ -23,7 +23,9 @@ import results say so. Turning the type on again picks up new reading only.
 Saving a change reads your whole history again. An entry this sync made under the
 old type is replaced, unless you have changed it (score, notes, Paused or Dropped,
 a second read, or a different source). Then it is kept and the sync says so.
-A change is applied to the books and series you have reading progress on.
+A change is applied to the books and series you have reading progress on. An old
+entry is removed only once its replacement is saved, and never while another
+Komga book or series is tracked on the same title.
 
 ## Series
 

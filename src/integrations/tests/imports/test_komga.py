@@ -534,6 +534,39 @@ class KomgaLibraryTests(TestCase):
         self.assertFalse(Book.objects.exists())
         self.assertIn("Kept your edited entry", warnings)
 
+    def test_an_unmatched_replacement_leaves_the_old_entry(self):
+        self._sync([_volume("b1", "Berserk v01")])
+        self._set_kind("manga")
+        self.account.create_missing = False
+        self.account.save(update_fields=["create_missing"])
+
+        _counts, warnings = self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertIn("Could not match", warnings)
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
+        self.assertFalse(Manga.objects.exists())
+
+    def test_an_entry_shared_with_another_book_is_not_removed(self):
+        self._sync([_volume("b1", "Berserk v01")])
+        item = ComicIssue.objects.get(user=self.user).item
+        KomgaBookLink.objects.create(user=self.user, komga_book_id="copy", item=item)
+        self._set_kind("manga")
+
+        self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertEqual(ComicIssue.objects.get(user=self.user).item, item)
+        self.assertTrue(Manga.objects.filter(user=self.user).exists())
+
+    def test_going_back_to_per_book_tracking_removes_the_series_entry(self):
+        self._set_kind("manga")
+        self._sync([_volume("b1", "Berserk v01")])
+        self._set_kind("auto")
+
+        self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
+        self.assertFalse(Manga.objects.exists())
+
     def test_older_server_is_read_with_the_get_endpoint(self):
         book = _volume("b1", "Berserk v01")
 
