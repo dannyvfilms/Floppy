@@ -505,15 +505,17 @@ class MusicBrainzWikipediaDataTests(SimpleTestCase):
     """Test disambiguation-page handling in get_wikipedia_data (issue #979)."""
 
     def test_disambiguation_page_is_treated_as_a_miss(self):
-        mock_response = Mock(ok=True)
-        mock_response.json.return_value = {
+        payload = {
             "type": "disambiguation",
             "extract": "Tool may refer to: Tool, an implement...",
         }
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set") as mock_cache_set,
-            patch("app.providers.musicbrainz.requests.get", return_value=mock_response),
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value=payload,
+            ),
         ):
             result = musicbrainz.get_wikipedia_data("Tool")
 
@@ -524,15 +526,17 @@ class MusicBrainzWikipediaDataTests(SimpleTestCase):
         self.assertEqual(mock_cache_set.call_args.args[2], 60 * 60 * 24)
 
     def test_standard_page_extract_is_returned_unchanged(self):
-        mock_response = Mock(ok=True)
-        mock_response.json.return_value = {
+        payload = {
             "type": "standard",
             "extract": "Tool is an American rock band.",
         }
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set"),
-            patch("app.providers.musicbrainz.requests.get", return_value=mock_response),
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value=payload,
+            ),
         ):
             result = musicbrainz.get_wikipedia_data("Tool_(band)")
 
@@ -623,28 +627,87 @@ class MusicBrainzGetArtistBioTests(SimpleTestCase):
         mock_wiki.assert_not_called()
         self.assertEqual(result["bio"], "Tool is an American rock band.")
 
-    def test_falls_back_to_band_guess_when_lastfm_unavailable(self):
-        """No Last.fm bio and no MB wikipedia relation: try '{name} (band)'
-        before the bare name, so a same-named disambiguation page isn't hit.
-        """
+    def _artist_without_lastfm(self, relations):
+        """Run get_artist with no Last.fm bio; return (result, wiki, requests)."""
         with (
             patch("app.providers.musicbrainz.cache.get", return_value=None),
             patch("app.providers.musicbrainz.cache.set"),
             patch(
                 "app.providers.musicbrainz._mb_request",
-                return_value=self._base_mb_response(),
+                return_value=self._base_mb_response(relations=relations),
             ),
             patch("app.providers.musicbrainz.get_lastfm_bio", return_value=None),
-            patch("app.providers.musicbrainz.get_wikipedia_data") as mock_wiki,
+            patch("app.providers.musicbrainz.services.api_request") as mock_get,
+            patch(
+                "app.providers.musicbrainz.get_wikipedia_data",
+                side_effect=lambda title: {
+                    "extract": f"About {title}." if title else None,
+                    "image": None,
+                },
+            ) as mock_wiki,
         ):
-            mock_wiki.return_value = {
-                "extract": "Tool is an American rock band.",
-                "image": None,
+            mock_get.return_value = {
+                "entities": {
+                    "Q184": {"sitelinks": {"enwiki": {"title": "Tool (band)"}}},
+                },
             }
             result = musicbrainz.get_artist("artist-1")
+        return result, mock_wiki, mock_get
 
-        mock_wiki.assert_called_once_with("Tool_(band)")
-        self.assertEqual(result["bio"], "Tool is an American rock band.")
+    def test_never_guesses_an_article_from_the_artist_name(self):
+        """No linked article means no bio, not a same-named page (#979)."""
+        result, mock_wiki, mock_get = self._artist_without_lastfm([])
+
+        self.assertIsNone(result["bio"])
+        mock_wiki.assert_called_once_with(None)
+        mock_get.assert_not_called()
+
+    def test_follows_the_linked_wikidata_item_to_english_wikipedia(self):
+        result, mock_wiki, mock_get = self._artist_without_lastfm(
+            [
+                {
+                    "type": "wikidata",
+                    "url": {"resource": "https://www.wikidata.org/wiki/Q184"},
+                },
+                # A non-English article title must not be looked up in English.
+                {
+                    "type": "wikipedia",
+                    "url": {"resource": "https://de.wikipedia.org/wiki/Werkzeug"},
+                },
+            ]
+        )
+
+        self.assertEqual(mock_get.call_args.kwargs["params"]["ids"], "Q184")
+        mock_wiki.assert_called_once_with("Tool (band)")
+        self.assertEqual(result["bio"], "About Tool (band).")
+
+    def test_title_with_a_slash_stays_one_path_segment(self):
+        with (
+            patch("app.providers.musicbrainz.cache.get", return_value=None),
+            patch("app.providers.musicbrainz.cache.set"),
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                return_value={},
+            ) as mock_get,
+        ):
+            musicbrainz.get_wikipedia_data("AC/DC")
+
+        self.assertTrue(mock_get.call_args.args[2].endswith("/summary/AC%2FDC"))
+
+    def test_rate_limit_is_not_remembered_as_no_bio(self):
+        error = requests.exceptions.HTTPError(response=Mock(status_code=429))
+        with (
+            patch("app.providers.musicbrainz.cache.get", return_value=None),
+            patch("app.providers.musicbrainz.cache.set") as mock_set,
+            patch(
+                "app.providers.musicbrainz.services.api_request",
+                side_effect=error,
+            ),
+        ):
+            result = musicbrainz.get_wikipedia_data("Air (French band)")
+
+        self.assertIsNone(result["extract"])
+        mock_set.assert_not_called()
 
     def test_prefers_mb_wikipedia_relation_over_band_guess(self):
         response = self._base_mb_response(

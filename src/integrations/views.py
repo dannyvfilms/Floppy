@@ -4664,7 +4664,12 @@ def listenbrainz_connect(request):
         return _listenbrainz_redirect(request)
 
     previous = ListenBrainzAccount.objects.filter(user=request.user).first()
-    same_account = bool(previous and previous.username == username)
+    # ListenBrainz user names are not case sensitive.
+    same_account = bool(
+        previous and previous.username.casefold() == username.casefold()
+    )
+    # A first token for a connected account is what unlocks its full history.
+    gets_history = not same_account or bool(token and not previous.token)
     defaults = {
         "username": username,
         "connection_broken": False,
@@ -4703,7 +4708,7 @@ def listenbrainz_connect(request):
         user_id=request.user.id,
         manual=True,
     )
-    if account.history_import_can_start and not same_account:
+    if account.history_import_can_start and gets_history:
         tasks.queue_history_import(account)
         messages.success(
             request, "Connected ListenBrainz. Full history import queued."
