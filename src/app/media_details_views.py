@@ -1314,6 +1314,9 @@ def media_details(
         )
         and isinstance(media_metadata, dict)
         and detail_item
+        # A stored fallback has nothing new to persist, and its empty studio
+        # list would delete the stored credits.
+        and not provider_metadata_unavailable
     ):
         missing_people = not detail_item.person_credits.exists()
         # TVDB never returns studio data, so it would otherwise always look

@@ -1,6 +1,6 @@
 """Fallback metadata builders for provider-unavailable views."""
 
-from app.models import Item
+from app.models import CreditRoleType, Item, ItemPersonCredit
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
 
 
@@ -36,6 +36,41 @@ def with_stored_book_details(metadata, item):
     return filled
 
 
+def stored_people_and_providers(item, *, parent=None):
+    """Return the stored cast, crew and streaming availability for an item.
+
+    ``parent`` supplies what the item has none of, as a season borrows its show's.
+    """
+    metadata = {"cast": [], "crew": []}
+    for owner in (item, parent):
+        if owner is None:
+            continue
+        if not metadata["cast"] and not metadata["crew"]:
+            # Rows are written in the provider's order, which pk preserves.
+            for credit in (
+                ItemPersonCredit.objects.filter(
+                    item=owner,
+                    role_type__in=(CreditRoleType.CAST.value, CreditRoleType.CREW.value),
+                )
+                .select_related("person")
+                .order_by("pk")
+            ):
+                person = credit.person
+                row = {
+                    "name": person.name,
+                    "image": person.image,
+                    "role": credit.role,
+                    "department": credit.department,
+                }
+                # Person links are built with the page's source.
+                if person.source == owner.source:
+                    row["person_id"] = person.source_person_id
+                metadata[credit.role_type].append(row)
+        if "providers" not in metadata and owner.watch_providers:
+            metadata["providers"] = owner.watch_providers
+    return metadata
+
+
 def stored_metadata_fallback(item, *, include_children=False):
     """Build minimal metadata from a stored Item when the provider is unavailable."""
     metadata = {
@@ -67,9 +102,8 @@ def stored_metadata_fallback(item, *, include_children=False):
             if item.media_type == "manga"
             else None
         ),
-        "cast": [],
-        "crew": [],
         "studios_full": [],
+        **stored_people_and_providers(item),
     }
     if include_children and item.source in PUBLIC_DETAIL_SOURCES and item.media_type in {"tv", "season"}:
         child_type = "episode" if item.media_type == "season" else "season"
