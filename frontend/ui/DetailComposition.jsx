@@ -80,7 +80,9 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
       <Text style={[styles.title, under && styles.centered, { color: colors.text }]}
         accessibilityLabel={model?.altTitle ? `${model.title}. ${model.altTitle}` : undefined}>
         {/* A season's title is its show's name and opens the show, like the web title link. */}
-        <Text accessibilityRole={onOpenTitle ? 'link' : 'header'} onPress={onOpenTitle}>{model?.title || ''}</Text>
+        {/* React Native Web gives a Text link no Enter key of its own. */}
+        <Text accessibilityRole={onOpenTitle ? 'link' : 'header'} onPress={onOpenTitle}
+          onKeyDown={onOpenTitle ? event => { if (event.key === 'Enter') onOpenTitle(); } : undefined}>{model?.title || ''}</Text>
         {model?.altTitle ? <>{'\u00A0'}<AltTitle text={model.altTitle} label={text.altTitle} palette={colors} /></> : null}
       </Text>
       <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} align={under ? 'center' : 'flex-start'}
