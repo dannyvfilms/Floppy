@@ -391,7 +391,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/detail_score_and_actions.html`
 - `src/templates/app/components/detail_score_chip.html` (score URLs use the concrete `item.media_type`, so grouped anime posts as `tv` — #2363; the slot id keeps the library type)
 - `src/templates/app/components/detail_score_chip_slot.html`
-- `src/templates/app/components/detail_score_chips.html`
+- `src/templates/app/components/detail_score_chips.html` (includes the optional Backloggd chip for games)
 - `src/templates/app/components/detail_observed_rating_chips.html` (web-only fallback for enabled ratings from stored provider observations in title, season and episode rows; retires when those rows adopt the shared React score row)
 - `expo/app/data/detailTransportCore.js` (supplies the separate Rotten Tomatoes labels, counts and links to the Expo score cards)
 - `src/templates/app/components/rt_extras.html`
@@ -1971,7 +1971,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountProgressDetail.jsx`
 - `frontend/ui/mountProgressPage.jsx`
 - `frontend/ui/mountRails.jsx`
-- `frontend/ui/mountRatingChip.jsx`
+- `frontend/ui/mountRatingChip.jsx` (also mounts the shared `ScoreChip` from `DetailPage.jsx` for web source scores)
 - `frontend/ui/mountReleaseCalendar.jsx`
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
