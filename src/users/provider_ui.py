@@ -419,6 +419,12 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             hidden=hidden, postFields=[], anyMode=True,
             native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
         )
+        library = _import_source(
+            request, preferences, action="jellyfin_library_sync", submit=_("Sync library now"),
+            description=_("Add the movies already on your server to your collection. Nothing is removed."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_library_{account.id}"},
+        )
         upload = {
             "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
             "next": request.get_full_path(), "hidden": hidden,
@@ -438,6 +444,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
+                ("library", _("Jellyfin library"), library),
                 ("file", _("TSV file"), upload),
             ]),
         })

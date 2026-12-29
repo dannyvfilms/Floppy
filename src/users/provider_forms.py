@@ -113,6 +113,9 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
             pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
             pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
+            library = _form(request, f"jellyfin-library-{account.id}", "jellyfin_library_sync", [], base, submit="Sync library now")
+            library.update(tab="source")
+            forms.append((f"jellyfin_library_{account.id}", library))
     return forms
 
 

@@ -183,6 +183,23 @@ def _can_call_back(account):
     )
 
 
+def record_jellyfin_ownership(user, item, collection_instance_id):
+    """Record that this connection has ``item``.
+
+    Returns the id of the blank copy this call created, or None when the title
+    already had a copy. ``ItemAdded`` and the library sync both go through
+    here, so they agree on what a new copy is.
+    """
+    had_copy = CollectionEntry.objects.filter(user=user, item=item).exists()
+    entry = upsert_collection_source_state(
+        user=user,
+        item=item,
+        source=JELLYFIN_COLLECTION_SOURCE,
+        source_instance_id=collection_instance_id,
+    )
+    return None if had_copy or entry is None else entry.pk
+
+
 def release_connection_sources(user, account):
     """Drop a connection's stored collection and page records before it is removed.
 
@@ -662,19 +679,13 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                     return
                 self._record_episode_report(user, item, account, payload, ids)
             if event_type == "ItemAdded":
-                had_copy = CollectionEntry.objects.filter(user=user, item=item).exists()
-                entry = upsert_collection_source_state(
-                    user=user,
-                    item=item,
-                    source=JELLYFIN_COLLECTION_SOURCE,
-                    source_instance_id=collection_instance_id,
-                )
-                logger.info("Added %s to Jellyfin collection ownership", item.title)
-                placeholder_id = self._placeholder_id(
+                created_id = record_jellyfin_ownership(
                     user,
                     item,
-                    None if had_copy or entry is None else entry.pk,
+                    collection_instance_id,
                 )
+                logger.info("Added %s to Jellyfin collection ownership", item.title)
+                placeholder_id = self._placeholder_id(user, item, created_id)
                 queue_media_info = True
             elif item.id in settled_item_ids:
                 pass
@@ -702,6 +713,36 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         if queue_version_check:
             self._queue_version_check(user, account, item)
         self._save_page(event_type, payload, user, item, page_instance_id, account)
+
+    def add_library_movie(self, user, account, jellyfin_item):
+        """Record one movie listed by the server, as ``ItemAdded`` would.
+
+        Returns ``(item, created_copy_id)``, or None when the movie has no
+        provider id that identifies it. Titles are never matched by name.
+        """
+        payload = {"Item": jellyfin_item}
+        ids = self._extract_external_ids(payload)
+        if not any(ids.values()):
+            return None
+        item = self._resolve_collection_movie(payload, ids, allow_create=True)
+        if item is None:
+            return None
+        collection_instance_id, page_instance_id = source_instance_ids(user, account)
+        with transaction.atomic():
+            created_id = record_jellyfin_ownership(
+                user,
+                item,
+                collection_instance_id,
+            )
+        self._save_page(
+            "ItemAdded",
+            payload,
+            user,
+            item,
+            page_instance_id,
+            account,
+        )
+        return item, created_id
 
     def _placeholder_id(self, user, item, created_id):
         """Return the blank copy this event made, also on a repeat of it.

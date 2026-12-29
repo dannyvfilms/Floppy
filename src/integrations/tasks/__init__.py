@@ -35,6 +35,10 @@ _EXPORT_MODULES = {
         "integrations.tasks._jellyfin_collection",
     ),
     **dict.fromkeys(
+        ("JELLYFIN_LIBRARY_TASK_NAME", "sync_jellyfin_library"),
+        "integrations.tasks._jellyfin_library",
+    ),
+    **dict.fromkeys(
         (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
@@ -252,6 +256,7 @@ __all__ = [
     "COMPACT_RECEIPTS_TASK_NAME",
     "ERROR_TITLE",
     "GOODREADS_IMPORT_TASK_NAME",
+    "JELLYFIN_LIBRARY_TASK_NAME",
     "JELLYFIN_PULL_INTERVAL_MINUTES",
     "JELLYFIN_PULL_TASK_NAME",
     "KOITO_PARTIAL_SYNC_ERROR",
@@ -373,6 +378,7 @@ __all__ = [
     "remove_youtube_history_schedule",
     "retry_failed_mal_status",
     "sweep_watched_state_deliveries",
+    "sync_jellyfin_library",
     "sync_mal_status",
     "sync_plex_mark_watched",
     "sync_plex_watchlist",

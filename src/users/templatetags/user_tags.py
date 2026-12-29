@@ -203,6 +203,10 @@ SOURCES_CONFIG = {
         "name": "Jellyfin",
         "logo": static("img/jellyfin-logo.svg"),
     },
+    "jellyfin_library": {
+        "name": "Jellyfin Library",
+        "logo": static("img/jellyfin-logo.svg"),
+    },
     "emby": {
         "name": "Emby",
         "logo": static("img/emby-logo.png"),
