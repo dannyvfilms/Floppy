@@ -7,7 +7,6 @@ from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 
 from app.log_safety import exception_summary
-from integrations.availability import selected_providers
 from integrations.inventory import inventory_jellyfin, inventory_plex
 from integrations.models import JellyfinAccount, PlexAccount
 
@@ -26,7 +25,7 @@ def queue_availability_sync(user_id):
 
 @shared_task(name=AVAILABILITY_TASK_NAME)
 def sync_server_availability(user_id=None):
-    """Read the Plex and Jellyfin libraries of users who show availability.
+    """Read the Plex and Jellyfin libraries of users who show the collection badge.
 
     The scheduled run (no ``user_id``) queues one task per user, so one large
     library cannot use up another user's time limit.
@@ -34,7 +33,7 @@ def sync_server_availability(user_id=None):
     users = (
         get_user_model()
         .objects.filter(is_active=True)
-        .exclude(availability_providers=[])
+        .filter(card_collection_badge=True)
     )
     if user_id is None:
         ids = list(users.values_list("pk", flat=True))
@@ -43,24 +42,18 @@ def sync_server_availability(user_id=None):
         return {"queued": len(ids)}
     totals = {"changed": 0, "removed": 0, "failed": 0}
     for user in users.filter(pk=user_id):
-        chosen = selected_providers(user)
         runs = []
-        if "plex" in chosen and PlexAccount.objects.filter(user=user).exclude(
-            plex_token=""
-        ):
+        if PlexAccount.objects.filter(user=user).exclude(plex_token=""):
             runs.append(("Plex", lambda user=user: inventory_plex(user)))
-        if "jellyfin" in chosen:
-            runs += [
-                (
-                    "Jellyfin",
-                    lambda user=user, account=account: inventory_jellyfin(
-                        user, account
-                    ),
-                )
-                for account in JellyfinAccount.objects.filter(
-                    user=user, connection_broken=False
-                )
-            ]
+        runs += [
+            (
+                "Jellyfin",
+                lambda user=user, account=account: inventory_jellyfin(user, account),
+            )
+            for account in JellyfinAccount.objects.filter(
+                user=user, connection_broken=False
+            )
+        ]
         for name, run in runs:
             # One unreachable server must not stop the others; its rows are
             # left as they were because nothing is pruned on failure.

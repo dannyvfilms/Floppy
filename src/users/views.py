@@ -85,11 +85,6 @@ from integrations import (
     tasks,
 )
 from integrations import tasks as integration_tasks
-from integrations.availability import (
-    provider_choices,
-    selected_providers,
-    set_selection,
-)
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -1510,27 +1505,11 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
-        "availability": gettext("On your servers"),
-        "availabilityHelp": gettext(
-            "Badge cards with the titles these servers hold. "
-            "Turning on Plex or Jellyfin also adds what they hold to your Collection."
+        "collectionBadge": gettext("Collection badge"),
+        "collectionBadgeHelp": gettext(
+            "Show where a title is collected in the top-left corner, in place of its status. "
+            "Plex and Jellyfin libraries are then read and added to your Collection."
         ),
-        "touchActions": gettext("Actions on touch"),
-        "touchActionsHelp": gettext("Desktop keeps them on hover."),
-        "preferences": gettext("Title language and progress"),
-        "save": gettext("Save"),
-        "saving": gettext("Saving…"),
-        "savedTitle": gettext("All changes saved"),
-        "savedCopy": gettext("Your card layouts are up to date."),
-        "dirtyTitle": gettext("Unsaved changes"),
-        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
-        "savingTitle": gettext("Saving card layouts"),
-        "savingCopy": gettext("Applying your card layouts…"),
-        "errorTitle": gettext("Could not save card layouts"),
-        "saveError": gettext("Check your settings and try again."),
-        "validationError": gettext("Some card settings need attention."),
-        "lineError": gettext("Each line needs one to three properties."),
-        "progressError": gettext("Progress must be on its own line."),
     }
 
 
@@ -1559,12 +1538,11 @@ def cards(request, media_type=None):
             )
             fields.append("clickable_media_cards")
         listing_due = False
-        if "availability_providers" in request.POST:
-            listing_due = set_selection(
-                request.user,
-                request.POST.get("availability_providers").split(","),
-            )
-            fields.append("availability_providers")
+        if "card_collection_badge" in request.POST:
+            chosen = request.POST.get("card_collection_badge") == "on"
+            listing_due = chosen and not request.user.card_collection_badge
+            request.user.card_collection_badge = chosen
+            fields.append("card_collection_badge")
         request.user.save(update_fields=fields)
         if listing_due:
             integration_tasks.queue_availability_sync(request.user.id)
@@ -1582,11 +1560,10 @@ def cards(request, media_type=None):
         "users/cards.html",
         {
             "cards_props": {
-                "availabilityProviders": provider_choices(request.user),
-                "availability": selected_providers(request.user),
                 "catalog": _cards_catalog(),
                 "saved": saved,
                 "touchActions": request.user.clickable_media_cards,
+                "collectionBadge": request.user.card_collection_badge,
                 "active": media_type,
                 "previewUrl": reverse("api_settings_user_card_preview"),
                 "preferencesUrl": reverse("preferences") + "#display-layout",

@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from app.card_surfaces import card_context
 from app.media_card_model import card_model
-from app.models import CollectionEntry, Item, MediaTypes, Sources
+from app.models import CollectionEntry, Item, MediaTypes, Movie, Sources
 from integrations import inventory
 from integrations.availability import PROVIDERS, record_inventory
 from integrations.imports.helpers import MediaImportError, encrypt
@@ -106,7 +106,7 @@ class JellyfinInventoryTests(AvailabilityCase):
 
     def test_an_unreachable_server_removes_nothing(self):
         self.sync(self.library)
-        self.user.availability_providers = ["jellyfin"]
+        self.user.card_collection_badge = True
         self.user.save()
         with mock.patch.object(
             inventory.JellyfinClient,
@@ -190,7 +190,7 @@ class PlexInventoryTests(AvailabilityCase):
         self.assertIn(self.movie.id, self.held("plex"))
 
 
-class BadgeTests(AvailabilityCase):
+class CollectionBadgeTests(AvailabilityCase):
     def setUp(self):
         super().setUp()
         self.instance = RadarrInstance.objects.create(
@@ -202,32 +202,45 @@ class BadgeTests(AvailabilityCase):
             instance_id=self.instance.id,
             found={self.movie.id: (self.movie, "1080p")},
         )
-        self.user.availability_providers = ["radarr"]
+        self.user.card_collection_badge = True
         self.user.save()
 
-    def badges(self, **page):
+    def chip(self, item=None, **page):
         model = card_model(
             card_context(
-                {"user": self.user, **page}, "library", {"item": self.movie}
+                {"user": self.user, **page}, "library", {"item": item or self.movie}
             )
         )
-        return [c["title"] for c in model["cornerChips"] if c.get("kind") == "text"]
+        chip = model["statusChip"]
+        return chip and chip["label"]
 
     def test_a_held_title_names_its_servers(self):
-        self.assertEqual(self.badges(), ["Available in Radarr"])
+        self.assertEqual(self.chip(), "Radarr")
 
-    def test_a_visitor_never_sees_the_owners_servers(self):
-        self.assertEqual(self.badges(public_view=True), [])
+    def test_a_copy_added_by_hand_names_its_format(self):
+        disc = _item(MediaTypes.MOVIE.value, "40")
+        CollectionEntry.objects.create(user=self.user, item=disc, media_type="Blu-ray")
+        self.assertEqual(self.chip(disc), "Blu-ray")
 
-    def test_no_badge_unless_chosen_and_connected(self):
-        self.user.availability_providers = []
-        self.assertEqual(self.badges(), [])
-        self.user.availability_providers = ["radarr"]
-        self.instance.delete()
-        self.assertEqual(self.badges(), [])
+    def test_a_show_counts_when_one_of_its_episodes_is_held(self):
+        record_inventory(
+            user=self.user,
+            source="jellyfin",
+            instance_id=1,
+            found={self.episode.id: (self.episode, "")},
+        )
+        self.assertEqual(self.chip(self.show), "Jellyfin")
+
+    def test_a_title_that_is_not_collected_has_no_chip(self):
+        self.assertIsNone(self.chip(_item(MediaTypes.MOVIE.value, "50")))
+
+    def test_visitors_and_users_on_status_never_see_it(self):
+        self.assertIsNone(self.chip(public_view=True))
+        self.user.card_collection_badge = False
+        self.assertIsNone(self.chip())
 
     def test_every_collection_source_has_a_provider(self):
-        # A new server type must be connectable here before it can be chosen.
+        # A new server type must be connectable here before it can be filtered.
         self.assertEqual(
             set(PROVIDERS),
             {key for key, _label in CollectionSourceState.SOURCE_CHOICES},
@@ -236,23 +249,57 @@ class BadgeTests(AvailabilityCase):
             provider.connected(self.user)
 
 
+class ServerFilterTests(AvailabilityCase):
+    def setUp(self):
+        super().setUp()
+        RadarrInstance.objects.create(
+            user=self.user, base_url="http://radarr.local", api_key=encrypt("key")
+        )
+        self.other = _item(MediaTypes.MOVIE.value, "60")
+        for item in (self.movie, self.other):
+            Movie.objects.bulk_create([Movie(user=self.user, item=item, status="Completed")])
+        record_inventory(
+            user=self.user,
+            source="radarr",
+            instance_id=1,
+            found={self.movie.id: (self.movie, "")},
+        )
+        CollectionEntry.objects.create(user=self.user, item=self.other)
+        self.client.force_login(self.user)
+
+    def ids(self, collection):
+        response = self.client.get(
+            "/api/v1/media/movie/item-ids/", {"collection": collection}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return set(response.json()["item_ids"])
+
+    def test_on_a_server_is_narrower_than_collected(self):
+        self.assertEqual(self.ids("collected"), {self.movie.id, self.other.id})
+        self.assertEqual(self.ids("on_radarr"), {self.movie.id})
+        self.assertEqual(self.ids("on_jellyfin"), set())
+
+    def test_the_menu_offers_only_connected_servers(self):
+        options = self.client.get("/api/v1/media/movie/filter-options/").json()
+        self.assertEqual(
+            options["servers"], [{"value": "on_radarr", "label": "On Radarr"}]
+        )
+        page = self.client.get(reverse("medialist", args=["movie"]))
+        self.assertContains(page, "On Radarr")
+        self.assertNotContains(page, "On Jellyfin")
+
+
 class SettingsTests(AvailabilityCase):
-    def test_saving_on_the_web_page_reads_the_new_server_once(self):
+    def test_turning_it_on_in_the_web_page_reads_the_servers_once(self):
         self.client.force_login(self.user)
         url = reverse("cards")
-        with mock.patch(
-            "integrations.tasks.queue_availability_sync"
-        ) as queue:
+        with mock.patch("integrations.tasks.queue_availability_sync") as queue:
             for _ in range(2):
                 self.client.post(
-                    url,
-                    {
-                        "card_metadata": "{}",
-                        "availability_providers": "jellyfin,nonsense",
-                    },
+                    url, {"card_metadata": "{}", "card_collection_badge": "on"}
                 )
         self.user.refresh_from_db()
-        self.assertEqual(self.user.availability_providers, ["jellyfin"])
+        self.assertTrue(self.user.card_collection_badge)
         queue.assert_called_once_with(self.user.id)
 
     def test_the_api_reads_and_saves_the_same_choice(self):
@@ -260,9 +307,8 @@ class SettingsTests(AvailabilityCase):
         with mock.patch("integrations.tasks.queue_availability_sync"):
             response = self.client.put(
                 "/api/v1/user/cards/",
-                {"availability_providers": ["radarr"]},
+                {"card_collection_badge": True},
                 content_type="application/json",
             )
-        self.assertEqual(response.status_code, 200)
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.availability_providers, ["radarr"])
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["card_collection_badge"])

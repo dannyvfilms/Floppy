@@ -430,7 +430,9 @@ export const FILTER_MODES = [
 // out, like the web does. Tags keep their own section, listed from /api/v1/tags/.
 export function libraryFilterSections(data) {
   const info = data || {};
-  const sections = [staticSection('rating'), staticSection('collection')];
+  const collection = staticSection('collection');
+  collection.options.push(...(info.servers || []));
+  const sections = [staticSection('rating'), collection];
   if (info.title_modes?.length) {
     sections.unshift({
       key: 'title', label: 'Title', type: 'text', modeValue: 'contains', modes: info.title_modes,

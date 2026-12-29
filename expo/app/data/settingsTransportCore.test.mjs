@@ -106,13 +106,12 @@ test('appearance payload maps to editor props and back', () => {
 });
 
 test('cards payload maps profiles and wraps them for saving', () => {
-  const mapped = cardsFromPayload({ catalog: [{ id: 'movie' }], profiles: { movie: { lines: [] } }, clickable_media_cards: true, availability_providers: ['radarr'], availability_choices: [{ key: 'radarr', label: 'Radarr' }] });
+  const mapped = cardsFromPayload({ catalog: [{ id: 'movie' }], profiles: { movie: { lines: [] } }, clickable_media_cards: true });
   assert.equal(mapped.values.touchActions, true);
-  assert.deepEqual(mapped.availabilityProviders, [{ key: 'radarr', label: 'Radarr' }]);
   assert.deepEqual(cardsBody(mapped.values), {
     card_metadata: { types: { movie: { lines: [] } } },
     clickable_media_cards: true,
-    availability_providers: ['radarr'],
+    card_collection_badge: false,
   });
 });
 

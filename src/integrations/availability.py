@@ -1,8 +1,8 @@
 """Which connected servers hold a title, and how that record is kept true.
 
-Every provider writes the same ``CollectionSourceState`` rows, so a card badge
-reads one table and a new provider is one entry in ``PROVIDERS`` plus something
-that reports what its library holds. A row is only trusted to say "gone" after a
+Every provider writes the same ``CollectionSourceState`` rows, so the card badge
+and the library filter read one table and a new provider is one entry in
+``PROVIDERS`` plus something that reports what its library holds. A row is only trusted to say "gone" after a
 complete read of the server: ``record_inventory`` is that write.
 
 See docs/architecture/availability.md.
@@ -11,12 +11,12 @@ See docs/architecture/availability.md.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.models import MediaTypes
+from django.db.models import Value
+from django.db.models.functions import Concat
+from django.utils.translation import gettext
+
+from app.models import CollectionEntry, MediaTypes
 from integrations.models import CollectionSourceState, PlexAccount
-from integrations.source_sync import (
-    prune_collection_source_states,
-    sync_collection_source_state,
-)
 
 
 @dataclass(frozen=True)
@@ -57,67 +57,118 @@ def connected_providers(user):
     return [provider for provider in PROVIDERS.values() if provider.connected(user)]
 
 
-def selected_providers(user):
-    """Return the provider keys this user asked to see on cards."""
-    chosen = getattr(user, "availability_providers", None) or []
-    return [key for key in PROVIDERS if key in chosen]
+# The collection filter value that means "held by this server".
+FILTER_PREFIX = "on_"
+COLLECTION_FILTER_VALUES = frozenset(
+    {"all", "collected", "not_collected"}
+    | {f"{FILTER_PREFIX}{key}" for key in PROVIDERS},
+)
 
 
-def clean_selection(values):
-    """Return the known provider keys among ``values``, in registry order."""
-    chosen = {str(value) for value in values or []}
-    return [key for key in PROVIDERS if key in chosen]
+def filter_provider(value):
+    """Return the provider key a collection filter value names, or None."""
+    key = str(value).removeprefix(FILTER_PREFIX)
+    return key if key != value and key in PROVIDERS else None
 
 
-def provider_choices(user):
-    """Return ``[{key, label}]`` for the servers this user can choose from."""
-    return [{"key": p.key, "label": p.label} for p in connected_providers(user)]
-
-
-def set_selection(user, values):
-    """Set the providers shown on cards; return True when a listing is now due.
-
-    The caller saves ``availability_providers``. Plex and Jellyfin are read on
-    demand, so choosing one should not wait for the next scheduled run.
-    """
-    before = set(selected_providers(user))
-    user.availability_providers = clean_selection(values)
-    return bool({"plex", "jellyfin"} & (set(user.availability_providers) - before))
-
-
-def _availability_map(user, sources):
-    """Return ``{item_id: [label]}`` for every title the chosen servers hold.
-
-    Episode rows are left out: no card asks about them and a large library has
-    far more of them than of anything else. A show has its own row.
-    """
-    rows = (
-        CollectionSourceState.objects.filter(user=user, source__in=sources)
-        .exclude(item__media_type=MediaTypes.EPISODE.value)
-        .values_list("item_id", "source")
-    )
-    found = {}
-    for item_id, source in rows.iterator():
-        found.setdefault(item_id, set()).add(source)
-    return {
-        item_id: [PROVIDERS[key].label for key in sources if key in held]
-        for item_id, held in found.items()
-    }
-
-
-def labels_for_item(user, item_id, request=None):
-    """Return the chosen servers that hold ``item_id``, read once per request."""
-    chosen = selected_providers(user)
-    if not chosen or not item_id:
+def filter_options(user):
+    """Return ``[{value, label}]`` collection filter choices for this user."""
+    if not getattr(user, "is_authenticated", False):
         return []
-    cached = getattr(request, "_availability", None)
-    if cached is None or cached[0] != user.pk:
-        # A disconnected server's last rows must not keep badging cards.
-        sources = [key for key in chosen if PROVIDERS[key].connected(user)]
-        cached = (user.pk, _availability_map(user, sources) if sources else {})
+    return [
+        {
+            "value": f"{FILTER_PREFIX}{provider.key}",
+            "label": gettext("On %(server)s") % {"server": provider.label},
+        }
+        for provider in connected_providers(user)
+    ]
+
+
+def _rows(queryset, *, episodes):
+    """Split a queryset of rows with an ``item`` by whether it is an episode.
+
+    The concatenation keeps SQLite on the owner's index rather than the
+    catalogue's media type index.
+    """
+    typed = queryset.alias(_type=Concat("item__media_type", Value("")))
+    if episodes:
+        return typed.filter(_type=MediaTypes.EPISODE.value)
+    return typed.exclude(_type=MediaTypes.EPISODE.value)
+
+
+class _Holdings:
+    """What one user has collected, loaded once per page of cards."""
+
+    def __init__(self, user):
+        self.user = user
+        self._episodes = None
+        self.sources = {}
+        self.formats = {}
+        states = CollectionSourceState.objects.filter(user=user)
+        for item_id, source in _rows(states, episodes=False).values_list(
+            "item_id",
+            "source",
+        ):
+            self.sources.setdefault(item_id, set()).add(source)
+        entries = CollectionEntry.objects.filter(user=user)
+        for item_id, media_format in _rows(entries, episodes=False).values_list(
+            "item_id",
+            "media_type",
+        ):
+            self.formats.setdefault(item_id, set()).add(media_format)
+
+    def episodes(self):
+        """Return ``{show or season key: (servers, formats)}`` from episodes."""
+        if self._episodes is None:
+            self._episodes = {}
+            fields = (
+                "item__source",
+                "item__media_id",
+                "item__season_number",
+            )
+            for index, model, column in (
+                (0, CollectionSourceState, "source"),
+                (1, CollectionEntry, "media_type"),
+            ):
+                rows = _rows(model.objects.filter(user=self.user), episodes=True)
+                for source, media_id, season, value in rows.values_list(
+                    *fields,
+                    column,
+                ).distinct():
+                    for key in ((source, media_id), (source, media_id, season)):
+                        self._episodes.setdefault(key, (set(), set()))[index].add(value)
+        return self._episodes
+
+
+def collection_for(user, item, request=None):
+    """Return ``(server labels, formats)`` for a collected card, else None.
+
+    ``item`` is ``(id, media_type, source, media_id, season_number)``. A show or
+    season counts as collected when any of its episodes is.
+    """
+    item_id, media_type, source, media_id, season_number = item
+    held = getattr(request, "_holdings", None)
+    if held is None or held.user.pk != user.pk:
+        held = _Holdings(user)
         if request is not None:
-            request._availability = cached
-    return cached[1].get(item_id, [])
+            request._holdings = held
+    servers = set(held.sources.get(item_id, ()))
+    formats = set(held.formats.get(item_id, ()))
+    key = None
+    if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
+        key = (source, media_id)
+    elif media_type == MediaTypes.SEASON.value:
+        key = (source, media_id, season_number)
+    if key:
+        episode_servers, episode_formats = held.episodes().get(key, ((), ()))
+        servers |= set(episode_servers)
+        formats |= set(episode_formats)
+    if not (item_id in held.formats or servers or formats):
+        return None
+    return (
+        [provider.label for key, provider in PROVIDERS.items() if key in servers],
+        sorted(value for value in formats if value),
+    )
 
 
 def record_inventory(*, user, source, instance_id, found):
@@ -127,6 +178,13 @@ def record_inventory(*, user, source, instance_id, found):
     complete read of the server: every row not in it is dropped. Callers raise
     before getting here when any page or library could not be read.
     """
+    # Imported here: source_sync loads the import helpers, which load app
+    # signals, and lists needs this module while it is still loading.
+    from integrations.source_sync import (
+        prune_collection_source_states,
+        sync_collection_source_state,
+    )
+
     changed = 0
     for item, quality_label in found.values():
         _entry, was_changed = sync_collection_source_state(

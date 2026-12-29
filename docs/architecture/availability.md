@@ -1,17 +1,17 @@
 # Server availability
 
-Media cards can say which of a user's servers hold a title. The same records
-drive the source labels in Collection.
+Media cards can say which of a user's servers hold a title, and the library can
+filter on it. The same records drive the source labels in Collection.
 
 ## One table, one registry
 
 `CollectionSourceState` holds one row per user, item, provider and server.
 `integrations.availability.PROVIDERS` lists the providers. Cards, the settings
-page and the API read that registry and name no server themselves.
+page, the filters and the API read that registry and name no server themselves.
 
 ## A provider must report removals
 
-A badge is only useful if it disappears when the file does.
+This is only useful if it disappears when the file does.
 
 | Provider | How it stays true |
 |----------|-------------------|
@@ -19,8 +19,8 @@ A badge is only useful if it disappears when the file does.
 | Jellyfin | Webhooks as things change, plus a full listing every 6 hours |
 | Plex | A full listing of the servers the account owns every 6 hours |
 
-The listings (`integrations.inventory`) run only for users who chose Plex or
-Jellyfin, and once when they first choose one. They match titles Floppy already
+The listings (`integrations.inventory`) run only for users who turned on the
+collection badge, and once when they turn it on. They match titles Floppy already
 stores and create none. Like the other sources, what they record also appears in
 Collection.
 
@@ -35,14 +35,22 @@ before anything is pruned, so the previous rows stay.
    fails if the two differ.
 3. Report its library with `record_inventory`, only after a complete read.
 
-The settings toggle, the badge and the API pick it up.
+The card chip, the filter choices and the API pick it up.
 
-## What cards show
+## What people see
 
-The badge is chosen per user under Settings, Media Cards, and is off until then.
-A disconnected server stops badging at once. Public and shared pages never show
-it. Episode cards do not show it; a show's card shows it when the server holds
-any of its episodes.
+Settings, Media Cards, "Collection badge" replaces the status in a card's top-left
+corner with where the title is collected. It is off until chosen. The chip names
+the servers that hold the title, or else the recorded format such as Blu-ray. A
+show or season counts when any of its episodes does. An upcoming-date chip and a
+media type chip stay. Public and shared pages always show status.
+
+While the collection badge is on, the desktop status menu in that corner is not
+offered; status is still changed from the card's track action.
+
+The Collection filter adds "On <server>" for each connected server
+(`collection=on_radarr`). It works whether or not the badge is on, but Plex and
+Jellyfin are only fully listed while it is.
 
 A title is matched by its TMDB, TVDB or IMDB id. A title tracked only under
 another provider's id, such as a MyAnimeList anime, is not matched by the Plex

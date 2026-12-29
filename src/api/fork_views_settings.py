@@ -26,11 +26,6 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.response import Response
 
 from integrations import tasks as integration_tasks
-from integrations.availability import (
-    provider_choices,
-    selected_providers,
-    set_selection,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -205,8 +200,7 @@ class UserCardsView(drf_views.APIView):
                 for media_type in PROFILE_TYPES
             },
             "clickable_media_cards": user.clickable_media_cards,
-            "availability_providers": selected_providers(user),
-            "availability_choices": provider_choices(user),
+            "card_collection_badge": user.card_collection_badge,
         }
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
@@ -237,14 +231,15 @@ class UserCardsView(drf_views.APIView):
             user.clickable_media_cards = body["clickable_media_cards"]
             fields.append("clickable_media_cards")
         listing_due = False
-        if "availability_providers" in body:
-            if not isinstance(body["availability_providers"], list):
+        if "card_collection_badge" in body:
+            if not isinstance(body["card_collection_badge"], bool):
                 return Response(
-                    {"detail": "availability_providers must be a list."},
+                    {"detail": "card_collection_badge must be a boolean."},
                     status=HTTP.BAD_REQUEST,
                 )
-            listing_due = set_selection(user, body["availability_providers"])
-            fields.append("availability_providers")
+            listing_due = body["card_collection_badge"] and not user.card_collection_badge
+            user.card_collection_badge = body["card_collection_badge"]
+            fields.append("card_collection_badge")
         if fields:
             user.save(update_fields=fields)
         if listing_due:

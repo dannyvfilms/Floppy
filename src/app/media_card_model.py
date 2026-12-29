@@ -18,7 +18,7 @@ from app.custom_metadata import own_display_value
 from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
-from integrations.availability import labels_for_item
+from integrations.availability import collection_for
 from users.templatetags import user_tags
 
 _EPISODE_PATH = re.compile(r"/season/(\d+)/episode/(\d+)")
@@ -499,37 +499,45 @@ def _corner_chips(ctx, media_type):
                 chip["expandedText"] = _("Next episode: %(code)s") % {"code": code}
                 chip["expandedShortText"] = f"{chip['text']}: {code}"
             chips.append(chip)
-    _add_availability_chip(ctx, chips)
     return chips
 
 
-def _add_availability_chip(ctx, chips):
-    """Add one badge naming the viewer's servers that hold this title.
-
-    Top right, or bottom right when another chip already has that corner.
-    Only the viewer's own cards: a public or shared page must not tell a
-    visitor what is on the owner's servers.
-    """
+def _shows_collection(ctx):
+    """Return whether this viewer's cards show collection instead of status."""
     user = ctx.get("user")
-    if (
-        ctx.get("public_view")
-        or ctx.get("public_list_reference")
-        or not getattr(user, "is_authenticated", False)
-    ):
-        return
-    item = _tracking_item(ctx["item"], ctx.get("media"))
-    labels = labels_for_item(user, _safe(item, "id"), ctx.get("request"))
-    if not labels:
-        return
-    taken = any(chip["kind"] in {"next-episode", "queue"} for chip in chips)
-    chips.append({
-        "kind": "text",
-        "text": "",
-        "icon": file_icon("server"),
-        "position": "bottom-right" if taken else "top-right",
-        "title": _("Available in %(servers)s") % {"servers": ", ".join(labels)},
-    })
+    if ctx.get("public_view") or ctx.get("public_list_reference"):
+        return False
+    return bool(getattr(user, "is_authenticated", False) and user.card_collection_badge)
 
+
+def _collection_chip(ctx):
+    """Return the top-left chip naming where a collected title is held."""
+    item = ctx["item"]
+    found = collection_for(
+        ctx["user"],
+        tuple(
+            _safe(item, name)
+            for name in ("id", "media_type", "source", "media_id", "season_number")
+        ),
+        ctx.get("request"),
+    )
+    if found is None:
+        return None
+    servers, formats = found
+    return {
+        "kind": "collection",
+        "label": ", ".join(servers or formats) or _("Collected"),
+        "icon": file_icon("cube"),
+    }
+
+
+def _corner_chip(ctx):
+    """Return the status chip, or the collection chip when the viewer chose it."""
+    chip = _status_chip(ctx)
+    # A media type label or an upcoming date is not a status; both stay.
+    if not _shows_collection(ctx) or (chip and chip["kind"] in {"media-type", "event"}):
+        return chip
+    return _collection_chip(ctx)
 
 def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
@@ -553,7 +561,7 @@ def card_model(ctx):
     # entities have different write semantics and must keep their own actions.
     quick_types = {"movie", "tv", "season", "anime", "manga", "book", "comic", "comicissue", "game", "boardgame"}
     quick_status = None
-    if (tracking_type in quick_types and source and media_id and actions
+    if (not _shows_collection(ctx) and tracking_type in quick_types and source and media_id and actions
             and not (source == "manual" and not ctx.get("media"))
             and any(action.get("modal") == "track" for action in actions["items"])):
         quick_status = {
@@ -581,7 +589,7 @@ def card_model(ctx):
         "altTitle": None
         if ctx.get("use_podcast_show") or ctx.get("hide_alt_title") or media_type == MediaTypes.SEASON.value
         else app_tags.alternative_title(item, ctx.get("user")),
-        "statusChip": _status_chip(ctx),
+        "statusChip": _corner_chip(ctx),
         "cornerChips": _corner_chips(ctx, media_type),
         "titleLinks": [
             {"url": part["url"], "label": part["label"]}
@@ -592,7 +600,8 @@ def card_model(ctx):
         "actions": actions,
         "quickStatus": quick_status,
         "cardKey": app_tags.item_slot_id("media-card", item),
-        "statusId": app_tags.item_slot_id("media-status-chip", item),
+        # No slot when collection is shown, so a live status update cannot replace it.
+        "statusId": None if _shows_collection(ctx) else app_tags.item_slot_id("media-status-chip", item),
         "ratingId": app_tags.item_slot_id("media-card-rating", item),
         "rating": rating_model(ctx, media_type),
         "ratingEditable": not (
