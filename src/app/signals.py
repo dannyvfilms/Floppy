@@ -1482,6 +1482,15 @@ def mark_statistics_previous_dates(sender, instance, **kwargs):
     old_days = _statistics_days_for_dates(*previous) - _statistics_days_for_dates(
         instance.start_date, instance.end_date
     )
+    # History shows a row on its end date, or its start date until it has one.
+    # Finishing a later day leaves that day inside the new date range, so the
+    # difference above misses it (#2718).
+    previous_start, previous_end = previous
+    shown_on = history_cache.history_day_key(previous_end or previous_start)
+    if shown_on and shown_on != history_cache.history_day_key(
+        instance.end_date or instance.start_date
+    ):
+        old_days.add(shown_on)
     if old_days:
         # History day keys are the same days, and the receivers that follow
         # only see the new dates: the day a row moved away from kept showing it.

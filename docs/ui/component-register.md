@@ -530,6 +530,7 @@ form remains the no-JavaScript fallback. Fractional steps request the decimal
 keyboard on web, iOS and Android. Retire the fallback when the manual entry form
 has a shared owner.
 
+- Score chip (`ScoreChip`, exported from `DetailPage.jsx`): consumers are `DetailScoreRow` (Expo, unchanged) and `mountScoreChip` in `mountRatingChip.jsx` (web, the Backloggd chip only). The other web score chips are still server templates in `detail_score_chips.html`; each retires as it moves to this mount. Verification: web checked in Chromium; iOS and Android not run.
 - Browser runtime: Chromium at desktop and phone widths verified decimal entry,
   form submission values, stepping and range validation.
 - iOS runtime: Expo Go on an iPhone simulator verified tracking score entry and
@@ -1025,6 +1026,7 @@ Duo compared before and after; desktop comparison pending. iOS — runtime, Expo
 iPhone Duo compared before and after. Android — unverified; runtime comparison
 pending. These checks do not establish complete page parity.
 
+- Backloggd community score (switched off unless `BACKLOGGD_ENABLED`): game detail pages can show one more score chip.
 - Shared components `DetailPageView`, `DetailEpisodePageView`, `DetailChipCard`, `DetailListCard`, `DetailIssueCards` and `DetailEpisodeCards` (`frontend/pages/DetailView.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/ui/DetailEpisode.jsx`) have no mounting screen: Expo `DetailScreen` renders `DetailView` from the structured detail endpoint. Status `Partial / coexisting`, native readiness `Primitives`. Browser, iOS and Android: not verified.
 
 - Purpose/usage: general and medium-specific detail pages.
@@ -2283,4 +2285,6 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 2026-12-28: the shared `Tooltip` bubble hugs its text, sits centred under or over its trigger with a pointer, and closes on a tap on it, an outside tap or Escape; the close cross is gone. Its anchored modal is `ModalPopover` in the shared `Modal` files, beside `ModalSheet`. Every consumer gets it: detail titles, rail headings, Statistics comparisons, the setup guide, import settings and the server-rendered tooltip islands. Verified on web and the iOS Simulator for the detail title; other consumers and Android not looked at.
 
+- 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx` (new, fully React-owned): the "Media types" row and its switches, built from `ExpandableRow` and `GroupedSwitchRow`. Consumers: `ProviderFileImportView` (AniList, Kitsu, MyAnimeList, Trakt, SIMKL and the Floppy, IMDb and Trakt export uploads) and `ProviderSettingsFormView` (`media_types` field: Plex, MDBList, private MyAnimeList), both inside `ProviderDetailView` on web and in the Expo app. All types start on and the last one stays on. Browser and iOS Simulator checked; Android unverified.
+- 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
 - 2026-12-29 (#2189) TMDB provider page forms (`users/provider_forms.py` `tmdb_forms`): Display ratings on Connection; incoming ratings switch, run action with its result, and conflict list on Sync. Drawn by the existing `ProviderSettingsFormView` on web and Expo; no component changed. Status: React-owned. Web: Chromium at phone and desktop widths. iOS and Android: not run (same form payload through `POST /api/v1/providers/tmdb/forms/<key>/`, covered by `integrations.tests.test_rating_pull`).

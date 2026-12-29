@@ -682,6 +682,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
+- Must: the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
@@ -693,7 +694,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
 - Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
 - Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
-- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
+- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size, opened rows indented under a label that has no icon.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and
 controls. **Not** for media (use C-CONTENT-ROW or C-MEDIA-CARD) and not for one
@@ -732,7 +733,8 @@ on → track `accent`, thumb `accentContrast`; off → track `surfaceStrong` wit
 platform), value row (opens selector), switch row (whole row toggles), editable row,
 management row (leading art or icon, primary + meta, trailing overflow — one primary
 target plus one sibling menu per the interaction contract), expandable row (chevron
-rotates 90°/180°, body indented to label start).
+rotates 90°/180°, body starts where the label starts: indented only past a lead icon or
+logo).
 
 **C-ROW.7 Placeholders and wide controls.** The trailing slot is what is left after the
 label, so it holds a value or a short hint. A hint that is clipped ("Or enter a new artist

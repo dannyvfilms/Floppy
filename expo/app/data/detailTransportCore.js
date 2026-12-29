@@ -884,7 +884,7 @@ export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
   }
   const provider = chips.findIndex(existing => existing.key === 'provider');
   if (provider >= 0 && scores?.logos?.provider) chips[provider] = { ...chips[provider], logo: scores.logos.provider };
-  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'opencritic', 'tomatometer', 'popcornmeter'];
+  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'backloggd', 'opencritic', 'tomatometer', 'popcornmeter'];
   const ranks = new Map(order.map((key, index) => [key, index]));
   return chips.sort((a, b) => (ranks.get(a.key) ?? order.length) - (ranks.get(b.key) ?? order.length));
 }
