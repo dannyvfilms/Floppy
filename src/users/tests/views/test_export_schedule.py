@@ -240,7 +240,11 @@ class DatabaseSnapshotStatusTests(SimpleTestCase):
         self.assertEqual(status, {"supported": False})
         backup = {
             "path": "/b/alice",
-            "freshness": {},
+            "freshness": {
+                "last_success_age_seconds": None,
+                "last_failure_age_seconds": None,
+                "failing": False,
+            },
             "destination": {"writable": True, "free_bytes": 2048},
         }
         snapshot = backup_panel_props(backup, status)[-1]
