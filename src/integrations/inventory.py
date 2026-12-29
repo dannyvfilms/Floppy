@@ -162,16 +162,15 @@ def plex_holdings(account):
     Servers shared with the account belong to someone else, so they are not
     read: their titles must not enter this user's Collection.
     """
-    resources = plex_api.list_resources(account.plex_token)
-    owned = {
-        row.get("machine_identifier"): row.get("access_token")
-        for row in resources
+    resources = [
+        row
+        for row in plex_api.list_resources(account.plex_token)
         if row.get("owned")
-    }
-    sections = plex_api.use_direct_connections(account, resources)
-    if not sections:
-        sections = plex_api.list_sections(account.plex_token)
-        account.store_sections(sections)
+    ]
+    owned = {row.get("machine_identifier"): row.get("access_token") for row in resources}
+    # Listed fresh every time: cached sections miss a library added since, and
+    # titles moved into it would look removed.
+    sections = plex_api.list_sections(account.plex_token, resources)
     read = {section.get("machine_identifier") for section in sections}
     if not owned or not set(owned) <= read:
         # A server that answered nothing would look emptied.

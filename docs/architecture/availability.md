@@ -17,7 +17,7 @@ This is only useful if it disappears when the file does.
 |----------|-------------------|
 | Radarr, Sonarr, Mylar3, Kapowarr | Each scheduled sync compares the whole library and prunes |
 | Jellyfin | Webhooks as things change, plus a full listing every 6 hours |
-| Plex | A full listing of the servers the account owns every 6 hours |
+| Plex | A full listing of the servers the account owns every 6 hours, from a fresh section list |
 
 The listings (`integrations.inventory`) run only for users who turned on the
 collection badge, and once when they turn it on. They match titles Floppy already

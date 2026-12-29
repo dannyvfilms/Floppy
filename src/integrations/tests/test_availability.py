@@ -138,12 +138,13 @@ class PlexInventoryTests(AvailabilityCase):
         )
         self.friend_movie = _item(MediaTypes.MOVIE.value, "30")
 
-    def sync(self, *, resources=None, fail_on=None):
+    def sync(self, *, resources=None, fail_on=None, sections=None):
         rows = {
             ("1", None): [{"ratingKey": "1", "Guid": [{"id": "tmdb://10"}]}],
             ("2", None): [{"ratingKey": "2", "Guid": [{"id": "tmdb://20"}]}],
             ("2", 4): [{"grandparentRatingKey": "2", "parentIndex": "1", "index": "1"}],
             ("3", None): [{"ratingKey": "9", "Guid": [{"id": "tmdb://30"}]}],
+            ("4", None): [{"ratingKey": "7", "Guid": [{"id": "tmdb://70"}]}],
         }
 
         def fetch(_token, _uri, key, *, start, size, item_type=None):
@@ -162,6 +163,11 @@ class PlexInventoryTests(AvailabilityCase):
                 inventory.plex_api, "list_resources", return_value=resources
             ),
             mock.patch.object(inventory.plex_api, "fetch_section_all_items", fetch),
+            mock.patch.object(
+                inventory.plex_api,
+                "list_sections",
+                return_value=sections or self.account.sections,
+            ),
         ):
             return inventory.inventory_plex(self.user)
 
@@ -171,6 +177,17 @@ class PlexInventoryTests(AvailabilityCase):
             self.held("plex"), {self.movie.id, self.show.id, self.episode.id}
         )
         self.assertNotIn(self.friend_movie.id, self.held("plex"))
+
+    def test_a_library_added_since_connecting_is_read(self):
+        added = _item(MediaTypes.MOVIE.value, "70")
+        new_section = {
+            "machine_identifier": "mine",
+            "id": "4",
+            "type": "movie",
+            "uri": "u",
+        }
+        self.sync(sections=[*self.account.sections, new_section])
+        self.assertIn(added.id, self.held("plex"))
 
     def test_a_failed_library_removes_nothing(self):
         self.sync()

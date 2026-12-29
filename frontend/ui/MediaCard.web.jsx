@@ -789,10 +789,12 @@ export const MediaCard = React.memo(function MediaCard({
         ? <CollectionChip chip={model.statusChip} />
         : model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
         : model.statusChip?.kind === 'media-type' ? <MediaTypeChip chip={model.statusChip} />
-          : model.statusId && <div id={model.statusId} data-react-owned="">{(() => {
+          : model.statusId ? <div id={model.statusId} data-react-owned="">{(() => {
             const chip = liveChip(model.statusChip, live, copy);
             return chip && <CardStatusChip chip={chip} />;
-          })()}</div>}</div>
+          })()}</div>
+            // No slot in collection mode; an upcoming date still draws.
+            : model.statusChip && <CardStatusChip chip={model.statusChip} />}</div>
       {(model.cornerChips || []).map(chip => !selecting || (!chip.href && !chip.action)
         ? <CornerChip key={chip.kind} chip={chip} labels={copy} /> : null)}
       {bar && <div className={`media-card-progress-bar absolute bottom-0 left-0 right-0 h-1 bg-gray-900/60 z-20${bar.dormant ? ' media-card-progress-dormant' : ''}`}>
