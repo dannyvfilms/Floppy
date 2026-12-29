@@ -7295,32 +7295,30 @@ html.light .theme-toggle-icon-moon {
   .detail-carousel-grid, .detail-flat-top {
     display: grid;
     position: relative;
-    grid-template-columns: 40% minmax(0, 1fr);
-    column-gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 0;
     align-items: start;
   }
   .detail-carousel-grid {
-    grid-template-areas: "poster title" "actions actions" "chips chips" "synopsis synopsis";
+    grid-template-areas: "poster" "title" "actions" "chips" "synopsis";
   }
   .detail-carousel-grid__header {
     display: contents;
   }
   .detail-carousel-grid__poster, .detail-flat-top__poster {
+    width: 40%;
     max-width: 250px;
     margin: 0;
+    justify-self: center;
   }
   .detail-carousel-grid__title, .detail-flat-top__title {
     grid-area: title;
-    align-self: center;
-    text-align: left;
-  }
-  .detail-carousel-grid__title .text-center, .detail-flat-top__title .text-center {
-    text-align: left;
+    margin-top: 0.875rem;
+    text-align: center;
   }
   .detail-carousel-grid__title [id^="detail-activity-subtitle-slot"] button, .detail-flat-top__title [id^="detail-activity-subtitle-slot"] button {
-    justify-content: flex-start;
-    align-items: flex-start;
+    justify-content: center;
+    align-items: center;
   }
   .detail-carousel-grid__title h1, .detail-flat-top__title h1 {
     font-size: 1.5rem;
@@ -7338,8 +7336,8 @@ html.light .theme-toggle-icon-moon {
     grid-row: 1;
   }
   .detail-flat-top__title {
-    grid-column: 2;
-    grid-row: 1;
+    grid-column: 1;
+    grid-row: 2;
   }
   .detail-flat-top__info {
     display: contents;
@@ -7369,14 +7367,7 @@ html.light .theme-toggle-icon-moon {
   }
   .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__title, .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title {
     z-index: 2;
-    text-align: center;
-  }
-  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__title .text-center, .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title .text-center {
-    text-align: center;
-  }
-  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__title [id^="detail-activity-subtitle-slot"] button, .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title [id^="detail-activity-subtitle-slot"] button {
-    justify-content: center;
-    align-items: center;
+    margin-top: 0;
   }
   .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__title h1, .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title h1 {
     font-size: 2.25rem;

@@ -60,28 +60,30 @@ function SeasonSelector({ model, colors, onOpenItem, textStyle, align = 'center'
     textStyle={textStyle} align={align} onSelect={season => onOpenItem?.(season.identity)} />;
 }
 
-export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, viewportWidth, children }) {
+export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, stacked = false, viewportWidth, children }) {
   const text = resolveLabels(labels);
   const colors = resolvePalette(palette);
   const { width } = useWindowDimensions();
   const artworkWidth = compact ? Math.min(160, (viewportWidth || width) * 0.4)
     : Math.max(120, Math.min(220, width * 0.34));
   const facts = model?.facts || [];
-  return <View style={[styles.header, showArtwork && styles.headerWithArtwork]}>
+  // A phone centres the cover with the title under it, so a long title has the full width.
+  const under = stacked && showArtwork;
+  return <View style={[styles.header, showArtwork && styles.headerWithArtwork, under && styles.headerStacked]}>
     {showArtwork ? <View style={{ width: artworkWidth }}>
       <Artwork artwork={model?.artwork} palette={colors} title={model?.title || ''} onPress={onPressArtwork} />
     </View> : null}
-    <View style={[styles.headerBody, compact && { minWidth: 0 }]}>
+    <View style={under ? styles.headerBodyStacked : [styles.headerBody, compact && { minWidth: 0 }]}>
       {model?.subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{model.subtitle}</Text> : null}
       {/* iOS and Android read text with an inline control as one element, so
           the other name is part of its spoken label. */}
-      <Text style={[styles.title, { color: colors.text }]}
+      <Text style={[styles.title, under && styles.centered, { color: colors.text }]}
         accessibilityLabel={model?.altTitle ? `${model.title}. ${model.altTitle}` : undefined}>
         {/* A season's title is its show's name and opens the show, like the web title link. */}
         <Text accessibilityRole={onOpenTitle ? 'link' : 'header'} onPress={onOpenTitle}>{model?.title || ''}</Text>
         {model?.altTitle ? <>{'\u00A0'}<AltTitle text={model.altTitle} label={text.altTitle} palette={colors} /></> : null}
       </Text>
-      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} align="flex-start"
+      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} align={under ? 'center' : 'flex-start'}
         textStyle={[styles.subtitle, { color: colors.textSecondary }]} />
       {model?.publicView ? <View style={styles.publicBadge}>
         <Badge label={text.publicView} tone="outline"
@@ -89,7 +91,7 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
       </View> : null}
       {compact && model?.activityText ? <DetailActivitySubtitle text={model.activityText} color={colors.textMuted} style={[styles.mobileHeroMeta, { color: colors.textMuted, textShadowRadius: 0 }]} /> : null}
       {compact && model?.mobileMeta ? <Text style={[styles.mobileHeroMeta, { color: colors.textMuted, textShadowRadius: 0 }]}>{model.mobileMeta}</Text> : null}
-      {!compact && facts.length ? <View style={styles.facts}>
+      {!compact && facts.length ? <View style={[styles.facts, under && { justifyContent: 'center' }]}>
         {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={styles.fact}>
           <Text style={[styles.factLabel, { color: colors.textMuted }]}>{fact.label}</Text>
           <Text style={[styles.factValue, { color: colors.textSecondary }]}>{String(fact.value)}</Text>
@@ -335,6 +337,9 @@ const styles = StyleSheet.create({
   header: { gap: 16, width: '100%' },
   headerWithArtwork: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 20 },
   headerBody: { flex: 1, minWidth: 200, gap: 8 },
+  headerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'center', gap: 14 },
+  headerBodyStacked: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
+  centered: { textAlign: 'center' },
   artworkFrame: { width: '100%', overflow: 'hidden', borderRadius: 10, backgroundColor: '#3f3f46' },
   artworkPoster: { aspectRatio: 2 / 3 },
   artworkLandscape: { aspectRatio: 16 / 9 },
