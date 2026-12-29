@@ -1344,6 +1344,8 @@ def episode_details(
         "season_title": season_metadata.get("season_title")
         or f"Season {season_number}",
         "episode_title": episode_title,
+        "picker_number": (episode_data or {}).get("display_episode_number")
+        or (episode_data or {}).get("episode_number"),
         "detail_return_url": request.build_absolute_uri(),
         "detail_link_sections": build_detail_link_sections(
             {**episode_metadata, "media_id": media_id}, MediaTypes.EPISODE.value,

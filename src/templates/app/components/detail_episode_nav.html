@@ -10,15 +10,14 @@
     <a href="{{ season_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ season_title }}</a>
     <span class="mx-2 text-gray-600">•</span>
     {# Episode picker island, the season page's picker; the links are its options and the no-script fallback. #}
-    {% with number=episode.display_episode_number|default:episode.episode_number %}
-    <span data-detail-season-picker-root
-          data-label="{{ episode_title }}{% if episode and number %} • {% blocktranslate trimmed with value_1=number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}"
+        <span data-detail-season-picker-root
+          data-label="{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}"
           data-select-label="{% translate "Select episode" %}"
           data-close-label="{% translate "Close" %}"
           class="inline-flex min-w-0">
       <details class="relative">
         <summary class="inline-flex cursor-pointer list-none items-center gap-1" aria-label="{% translate "Select episode" %}">
-          <span>{{ episode_title }}{% if episode and number %} • {% blocktranslate trimmed with value_1=number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}</span>
+          <span>{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}</span>
           <span class="h-4 w-4">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
         </summary>
         <div class="absolute left-0 top-full z-10 mt-2 max-h-[300px] w-64 overflow-y-auto rounded-md bg-[var(--color-surface)] shadow-lg">
@@ -36,7 +35,6 @@
         </div>
       </details>
     </span>
-    {% endwith %}
     {% if episode.air_date %}
       <span class="mx-2 text-gray-600">•</span>
       <span>{{ episode.air_date|user_date_format:user }}</span>

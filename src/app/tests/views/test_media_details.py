@@ -8387,8 +8387,8 @@ class MediaDetailsViewTests(TestCase):
         self.assertIsNone(first.context["prev_episode_number"])
         self.assertEqual(first.context["next_episode_number"], 2)
         first_content = first.content.decode()
-        self.assertEqual(first_content.count('aria-label="Select episode"'), 2)
-        self.assertIn('@click="open = !open"', first_content)
+        self.assertEqual(first_content.count("data-detail-season-picker-root"), 1)
+        self.assertEqual(first_content.count("data-season-option"), 3)
         self.assertIn("Episode 1", first_content)
         self.assertIn("Episode 2", first_content)
         self.assertNotIn(
@@ -12938,7 +12938,8 @@ class MediaDetailsViewTests(TestCase):
         # The Notes shortcut in the action row opens the same modal with the
         # notes field focused; the modal picks the latest watch when it opens.
         button = html[html.index('title="Add or edit notes"') :]
-        button = button[: button.index("</button>")]
+        # The shared button escapes its attributes.
+        button = unescape(button[: button.index("</button>")])
         self.assertIn('"focus": "notes"', button)
         self.assertNotIn("instance_id", button)
         self.assertNotIn("is_create", button)
