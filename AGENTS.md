@@ -628,7 +628,9 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
 - Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
-  `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
+  `docs/ui/provider-pages.md`. Before adding a provider feature, apply its "Import
+  or Sync" rule: into Floppy is Import; out to the other service is Sync, whatever
+  an issue or plan calls it. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
