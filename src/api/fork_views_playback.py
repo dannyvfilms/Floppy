@@ -653,11 +653,34 @@ def tvdb_fallback_address(
     return direct or series
 
 
+def _tracked_only_under_tmdb(tvdb_id, tmdb_id, user):
+    """Report that the user keeps this TVDB show under its TMDB entry."""
+    if user is None:
+        return False
+    tvdb_id = str(tvdb_id)
+    home = Q(item__provider_external_ids__tvdb_id=tvdb_id)
+    if tvdb_id.isascii() and tvdb_id.isdecimal():
+        home |= Q(item__provider_external_ids__tvdb_id=int(tvdb_id))
+    if tmdb_id:
+        home |= Q(item__media_id=str(tmdb_id))
+    shows = TV.objects.filter(user=user)
+    return (
+        shows.filter(home, item__source="tmdb").exists()
+        and not shows.filter(item__source="tvdb", item__media_id=tvdb_id).exists()
+    )
+
+
 def resume_episode_address(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve an episode, retaining a verified native TVDB fallback."""
-    if coordinate_source == "tvdb" and ids.get("tvdb"):
+    # A show tracked under TMDB must be translated first: a native TVDB
+    # address would be rejected by its existing home.
+    if (
+        coordinate_source == "tvdb"
+        and ids.get("tvdb")
+        and not _tracked_only_under_tmdb(ids["tvdb"], resolved_series, user)
+    ):
         address = tvdb_fallback_address(
             ids,
             season,

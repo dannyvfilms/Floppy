@@ -583,3 +583,56 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assert_recorded_on_tvdb_episode(response)
         self.episode_item.refresh_from_db()
         self.assertEqual(self.episode_item.provider_episode_id, "10862517")
+
+    def test_tvdb_play_of_a_show_tracked_under_tmdb_is_translated(self):
+        self.tv.delete()
+        show = Item.objects.create(
+            media_type="tv",
+            source="tmdb",
+            media_id="259140",
+            title="Ranma ½ (2024)",
+            provider_external_ids={"tvdb_id": "451479"},
+        )
+        TV.objects.create(user=self.user1, item=show, status="In progress")
+        translated = EpisodeAddress("259140", 1, 3)
+
+        with (
+            patch.object(
+                fork_views_playback,
+                "_resume_episode_address_via_tmdb",
+                return_value=translated,
+            ),
+            patch.object(fork_views_playback, "tvdb_fallback_address") as native,
+        ):
+            address = fork_views_playback.resume_episode_address(
+                {"tvdb": "451479"}, 1, 3, "tvdb", self.user1
+            )
+
+        self.assertIs(address, translated)
+        native.assert_not_called()
+
+    def test_rating_from_the_other_provider_uses_the_mapped_episode(self):
+        with patch(
+            "api.fork_views_metadata.match_episode", return_value=(2, 1, "x")
+        ), patch(
+            "app.providers.tmdb.verified_tvdb_series_id", return_value="451479"
+        ), patch(
+            "app.providers.services.get_media_metadata",
+            return_value={
+                "title": "Ranma",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self.call_api(
+                "patch",
+                "api_media_episode_score",
+                args=("tv", "tmdb", "259140", 1, 8),
+                payload={"score": 7},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        rated = Episode.ratings.get(related_season=self.season, score=7)
+        self.assertEqual(rated.item.episode_number, 1)

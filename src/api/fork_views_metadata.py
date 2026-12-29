@@ -27,6 +27,7 @@ from app.models import (
 from app.models.episode_runtimes import usable_runtime_minutes
 from app.providers import services, tmdb
 from app.services import metadata_fields, metadata_resolution
+from app.services.episode_matching import EpisodeCatalogue, match_episode
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
     can_view_identity,
@@ -43,6 +44,7 @@ from .contract_serializers import (
     EpisodeRuntimeResponseSerializer,
 )
 from .errors import failure_response
+from .fork_views_playback import AmbiguousEpisode
 from .fork_views_settings import _demo_denied
 from .helpers import (
     AmbiguousSeasonError,
@@ -541,6 +543,29 @@ class MediaProviderPreferenceView(drf_views.APIView):
         return Response({"provider": provider}, status=HTTP.OK)
 
 
+def _translated_coordinate(requested, home, coordinate):
+    """Return the home provider's season and episode, or None if unclear.
+
+    A verified cross-reference wins. With no cross-reference stored at all the
+    numbers are kept, which is right whenever both providers agree.
+    """
+    source = EpisodeCatalogue(requested[0], requested[1], home[0])
+    target = EpisodeCatalogue(home[0], home[1], requested[0])
+    match = match_episode(source, target, *coordinate)
+    if match:
+        return match[0], match[1]
+    native_id, conflict = source.identity(coordinate)
+    if conflict or (
+        native_id
+        and (
+            source.claims.get(("episode", native_id, home[0]))
+            or target.claimants.get(("episode", requested[0], native_id))
+        )
+    ):
+        return None
+    return coordinate
+
+
 # /api/v1/media/[...]/[season_number]/episodes/[episode_number]/score/
 class MediaEpisodeScoreView(drf_views.APIView):
     """Set or clear the score on all plays of an episode."""
@@ -590,17 +615,24 @@ class MediaEpisodeScoreView(drf_views.APIView):
                 },
                 status=HTTP.CONFLICT,
             )
-        if season is None and tracked_show is not None:
-            media_id = tracked_show.media_id
-            source = tracked_show.source
-            season = get_tracked_season(
-                request.user,
-                media_id,
-                source,
-                season_number,
-                library_media_type,
+        home = season.item if season is not None else tracked_show
+        if home is not None and home.source != source:
+            # The two providers may number this episode differently.
+            translated = _translated_coordinate(
+                (source, media_id),
+                (home.source, home.media_id),
+                (int(season_number), int(episode_number)),
             )
-        elif season is None:
+            if translated is None:
+                return Response(
+                    AmbiguousEpisode.default_detail, status=HTTP.CONFLICT
+                )
+            if translated[0] != int(season_number):
+                season = None
+            season_number, episode_number = translated
+            media_id = home.media_id
+            source = home.source
+        if season is None:
             season = get_tracked_season(
                 request.user,
                 media_id,
