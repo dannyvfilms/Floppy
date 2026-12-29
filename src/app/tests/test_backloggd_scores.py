@@ -105,18 +105,28 @@ class RefreshTests(TestCase):
         self.assertEqual(self.item.backloggd_rating, 4.54)
 
     def test_a_refusal_pauses_every_game(self, _metadata):
-        response = requests.Response()
-        response.status_code = 403
-        refusal = services.ProviderAPIError(
-            "backloggd",
-            requests.exceptions.HTTPError(response=response),
-        )
-        with patch(FETCH, side_effect=refusal) as fetch:
-            with self.assertRaises(services.ProviderAPIError):
-                backloggd_scores.refresh_item(self.item)
-            self.assertFalse(backloggd_scores.queue_refresh(self.item))
-            self.assertEqual(backloggd_scores.refresh_item(self.item), "skipped")
-        fetch.assert_called_once()
+        # Fake the web response itself, so the error is whatever api_request raises.
+        for status in (403, 429):
+            with self.subTest(status=status):
+                cache.clear()
+                response = requests.Response()
+                response.status_code = status
+                response.headers["Retry-After"] = "0"
+                with patch(
+                    "app.providers.services.resilient_request",
+                    return_value=response,
+                ) as request:
+                    with self.assertRaises(
+                        (services.ProviderAPIError, requests.exceptions.HTTPError),
+                    ):
+                        backloggd_scores.refresh_item(self.item)
+                    asked = request.call_count
+                    self.assertFalse(backloggd_scores.queue_refresh(self.item))
+                    self.assertEqual(
+                        backloggd_scores.refresh_item(self.item),
+                        "skipped",
+                    )
+                self.assertEqual(request.call_count, asked)
 
     def test_the_app_scores_request_queues_a_refresh(self, _metadata):
         user = get_user_model().objects.create_user(username="a", password="p")

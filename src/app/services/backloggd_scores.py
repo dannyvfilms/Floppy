@@ -10,6 +10,7 @@ import logging
 from datetime import timedelta
 from http import HTTPStatus
 
+import requests
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -87,10 +88,12 @@ def _fetch(slug):
     """Fetch a game page, backing off for everyone if Backloggd refuses."""
     try:
         return backloggd.fetch_game_page(slug)
-    except services.ProviderAPIError as error:
-        if error.status_code in _REFUSALS:
+    except (services.ProviderAPIError, requests.exceptions.HTTPError) as error:
+        # api_request raises either one, depending on the status.
+        status = getattr(error.response, "status_code", None)
+        if status in _REFUSALS:
             cache.set(BLOCKED_KEY, True, timeout=BLOCKED_SECONDS)
-            logger.warning("backloggd_refused status=%s", error.status_code)
+            logger.warning("backloggd_refused status=%s", status)
         raise
 
 
