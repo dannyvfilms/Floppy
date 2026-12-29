@@ -1,3 +1,5 @@
+import { headingFindings } from './ui_heading_checks.mjs';
+import { rowFindings } from './ui_row_checks.mjs';
 import { referenceReader } from './ui_review.mjs';
 import { composePlan, design, familyDesign, findContract, layoutPlan, matchRecords, recordText, taskDesign } from './ui_design.mjs';
 import { dirname, join } from 'node:path';
@@ -324,7 +326,8 @@ export function constructions(source, file, program = syntax(source)) {
       if (n.id.name) values.set(n.id.name, n.init);
       const from = n.init.callee?.name === 'require' ? n.init.arguments[0]?.value : namespaces.get(n.init.name);
       if (n.id.name && from) namespaces.set(n.id.name, from);
-      if (n.id.name && (aliases.has(n.init.name) || n.init.object)) aliases.set(n.id.name, ref(n.init));
+      if (n.id.name && (aliases.has(n.init.name) || n.init.object ||
+          (/^[A-Z]/.test(n.id.name) && /^[A-Z]/.test(n.init.name || '')))) aliases.set(n.id.name, ref(n.init));
       if (from) for (const p of n.id.properties || []) if (p.key) aliases.set(p.value.name, { name: p.key.name, from });
     }
   });
@@ -524,6 +527,101 @@ export function constructions(source, file, program = syntax(source)) {
       }
     }
   });
+  // Inspect rendered editor bodies, following local JSX values such as
+  // `groupedFooter` into the place where they are actually rendered.
+  function actionWords(node, seen = new Set()) {
+    if (!node || seen.has(node)) return '';
+    seen.add(node);
+    if (node.type === 'Identifier') return node.name + ' ' + actionWords(values.get(node.name), seen);
+    if (node.type === 'StringLiteral' || node.type === 'JSXText') return node.value;
+    if (node.type === 'MemberExpression') return actionWords(node.property, seen);
+    return Object.entries(node).filter(([key]) => !ignored.has(key)).flatMap(([, value]) =>
+      Array.isArray(value) ? value.map(v => actionWords(v, seen)) : value?.type ? [actionWords(value, seen)] : []).join(' ');
+  }
+  function actionLabels(node, seen = new Set()) {
+    if (!node || seen.has(node)) return [];
+    seen.add(node);
+    if (['StringLiteral','JSXText'].includes(node.type)) return [node.value.trim()];
+    if (node.type === 'Identifier') return values.has(node.name) ? actionLabels(values.get(node.name), seen) : [];
+    if (['MemberExpression','OptionalMemberExpression'].includes(node.type)) return [node.property?.name || ''];
+    if (node.type === 'ConditionalExpression') return [
+      ...actionLabels(node.consequent, new Set(seen)), ...actionLabels(node.alternate, new Set(seen))];
+    if (node.type === 'LogicalExpression') return [
+      ...actionLabels(node.left, new Set(seen)), ...actionLabels(node.right, new Set(seen))];
+    if (node.type === 'BinaryExpression' && node.operator === '+') {
+      const left = actionLabels(node.left, new Set(seen)), right = actionLabels(node.right, new Set(seen));
+      return left.length && right.length ? [left[0] + right[0]] : [];
+    }
+    if (node.type === 'JSXElement') return node.children.flatMap(child => actionLabels(child, new Set(seen)));
+    if (node.type === 'JSXExpressionContainer') return actionLabels(node.expression, seen);
+    return [];
+  }
+  const reportedActions = new Set();
+  function editorActions(node, context = {}, resolving = new Set()) {
+    if (!node?.type) return;
+    const next = { ...context };
+    if (['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node.type)) {
+      const name = node.id?.name || '';
+      if (name === 'TrackForm' || /EditorSheet$/.test(name)) next.editor = true;
+    }
+    // Definitions are inspected at their JSX use site, where the placement
+    // context is known. A declared button may also be used in a footer.
+    if (node.type === 'VariableDeclarator' && (next.editor || next.sheet)) return;
+    if (node.type === 'JSXElement') {
+      const opening = node.openingElement;
+      const name = ref(opening.name).name || '';
+      const props = propsOf(opening.attributes);
+      const sheet = /(?:PresentationSheet|RatingSheet|ModalSheet|EditorSheet)$/.test(name);
+      const boundary = /(?:Header|Toolbar|Footer|ActionBar|Confirmation|ConfirmDialog|Alert)$/.test(name) ||
+        /^(?:footer\w*|actions|toolbar\w*|header\w*)$/i.test(styleNameOf(props.get('style')));
+      if (sheet) next.sheet = true;
+      if (boundary) next.boundary = true;
+      const action = ['Button','Pressable','TouchableOpacity','TouchableHighlight','button','EditorActions'].includes(name);
+      if (action && (next.sheet || next.editor) && !next.boundary && !reportedActions.has(opening)) {
+        const labels = [props.get('label'), props.get('title'), props.get('accessibilityLabel'), props.get('aria-label'), ...node.children]
+          .flatMap(v => actionLabels(v)).filter(Boolean);
+        const handler = ['onPress','onClick','onSubmit','onSave'].map(k => actionWords(props.get(k))).join(' ');
+        const danger = /danger|destructive/i.test(actionWords(props.get('tone'))) || labels.some(label => /^(?:cancel|delete|remove)\b/i.test(label));
+        const commit = labels.some(label => /^(?:save(?: changes)?|saving(?:\.{3}|…)?|submit|apply(?: changes)?|(?:save|saving|submit|apply)Label|submitLabel)$/i.test(label)) ||
+          (!labels.length && /\b(?:onSubmit|onSave|handleSave|handleSubmit|submit)\b/.test(handler)) || name === 'EditorActions';
+        if (commit && !danger) {
+          reportedActions.add(opening);
+          findings.push({ id: 'action', reason: 'editor commit inside sheet body. Pass the primary action to the sheet header or footer',
+            line: opening.loc.start.line, key: 'editor-body-commit' + fingerprint(opening) });
+        }
+      }
+      for (const child of node.children) editorActions(child, next, resolving);
+      return;
+    }
+    if (node.type === 'JSXExpressionContainer' && (next.sheet || next.editor) && !next.boundary) {
+      const expand = (value, seen) => {
+        if (!value?.type || seen.has(value)) return;
+        seen.add(value);
+        if (value.type === 'Identifier' && values.has(value.name)) {
+          expand(values.get(value.name), seen);
+          return;
+        }
+        if (value.type === 'JSXElement' || value.type === 'JSXFragment') {
+          editorActions(value, next, seen);
+          return;
+        }
+        for (const [key, child] of Object.entries(value)) {
+          if (ignored.has(key)) continue;
+          if (Array.isArray(child)) child.forEach(v => expand(v, seen));
+          else if (child?.type) expand(child, seen);
+        }
+      };
+      expand(node.expression, new Set(resolving));
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (ignored.has(key)) continue;
+      if (Array.isArray(child)) child.forEach(v => editorActions(v, next, resolving));
+      else if (child?.type) editorActions(child, next, resolving);
+    }
+  }
+  editorActions(program);
+  findings.push(...headingFindings(program, file, fingerprint), ...rowFindings(program, file, fingerprint));
   return findings;
 }
 

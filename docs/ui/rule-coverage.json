@@ -488,15 +488,19 @@
     "a sheet's commit sits in its toolbar or footer, not in the body, and a destructive commit asks in a confirmation (C-ACTION.5).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-ACTION.8. Assert commit is passed to the presenter toolbar or footer and delete opens confirmation.",
-      "violations": [],
+      "status": "partial",
+      "check": "Reject body commits and verify platform placement and destructive confirmation.",
+      "violations": [
+        "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+      ],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-ACTION.8. Assert commit is passed to the presenter toolbar or footer and delete opens confirmation.",
-          "violations": []
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — editor commits belong to the sheet toolbar or footer. Detect Save and submit controls inside the editor body.",
+          "violations": [
+            "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+          ]
         },
         "rendered": {
           "disposition": "runtime",
@@ -638,10 +642,30 @@
     },
     "all labels in a group start on the same x; the whole row is the target of a switch or navigation row.": {
       "level": "Must",
-      "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-ROW.5 | Settings switch and navigation rows | web, iOS and Android. Measure label x coordinates and assert equality within group. Activate at label and trailing whitespace and assert the same action fires.",
-      "violations": []
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks for a shared press target around the switch and label. On web, iOS and Android open Account Settings, compare leading label edges and activate the label, accessory and padding separately. Each tap must toggle once or navigate once.",
+      "violations": [
+        "frontend/ui/GroupedRows.jsx:373 only the switch receives onValueChange.",
+        "frontend/pages/SettingsSidebarView.jsx:34 the label is outside the native switch target."
+      ],
+      "parts": {
+        "switchTarget": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_row_checks.test.mjs checks for a shared press target around the switch and label.",
+          "violations": [
+            "frontend/ui/GroupedRows.jsx:373 only the switch receives onValueChange.",
+            "frontend/pages/SettingsSidebarView.jsx:34 the label is outside the native switch target."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "On web, iOS and Android open Account Settings, compare leading label edges and activate the label, accessory and padding separately. Each tap must toggle once or navigate once.",
+          "violations": []
+        }
+      }
     },
     "the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.": {
       "level": "Must",
@@ -883,9 +907,23 @@
     "one page title per page.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-HEADING.2 | Settings, Library and Detail pages | web, iOS and Android. Count page-title role elements and assert exactly one per page.",
-      "violations": []
+      "status": "partial",
+      "check": "scripts/ui_heading_checks.test.mjs rejects multiple simultaneous page headings in a render scope. On web, iOS and Android count exactly one visible page title in Settings before and after opening Account, including the app shell.",
+      "violations": [],
+      "parts": {
+        "duplicateTitles": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_heading_checks.test.mjs rejects multiple simultaneous page headings in a render scope.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "On web, iOS and Android count exactly one visible page title in Settings before and after opening Account, including the app shell.",
+          "violations": []
+        }
+      }
     },
     "one supporting line under a heading or a headline figure. Never stack two subtitles or grey captions; put further facts in tiles or rows.": {
       "level": "Must",
@@ -920,9 +958,23 @@
     "the presenter owns the header. Content never renders its own Back button; it hands the presenter a title and an optional `back` action.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-SHEET-NAV.1 | Statistics insight and nested ranking sheet | web, iOS and Android. Assert presenter receives title and back action. Count content-owned Back controls and assert zero.",
-      "violations": []
+      "status": "partial",
+      "check": "scripts/ui_heading_checks.test.mjs rejects content-owned Back controls inside a sheet and repeated presenter headings. On web, iOS and Android open the Statistics ranking sheet and drill down. Assert the presenter owns one current-level title, no Back at root and one Back after navigation.",
+      "violations": [],
+      "parts": {
+        "backOwner": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_heading_checks.test.mjs rejects content-owned Back controls inside a sheet and repeated presenter headings.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "On web, iOS and Android open the Statistics ranking sheet and drill down. Assert the presenter owns one current-level title, no Back at root and one Back after navigation.",
+          "violations": []
+        }
+      }
     },
     "Back pops one level and keeps the parent's selection and scroll position; Close dismisses the whole sheet. They are separate controls and never swap roles.": {
       "level": "Must",
@@ -2661,15 +2713,19 @@
     "the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.A-EDITOR.card-2.source. Inspect Track form header and footer hosts and assert commit is outside body and destructive confirmation owns filled danger style.",
-      "violations": [],
+      "status": "partial",
+      "check": "Reject body commits and verify platform placement and destructive confirmation.",
+      "violations": [
+        "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+      ],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed source test layout.A-EDITOR.card-2.source. Inspect Track form header and footer hosts and assert commit is outside body and destructive confirmation owns filled danger style.",
-          "violations": []
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — editor commits belong to the sheet toolbar or footer. Detect Save and submit controls inside the editor body.",
+          "violations": [
+            "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+          ]
         },
         "rendered": {
           "disposition": "runtime",

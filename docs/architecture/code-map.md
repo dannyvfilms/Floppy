@@ -18,7 +18,12 @@ design references for the discovery command, and reports maintainer design
 acceptance for `.github/workflows/design-acceptance.yml`, separate from
 technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
-`scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
+`scripts/check_ui_architecture.mjs`. The same scan uses
+`scripts/ui_heading_checks.mjs` for repeated titles and Back controls and
+`scripts/ui_row_checks.mjs` for switch targets and picker disabled state.
+`docs/ui/rule-coverage.json` links the design rules to their checks and known
+violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.
+Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
 to page reach and source-map IDs for `npm run ui:inventory`. The dashboard uses the same
 iOS and Android import trees, counting each path once per page. Its separate shell inventory

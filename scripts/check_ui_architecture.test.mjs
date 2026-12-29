@@ -251,6 +251,28 @@ test('menus follow their trigger instead of a fixed screen offset', () => {
   assert.ok(controlDebt(invalid[0] + ';' + invalid[0].replace('const v=', 'const w='), invalid[0]).includes('selection'));
 });
 
+test('editor commits belong to the sheet toolbar or footer', () => {
+  const placement = (after, before = '') => addedConstructions(before, after, 'expo/app/screens/Example.jsx')
+    .filter(f => f.reason.includes('editor commit inside'));
+  const invalid = [
+    'const v=<AdaptivePresentationSheet><ScrollView><View><Button label="Save" onPress={save}/></View></ScrollView></AdaptivePresentationSheet>',
+    'import {Button as Action} from "ui"; const v=<EditorSheet><View><Action label={"Sa"+"ve"} onPress={save}/></View></EditorSheet>',
+    'const SaveAction=Button; const label=busy ? labels.saving : labels.save; const body=<View><SaveAction label={label} onPress={save}/></View>; const v=<ModalSheet><ScrollView>{body}</ScrollView></ModalSheet>',
+    'const v=<RatingSheet><View><Pressable onPress={handleSubmit}><Text>Save changes</Text></Pressable></View></RatingSheet>',
+  ];
+  const valid = [
+    'const v=<AdaptivePresentationSheet primaryAction={save}><ScrollView><Field/></ScrollView></AdaptivePresentationSheet>',
+    'const v=<EditorSheet><ScrollView><Field/></ScrollView><Footer><Button label="Save" onPress={save}/><Button label="Cancel" onPress={close}/></Footer></EditorSheet>',
+    'const v=<EditorSheet><Toolbar><Button label="Save" onPress={save}/></Toolbar><View><Button label="Cancel" onPress={close}/></View><ConfirmDialog><Button tone="danger" label="Delete" onPress={remove}/></ConfirmDialog></EditorSheet>',
+    'const v=<RatingSheet><View><Button label="Save to Files" onPress={exportData}/><Button label="Apply coupon" onPress={apply}/></View></RatingSheet>',
+    'const v=<View><Button label="Save" onPress={save}/></View>',
+  ];
+  for (const source of invalid) assert.equal(placement(source).length, 1, source);
+  for (const source of valid) assert.equal(placement(source).length, 0, source);
+  assert.equal(placement(invalid[0], invalid[0]).length, 0);
+  assert.equal(placement(invalid[0] + ';' + invalid[0].replace('const v=', 'const w='), invalid[0]).length, 1);
+});
+
 test('reject music tracking, picker, footer and confirmation duplicates', () => {
   assert.deepEqual(controlDebt('function Another({score,notes,status}) {return <View><RatingStars/><MarkdownNotes/></View>}'), ['tracking']);
   assert.deepEqual(controlDebt('const v=<DateTimePicker trackTime={false}/>'), ['date']);
