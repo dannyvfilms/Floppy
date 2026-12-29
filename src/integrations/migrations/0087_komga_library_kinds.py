@@ -8,7 +8,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("integrations", "0085_listenbrainzaccount"),
+        ("integrations", "0086_rating_services"),
     ]
 
     operations = [
