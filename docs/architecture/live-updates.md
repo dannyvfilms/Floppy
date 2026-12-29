@@ -21,6 +21,22 @@ on web, iOS and Android.
 5. **An open tab is not a person.** Polls never count as someone using Floppy,
    so they do not hold back maintenance (`app/interactive_requests.py`).
 
+```mermaid
+sequenceDiagram
+    participant P as Open page
+    participant V as Server
+    loop each interval, while the page is visible and online
+        P->>V: check, with the change stamp last seen
+        alt stamp unchanged
+            V-->>P: 204, the view does no work
+        else stamp moved
+            V->>V: run the view
+            V-->>P: current content
+        end
+    end
+    Note over P,V: A failure doubles the wait, up to five minutes.
+```
+
 ## Which one to use
 
 | You are writing | Use |

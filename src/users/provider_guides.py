@@ -180,6 +180,15 @@ def setup_guide(request, slug):
             [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
             [_t("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret.")],
         ], {"webhook": url})
+    if slug == "gonic":
+        # No trailing slash: Gonic appends "/1/submit-listens" to this itself.
+        url = absolute("/apis/listenbrainz")
+        return _guide(_("Gonic Integration"),
+                      _("Record what you play in Gonic through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
+            [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
+            [_t("Sign in to Gonic's web page as the person who listens, find"), _b("listenbrainz"), _t(", and set"), _b("server addr"), _t("to this address."), _copy("webhook")],
+            [_t("Paste the secret into"), _b("api key"), _t("and click update. Each Gonic user links their own account.")],
+        ], {"webhook": url})
     if slug == "nuvio":
         url = absolute("/")
         return _guide(_("Nuvio Integration"),
