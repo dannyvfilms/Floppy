@@ -35,6 +35,7 @@ from app.services.watch_state import (
 )
 from app.signals import importer_replacing_rows
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.models import ImportRun
 
 logger = logging.getLogger(__name__)
@@ -426,6 +427,10 @@ def should_process_media(
     block newly watched episodes of it) route an existing item through the
     overwrite/deleted-media handling below without a blanket "new mode" skip.
     """
+    # Before anything else, so overwrite mode never deletes a type left out.
+    if not media_types.selected(media_type):
+        return False
+
     if deleted_media and media_id in deleted_media[media_type][source]:
         logger.debug(
             "Skipping deleted %s: %s (user deleted this locally)",
@@ -975,6 +980,9 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
     episode backfill failed, for callers that want to surface them.
     """
     warnings = []
+    for media_type, rows in bulk_media_list.items():
+        if rows and not media_types.selected(media_type):
+            bulk_media_list[media_type] = []
     if watchlist_only.get():
         # Watchlist only keeps what the source plans to watch: no history rows
         # and nothing already in progress, finished, dropped or paused.

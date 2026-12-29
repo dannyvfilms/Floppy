@@ -50,7 +50,7 @@ from app.services.manual_access import can_open_manual_title, title_items
 from app.signals import importer_replacing_rows
 from app.templatetags import app_tags
 from integrations import import_progress, playback_portable
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from lists.models import CustomList, CustomListItem
 
@@ -814,6 +814,9 @@ class YamtrackImporter:
 
     def _process_media_row(self, row):
         """Process a single media row from the CSV file."""
+        chosen_type = (row.get("media_type") or "").strip().lower()
+        if not media_types.selected("music" if chosen_type.startswith("music_") else chosen_type):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if media_type == "music_artist":
             media_key = (
@@ -1677,6 +1680,8 @@ class YamtrackImporter:
 
     def _process_collection_row(self, row):
         """Process a collection (owned media) row from the CSV file."""
+        if not media_types.selected((row.get("media_type") or "").strip().lower()):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if not media_type:
             self.warnings.append("Skipping collection row without media_type.")
