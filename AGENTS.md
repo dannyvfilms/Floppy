@@ -225,6 +225,13 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   concrete before/after output for behavior that still images cannot show. Keep task
   artifacts out of tracked documentation. If either side cannot be captured, provide
   the available evidence, state the blocker and do not claim the comparison is complete.
+- A cloud session delivers the review artifact as a published Claude artifact page: a
+  private claude.ai link holding the labeled before/after frames and each platform's
+  evidence level. Put that link in the completion message and the PR description. It
+  cannot upload images to GitHub (`docs/agents/pr_screenshots.md`, "Cloud sessions"),
+  and files sent only in the chat or left in the container are not delivered. "Attach
+  these yourself" is not a finished artifact. If the session has no way to publish a
+  page, say so and send the files.
 - The v26.10.29 web release is the visual baseline for React and React Native components.
   Treat a layout or visual change from it as a regression unless a redesign is documented.
 - Report one evidence level per platform (web, iOS, Android), never a combined pass:
@@ -577,6 +584,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/webhook-write-rules.md`: when a media-server webhook may write tracking rows — the shared policy table every integration is listed in, its exceptions, and the test that catches a missing row.
 - `docs/architecture/webhook-delivery.md`: the sync/async boundary, expected webhook queue latency, the structured `event_id`/`queue_delay_ms`/`outcome` log contract, time limits, and the ordering guard that stops a late play erasing a scrobble (#1708).
 - `docs/architecture/connection-health.md`: when an integration account may be marked `connection_broken` (rejected credentials only), how scheduled work re-probes it, and the test that catches a direct write.
+- `docs/architecture/availability.md`: which servers hold a title, how Plex and Jellyfin listings record removals safely, and how to add a provider to the card's collection chip and filter.
 - `docs/architecture/api-scopes.md`: the integration-token scope contract — the vocabulary, the enforced view map, and what adding an endpoint requires.
 - `docs/architecture/build-inputs.md`: inventory, digests and update process for vendored browser libraries and installer downloads (`src/static/vendor-manifest.json`).
 - `docs/architecture/outbound-fetch.md`: the outbound boundary for user-configured URLs — the SSRF controls, the residual DNS-rebinding gap, and why artwork uses a different path.
@@ -592,9 +600,12 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/live-updates.md`: how an open page checks for changes or waits for a job, on web and native — the one poller, the change stamp that makes an unchanged check cheap, and the test that catches a page with its own timer.
 - `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
+- `docs/integrations/listenbrainz.md`: reading a listenbrainz.org account (polling, full-history export), and how it differs from the file import and the scrobble API.
+- `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
 - `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
 - `docs/integrations/calibre.md`: importing a Calibre catalog CSV as owned books, why ratings are opt-in and what is left out.
+- `docs/integrations/trakt-export.md`: importing a Trakt data export: the keep-every-watch and preview choices, the result report, what is not preserved and how to retry.
 - `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
@@ -640,7 +651,9 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
 - Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
-  `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
+  `docs/ui/provider-pages.md`. Before adding a provider feature, apply its "Import
+  or Sync" rule: into Floppy is Import; out to the other service is Sync, whatever
+  an issue or plan calls it. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 

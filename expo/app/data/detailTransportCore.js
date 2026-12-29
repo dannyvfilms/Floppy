@@ -551,7 +551,9 @@ export function detailHeaderText(activity, details = {}) {
     yearOf(metadata.year || metadata.start_year || metadata.release_date || metadata.first_air_date),
     metadata.runtime,
   ].filter(hasValue).join(' · ');
-  if (!activity) return { activityText: '', mobileMeta };
+  // The cover header puts the year and runtime on the activity line; the backdrop header does not.
+  const headerMeta = mobileMeta;
+  if (!activity) return { activityText: '', mobileMeta, headerMeta };
 
   const primary = String(activity.primary_text || '').trim();
   const duration = String(activity.duration_text || '').trim();
@@ -561,8 +563,8 @@ export function detailHeaderText(activity, details = {}) {
     ? (activity.collapse_same_day || start === end ? start : `${start} - ${end}`)
     : start || end;
   const activityText = [dates, duration].filter(Boolean).join(' • ') || primary;
-  if (!activityText) return { activityText: '', mobileMeta };
-  return { activityText, mobileMeta: '' };
+  if (!activityText) return { activityText: '', mobileMeta, headerMeta };
+  return { activityText, mobileMeta: '', headerMeta };
 }
 
 function activityDates(rows, label = dateLabel) {
@@ -882,7 +884,7 @@ export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
   }
   const provider = chips.findIndex(existing => existing.key === 'provider');
   if (provider >= 0 && scores?.logos?.provider) chips[provider] = { ...chips[provider], logo: scores.logos.provider };
-  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'opencritic', 'tomatometer', 'popcornmeter'];
+  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'backloggd', 'opencritic', 'tomatometer', 'popcornmeter'];
   const ranks = new Map(order.map((key, index) => [key, index]));
   return chips.sort((a, b) => (ranks.get(a.key) ?? order.length) - (ranks.get(b.key) ?? order.length));
 }

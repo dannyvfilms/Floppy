@@ -33,7 +33,7 @@ from app.providers import services
 from app.services.item_merge import merge_item
 from app.services.synced_status import keep_furthest, keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
-from integrations.imports import title_matching
+from integrations.imports import media_types, title_matching
 from integrations.imports.helpers import (
     SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionUnreachableError,
@@ -231,6 +231,10 @@ class AudiobookshelfImporter:
                     progress_entries,
                 )
             )
+            if not media_types.selected(MediaTypes.BOOK.value):
+                book_progress_entries = []
+            if not media_types.selected(MediaTypes.PODCAST.value):
+                podcast_progress_entries = []
             existing_items = self._existing_book_items(book_progress_entries)
             changed_entries, unchanged_entries = (
                 self._partition_book_progress_entries(
@@ -831,6 +835,8 @@ class AudiobookshelfImporter:
         The shelf is a convenience on top of the progress import, so a failure
         to read it is logged and never fails the sync.
         """
+        if not media_types.selected(MediaTypes.BOOK.value):
+            return
         try:
             library_item_ids = self._continue_series_library_item_ids()
         except (AudiobookshelfClientError, requests.exceptions.RequestException):

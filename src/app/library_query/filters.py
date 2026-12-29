@@ -58,6 +58,8 @@ from app.models.manager import (
 )
 from app.models.video import COMPLETED_RATIO
 from app.services import video_format, watch_together
+from integrations.availability import filter_provider
+from integrations.models import CollectionSourceState
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -493,7 +495,15 @@ class _RowIn(Expression):
         )
 
 
-def shows_with_collected_episodes(user):
+def held_q(ctx: TypeContext, provider: str) -> Q:
+    """Return the condition for an item one of the user's servers holds."""
+    states = CollectionSourceState.objects.filter(user=ctx.user, source=provider)
+    return Q(pk__in=states.values("item_id")) | Q(
+        pk__in=shows_with_collected_episodes(ctx.user, states),
+    )
+
+
+def shows_with_collected_episodes(user, rows=None):
     """Return ids of show and season items with an episode the user collected.
 
     Driven from the user's collection: the candidate shows are narrowed by
@@ -503,9 +513,10 @@ def shows_with_collected_episodes(user):
     # Keep SQLite on the owner's collection index. A bare item media_type
     # predicate picks the catalogue type index and probes the collection once
     # per episode in the entire database (even for a small collection).
+    if rows is None:
+        rows = CollectionEntry.objects.filter(user=user)
     collected_episodes = (
-        CollectionEntry.objects.filter(user=user)
-        .alias(_collection_media_type=Concat("item__media_type", Value("")))
+        rows.alias(_collection_media_type=Concat("item__media_type", Value("")))
         .filter(_collection_media_type=MediaTypes.EPISODE.value)
     )
     # One non-correlated pair set: SQLite evaluates it once. A correlated
@@ -548,6 +559,9 @@ def shows_with_collected_episodes(user):
 
 
 def _collection_sql(values: FilterValues, ctx: TypeContext):
+    provider = filter_provider(values.collection)
+    if provider:
+        return held_q(ctx, provider)
     if values.collection == "collected":
         return collected_q(ctx)
     return ~collected_q(ctx)
@@ -780,7 +794,7 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef("rating", _rating_active, row=_rating_row, sql=_rating_sql),
     FilterDef(
         "collection",
-        lambda v: v.collection in ("collected", "not_collected"),
+        lambda v: v.collection != "all",
         sql=_collection_sql,
     ),
     FilterDef("genre", _text("genre"), sql=lambda v, ctx: _json_array_q("genres", v.genre)),

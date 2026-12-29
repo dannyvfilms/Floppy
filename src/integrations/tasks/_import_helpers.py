@@ -280,6 +280,10 @@ def format_import_message(imported_counts, warning_messages=None):
     if metric_parts:
         info_message = f"{info_message} {helpers.join_with_commas_and(metric_parts)}."
 
+    # A section-by-section account, kept apart from the error block.
+    if summary := imported_counts.get("summary"):
+        info_message = f"{info_message}\n\n{summary}"
+
     if warning_messages:
         return f"{info_message} {ERROR_TITLE} {warning_messages}"
     return info_message

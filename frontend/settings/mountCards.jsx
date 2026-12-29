@@ -11,8 +11,8 @@ const palette = themePalette([
   'accent', 'accentStrong', 'accentText', 'accentContrast:onAccentStrong', 'success', 'warning', 'danger',
 ]);
 
-function Cards({ form, previewUrl, preferencesUrl, catalog, saved, touchActions, active, labels }) {
-  const initial = useRef({ saved, touchActions });
+function Cards({ form, previewUrl, preferencesUrl, catalog, saved, touchActions, collectionBadge, active, labels }) {
+  const initial = useRef({ saved, touchActions, collectionBadge });
   const [values, setValues] = useState(initial.current);
   const [type, setType] = useState(active);
 
@@ -34,6 +34,7 @@ function Cards({ form, previewUrl, preferencesUrl, catalog, saved, touchActions,
     form.action = catalog.find(entry => entry.id === type).href;
     form.elements.card_metadata.value = JSON.stringify(payload);
     form.elements.clickable_media_cards.value = submitted.touchActions ? 'on' : 'off';
+    form.elements.card_collection_badge.value = submitted.collectionBadge ? 'on' : 'off';
     form.submit();
     // The page is navigating away; keep Save busy until it does.
     return new Promise(() => {});
@@ -53,6 +54,7 @@ function Cards({ form, previewUrl, preferencesUrl, catalog, saved, touchActions,
 
   return <SettingsCardsView catalog={catalog} active={type} onTypeChange={changeType}
     saved={values.saved} touchActions={values.touchActions}
+    collectionBadge={values.collectionBadge} initialCollectionBadge={initial.current.collectionBadge}
     initialSaved={initial.current.saved} initialTouchActions={initial.current.touchActions}
     onChange={setValues} onSave={save} labels={labels} palette={palette}
     preferencesLink={{ linkProps: { href: preferencesUrl } }}

@@ -200,8 +200,10 @@ def list_resources(token: str) -> list[dict[str, Any]]:
         return []
 
 
-def list_sections(token: str) -> list[dict[str, Any]]:
+def list_sections(token: str, resources=None) -> list[dict[str, Any]]:
     """Return all accessible library sections for the account.
+
+    Pass ``resources`` to list only those servers.
 
     Bounded by PLEX_SECTIONS_TIMEOUT_BUDGET so an unreachable server can't
     stall the caller for N servers x M connections x per-connection timeout.
@@ -210,7 +212,7 @@ def list_sections(token: str) -> list[dict[str, Any]]:
     seen = set()
     deadline = time.monotonic() + settings.PLEX_SECTIONS_TIMEOUT_BUDGET
 
-    for server in list_resources(token):
+    for server in list_resources(token) if resources is None else resources:
         if time.monotonic() >= deadline:
             logger.info(
                 "Plex section refresh time budget exceeded; stopping early",

@@ -36,6 +36,7 @@ from app.services.watch_state import (
 )
 from app.signals import importer_replacing_rows
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.models import ImportRun
 
 logger = logging.getLogger(__name__)
@@ -153,6 +154,19 @@ TRAKT_EXPORT_MODES = ("new", "overwrite")
 TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = (
     "The Trakt data export import supports only the 'new' and 'overwrite' modes."
 )
+# Opt-in choices of the export upload, both off by default.
+TRAKT_EXPORT_OPTIONS = ("keep_plays", "preview")
+TRAKT_EXPORT_CSV_PREVIEW_MESSAGE = (
+    "Preview works with the Trakt data export, not the older CSV file."
+)
+
+
+def trakt_export_options(data):
+    """Read the export upload choices from a form or JSON body."""
+    return {
+        name: str(data.get(name) or "").lower() in {"1", "true", "on"}
+        for name in TRAKT_EXPORT_OPTIONS
+    }
 
 # The Letterboxd export importer runs the same full stage loop over an archive,
 # so it accepts the same modes for the same reason.
@@ -470,6 +484,10 @@ def should_process_media(
     block newly watched episodes of it) route an existing item through the
     overwrite/deleted-media handling below without a blanket "new mode" skip.
     """
+    # Before anything else, so overwrite mode never deletes a type left out.
+    if not media_types.selected(media_type):
+        return False
+
     if deleted_media and media_id in deleted_media[media_type][source]:
         logger.debug(
             "Skipping deleted %s: %s (user deleted this locally)",
@@ -1019,6 +1037,9 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
     episode backfill failed, for callers that want to surface them.
     """
     warnings = []
+    for media_type, rows in bulk_media_list.items():
+        if rows and not media_types.selected(media_type):
+            bulk_media_list[media_type] = []
     if watchlist_only.get():
         # Watchlist only keeps what the source plans to watch: no history rows
         # and nothing already in progress, finished, dropped or paused.
@@ -1412,6 +1433,8 @@ def create_import_schedule(
         task_kwargs = json.loads(existing.kwargs)
         if token:
             task_kwargs["token"] = token
+        # Left out means everything, so a redone connection must not keep it.
+        task_kwargs.pop("media_types", None)
         if extra_kwargs:
             task_kwargs.update(extra_kwargs)
         existing.kwargs = json.dumps(task_kwargs)

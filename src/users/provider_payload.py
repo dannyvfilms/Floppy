@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy, ngettext
 
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
+from integrations.imports import media_types
 from users.templatetags.user_tags import user_datetime_format
 
 # Providers whose account is linked through a browser or device-code hand-off.
@@ -22,7 +23,7 @@ INSTANCES = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "listenbrainz", "kavita", "komga", "bookorbit",
     "vestigo",
 })
 # Username-driven imports and schedules: provider slug -> web import route.
@@ -51,6 +52,7 @@ SYNC_COPY = {
     "gpodder": gettext_lazy("Sync your podcast history."),
     "lastfm": gettext_lazy("Import your latest Last.fm listens."),
     "koito": gettext_lazy("Import your latest Koito listens. Floppy never sends listens back."),
+    "listenbrainz": gettext_lazy("Import your latest listens from listenbrainz.org. Floppy never sends listens back."),
     "xbox": gettext_lazy("Sync played games and hours played. Not every title reports hours."),
     "psn": gettext_lazy("Sync played games and hours played."),
     "radarr": gettext_lazy("Sync owned movies from Radarr."),
@@ -169,7 +171,8 @@ def account_import(request, slug, context):
     if slug not in SYNC_NOW:
         return None
     when = lambda value: user_datetime_format(value, request.user)  # noqa: E731
-    model = {"description": str(SYNC_COPY[slug]), "syncLabel": _("Sync now"), "facts": [], "error": "", "instances": [], "connect": None}
+    model = {"description": str(SYNC_COPY[slug]), "syncLabel": _("Sync now"), "facts": [], "error": "", "instances": [], "connect": None,
+             "mediaChoice": media_types.field(slug, media_types.saved(request.user, slug))}
     if slug in INSTANCES:
         rows = context.get(f"{slug}_instances") or []
         model["instances"] = [{
@@ -180,12 +183,14 @@ def account_import(request, slug, context):
         account = context.get(f"{slug}_account")
         if account:
             name = getattr(account, "gamertag", "") or getattr(account, "online_id", "") or getattr(account, "lastfm_username", "")
+            if slug == "listenbrainz":
+                name = account.username
             if name:
                 model["facts"].append({"label": _("Account"), "value": name})
             if getattr(account, "last_sync_at", None):
                 model["facts"].append({"label": _("Last sync"), "value": when(account.last_sync_at)})
             model["error"] = redact_secrets(getattr(account, "last_error_message", "") or "")
-        if slug in {"lastfm", "koito"} and account:
+        if slug in {"lastfm", "koito", "listenbrainz"} and account:
             status = str(context.get(f"{slug}_history_status_label") or "")
             total = context.get(f"{slug}_history_total_pages")
             if total and context.get(f"{slug}_history_current_page"):

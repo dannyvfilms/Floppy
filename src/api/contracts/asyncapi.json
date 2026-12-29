@@ -122,6 +122,18 @@
       "x-floppy-provider": "stremio",
       "x-floppy-dispatches-to-queue": "celery"
     },
+    "aiostreamsWatchStatePush": {
+      "address": "/stremio-addon/{token}/watch_state/push/{media_type}/{media_id}.json",
+      "title": "aiostreamsWatchStatePush",
+      "summary": "AIOStreams watch_state v2 event (start, pause, stop, played, unplayed) as a JSON body. Retried deliveries keep their event id and are queued once.",
+      "messages": {
+        "request": {
+          "$ref": "#/components/messages/aiostreamsWatchStatePushRequest"
+        }
+      },
+      "x-floppy-provider": "aiostreams",
+      "x-floppy-dispatches-to-queue": "celery"
+    },
     "listenBrainzSubmitListens": {
       "address": "/apis/listenbrainz/1/submit-listens",
       "title": "listenBrainzSubmitListens",
@@ -197,6 +209,13 @@
         "$ref": "#/channels/stremioAddonLibrary"
       },
       "summary": "Stremio library change (add, remove, watched, unwatched) for one item, carrying the affected episode ids in `videoId` so a batch arrives as one request."
+    },
+    "receiveAiostreamsWatchStatePush": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/aiostreamsWatchStatePush"
+      },
+      "summary": "AIOStreams watch_state v2 event (start, pause, stop, played, unplayed) as a JSON body. Retried deliveries keep their event id and are queued once."
     },
     "receiveListenBrainzSubmitListens": {
       "action": "receive",
@@ -283,6 +302,15 @@
       "stremioAddonLibraryRequest": {
         "name": "stremioAddonLibraryRequest",
         "title": "Stremio library change (add, remove, watched, unwatched) for one item, carrying the affected episode ids in `videoId` so a batch arrives as one request.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object"
+        },
+        "x-floppy-payload-owner": "third-party"
+      },
+      "aiostreamsWatchStatePushRequest": {
+        "name": "aiostreamsWatchStatePushRequest",
+        "title": "AIOStreams watch_state v2 event (start, pause, stop, played, unplayed) as a JSON body. Retried deliveries keep their event id and are queued once.",
         "contentType": "application/json",
         "payload": {
           "type": "object"

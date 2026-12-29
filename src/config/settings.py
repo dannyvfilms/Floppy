@@ -1521,6 +1521,10 @@ YOUTUBE_API_KEY = config(
     default=secret("YOUTUBE_API_KEY_FILE", ""),
 )
 
+# Backloggd community game scores, read from its public pages. Unofficial and
+# experimental, so off unless the operator turns it on.
+BACKLOGGD_ENABLED = config("BACKLOGGD_ENABLED", default=False, cast=bool)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(
@@ -1788,10 +1792,13 @@ else:
         "app.tasks_local_archive",
         "app.tasks_import_undo",
         "integrations.tasks._change_log",
+        "integrations.tasks._availability",
         "integrations.tasks._jellyfin_collection",
+        "integrations.tasks._jellyfin_library",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
+        "integrations.tasks._listenbrainz",
         "integrations.tasks._mal_sync",
         "integrations.tasks._media_imports",
         "integrations.tasks._plex_collection",
@@ -1941,6 +1948,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
+    "Sync server availability": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Refresh playback surfaces": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     "Reconcile playback surfaces": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.populate_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
@@ -2215,6 +2223,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    # Only users who show availability on cards cost anything here.
+    "sync_server_availability": {
+        "task": "Sync server availability",
+        "schedule": crontab(minute=41, hour="*/6"),
+    },
     # One light request per connected account; the full import stays two-hourly.
     "check_pocketcasts_listening": {
         "task": "Check Pocket Casts listening",

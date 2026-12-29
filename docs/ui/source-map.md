@@ -391,7 +391,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/detail_score_and_actions.html`
 - `src/templates/app/components/detail_score_chip.html` (score URLs use the concrete `item.media_type`, so grouped anime posts as `tv` — #2363; the slot id keeps the library type)
 - `src/templates/app/components/detail_score_chip_slot.html`
-- `src/templates/app/components/detail_score_chips.html`
+- `src/templates/app/components/detail_score_chips.html` (includes the optional Backloggd chip for games)
 - `src/templates/app/components/detail_observed_rating_chips.html` (web-only fallback for enabled ratings from stored provider observations in title, season and episode rows; retires when those rows adopt the shared React score row)
 - `expo/app/data/detailTransportCore.js` (supplies the separate Rotten Tomatoes labels, counts and links to the Expo score cards)
 - `src/templates/app/components/rt_extras.html`
@@ -786,6 +786,8 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - Shared `DetailView` slots (`actionsSlot`, `scoreSlot`, `sectionsSlot`, `childrenSlot`, `onOpenPerson`, `onOpenTitle`) with `DetailActionBar`, `DetailScoreRow`, `DetailCollectionBlock`, `DetailNotesBlock`, `DetailRelatedGrid`, `DetailIssueCards`, `DetailEpisodeCards` and `DetailEpisodeHeader`: `Partial / coexisting`, `Primitives`; native `DetailScreen` owns the page payload and navigation, and `surfaces/DetailFeatures.jsx` owns the track dialog and check-in, tags, notes, lists, activity history, progress card, collection copies, cover and edition pickers, Seerr and metadata sync through `detailTransport.js`/`mediaCardTransport.js`. `DetailComposition.jsx` `SeasonSelector` serves both native season headers through the shared `frontend/ui/SeasonPicker.jsx`; web `detail_title_block.html` includes `detail_season_picker.html`, which `frontend/ui/mountDetailSeasonPicker.js` replaces with the same picker (the season links stay as its fallback), and keeps `.detail-season-switcher` visible over a title logo (`input.css`/`main.css`). Web detail and episode shells below remain until their composition and interactions migrate. Browser: compared with the web pages at 375px through the Expo web build (film, show, season, episode, anime, comic, book); one check-in, note, list membership, tag and track save were written and undone. iOS and Android runtime not verified.
 
 - `frontend/ui/SeasonPicker.jsx`, `frontend/ui/mountDetailSeasonPicker.js`, `src/templates/app/components/detail_season_picker.html` (shared season picker for native detail headers and web. The web adapter reads Django's season links, which remain the no-script fallback). Status: `Partial / coexisting`.
+- Phone detail header (2026-12-28, #1779): `DetailHeader` `stacked` centres the cover with the title under it; `DetailView` sets it on phones, `PeopleView` opts out, and `input.css` does the same for the server-rendered page.
+- Tooltip bubble (2026-12-28, #1779): `frontend/ui/controls/Tooltip.jsx` hugs its text, points at its trigger and has no close cross; all consumers change with it.
 - Detail page design (2026-12-23): `GroupedRows.jsx`, `DetailSecondary.jsx`, `ProgressCard.jsx`, `RatingChip.jsx` and `DetailComposition.jsx` (detail page design pass: full-size row icons, one-line fact labels, one type scale for the progress, score and rating cards, season picker in the date line; also `detail_title_block.html` on phone web). See the component register.
 - `src/templates/app/components/detail_action_buttons.html`
 - `src/templates/app/components/detail_link_menu.html` (details and episodes share player, request and download links from `integrations.arr_library.server_link_groups`; see INTEGRATION-PANELS)
@@ -795,6 +797,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `src/templates/app/components/detail_promoted_content.html`
 - `src/templates/app/components/detail_synopsis.html`
 - `src/templates/app/components/detail_title_block.html`
+- `src/templates/app/components/detail_title_with_alternative.html` (title with its other name, using the shared `Tooltip` island; #1779)
 - `src/templates/app/components/detail_watch_providers.html`
 - `src/templates/app/components/series_graph_tooltip.html`
 - `src/templates/app/components/trakt_series_graph_fragment.html`
@@ -1324,6 +1327,7 @@ Status: `Web Migrated`
 - `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
 - `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
 - `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
+- `src/integrations/availability.py`: the server names on the card's collection chip (`src/app/media_card_model.py`) and the "On <server>" choices of the Collection filter (`src/app/filter_bar.py`, `filter_menu.html`, the filter-options API); the "Top-left badge" dropdown that turns the chip on is in `frontend/settings/CardsEditor.jsx`; `MediaCard.web.jsx` draws the collection and slotless date chips
 
 ## SET-HOME
 
@@ -1445,7 +1449,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 
 - `frontend/providers/ProviderFileImportView.jsx`
 - `frontend/providers/ProviderSettingsFormView.jsx`
-- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
+- `frontend/providers/MediaTypesRow.jsx`
+- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning and, for #2016, the `IndexNumberEnd` template field and its warning copy)
 - `src/users/provider_forms.py`
 - `src/templates/users/components/file_import_fallback.html`
 - `src/templates/users/import_data.html`
@@ -1932,6 +1937,9 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/controls/Menu.jsx`
 - `frontend/ui/controls/Navigation.jsx` (shared Tabs explicitly exposes aria-selected; native Activity supplies a named tabpanel. Empty tabs compared on both browser surfaces; semantics recheck pending, iOS/Android unverified)
 - `frontend/ui/controls/Tooltip.jsx` (info icon size from `infoIconSize` in `frontend/ui/infoIconSize.js`; used by `Rail`, `SetupGuide`, `ImportSettings`, `StatisticsSummary` and the Steam import field)
+- `frontend/ui/controls/inlineTrigger.js` (how the Tooltip trigger sits inside a line of text; #1779)
+- `frontend/ui/controls/inlineTrigger.native.js`
+- `frontend/ui/controls/inlineTrigger.web.js`
 - `frontend/ui/infoIconSize.js`
 - `frontend/ui/dateTime.js`
 - `frontend/ui/installPrompt.native.js`
@@ -1970,7 +1978,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountProgressDetail.jsx`
 - `frontend/ui/mountProgressPage.jsx`
 - `frontend/ui/mountRails.jsx`
-- `frontend/ui/mountRatingChip.jsx`
+- `frontend/ui/mountRatingChip.jsx` (also mounts the shared `ScoreChip` from `DetailPage.jsx` for web source scores)
 - `frontend/ui/mountReleaseCalendar.jsx`
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
@@ -2055,6 +2063,9 @@ Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Ex
 - 2026-11-30 native import card: with a `Source` dropdown the Expo Import tab draws the "Import options" card above the schedules (`ProviderDetailView.jsx`), matching the web. iOS: account and export-file sources checked for WeTrakr in the simulator. Android: not verified.
 
 - 2026-11-30 AniList and Jellyfin on the shared import layout (#1292): both draw `Import preferences` beside the Source card like the other providers. AniList's own `ImportSettings` composition is removed (`ImportSettings.jsx` keeps `ImportPreferencesCard`); Jellyfin's automatic-pull toggle is now the `Import Frequency` choice on a per-connection preferences card (`hideTime`, `note`, connection save in `mountImportPreferences.jsx`/`transport.web.js` and `ProviderDetailView.jsx`).
+
+ListenBrainz account: `src/users/provider_views.py`, `provider_payload.py` and `provider_forms.py` feed the shared
+`ProviderDetailView` on web and Expo; `src/integrations/tasks/_listenbrainz.py` reads the account.
 
 ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
@@ -2229,4 +2240,11 @@ boundary.
 - 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
 - 2026-12-29 (#2165) `calibre_import` in `src/users/provider_ui.py` describes the Calibre upload card drawn by `frontend/providers/ProviderFileImportView.jsx` on web and Expo.
+- Jellyfin library source (2026-12-29, #2112): the existing Jellyfin `Import options` card on the Import tab gains a third `Source`, `Jellyfin library`, with `Import library now`. Changed: the server model only (`users.provider_ui.jellyfin_file_imports`, `users.provider_forms`, key `jellyfin_library_<account>`); `ProviderFileImportView` draws it on web and Expo with no component change, and the Django fallback is `import_sources_fallback.html`. Results appear in Activity under `Jellyfin Library`.
+
+- 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx`, consumed by `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` (web `mountFileImport.jsx`/`mount.jsx`, Expo `ProviderDetailScreen.jsx`). Server model: `integrations/imports/media_types.py` via `users/provider_ui.py` and `users/provider_forms.py`.
+- 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
+- 2026-12-28 (#1636) `frontend/providers/ProviderImportPanel.jsx`: the Sync now card takes the shared `MediaTypesRow` when the account brings in more than one type (Audiobookshelf, Kavita, Komga, BookOrbit, Stremio), and the choice is saved for scheduled syncs. `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` start the row from the saved choice. Consumers: web `providers/mount.jsx` and `ProviderDetailScreen.jsx`. Android not verified.
 - 2026-12-29 (#2189) TMDB rating sync and display switch: server form models in `src/users/provider_forms.py` (`tmdb_forms`), actions in `src/integrations/tmdb_views.py`, comparison in `src/integrations/state/rating_pull.py`; rendered by `frontend/providers/ProviderSettingsFormView.jsx` for web and `ProviderDetailScreen.jsx`.
+
+Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` -> `ProviderFileImportView` (web and Expo) -> `POST /integrations/import/trakt/export` or `api/v1/providers/trakt/file-import/` (`keep_plays`, `preview`).
