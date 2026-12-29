@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
+from collections import Counter
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
@@ -916,12 +917,17 @@ def _listenbrainz_top_recordings_candidates(
     )
 
     candidates: list[CandidateItem] = []
+    # One act can hold most of the chart, so each gets two places at most.
+    artist_counts: Counter[str] = Counter()
     for recording in recordings:
         mbid = str(recording.get("recording_mbid") or "").strip()
         title = str(recording.get("track_name") or "").strip()
         if not mbid or not title:
             continue
         artist_name = str(recording.get("artist_name") or "").strip()
+        artist_counts[artist_name] += 1
+        if artist_name and artist_counts[artist_name] > 2:
+            continue
         release_mbid = str(recording.get("caa_release_mbid") or "").strip()
         candidates.append(
             CandidateItem(

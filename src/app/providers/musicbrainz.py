@@ -1273,7 +1273,8 @@ def get_artist(artist_id):
         "members": members,
     }
 
-    cache.set(cache_key, result, 60 * 60 * 24 * 7)
+    # A missing bio can be a passing Wikimedia failure, so look again sooner.
+    cache.set(cache_key, result, 60 * 60 * 24 * (7 if artist_bio else 1))
     return result
 
 
