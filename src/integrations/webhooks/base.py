@@ -2,6 +2,7 @@ import hashlib
 import logging
 import re
 import unicodedata
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
 
@@ -19,6 +20,7 @@ from app.models.item import stored_bucket
 from app.providers import tvmaze
 from app.providers.services import ProviderAPIError
 from app.services.completion import select_preferred_activity_entry
+from app.services.episode_coordinates import InvalidEpisodeCoordinateError
 from integrations import episode_remap, external_references
 from integrations.matching import split_title_country, split_title_year, title_matches
 from integrations.webhooks import anime_mappings, write_policy
@@ -33,6 +35,8 @@ ANIME_EPISODE_REFUSED = object()
 
 # Bounds the per-candidate show lookups a title tie can cost.
 MAX_SEASON_TIEBREAK_CANDIDATES = 5
+# A merged file holds a few episodes; a wider range is bad metadata.
+MAX_MERGED_EPISODE_SPAN = 10
 
 
 def _is_transient_provider_error(error):
@@ -312,6 +316,66 @@ class BaseWebhookProcessor:
         """
         return
 
+    def _merged_episode_offsets(self, payload):
+        """Return offsets of the later episodes held by a merged file.
+
+        Jellyfin and Emby name a file such as S03E11E12 by its first episode
+        (``IndexNumber``) and report the last one as ``IndexNumberEnd``.
+        """
+        item = payload.get("Item")
+        if not isinstance(item, dict):
+            return range(0)
+        try:
+            span = int(item.get("IndexNumberEnd")) - int(item.get("IndexNumber"))
+        except (TypeError, ValueError):
+            return range(0)
+        if not 0 < span <= MAX_MERGED_EPISODE_SPAN:
+            return range(0)
+        return range(1, span + 1)
+
+    @contextmanager
+    def _merged_episode(self, payload):
+        """Yield the payload for a later episode of a merged file.
+
+        The provider ids name the first episode only, and a playback receipt
+        can be claimed by one play only, so neither applies to the others.
+        """
+        event = getattr(self, "_source_event", None)
+        self._source_event = None
+        try:
+            yield {**payload, "Item": {**payload["Item"], "ProviderIds": {}}}
+        finally:
+            self._source_event = event
+
+    def _apply_merged_targets(self, user, target, season, payload):
+        """Apply a stored episode target's playback to the rest of its file."""
+        from app.services.unwatch import retract_watch
+
+        for offset in self._merged_episode_offsets(payload):
+            number = target.episode_number + offset
+            with self._merged_episode(payload) as part:
+                if season is None:
+                    item = app.models.Item.objects.filter(
+                        media_id=target.media_id,
+                        source=target.source,
+                        media_type=MediaTypes.EPISODE.value,
+                        library_media_type=target.library_media_type,
+                        episode_order_id=target.episode_order_id,
+                        season_number=target.season_number,
+                        episode_number=number,
+                    ).first()
+                    if item:
+                        retract_watch(user, item)
+                    continue
+                try:
+                    item = season.get_episode_item(number)
+                except InvalidEpisodeCoordinateError:
+                    logger.warning(
+                        "Merged file reaches past the season at episode %s", number
+                    )
+                    return
+                self.record_episode_play(user, item, season, season.related_tv, part)
+
     def _process_stored_playback(self, reference, target, payload, user):
         from app.providers.services import cached_provider_reads
         from app.services.unwatch import retract_watch
@@ -325,6 +389,8 @@ class BaseWebhookProcessor:
                 return self._apply_stored_movie(user, target, payload)
             if self._is_unplayed(payload):
                 retract_watch(user, target)
+                if target.media_type == MediaTypes.EPISODE.value:
+                    self._apply_merged_targets(user, target, None, payload)
                 return None
             if target.media_type == MediaTypes.ANIME.value and reference.media_type == "movie":
                 event = getattr(self, "_source_event", None)
@@ -336,6 +402,7 @@ class BaseWebhookProcessor:
                 if season is None:
                     return None
                 self.record_episode_play(user, target, season, season.related_tv, payload)
+                self._apply_merged_targets(user, target, season, payload)
                 self._queue_collection_metadata_update_for_tv(payload, user, season.related_tv.item)
                 return target
         return None
@@ -2373,6 +2440,39 @@ class BaseWebhookProcessor:
         library_media_type=None,
         grouped_anime_match=None,
     ):
+        """Handle playback of one episode, or of every episode in a merged file."""
+        options = {
+            "library_media_type": library_media_type,
+            "grouped_anime_match": grouped_anime_match,
+        }
+        first = self._handle_single_episode(
+            media_id, season_number, episode_number, payload, user, **options
+        )
+        for offset in self._merged_episode_offsets(payload):
+            number = episode_number + offset
+            try:
+                with self._merged_episode(payload) as part:
+                    self._handle_single_episode(
+                        media_id, season_number, number, part, user, **options
+                    )
+            except InvalidEpisodeCoordinateError:
+                logger.warning(
+                    "Merged file reaches past the season at episode %s", number
+                )
+                break
+        return first
+
+    def _handle_single_episode(
+        self,
+        media_id,
+        season_number,
+        episode_number,
+        payload,
+        user,
+        *,
+        library_media_type,
+        grouped_anime_match,
+    ):
         """Handle TV episode playback event."""
         from app.services import metadata_resolution
         from integrations.episode_orders import apply_targets, resolve_incoming
@@ -3134,6 +3234,14 @@ class BaseWebhookProcessor:
             )
         ):
             return True
+
+        # A merged file finishes on its last episode, unless that one belongs
+        # to the next MAL entry.
+        offsets = self._merged_episode_offsets(payload)
+        if offsets and self._is_played(payload):
+            episode_number += offsets[-1]
+            if isinstance(max_progress, int) and max_progress > 0:
+                episode_number = min(episode_number, max_progress)
 
         return self._record_mapped_anime(user, anime_item, episode_number, anime_metadata["max_progress"], payload, movie_event)
 

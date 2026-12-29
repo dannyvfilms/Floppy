@@ -140,6 +140,17 @@ to an existing catalog address only when the complete native address agrees.
 Restored observations cannot claim a live delivery, recreate a play, suppress
 a new event or authorize a shared catalog change.
 
+## Multi-episode files
+
+Jellyfin and Emby report one file such as S03E11E12 by its first episode, with
+the last one in `IndexNumberEnd`. A play, mark or unmark of that file applies to
+every episode in the range (`_merged_episode_offsets`, at most ten, stopping at
+the end of the season). Later episodes are addressed by number: the webhook's
+provider ids name only the first. Ratings, live playback and imports still use
+the first episode. Jellyfin users need the current webhook template, which sends
+the field as null for ordinary files; an episode event without it shows the
+outdated-template warning. Plex and Kodi are not covered by this rule.
+
 ## Manual marks and echoes
 
 A manual mark for something Floppy already has as watched adds no play
