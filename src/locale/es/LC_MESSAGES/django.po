@@ -20842,3 +20842,8 @@ msgstr "Estrenados en %(period)s o aún en emisión. De MyAnimeList."
 #, python-format
 msgid "Released: %(period)s"
 msgstr "Estreno: %(period)s"
+
+#: integrations/availability.py
+#, python-format
+msgid "On %(server)s"
+msgstr "En %(server)s"

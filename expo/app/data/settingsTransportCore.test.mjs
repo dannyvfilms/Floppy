@@ -111,6 +111,7 @@ test('cards payload maps profiles and wraps them for saving', () => {
   assert.deepEqual(cardsBody(mapped.values), {
     card_metadata: { types: { movie: { lines: [] } } },
     clickable_media_cards: true,
+    card_collection_badge: false,
   });
 });
 

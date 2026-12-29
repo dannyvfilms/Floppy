@@ -26,7 +26,7 @@
       <span x-show="collection && collection !== 'all'"
             class="px-2 py-1 rounded-md bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)]">
         <span class="text-[var(--color-text-muted)]">{% translate "Collection:" %}</span>
-        <span x-text="collectionLabels[collection] || collection"></span>
+        <span x-text="collectionLabels[collection] || gettext('On a server')"></span>
       </span>
 
       <span x-show="genre"

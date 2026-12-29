@@ -191,12 +191,20 @@ class ImportDispatchView(drf_views.APIView):
                     {"detail": staging_failure_message(error)},
                     status=HTTP.INSUFFICIENT_STORAGE,
                 )
+            options = {}
+            if service == "trakt-export":
+                options = {
+                    name: value
+                    for name, value in import_helpers.trakt_export_options(request.data).items()
+                    if value
+                }
             try:
                 task = enqueue_staged_task(
                     task_fn,
                     user_id=request.user.id,
                     file=staged_file,
                     mode=mode,
+                    **options,
                     **extra,
                     staged_paths=(staged_file,),
                 )

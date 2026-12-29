@@ -12520,3 +12520,8 @@ msgstr "URL eingeben"
 #: src/lists/editor.py
 msgid "Looking for other covers…"
 msgstr "Andere Cover werden gesucht…"
+
+#: integrations/availability.py
+#, python-format
+msgid "On %(server)s"
+msgstr "Auf %(server)s"
