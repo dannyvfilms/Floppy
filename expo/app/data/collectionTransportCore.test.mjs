@@ -385,3 +385,13 @@ test('the field manager round-trips the schema, keeping empty groups', async () 
   assert.equal(fieldSchemaBody([{ name: ' New ', fields: [{ label: 'x', fieldType: 'text', mediaTypes: ['book'], optionsText: 'z' }] }])
     .groups[0].fields[0].options.length, 0);
 });
+
+test('schema saves include deleted field IDs from the original load and exclude new drafts', async () => {
+  const actions = createRemoteCollectionActions(async (_path, { body }) => body);
+  const baseline = [{ fields: [{ id: 7 }, { id: 8 }] }, { fields: [{ id: 9 }] }];
+  const draft = [{ fields: [{ id: 7 }, { label: 'New field' }] }];
+  const body = await actions.saveFields(draft, baseline);
+  assert.deepEqual(body.known_field_ids, [7, 8, 9]);
+  assert.deepEqual(body.groups[0].fields.map(field => field.id), [7, null]);
+  assert.deepEqual((await actions.saveFields(draft, [])).known_field_ids, []);
+});
