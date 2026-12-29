@@ -7,12 +7,14 @@
 {% load static %}
 {% detail_layout_family media_type music_detail_kind as detail_family %}
 {% detail_promoted_facts media_type media.details as detail_promotion %}
+{% detail_without_sidebar media_type as without_sidebar %}
 
   <div id="detail-secondary-content" class="detail-secondary-content">
     {% include "app/components/detail_promoted_content.html" %}
     <div class="detail-secondary-layout flex flex-col md:flex-row gap-6 md:gap-10">
     {# Details Column #}
 
+    {% if not without_sidebar %}
     <div class="detail-secondary-sidebar w-full md:w-1/4 md:max-w-[250px] mx-auto lg:mx-0 flex flex-col">
       {# Your History #}
       <div {% detail_section_attrs user detail_family "sidebar" "history" %}>
@@ -320,12 +322,27 @@
       {% include "app/components/detail_collection.html" %}
 
     </div>
+    {% endif %}
 
     {# Related Media #}
     {% if media_type != MediaTypes.PODCAST.value %}
-      {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes %}
-        <div class="w-full md:w-3/4"
+      {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or cast_row.total or crew_row.total or media_type == MediaTypes.GAME.value or media.episodes %}
+        <div class="w-full{% if not without_sidebar %} md:w-3/4{% endif %}"
              style="display: flex; flex-direction: column;">
+        {# A type without an information column lists its genres here. #}
+        {% if without_sidebar and media.genres %}
+          <div {% detail_section_attrs user detail_family "content" "genres" %}>
+            {% url 'medialist' media_type=parent_media_type|default:media_type as genre_list_url %}
+            <h2 class="text-xl font-bold mb-4">{% translate "Genres" %}</h2>
+            <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start mb-8">
+              <div class="flex flex-wrap gap-2 justify-center md:justify-start">
+                {% for genre in media.genres %}
+                  {% translate genre as genre_label %}{% with genre_q=genre|urlencode %}{% badge genre_label "tag" "genre" href=genre_list_url|add:"?genre="|add:genre_q %}{% endwith %}
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        {% endif %}
          {# Rendered even with no notes yet: the empty section is the anchor the #}
          {# post-save OOB swap replaces, so it must pre-exist in the DOM. #}
         {% if show_notes|default:False %}
@@ -612,16 +629,18 @@
       </div>
     {% endif %}
 
+    {% if not without_sidebar %}
     <div class="md:hidden -order-2">
       {% detail_sidebar_props "providers" as providers_props %}{{ providers_props|json_script:"detail-sidebar-providers-props" }}
       <div data-detail-sidebar-card-root data-props-id="detail-sidebar-providers-props">
         {% include "app/components/detail_watch_providers.html" with placement="mobile" %}
       </div>
     </div>
+    {% endif %}
 
     </div>
   </div>
-{% if media.episodes or episodes %}
+{% if not without_sidebar and media.episodes or not without_sidebar and episodes %}
   {% include "app/components/_episode_scroll_restore.html" %}
 {% endif %}
 {% include "app/components/_scrollable_row_js.html" %}

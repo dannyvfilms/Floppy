@@ -1,0 +1,90 @@
+{% load i18n %}
+{% load app_tags %}
+{% load user_tags %}
+{# Action buttons — mirrors media_details.html order-1/order-2 button row #}
+{% if not public_view and episode %}
+  <div class="order-1 mb-6 flex flex-col gap-3 sm:order-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <div class="mt-4 mb-5 flex flex-wrap gap-2">
+      {# Hero track button — OOB-addressable so episode_save can flip it in place #}
+      <div x-data="{ trackOpen: false }" class="w-full sm:w-auto sm:shrink-0">
+        {% include "app/components/detail_episode_hero_track_button.html" with episode=episode source=source media_id=media_id season_number=season_number episode_number=episode_number %}
+        <div x-show="trackOpen"
+        @mousedown.self="trackOpen = false"
+             x-cloak
+             @keydown.escape.window="trackOpen = false"
+             class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
+               style="width: min(96vw, 72rem);"
+               @click.stop>
+            <div id="episode-track-modal-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"></div>
+          </div>
+        </div>
+      </div>
+
+      {# Secondary icon buttons — h-11 w-11 rounded-xl, same as season/show page #}
+      <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+        {% if detail_link_sections %}
+          {% include "app/components/detail_link_menu.html" %}
+        {% endif %}
+        {# Notes shortcut: edits the latest watch (or starts a new one) with the notes field open. #}
+        <div x-data="{ trackOpen: false }" class="flex-1 sm:flex-none">
+          <button type="button"
+                  class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                  title="{% translate "Add or edit notes" %}"
+                  aria-label="{% translate "Add or edit notes" %}"
+                  hx-get="{% url 'track_modal' source=source media_type='episode' media_id=media_id season_number=season_number %}"
+                  hx-vals='{"return_url": "{{ detail_return_url|urlencode }}", "episode_number": "{{ episode_number }}", "focus": "notes"}'
+                  hx-target="#episode-notes-new-modal-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"
+                  hx-trigger="click"
+                  @click="trackOpen = true">
+            {% include "app/icons/page.svg" with classes="w-4 h-4" %}
+          </button>
+          <div x-show="trackOpen"
+          @mousedown.self="trackOpen = false"
+               x-cloak
+               @keydown.escape.window="trackOpen = false"
+               class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
+                 style="width: min(96vw, 72rem);"
+                 @click.stop>
+              <div id="episode-notes-new-modal-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"></div>
+            </div>
+          </div>
+        </div>
+
+        {% if episode.item or season_metadata %}
+          <div class="flex-1 sm:flex-none">
+            <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                    title="{% translate "Add to custom lists" %}"
+                    {% if episode.item %}{% lists_modal_click episode.item detail_return_url %}{% else %}{% lists_modal_click episode detail_return_url %}{% endif %}>
+              {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
+            </button>
+          </div>
+        {% endif %}
+
+        {% if episode.item %}
+          <div x-data="{ historyOpen: false }" class="flex-1 sm:flex-none">
+            <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                    title="{% translate "View your activity history" %}"
+                    hx-get="{% media_view_url 'history_modal' episode.item %}"
+                    hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'
+                    hx-target="#{% component_id 'history' episode.item %}"
+                    hx-trigger="click once"
+                    @click="historyOpen = true">
+              {% include "app/icons/history.svg" with classes="w-4 h-4" %}
+            </button>
+            <div x-show="historyOpen"
+            @mousedown.self="historyOpen = false"
+                 @keydown.escape.window="historyOpen = false"
+                 class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+              <div class="w-full max-h-[90dvh] px-4 md:px-0 relative z-60"
+                   style="width: min(96vw, 72rem);">
+                <div id="{% component_id 'history' episode.item %}"></div>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endif %}

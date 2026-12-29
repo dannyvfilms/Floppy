@@ -13074,7 +13074,7 @@ class AnimeEpisodeShowTitleLinkTests(TestCase):
 class EpisodePickerTemplateContractTests(SimpleTestCase):
     def test_long_title_is_constrained_inside_episode_picker(self):
         template = Path(
-            settings.BASE_DIR, "templates", "app", "episode_details.html"
+            settings.BASE_DIR, "templates", "app", "components", "detail_episode_nav.html"
         ).read_text(encoding="utf-8")
 
         self.assertIn('class="relative min-w-0 flex-1 md:max-w-xs"', template)
@@ -13082,6 +13082,53 @@ class EpisodePickerTemplateContractTests(SimpleTestCase):
             'class="block min-w-0 flex-1 truncate text-sm font-medium"',
             template,
         )
+
+
+class EpisodeSharedPageTests(TestCase):
+    """Episodes render on the shared media detail page."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username="shared-episode")
+        self.client.force_login(user)
+
+    def test_episode_uses_the_shared_page_with_its_own_controls(self):
+        season = {
+            "media_id": "4591",
+            "source": Sources.TMDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "title": "Shared Show",
+            "season_number": 1,
+            "image": "http://example.com/season.jpg",
+            "genres": ["Drama"],
+            "episodes": [
+                {"episode_number": 1, "name": "Pilot", "air_date": None,
+                 "overview": "A <script>alert(1)</script> start", "still_path": None},
+            ],
+        }
+        with (
+            patch(
+                "app.views.services.get_media_metadata",
+                return_value={"title": "Shared Show", "season/1": season},
+            ),
+            patch("app.views.tmdb.episode", return_value={}),
+        ):
+            response = self.client.get(
+                reverse(
+                    "episode_details",
+                    args=[Sources.TMDB.value, "4591", "shared-show", 1, 1],
+                ),
+                follow=True,
+            )
+
+        self.assertTemplateUsed(response, "app/media_details.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_nav.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_actions.html")
+        self.assertContains(response, "Mark Watched")
+        self.assertContains(response, "Drama")
+        self.assertContains(response, "episode-rating-chip-tmdb-4591-1-1")
+        # No information column, and provider text stays text.
+        self.assertNotContains(response, "detail-secondary-sidebar w-full")
+        self.assertNotContains(response, "<script>alert(1)</script>")
 
 
 class ManualComicIssueDetailsTests(TestCase):

@@ -8,7 +8,7 @@
 {% load static %}
 
 {% block title %}
-  {{ media|display_title:user }}
+  {% if page_title %}{{ page_title }}{% else %}{{ media|display_title:user }}{% endif %}
   {% if media.media_type == MediaTypes.SEASON.value %}{% blocktranslate trimmed with value_1=media.season_number %}S{{ value_1 }}{% endblocktranslate %}{% endif %}
   - Floppy
 {% endblock title %}

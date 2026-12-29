@@ -48,10 +48,33 @@ def _comic_issue_track_label(tracked):
     return {"label": gettext("Mark Read"), "icon": "eye-closed"}
 
 
-IDENTITY = {MediaTypes.COMIC_ISSUE.value: _comic_issue_identity}
+def _episode_identity(media, _reads):
+    """Title an episode by its show; the picker underneath says which one it is."""
+    return {
+        "title": media.get("show_title") or "",
+        "url": media.get("show_url") or "",
+        "parts": [],
+        "template": "app/components/detail_episode_nav.html",
+    }
+
+
+IDENTITY = {
+    MediaTypes.COMIC_ISSUE.value: _comic_issue_identity,
+    MediaTypes.EPISODE.value: _episode_identity,
+}
 # Saved items keep none of the fields these identities are built from, so the
 # page asks the provider (through its cache) even after the item has been saved.
-NEEDS_PROVIDER_DETAILS = frozenset(IDENTITY)
+NEEDS_PROVIDER_DETAILS = frozenset({MediaTypes.COMIC_ISSUE.value})
+# Parts of the page a type draws itself: "actions" replaces the button row,
+# "rating" replaces the viewer's rating chip.
+PARTS = {
+    MediaTypes.EPISODE.value: {
+        "actions": "app/components/detail_episode_actions.html",
+        "rating": "app/components/detail_episode_rating_chip.html",
+    },
+}
+# Types with nothing for the information column, so the main column is full width.
+WITHOUT_SIDEBAR = frozenset({MediaTypes.EPISODE.value})
 TRACK_LABELS = {MediaTypes.COMIC_ISSUE.value: _comic_issue_track_label}
 
 
@@ -67,3 +90,8 @@ def track_label(media_type, tracked):
     """Return the main tracking button's own wording for a type, or None."""
     build = TRACK_LABELS.get(media_type)
     return build(tracked) if build else None
+
+
+def part(media_type, name):
+    """Return the template a type uses for one part of the page, or ""."""
+    return PARTS.get(media_type, {}).get(name, "")
