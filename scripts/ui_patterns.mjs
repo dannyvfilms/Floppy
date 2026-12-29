@@ -14,7 +14,7 @@ const ignored = new Set(['start', 'end', 'loc', 'extra', 'leadingComments', 'tra
 // doesn't make it, or the dialog around it, a new control. A bar that gains a red button is still reported by name.
 const buttonLooks = new Set(['palette', 'buttonPalette', 'size', 'tone']);
 const isButton = holder => holder.type === 'JSXOpeningElement' && /Button$/.test(holder.name?.name || '');
-const fingerprint = node => createHash('sha256').update(JSON.stringify(node, function (k, v) {
+export const fingerprint = node => createHash('sha256').update(JSON.stringify(node, function (k, v) {
   if (ignored.has(k)) return undefined;
   if (k !== 'attributes' || !Array.isArray(v)) return v;
   return v.filter(a => !(isButton(this) ? buttonLooks.has(a.name?.name) : a.name?.name === 'buttonPalette'));
@@ -305,6 +305,7 @@ export function constructions(source, file, program = syntax(source)) {
   const findings = [];
   const aliases = new Map();
   const namespaces = new Map();
+  const values = new Map();
   const ref = n => {
     if (!n) return {};
     if (n.object) return { name: n.property?.name || n.property?.value, from: namespaces.get(n.object.name) };
@@ -320,12 +321,50 @@ export function constructions(source, file, program = syntax(source)) {
       for (const s of n.specifiers) if (s.local) aliases.set(s.local.name, {name:s.local.name, from:'react-native'});
     }
     if (n.type === 'VariableDeclarator' && n.init) {
+      if (n.id.name) values.set(n.id.name, n.init);
       const from = n.init.callee?.name === 'require' ? n.init.arguments[0]?.value : namespaces.get(n.init.name);
       if (n.id.name && from) namespaces.set(n.id.name, from);
       if (n.id.name && (aliases.has(n.init.name) || n.init.object)) aliases.set(n.id.name, ref(n.init));
       if (from) for (const p of n.id.properties || []) if (p.key) aliases.set(p.value.name, { name: p.key.name, from });
     }
   });
+  // Resolve local style declarations, including StyleSheet.create and aliases.
+  // Expressions involving measurements remain expressions and are never
+  // treated as fixed offsets.
+  function resolveValue(n, seen = new Set()) {
+    if (!n || seen.has(n)) return n;
+    seen.add(n);
+    if (n.type === 'Identifier' && values.has(n.name)) return resolveValue(values.get(n.name), seen);
+    if (n.type === 'CallExpression' && ref(n.callee.object).name === 'StyleSheet' &&
+        n.callee.property?.name === 'create') return resolveValue(n.arguments[0], seen);
+    if (n.type === 'MemberExpression') {
+      const object = resolveValue(n.object, seen);
+      const key = n.property?.name || n.property?.value;
+      const property = object?.properties?.find(p => (p.key?.name || p.key?.value) === key);
+      if (property) return resolveValue(property.value, seen);
+    }
+    return n;
+  }
+  function styleProperties(style) {
+    const resolved = resolveValue(style);
+    if (resolved?.type === 'ArrayExpression') return new Map(resolved.elements.flatMap(s => [...styleProperties(s)]));
+    if (resolved?.type !== 'ObjectExpression') return new Map();
+    return new Map(resolved.properties.filter(p => p.key).map(p => [p.key.name || p.key.value, p]));
+  }
+  function styleNameOf(style, seen = new Set()) {
+    if (!style || seen.has(style)) return '';
+    seen.add(style);
+    if (style.type === 'Identifier' && values.has(style.name)) return styleNameOf(values.get(style.name), seen);
+    return style.property?.name || '';
+  }
+  function fixedMenuOffsets(properties, backdrop) {
+    return [...properties].filter(([key, p]) => {
+      const value = resolveValue(p.value);
+      return (key === 'top' || (backdrop && ['paddingTop','marginTop'].includes(key))) &&
+        ((value?.type === 'NumericLiteral' && value.value !== 0) ||
+        (value?.type === 'StringLiteral' && /^-?\d+(?:\.\d+)?(?:px|dp|%)?$/.test(value.value) && parseFloat(value.value) !== 0));
+    }).map(([, p]) => p);
+  }
   function propsOf(attrs) {
     const expanded = attrs.flatMap(a => a.type === 'JSXSpreadAttribute' && a.argument.type === 'ObjectExpression'
       ? a.argument.properties : [a]);
@@ -340,6 +379,30 @@ export function constructions(source, file, program = syntax(source)) {
     };
     const direct = children.filter(child => child.type === 'JSXElement').map(child => child.openingElement);
     const hasChild = (...names) => direct.some(child => names.includes(ref(child.name).name));
+    // A menu rendered at a screen offset loses its relationship to its
+    // trigger when the screen scrolls, rotates or changes size.
+    const style = props.get('style');
+    const styleName = styleNameOf(style);
+    const label = props.get('accessibilityLabel')?.value || '';
+    const backdrop = /backdrop|menu overlay/i.test(styleName + ' ' + label);
+    const properties = styleProperties(style);
+    const offsets = fixedMenuOffsets(properties, backdrop);
+    if (offsets.length && node.type === 'JSXElement') {
+      const role = props.get('accessibilityRole')?.value || props.get('role')?.value;
+      const positioned = ['absolute','fixed'].includes(properties.get('position')?.value?.value);
+      const menuSurface = role === 'menu' || /menu|popover|backdrop/i.test(styleName + ' ' + label) || positioned;
+      let menu = ['menu','menuitem'].includes(role);
+      for (const child of children) walk(child, n => {
+        if (n.type !== 'JSXOpeningElement') return;
+        const childProps = propsOf(n.attributes);
+        if (['menu','menuitem'].includes(childProps.get('accessibilityRole')?.value || childProps.get('role')?.value)) menu = true;
+      });
+      if (menu && menuSurface) {
+        const reason = 'menu uses a fixed screen offset. Anchor it to its trigger with DropdownMenu';
+        findings.push({ id: 'selection', reason, line: node.loc.start.line,
+          key: 'menu-offset' + offsets.map(fingerprint).join('') });
+      }
+    }
     if (name === 'RowGroup' && hasChild('RowGroup', 'GroupSurface')) {
       report('group', 'nested group surfaces hide hierarchy. Put rows inside one RowGroup or use sibling sections');
     }

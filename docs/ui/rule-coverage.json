@@ -1111,16 +1111,16 @@
     "its menus open down, under their trigger, and scroll when long (`dropdownPlacement`).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.4. Assert menu placement uses trigger coordinates instead of fixed paddingTop.",
+      "status": "partial",
+      "check": "Reject fixed menu offsets in source and measure placement and scrolling when open.",
       "violations": [
         "expo/app/screens/ListsScreen.jsx:397 sets menuBackdrop paddingTop to 120. Trigger-relative geometry needs runtime measurement."
       ],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.4. Assert menu placement uses trigger coordinates instead of fixed paddingTop.",
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — menus follow their trigger instead of a fixed screen offset. Reject new constant top offsets on menu surfaces and fixed vertical offsets on menu backdrops.",
           "violations": [
             "expo/app/screens/ListsScreen.jsx:397 sets menuBackdrop paddingTop to 120. Trigger-relative geometry needs runtime measurement."
           ]

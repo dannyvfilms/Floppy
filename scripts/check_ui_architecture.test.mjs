@@ -231,6 +231,26 @@ test('ratchet is per file and occurrence, insensitive to comments and formatting
   assert.deepEqual(controlDebt(old, '', 'frontend/ui/CollectionCopies.jsx'), []);
 });
 
+test('menus follow their trigger instead of a fixed screen offset', () => {
+  const invalid = [
+    'const v=<View role="menu" style={{position:"absolute",top:120}}><Item/></View>',
+    'import {StyleSheet as S} from "react-native"; const styles=S.create({menuBackdrop:{paddingTop:120}}); const alias=styles.menuBackdrop; const v=<Pressable style={alias}><View>{rows.map(r=><Pressable role="menuitem"/>)}</View></Pressable>',
+    'const offset=80; const base={marginTop:offset}; const v=<View accessibilityLabel="Menu overlay" style={[base]}><View><Item role="menuitem"/></View></View>',
+  ];
+  const valid = [
+    'const v=<View role="menu" style={{position:"absolute",top:anchor.y+anchor.height,right:16}}><Item/></View>',
+    'const v=<View role="menu" style={[{top:140},{top:anchor.bottom}]}><Item/></View>',
+    'const v=<View role="menu" style={{paddingTop:4,top:anchor.bottom}}><Item/></View>',
+    'const v=<View role="menu" style={{paddingTop:4}}><Item role="menuitem" style={{paddingTop:8}}/></View>',
+    'const v=<View style={{paddingTop:120}}><View role="menu"><Item role="menuitem"/></View></View>',
+    'const v=<DropdownMenu anchor={trigger} open={open}><DropdownItem label="Import"/></DropdownMenu>',
+  ];
+  for (const source of invalid) assert.ok(controlDebt(source).includes('selection'), source);
+  for (const source of valid) assert.deepEqual(controlDebt(source), [], source);
+  assert.deepEqual(controlDebt(invalid[0], invalid[0]), []);
+  assert.ok(controlDebt(invalid[0] + ';' + invalid[0].replace('const v=', 'const w='), invalid[0]).includes('selection'));
+});
+
 test('reject music tracking, picker, footer and confirmation duplicates', () => {
   assert.deepEqual(controlDebt('function Another({score,notes,status}) {return <View><RatingStars/><MarkdownNotes/></View>}'), ['tracking']);
   assert.deepEqual(controlDebt('const v=<DateTimePicker trackTime={false}/>'), ['date']);
