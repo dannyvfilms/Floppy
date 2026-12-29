@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("integrations", "0083_importrun_rows_stamped"),
+        ("integrations", "0084_rating_sync_baseline"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
