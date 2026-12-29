@@ -9350,6 +9350,12 @@ components:
           type: number
           format: double
           nullable: true
+        total_progress:
+          type: number
+          format: double
+          nullable: true
+          description: 'Games and board games: progress summed across the title''s
+            entries.'
         progress_volumes:
           type: integer
           nullable: true
@@ -10295,6 +10301,12 @@ components:
           type: number
           format: double
           nullable: true
+        total_progress:
+          type: number
+          format: double
+          nullable: true
+          description: 'Games and board games: progress summed across the title''s
+            entries.'
         progress_volumes:
           type: integer
           nullable: true
