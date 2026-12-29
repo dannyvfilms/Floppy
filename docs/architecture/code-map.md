@@ -83,6 +83,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md`, `docs/architecture/audiobooks.md` |
 | Undo one import run | `src/app/services/import_undo.py` (finds every model with an `import_run` field; no per-provider list). Rows are stamped by `stamp_import_run` in `src/integrations/import_scope.py`, so importers never set it. A new play or tracker model needs the field; `app.tests.test_import_undo` fails without it | |
+| Trakt data export import | `src/integrations/imports/trakt_export.py` (reads the file through the Trakt importer), `src/integrations/imports/trakt_export_preview.py` (what an import would change, writes nothing), `src/integrations/imports/trakt_export_report.py` (per-record outcomes). | `docs/integrations/trakt-export.md` |
 | Importing only some media types | `src/integrations/imports/media_types.py` lists what each source offers and holds the running import's choice; `helpers.should_process_media` and `bulk_create_media` enforce it, and importers that write elsewhere ask `media_types.selected` | |
 | Netflix import and its review | `src/integrations/imports/netflix_export.py` (reads the file), `src/integrations/imports/netflix.py` (matches and records), `src/integrations/netflix_settle.py` (settles whole shows, suggestions), `src/integrations/netflix_triage.py` (review rules) | `docs/agents/netflix_import.md` |
 | Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
@@ -237,7 +238,8 @@ never left in the old file for others to reach into.
 modules so far: `src/integrations/webhook_views.py` (media-server and Seerr
 webhooks), `src/integrations/cover_proxy_views.py` (Audiobookshelf and Plex
 cover proxies), `src/integrations/stremio_views.py` (Stremio connect and the
-add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
+add-on; its AIOStreams `watch_state` protocol is
+`src/integrations/aiostreams_watch_state.py`), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
 `src/integrations/tautulli_views.py` (Tautulli connect, user choice and webhook). Their shared
 helpers are in `src/integrations/view_helpers.py`. Connect and import views
 for the other sources are still in `views.py`; a new view for a split subject

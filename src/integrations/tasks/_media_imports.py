@@ -56,6 +56,7 @@ from integrations.imports import (
     trakt,
     trakt_collection,
     trakt_export,
+    trakt_export_preview,
     tvtime,
     vestigo,
     wetrakr,
@@ -104,6 +105,7 @@ from integrations.tasks._import_helpers import (
     import_run_counts,
 )
 from integrations.tasks._plex_collection import update_collection_metadata_from_plex
+from integrations.upload_staging import open_import_file
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +182,14 @@ def import_media(
     day_scoped = importer_func in DAY_SCOPED_IMPORTERS
 
     source = getattr(importer_func, "__module__", "").rsplit(".", 1)[-1]
+    # A connected account's sync uses the choice saved for it. A WeTrakr file
+    # shares its module name, so it is told apart by the function.
+    if media_types is None and source in media_type_scope.CONNECTED_SOURCES and (
+        importer_func is not jellyfin_playback_reporting.importer
+    ) and (
+        source != "wetrakr" or importer_func is wetrakr.account_importer
+    ):
+        media_types = media_type_scope.saved(user, source)
     if mode == "update_collection" and source not in COLLECTION_SOURCES:
         return f"{source.replace('_', ' ').title()} has no collection data, so there was nothing to update."
     # A source that reads these modes itself keeps its own rules; every other
@@ -554,21 +564,10 @@ def import_grouvee(file, user_id, mode):
 
 
 @shared_task(name="Import Trakt collection CSV")
-def import_trakt_collection_csv(file, user_id, mode):
+def import_trakt_collection_csv(file, user_id, mode, media_types=None):
     """Celery task for importing collection ownership from a Trakt CSV export."""
     return _run_file_import(
         trakt_collection.importer,
-        file,
-        user_id,
-        mode,
-    )
-
-
-@shared_task(name="Import Trakt data export")
-def import_trakt_export(file, user_id, mode, media_types=None):
-    """Celery task for importing a Trakt data export archive."""
-    return _run_file_import(
-        trakt_export.importer,
         file,
         user_id,
         mode,
@@ -576,10 +575,42 @@ def import_trakt_export(file, user_id, mode, media_types=None):
     )
 
 
+@shared_task(name="Import Trakt data export")
+def import_trakt_export(
+    file, user_id, mode, keep_plays=False, preview=False, media_types=None,
+):
+    """Celery task for importing a Trakt data export archive.
+
+    ``preview`` only reports what an import would change: it records no import
+    run and writes nothing.
+    """
+    if preview:
+        user = get_user_model().objects.get(id=user_id)
+        if not user.is_active:
+            return "Import skipped: the account is deactivated."
+        with (
+            media_type_scope.scope("trakt_export", media_types),
+            open_import_file(file) as uploaded_file,
+        ):
+            return trakt_export_preview.preview(
+                uploaded_file, user, mode, keep_plays=keep_plays,
+            )
+    return _run_file_import(
+        trakt_export.importer,
+        file,
+        user_id,
+        mode,
+        keep_plays=keep_plays,
+        media_types=media_types,
+    )
+
+
 @shared_task(name="Import from Netflix")
-def import_netflix(file, user_id, mode):
+def import_netflix(file, user_id, mode, media_types=None):
     """Celery task for importing a Netflix viewing-history CSV."""
-    return _run_file_import(netflix.importer, file, user_id, mode)
+    return _run_file_import(
+        netflix.importer, file, user_id, mode, media_types=media_types,
+    )
 
 
 @shared_task(name="Retry Netflix auto-matching")
@@ -635,9 +666,11 @@ def retry_netflix_pending(user_id, attempt=0):
     soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
     time_limit=WETRAKR_IMPORT_TIME_LIMIT,
 )
-def import_wetrakr_export(file, user_id, mode):
+def import_wetrakr_export(file, user_id, mode, media_types=None):
     """Celery task for importing a WeTrakr data export archive."""
-    return _run_file_import(wetrakr.importer, file, user_id, mode)
+    return _run_file_import(
+        wetrakr.importer, file, user_id, mode, media_types=media_types,
+    )
 
 
 @shared_task(
@@ -1028,7 +1061,9 @@ def sync_plex_mark_watched(user_id):
 
 
 @shared_task(name="Import from Jellyfin Playback Reporting")
-def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=None):
+def import_jellyfin_playback_reporting(
+    file, user_id, mode="new", account_id=None, media_types=None,
+):
     """Import a Jellyfin Playback Reporting TSV backup into one connection."""
     return _run_file_import(
         jellyfin_playback_reporting.importer,
@@ -1036,6 +1071,7 @@ def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=Non
         user_id,
         mode,
         account_id=account_id,
+        media_types=media_types,
     )
 
 
