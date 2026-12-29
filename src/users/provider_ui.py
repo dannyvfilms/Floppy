@@ -25,6 +25,7 @@ from integrations.imports import media_types
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
+    FILE_AND_ACCOUNT_IMPORTS,
     FILE_ONLY_IMPORTS,
     ONE_TIME_IMPORTS,
     SEND_WATCHED,
@@ -483,6 +484,8 @@ def import_preferences(request, slug, context=None):
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
              "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+    if slug == "listenbrainz" and context.get("listenbrainz_account"):
+        fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
     if slug == "youtube" and youtube:
         fixed = fixed | {"youtube"}
@@ -493,7 +496,7 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug in {"koito", "pocketcasts"}:
+        elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
@@ -746,9 +749,9 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        # YouTube's file import runs once, but the provider itself can sync.
-        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
-        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
+        # A file import runs once, but some of these providers can also sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
+        file_only = slug in FILE_ONLY_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
