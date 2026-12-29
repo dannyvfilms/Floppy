@@ -209,7 +209,7 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
       if (this.availableMediaTypes.length && this.typesFiltered()) labels.unshift(this.dropdownLabel());
       if (this.rating && this.rating !== 'all') labels.push(this.ratingLabels[this.rating]);
       labels.push(this.formatRangeLabel(this.rating_min, this.rating_max));
-      if (this.collection && this.collection !== 'all') labels.push(this.collectionLabels[this.collection]);
+      if (this.collection && this.collection !== 'all') labels.push(this.collectionLabels[this.collection] || gettext('On a server'));
       if (this.group_by && this.group_by !== 'item') labels.push(this.groupByLabels[this.group_by]);
       if (this.progress && this.progress !== 'all') labels.push(this.progressLabels[this.progress]);
       labels.push(this.genre);

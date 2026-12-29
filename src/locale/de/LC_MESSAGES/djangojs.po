@@ -1531,3 +1531,7 @@ msgstr "Gesamte Bibliothek durchsuchen …"
 #: templates/users/home_screen.html
 msgid "Up Next"
 msgstr "Als Nächstes"
+
+#: static/js/libraryFilterState.js
+msgid "On a server"
+msgstr "Auf einem Server"
