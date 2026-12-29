@@ -231,6 +231,10 @@ SOURCES_CONFIG = {
         "name": "BookOrbit",
         "logo": static("img/bookorbit-logo.svg"),
     },
+    "romm": {
+        "name": "RomM",
+        "logo": static("img/romm-logo.svg"),
+    },
     "vestigo": {
         "name": "Vestigo",
         "logo": static("img/vestigo-logo.svg"),

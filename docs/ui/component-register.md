@@ -2130,6 +2130,11 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
   `provider_views.ACCOUNT_CONNECTIONS`, Import uses the shared read-only preferences and `ProviderImportPanel`.
   Status: React-owned on web and Expo. No platform carve-out. Web: browser checked. iOS: checked on the iPhone Duo
   simulator. Android: not verified.
+- RomM provider (issue #2219, 2026-12-29): a new account provider for game libraries with no component or styling
+  changes. It reuses the Vestigo presentation above (`AccountConnection`, `ConnectionSettings`, the read-only import
+  preferences and `ProviderImportPanel`), all drawn by `ProviderDetailView.jsx` from `users/provider_payload.py`.
+  Status: React-owned on web and Expo. No platform carve-out. Web and native verification are recorded in the pull
+  request.
 - YouTube history sync (issue #1553, 2026-11-30): no new component. YouTube's Connection tab uses the shared `AccountConnection` card with one secret field, and its Import tab moves from the single upload card to the shared Source card (account new, account all, Takeout file); both come from the provider view models, so web and Expo read the same data. The server fallback in `users/components/provider_import.html` uses `import_sources_island.html`. No platform carve-out. Web verification and native verification are recorded in the pull request.
 - MangaBaka scheduled imports (issue #1635, 2026-12-01): no new component. The token moves to a Connection tab using the shared `AccountConnection` card (`provider_views.ACCOUNT_CONNECTIONS`), stored in `MangaBakaAccount`. The Import tab holds no credential: it uses the shared Source card (`ProviderFileImportView.jsx`, model from `provider_ui._mangabaka_sources`) beside the editable `Import preferences` card, and links to Connection until an account exists; Expo submits provider form `mangabaka_import`. The `provider_import.html` block remains only as the non-tab dialog fallback. No platform carve-out. Web and native verification are recorded in the pull request.
 

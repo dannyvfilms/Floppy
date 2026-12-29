@@ -90,6 +90,7 @@ from integrations.imports.koreader import (
 )
 from integrations.imports.mylar import MylarClient
 from integrations.imports.radarr import RadarrClient
+from integrations.imports.romm import RommClient
 from integrations.imports.sonarr import SonarrClient
 from integrations.imports.storyteller import (
     StorytellerClient,
@@ -163,6 +164,7 @@ from integrations.models import (
     PocketCastsAccount,
     PSNAccount,
     RadarrInstance,
+    RommAccount,
     SonarrInstance,
     StateConflict,
     StateConflictStatus,
@@ -3126,6 +3128,33 @@ def import_bookorbit(request):
     """Queue a BookOrbit sync now."""
     return _reading_server_sync_now(
         request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
+
+
+@require_POST
+def romm_connect(request):
+    """Connect RomM using its server URL and an API token."""
+    return _reading_server_connect(
+        request,
+        "RomM",
+        RommAccount,
+        RommClient,
+        tasks.import_romm,
+        "romm",
+    )
+
+
+@require_POST
+def romm_disconnect(request):
+    """Disconnect RomM."""
+    return _reading_server_disconnect(request, "RomM", RommAccount)
+
+
+@require_POST
+def import_romm(request):
+    """Queue a RomM sync now."""
+    return _reading_server_sync_now(
+        request, "RomM", "romm_account", tasks.import_romm
     )
 
 

@@ -47,6 +47,7 @@ from integrations.imports import (
     pocketcasts,
     psn,
     radarr,
+    romm,
     simkl,
     sonarr,
     steam,
@@ -127,6 +128,7 @@ DAY_SCOPED_IMPORTERS = (
     komga.importer,
     bookorbit.importer,
     vestigo.importer,
+    romm.importer,
     kavita.importer,
     storyteller.importer,
     koreader.importer,
@@ -1358,6 +1360,18 @@ def import_bookorbit(user_id, mode="new"):
 def import_bookorbit_recurring(user_id):
     """Recurring import task for BookOrbit."""
     return import_media(bookorbit.importer, None, user_id, "new")
+
+
+@shared_task(name="Import from RomM")
+def import_romm(user_id, mode="new"):
+    """Celery task for importing games and play sessions from RomM."""
+    return import_media(romm.importer, None, user_id, mode)
+
+
+@shared_task(name="Import from RomM (Recurring)")
+def import_romm_recurring(user_id):
+    """Recurring import task for RomM."""
+    return import_media(romm.importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Vestigo")
