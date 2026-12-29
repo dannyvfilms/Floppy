@@ -19,9 +19,8 @@ export function ProgressChanger({
 }) {
   const showButtons = palette.showButtons !== false;
   // A long count stays on one line: the spacing around it gives way, then the
-  // buttons narrow by up to 2px. Only when that is not enough does it wrap, and
-  // the non-breaking space keeps the slash off a line of its own.
-  const text = `${value}${showMax && max !== null ? `\u00a0/ ${max}` : ''}${unit ? ` ${unit}` : ''}`;
+  // buttons narrow by up to 2px. It wraps only when that is not enough.
+  const text = `${value}${showMax && max !== null ? ` / ${max}` : ''}${unit ? ` ${unit}` : ''}`;
   const spacer = <View style={[styles.spacer, palette.compact && styles.spacerCompact]} />;
   function AdjustButton({ operation, label, enabled }) {
     const busy = busyOperation === operation;
