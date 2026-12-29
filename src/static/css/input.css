@@ -1632,6 +1632,23 @@ html.light .theme-toggle-icon-moon {
     color: var(--color-text-muted);
   }
 
+  /* Year and progress share one line under a cover. The backdrop header keeps its own line. */
+  .detail-carousel-grid:not(:has(.detail-mobile-hero), .detail-hero-pending) .detail-activity-mobile-meta,
+  .detail-flat-top .detail-activity-mobile-meta {
+    display: inline;
+    white-space: pre;
+  }
+
+  .detail-carousel-grid:not(:has(.detail-mobile-hero), .detail-hero-pending) .detail-activity-mobile-meta::after,
+  .detail-flat-top .detail-activity-mobile-meta::after {
+    content: " \00b7  ";
+  }
+
+  .detail-carousel-grid:not(:has(.detail-mobile-hero), .detail-hero-pending) .detail-carousel-grid__title:has(.detail-activity-mobile-meta) .detail-mobile-meta,
+  .detail-flat-top__title:has(.detail-activity-mobile-meta) .detail-mobile-meta {
+    display: none;
+  }
+
   .detail-carousel-grid,
   .detail-flat-top {
     display: grid;
@@ -1822,10 +1839,6 @@ html.light .theme-toggle-icon-moon {
   .detail-carousel-grid:has(.detail-mobile-hero) [id^="detail-activity-subtitle-slot"] > div {
     container-type: normal;
     margin-bottom: 0;
-  }
-
-  .detail-carousel-grid:has(.detail-mobile-hero) .detail-activity-mobile-meta {
-    display: inline;
   }
 
   .detail-carousel-grid:has(.detail-mobile-hero):has([data-detail-activity-subtitle-root]) .detail-mobile-meta {

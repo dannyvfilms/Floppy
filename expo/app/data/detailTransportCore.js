@@ -551,7 +551,9 @@ export function detailHeaderText(activity, details = {}) {
     yearOf(metadata.year || metadata.start_year || metadata.release_date || metadata.first_air_date),
     metadata.runtime,
   ].filter(hasValue).join(' · ');
-  if (!activity) return { activityText: '', mobileMeta };
+  // The cover header puts the year and runtime on the activity line; the backdrop header does not.
+  const headerMeta = mobileMeta;
+  if (!activity) return { activityText: '', mobileMeta, headerMeta };
 
   const primary = String(activity.primary_text || '').trim();
   const duration = String(activity.duration_text || '').trim();
@@ -561,8 +563,8 @@ export function detailHeaderText(activity, details = {}) {
     ? (activity.collapse_same_day || start === end ? start : `${start} - ${end}`)
     : start || end;
   const activityText = [dates, duration].filter(Boolean).join(' • ') || primary;
-  if (!activityText) return { activityText: '', mobileMeta };
-  return { activityText, mobileMeta: '' };
+  if (!activityText) return { activityText: '', mobileMeta, headerMeta };
+  return { activityText, mobileMeta: '', headerMeta };
 }
 
 function activityDates(rows, label = dateLabel) {

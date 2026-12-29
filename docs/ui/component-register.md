@@ -2277,6 +2277,8 @@ iOS and web use separate modal hosts and retain their existing ownership.
 
 2026-12-28: on a phone the cover is centred with the title under it, so long titles use the full width (A-DETAIL). `DetailHeader` in `frontend/ui/DetailComposition.jsx` takes `stacked`; `frontend/pages/DetailView.jsx` sets it under 768 wide, and `PeopleView` opts out so people keep the portrait beside the name. The server-rendered web page does the same in `input.css` (`.detail-carousel-grid`, `.detail-flat-top`). The backdrop header and wider screens are unchanged. Status: partial/coexisting. Android not verified.
 
+Year (and runtime) share the progress line under the title on phones, on web and in the app; the backdrop header is unchanged.
+
 ## Tooltip bubble (#1779)
 
 2026-12-28: the shared `Tooltip` bubble hugs its text, sits centred under or over its trigger with a pointer, and closes on a tap on it, an outside tap or Escape; the close cross is gone. Its anchored modal is `ModalPopover` in the shared `Modal` files, beside `ModalSheet`. Every consumer gets it: detail titles, rail headings, Statistics comparisons, the setup guide, import settings and the server-rendered tooltip islands. Verified on web and the iOS Simulator for the detail title; other consumers and Android not looked at.

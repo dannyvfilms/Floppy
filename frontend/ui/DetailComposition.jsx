@@ -89,7 +89,7 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
         <Badge label={text.publicView} tone="outline"
           palette={{ outline: { color: colors.textSecondary, borderColor: colors.border, borderWidth: 1 } }} />
       </View> : null}
-      {compact && model?.activityText ? <DetailActivitySubtitle text={model.activityText} color={colors.textMuted} style={[styles.mobileHeroMeta, { color: colors.textMuted, textShadowRadius: 0 }]} /> : null}
+      {compact && model?.activityText ? <DetailActivitySubtitle text={[model.headerMeta, model.activityText].filter(Boolean).join(' · ')} color={colors.textMuted} style={[styles.mobileHeroMeta, { color: colors.textMuted, textShadowRadius: 0 }]} /> : null}
       {compact && model?.mobileMeta ? <Text style={[styles.mobileHeroMeta, { color: colors.textMuted, textShadowRadius: 0 }]}>{model.mobileMeta}</Text> : null}
       {!compact && facts.length ? <View style={[styles.facts, under && { justifyContent: 'center' }]}>
         {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={styles.fact}>
