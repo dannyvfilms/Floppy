@@ -32,7 +32,9 @@ and `tasks/_simkl_export.py`.
 
 SIMKL needs your own app: Settings > Providers > SIMKL > Connection, add the
 Client ID (the same app the import uses). The device login needs an app made with
-AUTH V2 and **no client secret**. Then Connect SIMKL shows a code; approve it on
+AUTH V2. An app registered as "Server apps & services" also needs its client
+secret saved beside the Client ID, which Floppy sends when it asks for and
+refreshes tokens; app types without a secret send the Client ID alone. Then Connect SIMKL shows a code; approve it on
 simkl.com/pin. Floppy asks for `media:read media:write` and checks the scope it
 was granted, because SIMKL quietly downgrades an unknown scope to read-only.
 
