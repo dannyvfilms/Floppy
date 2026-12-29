@@ -16,6 +16,13 @@ ADAPTER_MODULES = {
     SyncClientKind.TMDB.value: "integrations.state.adapters.tmdb",
     SyncClientKind.WETRAKR.value: "integrations.state.adapters.wetrakr",
     SyncClientKind.SIMKL.value: "integrations.state.adapters.simkl",
+    SyncClientKind.TRAKT.value: "integrations.state.adapters.trakt",
+    SyncClientKind.MAL.value: "integrations.state.adapters.mal",
+    SyncClientKind.HARDCOVER.value: "integrations.state.adapters.hardcover",
+    SyncClientKind.MANGABAKA.value: "integrations.state.adapters.mangabaka",
+    SyncClientKind.MANGAUPDATES.value: "integrations.state.adapters.mangaupdates",
+    SyncClientKind.MUSICBRAINZ.value: "integrations.state.adapters.musicbrainz",
+    SyncClientKind.TVMAZE.value: "integrations.state.adapters.tvmaze",
 }
 
 

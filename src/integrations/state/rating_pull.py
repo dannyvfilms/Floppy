@@ -13,14 +13,16 @@ status, progress, date or note changes.
 """
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import models, transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from app import cache_utils
-from app.models import TV, Episode, Item, MediaTypes, Movie
+from app.models import MediaTypes
 from app.services.episode_scores import rate_episode
+from integrations.mal_sync import suppress_per_item_push
 from integrations.models import (
     CAPABILITY_RATING_PULL,
     CAPABILITY_RATING_PUSH,
@@ -30,11 +32,13 @@ from integrations.models import (
     SyncBinding,
     SyncDirection,
 )
+from integrations.state import rated_rows, registry
 from integrations.state.outbound import enqueue_rating_change
 
-RATED_MEDIA_TYPES = ("movie", "tv", "episode")
 # Each confirmation is one provider request; the rest wait for the next run.
 MAX_CLEAR_CHECKS = 200
+# For services with no rating list, each title is one request per run.
+MAX_ITEM_READS = 500
 
 COMPARE = "compare"
 IMPORT = "import"
@@ -60,14 +64,6 @@ def can_push(binding):
     return binding.allows(SyncDirection.OUTBOUND.value, CAPABILITY_RATING_PUSH)
 
 
-def _rows(user, item):
-    """Return the user's tracker rows that can hold this item's rating."""
-    if item.media_type == MediaTypes.EPISODE.value:
-        return Episode.ratings.filter(related_season__user=user, item=item)
-    model = {MediaTypes.MOVIE.value: Movie, MediaTypes.TV.value: TV}[item.media_type]
-    return model.objects.filter(user=user, item=item)
-
-
 def _by_rating_time(rows):
     """Order rows by when their rating was last set, newest first."""
     return rows.annotate(rating_time=Coalesce("scored_at", "created_at")).order_by(
@@ -79,9 +75,7 @@ def latest_rating(user, item):
     """Return (known, score) from the latest edit, including durable clears."""
     latest = (
         _by_rating_time(
-            _rows(user, item).filter(
-                Q(score__isnull=False) | Q(scored_at__isnull=False)
-            )
+            rated_rows.rows(user, item).filter(rated_rows.RATED)
         )
         .values("score", "rating_time")
         .first()
@@ -112,12 +106,13 @@ def classify(*, known, local, remote, baseline):
 
 def _apply_local(user, item, score):
     """Write only the rating, with none of a tracker save's other effects."""
-    rows = _rows(user, item)
+    rows = rated_rows.rows(user, item)
+    # A rating import must not push this title's status or progress anywhere.
     if item.media_type == MediaTypes.EPISODE.value:
         for row in {play.related_season_id: play for play in rows}.values():
             rate_episode(row.related_season, item.episode_number, score, item=item)
     else:
-        rated = rows.filter(Q(score__isnull=False) | Q(scored_at__isnull=False))
+        rated = rows.filter(rated_rows.RATED)
         row = _by_rating_time(rated).first() or rows.order_by("-pk").first()
         if row is None:
             return False
@@ -127,7 +122,8 @@ def _apply_local(user, item, score):
         fields = ["score", "scored_at"]
         if any(field.name == "updated_at" for field in row._meta.fields):
             fields.append("updated_at")
-        models.Model.save(row, update_fields=fields)
+        with suppress_per_item_push():
+            models.Model.save(row, update_fields=fields)
     if score is None:
         # A clear can delete a rating-only row, so record that it happened.
         RatingSyncEdit.objects.update_or_create(
@@ -183,17 +179,38 @@ def _moved_since(binding, item, started):
 
 def _library(user, adapter):
     """Yield (item, external_id) for tracked titles; external_id may be None."""
-    tracked = (
-        Q(pk__in=Movie.objects.filter(user=user).values("item_id"))
-        | Q(pk__in=TV.objects.filter(user=user).values("item_id"))
-        | Q(pk__in=Episode.ratings.filter(related_season__user=user).values("item_id"))
-    )
     for item in (
-        Item.objects.filter(tracked, media_type__in=RATED_MEDIA_TYPES)
+        rated_rows.items(user, adapter.media_types)
         .order_by("pk")
         .iterator(chunk_size=500)
     ):
         yield item, adapter.resolve_external_id(item)
+
+
+def _read_each(binding, adapter):
+    """Return ({id: score}, unknown ids) for a service with no rating list.
+
+    Each run reads the next window of the library, so all of it gets covered.
+    """
+    wanted = [
+        external_id
+        for _, external_id in _library(binding.user, adapter)
+        if external_id is not None
+    ]
+    cursor = f"rating_read_cursor_{binding.pk}"
+    start = cache.get(cursor, 0)
+    if start >= len(wanted):
+        start = 0
+    window = wanted[start : start + MAX_ITEM_READS]
+    cache.set(cursor, start + MAX_ITEM_READS, None)
+    ratings, unknown = {}, set(wanted) - set(window)
+    for external_id in window:
+        remote = adapter.read_rating(external_id)
+        if remote is None:
+            unknown.add(external_id)
+        elif remote.score is not None:
+            ratings[external_id] = adapter.normalize_rating(remote.score)
+    return ratings, unknown
 
 
 def reconcile(binding, adapter, mode):
@@ -204,17 +221,17 @@ def reconcile(binding, adapter, mode):
     """
     user = binding.user
     started = timezone.now()
-    remote_ratings = adapter.list_ratings()
     baselines = {row.item_id: row for row in binding.rating_baselines.all()}
+    unknown = set()
+    if hasattr(adapter, "list_ratings"):
+        remote_ratings = adapter.list_ratings()
+    else:
+        remote_ratings, unknown = _read_each(binding, adapter)
+    # Other names a listed title answers to, such as a second database id.
+    aliases = getattr(adapter, "aliases", {})
     rated = set(
-        Item.objects.filter(
-            Q(pk__in=Movie.objects.filter(user=user, score__isnull=False).values("item_id"))
-            | Q(pk__in=TV.objects.filter(user=user, score__isnull=False).values("item_id"))
-            | Q(
-                pk__in=Episode.ratings.filter(
-                    related_season__user=user, score__isnull=False
-                ).values("item_id")
-            )
+        rated_rows.items(
+            user, adapter.media_types, Q(score__isnull=False)
         ).values_list("pk", flat=True)
     )
     report = dict.fromkeys(
@@ -223,12 +240,15 @@ def reconcile(binding, adapter, mode):
     matched = set()
     tracked = set()
     clear_checks = 0
-    for item, external_id in _library(user, adapter):
+    for item, own_id in _library(user, adapter):
         tracked.add(item.pk)
-        if external_id is None:
+        if own_id is None:
             report["skipped"] += item.pk in rated
             continue
+        external_id = aliases.get(own_id, own_id)
         matched.add(external_id)
+        if external_id in unknown:
+            continue
         remote = remote_ratings.get(external_id)
         baseline = baselines.get(item.pk)
         if remote is None and baseline is None and item.pk not in rated:
@@ -323,8 +343,15 @@ def resolve_conflict(binding, baseline_id, keep):
         )
         record_agreement(binding, item, remote)
         return True
-    if keep != "floppy" or not can_push(binding):
+    if keep != "floppy":
         return False
+    if not can_push(binding):
+        adapter = registry.build_adapter(binding)
+        if adapter is None or CAPABILITY_RATING_PUSH in adapter.CAPABILITIES:
+            return False
+        # This service is never written to: keeping Floppy just ends the question.
+        record_agreement(binding, item, remote)
+        return True
     _, score = latest_rating(user, item)
     if not enqueue_rating_change(
         user, item, score, client_kind=binding.client_kind
