@@ -655,7 +655,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
 - Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
-- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
+- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.
 - Must: no card inside a group.
