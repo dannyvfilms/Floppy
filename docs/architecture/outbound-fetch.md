@@ -27,6 +27,20 @@ instead of recognising it.
 | Header allowlist | No cookie, `Authorization`, or trace id is forwarded to a user-typed host |
 | `trust_env=False` on the pinned session | Proxy variables cannot route the fetch through a host that was never validated |
 
+```mermaid
+flowchart TD
+    U[URL a user supplied] --> V{"http or https, no credentials, standard port?"}
+    V -->|no| X[UnsafeUrlError with a reason code]
+    V -->|yes| D[Resolve the name once]
+    D --> P{Every address public?}
+    P -->|no| X
+    P -->|yes| C[Connect to the validated address, with the original host name for Host and TLS]
+    C --> R{Response}
+    R -->|redirect, within the limit| V
+    R -->|"too many redirects, too large, or over the time budget"| X
+    R -->|ok| B[Body returned, size checked while streaming]
+```
+
 Failures raise `UnsafeUrlError` with a stable `reason_code`. Log and display the
 code, never the raw URL: a configured URL can itself carry a secret.
 

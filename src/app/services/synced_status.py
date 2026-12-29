@@ -61,3 +61,26 @@ def keep_held_status(existing, defaults, activity_at):
         # partial position.
         kept["progress"] = existing.progress
     return kept
+
+
+def keep_furthest(existing, defaults):
+    """Return ``defaults`` that never move an unfinished shared book backwards.
+
+    Two servers can report one audiobook, each only knowing its own listening,
+    so the one that is behind must not undo the other. Use only for a book two
+    services share: a single service may rewind freely. A finished report and
+    a re-listen of a finished book pass through (see ``keep_held_status``).
+    """
+    if existing is None or Status.COMPLETED.value in {
+        existing.status,
+        defaults["status"],
+    }:
+        return defaults
+    kept = {**defaults, "progress": max(existing.progress, defaults["progress"])}
+    if (
+        existing.status == Status.IN_PROGRESS.value
+        and defaults["status"] == Status.PLANNING.value
+    ):
+        kept["status"] = existing.status
+        kept["start_date"] = existing.start_date
+    return kept

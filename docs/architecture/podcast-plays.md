@@ -33,6 +33,18 @@ completed play is, and with none the tracker returns to Planning.
   without an `end_date` ends it now; reopening it clears the end date.
 - `delete_play` removes only that play.
 
+```mermaid
+flowchart LR
+    A[Play form, REST API, mark all played, History delete] --> S[podcast_plays service]
+    S --> P[(PodcastPlay)]
+    S -->|sync_tracker| T[(Podcast tracker)]
+    I[Importers, webhooks, track form] --> T
+    T -->|post_save receiver| P
+    P --> R[listen_rows]
+    R --> H[History and Statistics]
+    P --> O[Show page, track modal, activity timeline]
+```
+
 ## Sittings
 
 A provider that says when an episode was last playing lets each stretch of a

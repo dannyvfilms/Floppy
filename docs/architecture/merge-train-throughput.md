@@ -12,6 +12,20 @@ PRs. Unless [groups](#testing-several-prs-as-one-commit) are switched on, it als
 never creates branches, merges anything or touches `latest`. Every PR merges as
 itself, with its own commits and author.
 
+```mermaid
+flowchart TD
+    A[Open PR to latest, not a draft, auto-merge on] --> B{Touches migrations?}
+    B -->|no| N[Normal lane, up to MERGE_TRAIN_DEPTH at once]
+    B -->|yes| M[Migration lane, one at a time]
+    N --> U[Train merges latest into the PR branch]
+    M --> U
+    U --> C[The PR's own checks run again]
+    C -->|green and still up to date| G[GitHub auto-merge lands it]
+    C -->|latest moved first| U
+    C -->|a required check failed| S[Skipped, reason in the job summary]
+    G -->|push to latest wakes the train| O[Other queued PRs are refreshed]
+```
+
 ## What wakes it
 
 A push to `latest`, a finished required-check workflow, and a 15 minute safety
