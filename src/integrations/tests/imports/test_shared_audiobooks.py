@@ -20,12 +20,12 @@ class SharedAudiobookTests(orbit.BookOrbitSyncTestCase):
             api_token=helpers.encrypt("token"),
         )
 
-    def _abs(self, seconds, *, title="Dune", duration=HOURS_10, finished=False):
+    def _abs(self, seconds, *, title="Dune", duration=HOURS_10, finished=False, item_id=None):
         importer = AudiobookshelfImporter(self.user)
         importer.enable_provider_enrichment = False
         importer._upsert_book(
             {
-                "libraryItemId": title,
+                "libraryItemId": item_id or title,
                 "currentTime": seconds,
                 "duration": duration,
                 "isFinished": finished,
@@ -113,3 +113,32 @@ class SharedAudiobookTests(orbit.BookOrbitSyncTestCase):
         self._abs(3600)
 
         self.assertEqual(Book.objects.count(), 2)
+
+    def test_the_takeover_keeps_what_only_the_copy_had(self):
+        self._orbit(50)
+        copy = Item.objects.get()
+        copy.synopsis = "Sand and spice."
+        copy.series_name = "Dune"
+        copy.save(update_fields=["synopsis", "series_name"])
+
+        self._abs(3600)
+        self._abs(3600)
+
+        item = Item.objects.get()
+        self.assertEqual(
+            (item.synopsis, item.series_name),
+            ("Sand and spice.", "Dune"),
+        )
+        self.assertEqual(BookOrbitBookLink.objects.get().details_state, "")
+
+    def test_bookorbit_picks_the_matching_recording(self):
+        self._abs(0, duration=18000, item_id="short")
+        self._abs(3600, item_id="long")
+
+        self._orbit(50)
+
+        self.assertEqual(Item.objects.count(), 2)
+        self.assertEqual(
+            BookOrbitBookLink.objects.get().item.runtime_minutes,
+            600,
+        )

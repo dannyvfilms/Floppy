@@ -416,7 +416,40 @@ class AudiobookshelfImporter:
         # A merge moves every user's rows, so never merge a shared manual item.
         if app.models.Book.objects.filter(item=copy).exclude(user=self.user).exists():
             return
-        retry_on_lock(lambda: merge_item(loser=copy, keeper=item))
+        retry_on_lock(lambda: self._merge_copy(copy, item))
+
+    def _merge_copy(self, copy, item):
+        """Merge ``copy`` into ``item``, keeping details only the copy has."""
+        with transaction.atomic():
+            fields = []
+            for field in (
+                "synopsis",
+                "image",
+                "series_name",
+                "series_position",
+                "genres",
+                "publishers",
+                "languages",
+                "release_datetime",
+            ):
+                value = getattr(copy, field)
+                if value not in (None, "", [], settings.IMG_NONE) and getattr(
+                    item,
+                    field,
+                ) in (None, "", [], settings.IMG_NONE):
+                    setattr(item, field, value)
+                    fields.append(field)
+            if copy.manual_metadata:
+                item.manual_metadata = {
+                    **copy.manual_metadata,
+                    **(item.manual_metadata or {}),
+                }
+                fields.append("manual_metadata")
+            if fields:
+                item.save(update_fields=fields)
+            # Let BookOrbit fill anything still blank on the item it moves to.
+            BookOrbitBookLink.objects.filter(item=copy).update(details_state="")
+            merge_item(loser=copy, keeper=item)
 
     def _shared_with_bookorbit(self, item):
         """Return whether BookOrbit also reports this user's copy of ``item``."""
@@ -542,10 +575,22 @@ class AudiobookshelfImporter:
         runtime_minutes = int(duration_seconds // 60) if duration_seconds else None
         metadata_fetched_at = timezone.now()
 
+        identity = {
+            "media_id": media_id,
+            "source": Sources.AUDIOBOOKSHELF.value,
+            "media_type": MediaTypes.BOOK.value,
+        }
+        # A cover or series another sync supplied is not erased by having none.
+        kept = app.models.Item.objects.filter(**identity).first()
+        if kept:
+            if image == settings.IMG_NONE and kept.image:
+                image = kept.image
+            if not series_name:
+                series_name = kept.series_name
+                series_position = kept.series_position
+
         item, _ = app.models.Item.objects.update_or_create(
-            media_id=media_id,
-            source=Sources.AUDIOBOOKSHELF.value,
-            media_type=MediaTypes.BOOK.value,
+            **identity,
             defaults={
                 **title_fields,
                 "title": title,

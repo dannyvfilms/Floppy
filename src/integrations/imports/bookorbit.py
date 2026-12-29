@@ -371,7 +371,7 @@ class BookOrbitImporter(ReadingServerImporter):
         ]
         try:
             if is_audio:
-                existing = self._find_existing_library_item(title, authors)
+                existing = self._find_recording(book, title, authors)
             elif isbn and self.account.create_missing and self.enable_provider_enrichment:
                 existing = self._resolve_by_isbn(title, authors, isbn)
             else:
@@ -381,8 +381,6 @@ class BookOrbitImporter(ReadingServerImporter):
             return None
         finally:
             self._library_items = library
-        if is_audio and existing and not self._same_recording(existing, book):
-            existing = None
         if existing or not self.account.create_missing:
             return existing
 
@@ -395,16 +393,25 @@ class BookOrbitImporter(ReadingServerImporter):
         library.append(item)
         return item
 
-    def _same_recording(self, item, book):
-        """Return False when the running times show a different audiobook.
+    def _find_recording(self, book, title, authors):
+        """Return the library audiobook with this title and running time.
 
-        A title match alone takes "Dune Messiah" for "Dune".
+        A title match alone takes "Dune Messiah" for "Dune", and one book can
+        have several recordings, so a wrong length moves on to the next match.
         """
-        if not item.runtime_minutes:
-            return True
-        audio = self.client.book(book["id"]).get("audioMetadata") or {}
-        minutes = int((audio.get("durationSeconds") or 0) // 60)
-        return same_audio_length(item.runtime_minutes, minutes)
+        minutes = None
+        while existing := self._find_existing_library_item(title, authors):
+            if not existing.runtime_minutes:
+                return existing
+            if minutes is None:
+                audio = self.client.book(book["id"]).get("audioMetadata") or {}
+                minutes = int((audio.get("durationSeconds") or 0) // 60)
+            if same_audio_length(existing.runtime_minutes, minutes):
+                return existing
+            self._library_items = [
+                item for item in self._library_items if item is not existing
+            ]
+        return None
 
     def _resolve_by_isbn(self, title, authors, isbn):
         """Match the library first, then ask providers for this ISBN's edition.
