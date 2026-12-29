@@ -15,7 +15,7 @@ After the first sync, the **Import** tab lists your libraries. Choose what each 
 | Books | Every file as a book |
 | Comics | Each issue, and the series with the number of finished issues |
 | Manga | The series only, with chapters and volumes read |
-| Do not sync | Nothing. What was already imported stays |
+| Do not import | Nothing. What was already imported stays |
 
 Saving a change reads your whole history again. An entry this sync made under the
 old type is replaced, unless you have changed it (score, notes, Paused or Dropped,

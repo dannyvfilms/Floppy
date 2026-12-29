@@ -542,7 +542,7 @@ def account_import_forms(request, slug, tab, context):
     if slug == "komga" and (account := getattr(user, "komga_account", None)) and account.libraries:
         kinds = [{"value": value, "label": label} for value, label in (
             ("auto", _("Automatic")), ("books", _("Books")), ("comics", _("Comics")),
-            ("manga", _("Manga")), ("excluded", _("Do not sync")))]
+            ("manga", _("Manga")), ("excluded", _("Do not import")))]
         libraries = _form(request, "komga-libraries", "komga_libraries", [
             {"name": f"library_kind:{row['id']}", "type": "select", "label": row["name"],
              "value": row["kind"], "options": kinds}
