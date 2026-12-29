@@ -795,6 +795,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `src/templates/app/components/detail_promoted_content.html`
 - `src/templates/app/components/detail_synopsis.html`
 - `src/templates/app/components/detail_title_block.html`
+- `src/templates/app/components/detail_title_with_alternative.html` (title with its other name, using the shared `Tooltip` island; #1779)
 - `src/templates/app/components/detail_watch_providers.html`
 - `src/templates/app/components/series_graph_tooltip.html`
 - `src/templates/app/components/trakt_series_graph_fragment.html`
@@ -1932,6 +1933,9 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/controls/Menu.jsx`
 - `frontend/ui/controls/Navigation.jsx` (shared Tabs explicitly exposes aria-selected; native Activity supplies a named tabpanel. Empty tabs compared on both browser surfaces; semantics recheck pending, iOS/Android unverified)
 - `frontend/ui/controls/Tooltip.jsx` (info icon size from `infoIconSize` in `frontend/ui/infoIconSize.js`; used by `Rail`, `SetupGuide`, `ImportSettings`, `StatisticsSummary` and the Steam import field)
+- `frontend/ui/controls/inlineTrigger.js` (how the Tooltip trigger sits inside a line of text; #1779)
+- `frontend/ui/controls/inlineTrigger.native.js`
+- `frontend/ui/controls/inlineTrigger.web.js`
 - `frontend/ui/infoIconSize.js`
 - `frontend/ui/dateTime.js`
 - `frontend/ui/installPrompt.native.js`
@@ -2228,4 +2232,3 @@ boundary.
 - 2026-12-28 (#2426) `frontend/ui/TrackDialog.jsx` (asks before dropping edits; consumers `mountTrackForm.jsx`, `MediaCardSlot.jsx`, `DetailFeatures.jsx` through `TrackPresentation.jsx`), `expo/app/components/MusicParts.jsx`, `expo/app/surfaces/ShellSlot.jsx` (Android header margins, search text per page)
 - 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
-- 2026-12-28 (#1779) `frontend/ui/controls/Tooltip.jsx` (`inline` form), `frontend/ui/DetailComposition.jsx` (title info button), `src/templates/app/components/detail_title_with_alternative.html`, `frontend/ui/controls/inlineTrigger.js`, `frontend/ui/controls/inlineTrigger.native.js`, `frontend/ui/controls/inlineTrigger.web.js`
