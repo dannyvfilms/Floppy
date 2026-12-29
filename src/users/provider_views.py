@@ -13,6 +13,8 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from app.log_safety import redact_secrets
+from integrations import rating_views
+from integrations.rating_services import SERVICES
 from users import (
     metadata_views,
     provider_forms,
@@ -157,7 +159,7 @@ def save_sidebar_pins(request):
 # Providers with settings described as data; web and native draw the same forms.
 FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | provider_forms.ACCOUNT_IMPORT_FORMS | {
     "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
-}
+} | frozenset(SERVICES)
 INSTANCE_CONNECTIONS = {
     "radarr": ("Radarr", "Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex.",
                "Connect %(name)s using your server URL and API key.", "Connect another %(name)s instance.",
@@ -453,6 +455,8 @@ def provider_detail(request, slug):
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
+    if slug in SERVICES and tab in {"connection", "sync", "activity"}:
+        context["rating_sync"] = rating_views.status(request.user, slug)
     if slug in {"mal", "tmdb", "wetrakr", "simkl"} and tab in {"connection", "sync", "activity"}:
         context.update(views.mal_export_context(request, slug))
         if slug == "mal" and tab != "connection":
@@ -552,7 +556,7 @@ def provider_detail(request, slug):
         context["account_connection"]["title"] = _("%(label)s account") % {"label": label}
         context["account_connection"]["submitLabel"] = _("Connect %(label)s") % {"label": label}
     context["provider_page"] = provider_ui.provider_page(request, provider, tab, credential_context=context)
-    if tab == "sync" and slug in {"jellyfin", "emby", "kodi", "tmdb", "wetrakr", "simkl"} and not any(
+    if tab == "sync" and slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
         form.get("tab") == "sync" for form in context["provider_forms"].values()
     ):
         context["provider_page"]["connectFirst"] = {

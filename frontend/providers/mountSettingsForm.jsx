@@ -23,6 +23,7 @@ function SettingsFormHost({ host, form }) {
     preferences={preferences}
     palette={readThemePalette()}
     onSubmit={submitNativeForm}
+    onOpenUrl={url => window.open(url, '_blank', 'noopener')}
     onConfirm={confirmAction}
     onSubmitError={error => window.alert(error?.message || 'Could not save these settings.')}
   />;

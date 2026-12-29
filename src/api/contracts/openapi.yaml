@@ -343,6 +343,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -570,6 +578,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -724,6 +740,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -3695,6 +3719,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -3987,6 +4019,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -4400,6 +4440,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -5094,6 +5142,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -5603,6 +5659,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -7430,6 +7494,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
           description: ''
       x-required-scope: user:read
     patch:
@@ -7538,6 +7610,14 @@ paths:
                       type: boolean
                     opencritic:
                       type: boolean
+                    hardcover:
+                      type: boolean
+                    mangabaka:
+                      type: boolean
+                    mangaupdates:
+                      type: boolean
+                    musicbrainz:
+                      type: boolean
       security:
       - bearerAuth: []
       - ApiKeyAuth: []
@@ -7643,6 +7723,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
           description: ''
         '400':

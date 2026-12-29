@@ -5,6 +5,7 @@ from celery import shared_task
 from django.contrib.auth import get_user_model
 
 _EXPORT_MODULES = {
+    "export_ratings": "integrations.tasks._ratings",
     "export_tmdb_ratings": "integrations.tasks._ratings",
     "schedule_incoming_rating_sync": "integrations.tasks._ratings",
     "sync_incoming_ratings": "integrations.tasks._ratings",
@@ -283,6 +284,7 @@ __all__ = [
     "deliver_watched_state",
     "ensure_tautulli_schedule",
     "ensure_youtube_history_schedule",
+    "export_ratings",
     "export_simkl_library",
     "export_tmdb_ratings",
     "export_wetrakr_library",

@@ -60,7 +60,7 @@ const messageOf = result => {
   return message?.text || message || '';
 };
 
-function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, plain = false }) {
+function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, plain = false, onOpenUrl }) {
   const [status, setStatus] = useState({ message: '', ok: true });
   const [question, setQuestion] = useState(null);
   // A switch that could not be saved goes back to its saved position.
@@ -79,7 +79,7 @@ function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, pl
     {/* The form keeps what is typed; new saved values from the server start it again. */}
     <ProviderSettingsFormView key={JSON.stringify([form.fields, form.submit, attempt])} instantSwitches form={form}
       title={plain ? undefined : form.title || (FORM_TITLES[formKey] && t(FORM_TITLES[formKey]))}
-      preferences={preferences} palette={palette} onSubmit={save} labels={{ blocked: copy.blocked }}
+      preferences={preferences} palette={palette} onSubmit={save} onOpenUrl={onOpenUrl} labels={{ blocked: copy.blocked }}
       onConfirm={message => new Promise(resolve => { setQuestion({ message, resolve }); })}
       onSubmitError={reason => setStatus({ message: reason?.message || copy.formFailed, ok: false })} />
     {status.message ? <GroupNote tone={status.ok ? 'success' : 'danger'} palette={palette}>{status.message}</GroupNote> : null}
@@ -243,10 +243,10 @@ function formKeys(tab, forms) {
   return [...(FORMS_BY_TAB[tab] || []).filter(key => forms?.[key]), ...connectionFormKeys(tab, forms)];
 }
 
-function FormStack({ tab, forms, copy, t, onSaveForm, preferences, palette, plain }) {
+function FormStack({ tab, forms, copy, t, onSaveForm, preferences, palette, plain, onOpenUrl }) {
   const keys = formKeys(tab, forms);
   return keys.map(key => <FormCard key={key} formKey={key} form={forms[key]} copy={copy} t={t}
-    onSaveForm={onSaveForm} preferences={preferences} palette={palette} plain={plain} />);
+    onSaveForm={onSaveForm} preferences={preferences} palette={palette} plain={plain} onOpenUrl={onOpenUrl} />);
 }
 
 function TestCard({ copy, onTest, palette }) {
@@ -351,7 +351,7 @@ export function ProviderDetailView({
     else onNavigate?.(url);
   }
 
-  const formProps = { forms: detail.forms, copy, t, onSaveForm, preferences, palette };
+  const formProps = { forms: detail.forms, copy, t, onSaveForm, preferences, palette, onOpenUrl };
   const forms = <FormStack key={`forms-${tab}`} tab={tab} {...formProps} />;
   const guides = (settingsModel.setupGuides || []).map((guide, index) => <SetupGuide key={`guide-${index}`} grouped
     {...setupGuideProps(guide, settingsModel.guideCopy, page.labels)} onCopy={onCopy} onOpenLink={onOpenUrl}

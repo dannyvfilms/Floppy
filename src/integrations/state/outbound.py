@@ -80,6 +80,8 @@ MAX_FLUSH_ROUNDS = 20
 # Operations where only the latest intent matters. A play is the opposite: each
 # one is a dated event of its own and is never replaced by a later one.
 COALESCED_OPERATIONS = frozenset({"watched", "rating", "status"})
+# What every rating destination is offered.
+VIDEO_MEDIA_TYPES = ("movie", "tv", "season", "episode")
 
 _OPERATION_CAPABILITIES = {
     "rating": CAPABILITY_RATING_PUSH,
@@ -362,6 +364,13 @@ def _enqueue_latest(user, item, operation, *, client_kind, payload=None, rating=
     for binding in bindings:
         adapter = _usable_adapter(binding, capability, importing=importing)
         if adapter is None:
+            continue
+        # A video rating a service cannot hold is queued and reported as skipped;
+        # other kinds are only queued where the service takes them.
+        if operation == "rating" and item.media_type not in {
+            *VIDEO_MEDIA_TYPES,
+            *getattr(adapter, "media_types", ()),
+        }:
             continue
         previous = OutboundStateDelivery.objects.filter(
             binding=binding,

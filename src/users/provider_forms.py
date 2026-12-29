@@ -10,6 +10,11 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from app.log_safety import redact_secrets
+from app.services.metadata_fields import RATING_PROVIDERS
+from integrations.models import RatingAccount
+from integrations.rating_login_flows import FLOWS
+from integrations.rating_services import SERVICES
+from integrations.state import rating_logins
 
 
 def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
@@ -242,7 +247,7 @@ def mal_forms(request, tab, context):
     return _on_sync_tab(forms)
 
 
-def _tmdb_report_line(report):
+def _rating_report_line(report):
     """One line under the run action; the counts are rows on the Activity tab."""
     if report.get("running"):
         return _("Working. Reload to see the result.")
@@ -253,27 +258,45 @@ def _tmdb_report_line(report):
     return _("Last run is listed under Activity.")
 
 
-def _tmdb_run_form(request, sync):
+# TMDB's addresses predate the shared ones; native clients already post to them.
+_TMDB_ACTIONS = {
+    "settings": "tmdb_settings", "sync": "tmdb_sync_ratings", "resolve": "tmdb_resolve_conflicts",
+    "export": "tmdb_export_ratings", "display": "tmdb_display_ratings",
+}
+
+
+def _rating_form(request, slug, kind, action, fields, submit="Save"):
+    """Build one of the forms every rating service shares."""
+    form = _form(request, f"{slug}-{kind}", _TMDB_ACTIONS["settings"], fields, submit=submit)
+    form["action"] = (
+        reverse(_TMDB_ACTIONS[action]) if slug == "tmdb" else reverse(f"rating_{action}", args=[slug])
+    )
+    return form
+
+
+def _rating_run_form(request, slug, sync):
     """Offer only the runs the chosen directions allow."""
+    name = {"name": SERVICES[slug].label}
     pull, push = sync.get("import_enabled"), sync["enabled"]
     options = [{"value": "compare", "label": _("Compare only")}]
     if pull:
-        options.append({"value": "import", "label": _("Bring in TMDB ratings")})
+        options.append({"value": "import", "label": _("Bring in %(name)s ratings") % name})
     if push:
-        options.append({"value": "export", "label": _("Send ratings TMDB is missing")})
+        options.append({"value": "export", "label": _("Send ratings %(name)s is missing") % name})
     if pull and push:
         options.append({"value": "merge", "label": _("Fill the gaps on both sides")})
     # The result sits under the field: a long intro is cut off behind "More".
-    form = _form(request, "tmdb-run", "tmdb_sync_ratings", [
+    form = _rating_form(request, slug, "run", "sync", [
         {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options,
-         "help": _tmdb_report_line(sync.get("report") or {})},
+         "help": _rating_report_line(sync.get("report") or {})},
     ], submit="Run")
     form["title"] = _("Existing ratings")
     return form
 
 
-def _tmdb_conflict_form(request, sync):
+def _rating_conflict_form(request, slug, sync):
     """List each disagreement with both scores."""
+    service = SERVICES[slug]
     fields = []
     for row, local in sync["conflicts"]:
         item = row.item
@@ -283,53 +306,96 @@ def _tmdb_conflict_form(request, sync):
         unrated = _("not rated")
         mine, theirs = (unrated if score is None else f"{float(score):g}" for score in (local, row.remote_score))
         options = [{"value": "", "label": _("Decide later")}]
-        if sync["enabled"]:
+        # A service Floppy never writes to still needs a way to keep its own score.
+        if sync["enabled"] or not service.sends:
             options.append({"value": "floppy", "label": _("Keep Floppy: %(score)s") % {"score": mine}})
         if sync["import_enabled"]:
-            options.append({"value": "provider", "label": _("Use TMDB: %(score)s") % {"score": theirs}})
+            options.append({"value": "provider", "label": _("Use %(name)s: %(score)s") % {
+                "name": service.label, "score": theirs}})
         fields.append({
             "name": f"conflict_{row.pk}", "type": "select", "label": name, "value": "", "options": options,
-            "help": _("Floppy: %(mine)s. TMDB: %(theirs)s.") % {"mine": mine, "theirs": theirs},
+            "help": _("Floppy: %(mine)s. %(name)s: %(theirs)s.") % {
+                "mine": mine, "name": service.label, "theirs": theirs},
         })
-    form = _form(request, "tmdb-conflicts", "tmdb_resolve_conflicts", fields, submit="Resolve")
+    form = _rating_form(request, slug, "conflicts", "resolve", fields, submit="Resolve")
     form["title"] = _("Conflicts")
     form["intro"] = _("%(shown)d of %(total)d shown.") % {"shown": len(fields), "total": sync["conflict_count"]}
     return form
 
 
-def tmdb_forms(request, tab, context):
-    """Build the TMDB score display switch, and rating sync once connected."""
-    sync = context.get("tmdb_rating_sync") or {}
+def _rating_login_form(request, slug):
+    """Ask for the next step of a rating-only sign-in."""
+    account = RatingAccount.objects.filter(user=request.user, provider=slug).first()
+    pending = rating_logins.read_secret(account) if account and account.pending else {}
+    step = FLOWS[slug].step(request.user, pending)
+    form = _form(request, f"{slug}-login", "tmdb_settings", [
+        {"name": name, "type": kind, "label": label, "value": ""} for name, label, kind in step["fields"]
+    ])
+    form.update(
+        action=reverse("rating_login", args=[slug]), title=_("Connect for ratings"),
+        intro=step.get("intro", ""), submit=step.get("submit") or _("Connect"),
+    )
+    if link := step.get("link"):
+        form["link"] = {"label": link[0], "url": link[1]}
+    return form
+
+
+def _rating_display_form(request, slug):
+    """Switch a service's community score on or off; needs no account."""
+    visibility = request.user.metadata_field_preferences.get("rating_visibility", {})
+    display = _rating_form(request, slug, "display", "display", [
+        {"name": "display", "type": "toggle", "label": _("Display ratings"), "value": visibility.get(slug, True),
+         "help": _("%(name)s's score on title pages.") % {"name": SERVICES[slug].label}},
+    ])
+    display["title"] = _("Community ratings")
+    display["tab"] = "connection"
+    return display
+
+
+def rating_forms(request, slug, tab, context):
+    """Build the score display switch, and rating sync once connected."""
+    service = SERVICES[slug]
     if tab == "connection":
-        visibility = request.user.metadata_field_preferences.get("rating_visibility", {})
-        display = _form(request, "tmdb-display", "tmdb_display_ratings", [
-            {"name": "display", "type": "toggle", "label": _("Display ratings"), "value": visibility.get("tmdb", True),
-             "help": _("TMDB's score on title pages.")},
-        ], submit="Save")
-        display["title"] = _("Community ratings")
-        display["tab"] = "connection"
-        return {"tmdb_display": display}
-    if tab != "sync" or not sync.get("account"):
+        return {f"{slug}_display": _rating_display_form(request, slug)} if slug in RATING_PROVIDERS else {}
+    if tab != "sync":
         return {}
-    settings = _form(request, "tmdb-sync", "tmdb_settings", [
-        {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
-         "help": _("TMDB may drop rated titles from watchlist.")},
-        {"name": "import_enabled", "type": "toggle", "label": _("Bring in my TMDB ratings"), "value": bool(sync.get("import_enabled")),
-         "help": _("Rates library titles. Checks every 6 hours.")},
-    ], submit="Save")
+    sync = context.get("rating_sync") or {}
+    forms = {}
+    if not sync.get("connected"):
+        if service.own_login:
+            forms[f"{slug}_login"] = _rating_login_form(request, slug)
+        _on_sync_tab(forms)
+        return forms
+    name = {"name": service.label}
+    toggles = []
+    if service.sends:
+        toggles.append({"name": "enabled", "type": "toggle", "label": _("Send my rating edits"),
+                        "value": bool(sync["enabled"]), "help": _(service.send_help)})
+    toggles.append({"name": "import_enabled", "type": "toggle", "label": _("Bring in my %(name)s ratings") % name,
+                    "value": bool(sync.get("import_enabled")), "help": _("Rates library titles. Checks every 6 hours.")})
+    settings = _rating_form(request, slug, "sync", "settings", toggles)
     settings["title"] = _("Ratings")
-    settings["intro"] = _("Season ratings stay in Floppy.")
-    forms = {"tmdb_sync": settings}
+    if service.note:
+        settings["intro"] = _(service.note)
+    # "mal_sync" is already the MyAnimeList list sync's form.
+    forms["mal_ratings" if slug == "mal" else f"{slug}_sync"] = settings
     if sync["enabled"] or sync.get("import_enabled"):
-        forms["tmdb_run"] = _tmdb_run_form(request, sync)
+        forms[f"{slug}_run"] = _rating_run_form(request, slug, sync)
     if sync.get("conflicts"):
-        forms["tmdb_conflicts"] = _tmdb_conflict_form(request, sync)
+        forms[f"{slug}_conflicts"] = _rating_conflict_form(request, slug, sync)
     if sync["enabled"]:
-        export = _form(request, "tmdb-export", "tmdb_export_ratings", [], submit="Export existing ratings")
+        export = _rating_form(request, slug, "export", "export", [], submit="Export existing ratings")
         export["title"] = _("Export")
-        export["intro"] = _("Replaces TMDB's scores with yours.")
+        export["intro"] = _("Replaces %(name)s's scores with yours.") % name
         export["tone"] = "surface"
-        forms["tmdb_export"] = export
+        forms[f"{slug}_export"] = export
+    if service.own_login:
+        leave = _form(request, f"{slug}-disconnect", "tmdb_settings", [], submit="Disconnect")
+        leave.update(
+            action=reverse("rating_disconnect", args=[slug]), title=_("Rating login"),
+            intro=_("Connected as %(name)s.") % {"name": sync.get("username", "")}, tone="surface",
+        )
+        forms[f"{slug}_disconnect"] = leave
     _on_sync_tab(forms)
     return forms
 
@@ -580,8 +646,8 @@ def build(request, slug, tab, context):
     forms = watched_state_forms(request, slug, tab, context)
     if slug == "mal":
         forms.update(mal_forms(request, tab, context))
-    if slug == "tmdb":
-        forms.update(tmdb_forms(request, tab, context))
+    if slug in SERVICES:
+        forms.update(rating_forms(request, slug, tab, context))
     if slug in {"wetrakr", "simkl"}:
         forms.update(destination_forms(request, slug, tab, context))
     if slug == "tautulli":
