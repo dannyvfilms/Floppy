@@ -311,6 +311,10 @@ SOURCES_CONFIG = {
         "name": "ListenBrainz",
         "logo": static("img/listenbrainz-logo.svg"),
     },
+    "calibre": {
+        "name": "Calibre",
+        "logo": static("img/calibre-logo.png"),
+    },
     "storygraph": {
         "name": "StoryGraph",
         "logo": static("img/storygraph-logo.png"),

@@ -2241,6 +2241,7 @@ boundary.
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
 
 - Komga library types (2026-12-29): `src/users/provider_forms.py` (`komga_libraries`) posts to `integrations.views.komga_libraries`; consumers `frontend/providers/ProviderDetailView.jsx` (web) and `expo/app/screens/ProviderDetailScreen.jsx` (native), both through `ProviderSettingsFormView`.
+- 2026-12-29 (#2165) `calibre_import` in `src/users/provider_ui.py` describes the Calibre upload card drawn by `frontend/providers/ProviderFileImportView.jsx` on web and Expo.
 - Jellyfin library source (2026-12-29, #2112): the existing Jellyfin `Import options` card on the Import tab gains a third `Source`, `Jellyfin library`, with `Import library now`. Changed: the server model only (`users.provider_ui.jellyfin_file_imports`, `users.provider_forms`, key `jellyfin_library_<account>`); `ProviderFileImportView` draws it on web and Expo with no component change, and the Django fallback is `import_sources_fallback.html`. Results appear in Activity under `Jellyfin Library`.
 
 - 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx`, consumed by `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` (web `mountFileImport.jsx`/`mount.jsx`, Expo `ProviderDetailScreen.jsx`). Server model: `integrations/imports/media_types.py` via `users/provider_ui.py` and `users/provider_forms.py`.
