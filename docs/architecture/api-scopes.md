@@ -85,6 +85,22 @@ All token authentication requires an active account. Disabling an account
 also disables its catalog grants and webhook credentials; queued webhooks
 recheck account activity before processing.
 
+```mermaid
+flowchart TD
+    R[API request] --> C{Credential}
+    C -->|session login| OK[Allowed]
+    C -->|any token| SO{"Endpoint is SESSION_ONLY?"}
+    SO -->|yes| NO[Refused]
+    SO -->|no| K{Which token?}
+    K -->|"legacy account token, or the app's full-access token"| OK
+    K -->|IntegrationToken| M{"Endpoint's entry in VIEW_SCOPES"}
+    M -->|"not mapped, or NEVER"| NO
+    M -->|ANY_SCOPE| OK
+    M -->|a named scope| H{"Token holds that scope, or '*'?"}
+    H -->|yes| OK
+    H -->|no| NO
+```
+
 1. An endpoint is denied unless `VIEW_SCOPES` names it for that HTTP method.
    Unmapped means denied, not allowed — a new route cannot silently become
    reachable by every scoped token.

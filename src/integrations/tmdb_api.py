@@ -23,14 +23,14 @@ class TMDbClient:
         self.user = user
         self.session_id = session_id
 
-    def request(self, method, path, **kwargs):
+    def request(self, method, path, *, query=None, **kwargs):
         """Call a fixed TMDb endpoint without exposing credentials in errors."""
         with credentials.current_user_scope(self.user):
             api_key = credentials.get("tmdb", "api_key")
         if not api_key:
             message = "Configure a TMDb API key in Metadata settings."
             raise TerminalAdapterError(message)
-        params = {"api_key": api_key}
+        params = {**(query or {}), "api_key": api_key}
         if self.session_id:
             params["session_id"] = self.session_id
         try:

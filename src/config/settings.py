@@ -2232,6 +2232,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60,
         "options": {"expire_seconds": 60},
     },
+    # Only profiles that turned incoming ratings on and ran a first import.
+    "sync_incoming_ratings": {
+        "task": "Schedule incoming rating sync",
+        "schedule": crontab(minute="41", hour="*/6"),
+    },
     "cleanup_task_results": {
         "task": "Cleanup task results",
         "schedule": 60 * 15,
@@ -2293,6 +2298,7 @@ CELERY_BEAT_SCHEDULE = {
     "reconcile_local_archive": {
         "task": "Reconcile local archive",
         "schedule": crontab(hour=2, minute=45),
+        "kwargs": {"full": True},
     },
     "purge_expired_discover_caches": {
         "task": "Purge expired Discover caches",

@@ -64,8 +64,8 @@ def _with_enrichment(importer, user):
     importer.enable_provider_enrichment = True
 
 
-class BookOrbitImporterTests(TestCase):
-    """Cover what the sync writes and what it leaves alone."""
+class BookOrbitSyncTestCase(TestCase):
+    """A connected user and a fake BookOrbit server."""
 
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="orbit-user")
@@ -131,6 +131,10 @@ class BookOrbitImporterTests(TestCase):
         buffer = io.BytesIO()
         Image.new("RGB", (8, 8), "red").save(buffer, format="PNG")
         return buffer.getvalue()
+
+
+class BookOrbitImporterTests(BookOrbitSyncTestCase):
+    """Cover what the sync writes and what it leaves alone."""
 
     def _offer_details(self):
         self.covers[1] = self._png()

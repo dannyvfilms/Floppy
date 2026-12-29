@@ -160,6 +160,10 @@ jobs:
           fi
           npm run check:ui-architecture
 
+      # C-ROW: the text is mostly built in Python, which the checks above cannot see.
+      - name: New UI explanations fit one phone line
+        run: python3 scripts/check_ui_copy.py
+
       - name: Install isolated Expo proof dependencies
         working-directory: expo
         run: npm ci --ignore-scripts
