@@ -386,6 +386,25 @@ class RussianPresentationTests(SimpleTestCase):
             self.assertEqual(format_statistics_plays(5, "music"), "5 прослушиваний")
             self.assertEqual(format_statistics_plays(21, "podcast"), "21 прослушивание")
 
+    def test_trakt_report_preserves_titles_and_changes_language_at_display_time(self):
+        from integrations.imports.trakt_export_report import ImportReport
+        from users.templatetags.user_tags import translate_import_summary
+
+        report = ImportReport()
+        report.stage = "history"
+        report.add_records(2)
+        report.begin({"movie": {"title": "Action"}, "watched_at": "2026-04-03T19:00:00Z"})
+        report.note("skipped", "already in your library")
+        original = report.render()
+        with translation.override("ru"):
+            summary = translate_import_summary(original)
+            self.assertIn("История просмотров", summary)
+            self.assertIn("не обработано — 1", summary)
+            self.assertIn("уже есть в библиотеке", summary)
+            self.assertIn("Action, просмотр 2026-04-03 19:00", summary)
+        with translation.override("en"):
+            self.assertEqual(translate_import_summary(original), original)
+
     def test_progress_units_and_import_counts(self):
         from users.templatetags.user_tags import translate_import_summary
 
@@ -435,6 +454,18 @@ class RussianPreferencesTests(TestCase):
         upload = detail["fileImport"]
         self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
         self.assertEqual(upload["fileField"], "netflix_csv")
+
+    def test_trakt_preview_translates_the_choice_and_preserves_submit_values(self):
+        user = get_user_model().objects.create_user(username="ru-trakt", ui_language="ru")
+        self.client.force_login(user)
+        response = self.client.get(reverse("provider_detail", args=["trakt"]), {"tab": "import"})
+        sources = response.context["provider_detail"]["fileImport"]["sources"]
+        model = next(row["model"] for row in sources if row["value"] == "file")
+        fields = {field["name"]: field for field in model["selectFields"]}
+        self.assertEqual(fields["preview"]["label"], "Действие")
+        for field in ("preview", "keep_plays"):
+            self.assertEqual([row["value"] for row in fields[field]["options"]], ["", "1"])
+        self.assertEqual(fields["preview"]["options"][1]["label"], "Предпросмотр")
 
     def test_saved_russian_overrides_an_english_browser(self):
         user = get_user_model().objects.create_user(username="russian-test")

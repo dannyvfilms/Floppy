@@ -17,6 +17,7 @@ from users.appearance import (
 )
 from users.media_tags import MEDIA_TAG_KEYS, MEDIA_TAGS
 from users.models import DateFormatChoices, TimeFormatChoices
+from users.trakt_messages import translate_trakt_line
 
 register = template.Library()
 
@@ -61,6 +62,8 @@ _IMPORT_NOTICES = (
 @register.filter
 def translate_import_notice(value):
     """Render an import warning, retaining any unknown message verbatim."""
+    if trakt := translate_trakt_line(value):
+        return trakt
     for message in _IMPORT_NOTICES:
         before, after = message.split("%(count)s")
         if value.startswith(before) and value.endswith(after):
@@ -78,6 +81,13 @@ def translate_import_summary(value):
     """Localize legacy English import summaries stored by background tasks."""
     if not value:
         return value
+
+    if isinstance(value, str) and "\n" in value:
+        # Trakt appends a report to the normal result or returns a preview.
+        first, *lines = value.split("\n")
+        return "\n".join([translate_import_summary(first), *(translate_trakt_line(line) or line for line in lines)])
+    if isinstance(value, str) and (trakt := translate_trakt_line(value)):
+        return trakt
 
     exact = {
         "No media was imported.": gettext("No media was imported."),

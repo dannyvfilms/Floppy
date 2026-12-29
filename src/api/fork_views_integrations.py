@@ -11,6 +11,7 @@ from django.http import HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.defaultfilters import timesince
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -119,7 +120,7 @@ class ImportDispatchView(drf_views.APIView):
         if service == "trakt-export" and mode not in import_helpers.TRAKT_EXPORT_MODES:
             return Response(
                 {
-                    "detail": import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "detail": gettext(import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE),
                     "choices": list(import_helpers.TRAKT_EXPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,
@@ -128,7 +129,7 @@ class ImportDispatchView(drf_views.APIView):
         if service == "letterboxd" and mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
             return Response(
                 {
-                    "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "detail": gettext(import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE),
                     "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,
@@ -191,12 +192,20 @@ class ImportDispatchView(drf_views.APIView):
                     {"detail": staging_failure_message(error)},
                     status=HTTP.INSUFFICIENT_STORAGE,
                 )
+            options = {}
+            if service == "trakt-export":
+                options = {
+                    name: value
+                    for name, value in import_helpers.trakt_export_options(request.data).items()
+                    if value
+                }
             try:
                 task = enqueue_staged_task(
                     task_fn,
                     user_id=request.user.id,
                     file=staged_file,
                     mode=mode,
+                    **options,
                     **extra,
                     staged_paths=(staged_file,),
                 )

@@ -15,7 +15,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from requests import ConnectionError as RequestsConnectionError
 from requests import RequestException, Timeout
@@ -152,9 +152,22 @@ def publish_bulk_rows(user_id, rows):
 # behaviour. Selective modes (watchlist, update_collection) would silently
 # import everything, so they are refused (#1873).
 TRAKT_EXPORT_MODES = ("new", "overwrite")
-TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = (
+TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = gettext_noop(
     "The Trakt data export import supports only the 'new' and 'overwrite' modes."
 )
+# Opt-in choices of the export upload, both off by default.
+TRAKT_EXPORT_OPTIONS = ("keep_plays", "preview")
+TRAKT_EXPORT_CSV_PREVIEW_MESSAGE = gettext_noop(
+    "Preview works with the Trakt data export, not the older CSV file."
+)
+
+
+def trakt_export_options(data):
+    """Read the export upload choices from a form or JSON body."""
+    return {
+        name: str(data.get(name) or "").lower() in {"1", "true", "on"}
+        for name in TRAKT_EXPORT_OPTIONS
+    }
 
 # The Letterboxd export importer runs the same full stage loop over an archive,
 # so it accepts the same modes for the same reason.

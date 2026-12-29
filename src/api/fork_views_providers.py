@@ -363,7 +363,11 @@ def _page_upload(request, slug):
             return failure
         uploads.appendlist(row["field"], SimpleUploadedFile(name, data))
     values = body.get("values") if isinstance(body.get("values"), dict) else {}
-    names = {row["name"] for key in ("postFields", "textFields") for row in chosen.get(key) or []}
+    names = {
+        row["name"]
+        for key in ("postFields", "textFields", "selectFields")
+        for row in chosen.get(key) or []
+    }
     names |= {chosen.get("mediaField"), (chosen.get("mediaChoice") or {}).get("name"), "frequency", "time", "mode"} - {None}
     post = {
         "mode": request.user.import_mode, "frequency": "once", "time": str(request.user.import_time)[:5],
@@ -449,6 +453,15 @@ class ProviderFileImportView(drf_views.APIView):
             with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr(name.rsplit("/", 1)[-1], data)
             data, name = buffer.getvalue(), "trakt-export.zip"
+        options = {}
+        if service == "trakt-export":
+            from integrations.imports import helpers as import_helpers
+
+            options = {
+                key: value
+                for key, value in import_helpers.trakt_export_options(body).items()
+                if value
+            }
         upload = SimpleUploadedFile(name, data)
         try:
             staged = str(stage_uploaded_file(upload))
@@ -457,7 +470,8 @@ class ProviderFileImportView(drf_views.APIView):
             return Response({"detail": staging_failure_message(error)}, status=HTTP.INSUFFICIENT_STORAGE)
         try:
             task = enqueue_staged_task(
-                getattr(tasks, task_export), user_id=request.user.id, file=staged, mode=mode, staged_paths=(staged,),
+                getattr(tasks, task_export), user_id=request.user.id, file=staged, mode=mode,
+                staged_paths=(staged,), **options,
             )
         except Exception as error:
             logger.exception("Could not queue %s upload", label)

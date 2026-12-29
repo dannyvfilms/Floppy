@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Floppy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 11:41+0300\n"
-"PO-Revision-Date: 2026-12-29 11:41+0300\n"
+"POT-Creation-Date: 2026-12-29 12:31+0300\n"
+"PO-Revision-Date: 2026-12-29 12:31+0300\n"
 "Last-Translator: Floppy contributors\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -11558,7 +11558,7 @@ msgstr "Выбранные записи"
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/ui/TagManagement.jsx.js:31
 msgid "Action"
-msgstr "Боевик"
+msgstr "Действие"
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/ui/TierBoard.jsx.js:1
@@ -13765,7 +13765,7 @@ msgstr "На YouTube указаны разные игры"
 
 #: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:36
 msgid "Unresolved"
-msgstr "Не удалось определить игру"
+msgstr "Не удалось сопоставить"
 
 #: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:37
 msgid "Not yet checked"

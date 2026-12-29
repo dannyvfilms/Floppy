@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Floppy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 11:41+0300\n"
-"PO-Revision-Date: 2026-12-29 11:41+0300\n"
+"POT-Creation-Date: 2026-12-29 12:31+0300\n"
+"PO-Revision-Date: 2026-12-29 12:31+0300\n"
 "Last-Translator: Floppy contributors\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -52,7 +52,7 @@ msgstr "Показать альтернативное название"
 msgid "Jump to next episode"
 msgstr "Перейти к следующей серии"
 
-#: app/card_surfaces.py:219 app/home_presentation.py:154 app/media_card_model.py:489 templates/app/components/detail_carousel_fragment.html:135 templates/app/components/detail_carousel_fragment.html:271 templates/users/onboarding/services.html:41 users/provider_ui.py:1321 users/templatetags/ui_tags.py:1090
+#: app/card_surfaces.py:219 app/home_presentation.py:154 app/media_card_model.py:489 templates/app/components/detail_carousel_fragment.html:135 templates/app/components/detail_carousel_fragment.html:271 templates/users/onboarding/services.html:41 users/provider_ui.py:1331 users/templatetags/ui_tags.py:1090
 msgid "Next"
 msgstr "Далее"
 
@@ -203,7 +203,7 @@ msgstr "Жанры"
 msgid "Tags"
 msgstr "Метки"
 
-#: app/anime_seasons.py:427 app/anime_seasons.py:428 app/columns.py:318 app/columns.py:429 app/columns.py:513 app/filter_bar.py:415 app/filter_bar.py:427 app/history_views.py:1343 app/media_list_views.py:147 app/search_filters.py:487 app/search_filters.py:488 app/track_modal_views.py:590 events/views.py:472 events/views.py:593 lists/editor.py:239 templates/app/components/discover_tab_content.html:23 templates/app/components/filter_toolbar.html:23 templates/lists/components/smart_rules_builder.html:73 templates/lists/list_detail.html:64 users/models.py:224 users/provider_ui.py:1095 users/templatetags/ui_tags.py:904 users/views.py:3068
+#: app/anime_seasons.py:427 app/anime_seasons.py:428 app/columns.py:318 app/columns.py:429 app/columns.py:513 app/filter_bar.py:415 app/filter_bar.py:427 app/history_views.py:1343 app/media_list_views.py:147 app/search_filters.py:487 app/search_filters.py:488 app/track_modal_views.py:590 events/views.py:472 events/views.py:593 lists/editor.py:239 templates/app/components/discover_tab_content.html:23 templates/app/components/filter_toolbar.html:23 templates/lists/components/smart_rules_builder.html:73 templates/lists/list_detail.html:64 users/models.py:224 users/provider_ui.py:1105 users/templatetags/ui_tags.py:904 users/views.py:3068
 msgid "Status"
 msgstr "Статус"
 
@@ -223,11 +223,11 @@ msgstr "Дата начала"
 msgid "End Date"
 msgstr "Дата окончания"
 
-#: app/columns.py:373 app/filter_bar.py:169 app/forms.py:682 app/forms.py:1026 templates/app/components/filter_menu.html:197 templates/app/components/filter_menu.html:1040 templates/app/components/person_hero.html:126 templates/app/game_group_detail.html:44 templates/app/studio_detail.html:34 templates/app/studio_detail.html:111 users/provider_ui.py:136 users/provider_ui.py:1278 users/templatetags/ui_tags.py:1076
+#: app/columns.py:373 app/filter_bar.py:169 app/forms.py:682 app/forms.py:1026 templates/app/components/filter_menu.html:197 templates/app/components/filter_menu.html:1040 templates/app/components/person_hero.html:126 templates/app/game_group_detail.html:44 templates/app/studio_detail.html:34 templates/app/studio_detail.html:111 users/provider_ui.py:136 users/provider_ui.py:1288 users/templatetags/ui_tags.py:1076
 msgid "Source"
 msgstr "Источник"
 
-#: app/columns.py:382 app/statistics_export.py:470 templates/app/components/detail_notes_section.html:17 templates/app/components/fill_track.html:218 templates/app/components/fill_track.html:226
+#: app/columns.py:382 app/statistics_export.py:470 integrations/imports/trakt_export_report.py:14 templates/app/components/detail_notes_section.html:17 templates/app/components/fill_track.html:218 templates/app/components/fill_track.html:226
 msgid "Notes"
 msgstr "Заметки"
 
@@ -251,7 +251,7 @@ msgstr "смотреть"
 msgid "watched"
 msgstr "смотрели"
 
-#: app/config.py:96 app/config.py:137 app/media_card_model.py:1209 app/models/choices.py:38 app/services/reviews.py:69 users/templatetags/ui_tags.py:899 users/templatetags/user_tags.py:27
+#: app/config.py:96 app/config.py:137 app/media_card_model.py:1209 app/models/choices.py:38 app/services/reviews.py:69 users/templatetags/ui_tags.py:899 users/templatetags/user_tags.py:28
 msgid "Episode"
 msgid_plural "Episodes"
 msgstr[0] "Серия"
@@ -427,7 +427,7 @@ msgstr "Студии"
 msgid "Rate"
 msgstr "Оценить"
 
-#: app/discover_presentation.py:31 app/filter_bar.py:437 app/game_group_views.py:240 app/history_views.py:1346 app/media_card_model.py:787 app/podcast_views.py:536 app/search_views.py:1959 app/templatetags/app_tags.py:2630 app/templatetags/app_tags.py:3190 app/templatetags/app_tags.py:3241 app/templatetags/progress_tags.py:81 app/track_modal_views.py:482 events/views.py:596 integrations/netflix_labels.py:19 lists/editor.py:35 lists/editor.py:99 lists/editor.py:250 templates/app/components/album_track_modal.html:10 templates/app/components/album_track_modal.html:11 templates/app/components/artist_track_modal.html:10 templates/app/components/artist_track_modal.html:11 templates/app/components/detail_action_buttons.html:88 templates/app/components/detail_carousel_fragment.html:260 templates/app/components/detail_progress_card_slot.html:114 templates/app/components/detail_season_picker.html:8 templates/app/components/fill_track.html:25 templates/app/components/fill_track.html:26 templates/app/components/music_track_notes.html:9 templates/app/components/podcast_show_track_modal.html:10 templates/app/components/podcast_show_track_modal.html:11 templates/lists/components/list_information.html:32 templates/users/components/integration_tokens.html:32 templates/users/providers/access_tokens.html:23 users/provider_ui.py:1239 users/templatetags/ui_tags.py:132 users/templatetags/ui_tags.py:327 users/templatetags/ui_tags.py:1021 users/templatetags/ui_tags.py:1091 users/templatetags/ui_tags.py:1757 users/views.py:3121
+#: app/discover_presentation.py:31 app/filter_bar.py:437 app/game_group_views.py:240 app/history_views.py:1346 app/media_card_model.py:787 app/podcast_views.py:536 app/search_views.py:1959 app/templatetags/app_tags.py:2630 app/templatetags/app_tags.py:3190 app/templatetags/app_tags.py:3241 app/templatetags/progress_tags.py:81 app/track_modal_views.py:482 events/views.py:596 integrations/netflix_labels.py:19 lists/editor.py:35 lists/editor.py:99 lists/editor.py:250 templates/app/components/album_track_modal.html:10 templates/app/components/album_track_modal.html:11 templates/app/components/artist_track_modal.html:10 templates/app/components/artist_track_modal.html:11 templates/app/components/detail_action_buttons.html:88 templates/app/components/detail_carousel_fragment.html:260 templates/app/components/detail_progress_card_slot.html:114 templates/app/components/detail_season_picker.html:8 templates/app/components/fill_track.html:25 templates/app/components/fill_track.html:26 templates/app/components/music_track_notes.html:9 templates/app/components/podcast_show_track_modal.html:10 templates/app/components/podcast_show_track_modal.html:11 templates/lists/components/list_information.html:32 templates/users/components/integration_tokens.html:32 templates/users/providers/access_tokens.html:23 users/provider_ui.py:1249 users/templatetags/ui_tags.py:132 users/templatetags/ui_tags.py:327 users/templatetags/ui_tags.py:1021 users/templatetags/ui_tags.py:1091 users/templatetags/ui_tags.py:1757 users/views.py:3121
 msgid "Close"
 msgstr "Закрыть"
 
@@ -588,7 +588,7 @@ msgstr "Объединено"
 msgid "Current"
 msgstr "Текущая"
 
-#: app/episode_order_views.py:199 templates/app/episode_ordering.html:86 templates/integrations/match_fix.html:67 users/provider_ui.py:1039
+#: app/episode_order_views.py:199 templates/app/episode_ordering.html:86 templates/integrations/match_fix.html:67 users/provider_ui.py:1049
 msgid "Review changes"
 msgstr "Проверить изменения"
 
@@ -676,7 +676,7 @@ msgstr "Поиск по номеру, названию или дате выхо�
 msgid "Apply episode ordering"
 msgstr "Применить нумерацию серий"
 
-#: app/episode_order_views.py:222 app/history_views.py:1370 app/media_card_model.py:807 app/metadata_sync_views.py:460 app/podcast_views.py:535 app/review_views.py:122 app/sidebar_model.py:156 integrations/netflix_labels.py:20 integrations/views.py:768 lists/editor.py:36 lists/editor.py:98 lists/editor.py:249 templates/app/components/collection_entry_summary.html:196 templates/app/components/image_picker.html:131 templates/app/episode_ordering.html:272 templates/app/podcast_episodes_manage.html:47 templates/app/tv_provider_switch.html:49 templates/integrations/match_fix.html:230 templates/integrations/trakt_device_code.html:48 templates/lists/custom_lists.html:325 templates/lists/custom_lists.html:418 templates/lists/custom_lists.html:573 templates/lists/custom_lists.html:633 templates/users/advanced.html:255 templates/users/advanced.html:281 templates/users/advanced.html:310 templates/users/advanced.html:338 templates/users/advanced.html:375 templates/users/components/integration_tokens.html:94 templates/users/components/library_danger_zone.html:120 users/provider_ui.py:1061 users/provider_ui.py:1212 users/provider_views.py:415 users/templatetags/ui_tags.py:406 users/views.py:3109
+#: app/episode_order_views.py:222 app/history_views.py:1370 app/media_card_model.py:807 app/metadata_sync_views.py:460 app/podcast_views.py:535 app/review_views.py:122 app/sidebar_model.py:156 integrations/netflix_labels.py:20 integrations/views.py:768 lists/editor.py:36 lists/editor.py:98 lists/editor.py:249 templates/app/components/collection_entry_summary.html:196 templates/app/components/image_picker.html:131 templates/app/episode_ordering.html:272 templates/app/podcast_episodes_manage.html:47 templates/app/tv_provider_switch.html:49 templates/integrations/match_fix.html:230 templates/integrations/trakt_device_code.html:48 templates/lists/custom_lists.html:325 templates/lists/custom_lists.html:418 templates/lists/custom_lists.html:573 templates/lists/custom_lists.html:633 templates/users/advanced.html:255 templates/users/advanced.html:281 templates/users/advanced.html:310 templates/users/advanced.html:338 templates/users/advanced.html:375 templates/users/components/integration_tokens.html:94 templates/users/components/library_danger_zone.html:120 users/provider_ui.py:1071 users/provider_ui.py:1222 users/provider_views.py:415 users/templatetags/ui_tags.py:406 users/views.py:3109
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -715,11 +715,11 @@ msgstr "Нумерация серий обновлена."
 msgid "Provider data is unavailable. Your current ordering has been preserved."
 msgstr "Данные сервиса недоступны. Текущая нумерация сохранена."
 
-#: app/error_views.py:192 integrations/views.py:5529 templates/includes/error_report_panel.html:10 templates/integrations/library_panel.html:97 templates/integrations/library_panel.html:98 templates/users/about.html:737 templates/users/components/import_activity.html:204 templates/users/components/integration_tokens.html:27 templates/users/components/integration_tokens.html:41 templates/users/onboarding/components/integration_plex.html:22 templates/users/providers/access_tokens.html:18 templates/users/providers/access_tokens.html:36 templates/users/rss.html:86 users/provider_guides.py:71 users/provider_ui.py:1308
+#: app/error_views.py:192 integrations/views.py:5537 templates/includes/error_report_panel.html:10 templates/integrations/library_panel.html:97 templates/integrations/library_panel.html:98 templates/users/about.html:737 templates/users/components/import_activity.html:204 templates/users/components/integration_tokens.html:27 templates/users/components/integration_tokens.html:41 templates/users/onboarding/components/integration_plex.html:22 templates/users/providers/access_tokens.html:18 templates/users/providers/access_tokens.html:36 templates/users/rss.html:86 users/provider_guides.py:71 users/provider_ui.py:1318
 msgid "Copy"
 msgstr "Скопировать"
 
-#: app/error_views.py:193 events/views.py:489 integrations/views.py:5530 templates/integrations/library_panel.html:97 users/provider_guides.py:71
+#: app/error_views.py:193 events/views.py:489 integrations/views.py:5538 templates/integrations/library_panel.html:97 users/provider_guides.py:71
 msgid "Copied"
 msgstr "Скопировано"
 
@@ -856,7 +856,7 @@ msgstr "Без оценки"
 msgid "Rating"
 msgstr "Оценка"
 
-#: app/filter_bar.py:131 app/sidebar_model.py:100 app/track_modal_views.py:565 app/track_modal_views.py:644 templates/api/docs.html:343 templates/app/collection_list.html:77 templates/app/components/detail_music_artist.html:262 templates/app/components/detail_secondary_content.html:325 templates/app/components/fill_track.html:64 templates/app/components/filter_menu.html:132 templates/app/components/filter_menu.html:734 templates/app/components/sidebar_navigation_items.html:34 templates/users/components/export_controls.html:174 users/templatetags/ui_tags.py:1760
+#: app/filter_bar.py:131 app/sidebar_model.py:100 app/track_modal_views.py:565 app/track_modal_views.py:644 integrations/imports/trakt_export_report.py:16 templates/api/docs.html:343 templates/app/collection_list.html:77 templates/app/components/detail_music_artist.html:262 templates/app/components/detail_secondary_content.html:325 templates/app/components/fill_track.html:64 templates/app/components/filter_menu.html:132 templates/app/components/filter_menu.html:734 templates/app/components/sidebar_navigation_items.html:34 templates/users/components/export_controls.html:174 users/templatetags/ui_tags.py:1760
 msgid "Collection"
 msgstr "Коллекция"
 
@@ -1330,7 +1330,7 @@ msgstr "Игры не найдены."
 msgid "The full catalogue is unavailable right now; showing the games in your library for this group."
 msgstr "Полный каталог временно недоступен. Показаны только игры этой группы из вашей библиотеки."
 
-#: app/game_group_views.py:187 app/game_group_views.py:278 app/statistics_trends.py:3785 app/templatetags/app_tags.py:918 templates/app/components/featured_repeat_player_content.html:38 templates/app/game_group_detail.html:40 templates/app/game_group_detail.html:72 users/media_tags.py:23 users/templatetags/ui_tags.py:1512 users/templatetags/ui_tags.py:1536 users/templatetags/user_tags.py:32
+#: app/game_group_views.py:187 app/game_group_views.py:278 app/statistics_trends.py:3785 app/templatetags/app_tags.py:918 templates/app/components/featured_repeat_player_content.html:38 templates/app/game_group_detail.html:40 templates/app/game_group_detail.html:72 users/media_tags.py:23 users/templatetags/ui_tags.py:1512 users/templatetags/ui_tags.py:1536 users/templatetags/user_tags.py:33
 msgid "Games"
 msgstr "Игры"
 
@@ -1499,11 +1499,11 @@ msgstr "Предыдущие годы"
 msgid "Next years"
 msgstr "Следующие годы"
 
-#: app/history_views.py:1096 app/metadata_sync_views.py:461 templates/app/components/calendar.html:61 templates/app/components/calendar.html:104 templates/app/tv_provider_switch.html:14 templates/lists/custom_lists.html:388 users/home_screen.py:1241 users/provider_ui.py:1107 users/templatetags/ui_tags.py:807
+#: app/history_views.py:1096 app/metadata_sync_views.py:461 templates/app/components/calendar.html:61 templates/app/components/calendar.html:104 templates/app/tv_provider_switch.html:14 templates/lists/custom_lists.html:388 users/home_screen.py:1241 users/provider_ui.py:1117 users/templatetags/ui_tags.py:807
 msgid "Back"
 msgstr "Назад"
 
-#: app/history_views.py:1300 app/history_views.py:1314 app/sidebar_model.py:92 app/sidebar_model.py:95 integrations/netflix_labels.py:40 templates/api/docs.html:328 templates/app/components/session_history_modal.html:27 templates/app/components/sidebar_navigation_items.html:59 templates/app/components/sidebar_navigation_items.html:67 users/provider_ui.py:405 users/templatetags/ui_tags.py:1746
+#: app/history_views.py:1300 app/history_views.py:1314 app/sidebar_model.py:92 app/sidebar_model.py:95 integrations/netflix_labels.py:40 templates/api/docs.html:328 templates/app/components/session_history_modal.html:27 templates/app/components/sidebar_navigation_items.html:59 templates/app/components/sidebar_navigation_items.html:67 users/provider_ui.py:415 users/templatetags/ui_tags.py:1746
 msgid "History"
 msgstr "История"
 
@@ -1579,7 +1579,7 @@ msgstr "Скрыть уведомление об обновлении"
 msgid "History could not be refreshed. Showing saved activity."
 msgstr "Не удалось обновить историю. Показаны сохранённые данные об активности."
 
-#: app/anime_seasons.py:424 app/discover_presentation.py:65 app/history_views.py:1328 app/history_views.py:1337 app/home_presentation.py:162 app/media_card_model.py:790 app/podcast_views.py:540 app/search_views.py:1955 app/templatetags/app_tags.py:3019 app/track_modal_views.py:485 app/views.py:1608 integrations/netflix_labels.py:15 lists/editor.py:115 templates/lists/components/search_result_cards.html:9 templates/users/components/integration_tokens.html:31 templates/users/providers/access_tokens.html:22 users/provider_ui.py:1069 users/provider_ui.py:1107 users/templatetags/ui_tags.py:408 users/templatetags/ui_tags.py:502
+#: app/anime_seasons.py:424 app/discover_presentation.py:65 app/history_views.py:1328 app/history_views.py:1337 app/home_presentation.py:162 app/media_card_model.py:790 app/podcast_views.py:540 app/search_views.py:1955 app/templatetags/app_tags.py:3019 app/track_modal_views.py:485 app/views.py:1608 integrations/netflix_labels.py:15 lists/editor.py:115 templates/lists/components/search_result_cards.html:9 templates/users/components/integration_tokens.html:31 templates/users/providers/access_tokens.html:22 users/provider_ui.py:1079 users/provider_ui.py:1117 users/templatetags/ui_tags.py:408 users/templatetags/ui_tags.py:502
 msgid "Try again"
 msgstr "Попробовать снова"
 
@@ -1627,7 +1627,7 @@ msgstr "Изменить"
 msgid "Delete"
 msgstr "Удалить"
 
-#: app/history_views.py:1341 integrations/netflix_labels.py:55 templates/app/components/_episode_scroll_restore.html:18 templates/app/components/artist_discography_more.html:8 templates/app/components/detail_notes_block.html:74 templates/app/components/person_hero.html:98 templates/app/components/seasons_grid.html:19 templates/app/components/session_history_row.html:80 templates/app/studio_detail.html:81 users/provider_ui.py:1048 users/provider_ui.py:1109 users/templatetags/ui_tags.py:1012 users/templatetags/ui_tags.py:1065
+#: app/history_views.py:1341 integrations/netflix_labels.py:55 templates/app/components/_episode_scroll_restore.html:18 templates/app/components/artist_discography_more.html:8 templates/app/components/detail_notes_block.html:74 templates/app/components/person_hero.html:98 templates/app/components/seasons_grid.html:19 templates/app/components/session_history_row.html:80 templates/app/studio_detail.html:81 users/provider_ui.py:1058 users/provider_ui.py:1119 users/templatetags/ui_tags.py:1012 users/templatetags/ui_tags.py:1065
 msgid "Show more"
 msgstr "Показать больше"
 
@@ -1635,7 +1635,7 @@ msgstr "Показать больше"
 msgid "Show less"
 msgstr "Показать меньше"
 
-#: app/history_views.py:1347 integrations/views.py:5531 templates/users/base.html:108 templates/users/components/outbound_service_activity.html:4 templates/users/provider_activity.html:6 users/settings_nav.py:55
+#: app/history_views.py:1347 integrations/views.py:5539 templates/users/base.html:108 templates/users/components/outbound_service_activity.html:4 templates/users/provider_activity.html:6 users/settings_nav.py:55
 msgid "Activity"
 msgstr "Активность"
 
@@ -1711,7 +1711,7 @@ msgstr "Удалить запись из истории"
 msgid "Delete this entry from your history? This cannot be undone."
 msgstr "Удалить эту запись из истории? Отменить удаление будет невозможно."
 
-#: app/history_views.py:1369 app/podcast_views.py:534 app/track_modal_views.py:486 app/track_modal_views.py:595 lists/editor.py:89 lists/editor.py:97 templates/app/components/collection_entry_summary.html:198 templates/app/components/discover_tab_content.html:78 templates/app/podcast_episodes_manage.html:43 templates/lists/components/tier_board.html:167 templates/users/advanced.html:119 templates/users/components/media_type_provider_modal.html:138 templates/users/components/provider_instance_credentials.html:44 users/advanced_props.py:62 users/provider_ui.py:1244 users/views.py:1510
+#: app/history_views.py:1369 app/podcast_views.py:534 app/track_modal_views.py:486 app/track_modal_views.py:595 lists/editor.py:89 lists/editor.py:97 templates/app/components/collection_entry_summary.html:198 templates/app/components/discover_tab_content.html:78 templates/app/podcast_episodes_manage.html:43 templates/lists/components/tier_board.html:167 templates/users/advanced.html:119 templates/users/components/media_type_provider_modal.html:138 templates/users/components/provider_instance_credentials.html:44 users/advanced_props.py:62 users/provider_ui.py:1254 users/views.py:1510
 msgid "Save"
 msgstr "Сохранить"
 
@@ -1719,7 +1719,7 @@ msgstr "Сохранить"
 msgid "Show all days"
 msgstr "Показать все дни"
 
-#: app/history_views.py:1596 app/media_card_model.py:877 app/progress_views.py:53 app/progress_views.py:67 integrations/views.py:5110 templates/app/components/detail_episode_hero_track_button.html:18 templates/app/components/detail_episode_history_line.html:38 templates/app/components/progress_breakdown.html:145 templates/app/episode_details.html:72 templates/app/episode_details.html:93 users/provider_forms.py:550 users/templatetags/ui_tags.py:1740
+#: app/history_views.py:1596 app/media_card_model.py:877 app/progress_views.py:53 app/progress_views.py:67 integrations/views.py:5118 templates/app/components/detail_episode_hero_track_button.html:18 templates/app/components/detail_episode_history_line.html:38 templates/app/components/progress_breakdown.html:145 templates/app/episode_details.html:72 templates/app/episode_details.html:93 users/provider_forms.py:550 users/templatetags/ui_tags.py:1740
 msgid "Watched"
 msgstr "Просмотрено"
 
@@ -2021,7 +2021,7 @@ msgstr "Присвоить статус «В планах»"
 msgid "Hide from Discover"
 msgstr "Скрыть в подборках"
 
-#: app/media_card_model.py:877 users/provider_ui.py:1060
+#: app/media_card_model.py:877 users/provider_ui.py:1070
 msgid "Mark watched"
 msgstr "Отметить как просмотренное"
 
@@ -2194,7 +2194,7 @@ msgstr "Не удалось автоматически найти совпаде
 msgid "Wrong match? Search %(value_1)s to pick the correct title."
 msgstr "Неверное совпадение? Найдите нужное произведение в %(value_1)s."
 
-#: app/metadata_panel.py:148 app/metadata_panel.py:204 app/services/reviews.py:410 app/templatetags/app_tags.py:2917 templates/api/docs.html:323 templates/base.html:458 templates/integrations/match_fix.html:46 users/provider_ui.py:1114
+#: app/metadata_panel.py:148 app/metadata_panel.py:204 app/services/reviews.py:410 app/templatetags/app_tags.py:2917 templates/api/docs.html:323 templates/base.html:458 templates/integrations/match_fix.html:46 users/provider_ui.py:1124
 msgid "Search"
 msgstr "Поиск"
 
@@ -2496,15 +2496,15 @@ msgstr "Данные «%(value_1)s» синхронизированы с %(value
 msgid "Manual"
 msgstr "Вручную"
 
-#: app/models/choices.py:36 app/services/reviews.py:67 app/templatetags/derived_tv_ratings.py:201 templates/app/history.html:381 templates/integrations/stremio_configure.html:121 users/templatetags/user_tags.py:25
+#: app/models/choices.py:36 app/services/reviews.py:67 app/templatetags/derived_tv_ratings.py:201 templates/app/history.html:381 templates/integrations/stremio_configure.html:121 users/templatetags/user_tags.py:26
 msgid "TV Show"
 msgstr "Сериал"
 
-#: app/models/choices.py:37 app/services/reviews.py:68 users/templatetags/user_tags.py:26
+#: app/models/choices.py:37 app/services/reviews.py:68 users/templatetags/user_tags.py:27
 msgid "TV Season"
 msgstr "Сезон"
 
-#: app/models/choices.py:39 app/services/reviews.py:66 integrations/netflix_labels.py:48 templates/app/history.html:381 templates/integrations/stremio_configure.html:120 users/templatetags/user_tags.py:28
+#: app/models/choices.py:39 app/services/reviews.py:66 integrations/netflix_labels.py:48 templates/app/history.html:381 templates/integrations/stremio_configure.html:120 users/templatetags/user_tags.py:29
 msgid "Movie"
 msgstr "Фильм"
 
@@ -2512,23 +2512,23 @@ msgstr "Фильм"
 msgid "Manga"
 msgstr "Манга"
 
-#: app/models/choices.py:42 app/services/reviews.py:72 templates/app/history.html:381 users/templatetags/user_tags.py:32
+#: app/models/choices.py:42 app/services/reviews.py:72 templates/app/history.html:381 users/templatetags/user_tags.py:33
 msgid "Game"
 msgstr "Игра"
 
-#: app/models/choices.py:43 app/services/reviews.py:74 templates/app/history.html:381 users/templatetags/user_tags.py:29
+#: app/models/choices.py:43 app/services/reviews.py:74 templates/app/history.html:381 users/templatetags/user_tags.py:30
 msgid "Book"
 msgstr "Книга"
 
-#: app/models/choices.py:44 app/services/reviews.py:75 templates/app/history.html:381 users/templatetags/user_tags.py:33
+#: app/models/choices.py:44 app/services/reviews.py:75 templates/app/history.html:381 users/templatetags/user_tags.py:34
 msgid "Comic"
 msgstr "Комикс"
 
-#: app/models/choices.py:45 app/services/reviews.py:76 users/templatetags/user_tags.py:34
+#: app/models/choices.py:45 app/services/reviews.py:76 users/templatetags/user_tags.py:35
 msgid "Comic Issue"
 msgstr "Выпуск комикса"
 
-#: app/models/choices.py:46 app/services/reviews.py:73 templates/app/history.html:381 users/templatetags/user_tags.py:35
+#: app/models/choices.py:46 app/services/reviews.py:73 templates/app/history.html:381 users/templatetags/user_tags.py:36
 msgid "Board Game"
 msgstr "Настольная игра"
 
@@ -2536,7 +2536,7 @@ msgstr "Настольная игра"
 msgid "Music"
 msgstr "Музыка"
 
-#: app/models/choices.py:48 app/services/reviews.py:81 templates/app/history.html:381 users/templatetags/user_tags.py:37
+#: app/models/choices.py:48 app/services/reviews.py:81 templates/app/history.html:381 users/templatetags/user_tags.py:38
 msgid "Podcast"
 msgstr "Подкаст"
 
@@ -2560,7 +2560,7 @@ msgstr "По ссылке"
 msgid "Public"
 msgstr "Публичный"
 
-#: app/models/choices.py:76 app/statistics_goal_cards.py:104 templates/api/docs.html:371 templates/lists/components/list_information.html:106 templates/users/components/import_activity.html:246 users/models.py:167 users/models.py:416 users/provider_forms.py:218 users/provider_ui.py:645
+#: app/models/choices.py:76 app/statistics_goal_cards.py:104 templates/api/docs.html:371 templates/lists/components/list_information.html:106 templates/users/components/import_activity.html:246 users/models.py:167 users/models.py:416 users/provider_forms.py:218 users/provider_ui.py:655
 msgid "Completed"
 msgstr "Завершено"
 
@@ -2730,7 +2730,7 @@ msgstr "Отменить изменения"
 msgid "Keep Editing"
 msgstr "Продолжить редактирование"
 
-#: app/podcast_views.py:531 app/track_modal_views.py:513 templates/app/components/date_time_picker_legacy.html:62 templates/users/components/provider_instance_credentials.html:35 users/provider_payload.py:330 users/provider_ui.py:1111 users/provider_ui.py:1243 users/templatetags/ui_tags.py:792 users/views.py:1802
+#: app/podcast_views.py:531 app/track_modal_views.py:513 templates/app/components/date_time_picker_legacy.html:62 templates/users/components/provider_instance_credentials.html:35 users/provider_payload.py:330 users/provider_ui.py:1121 users/provider_ui.py:1253 users/templatetags/ui_tags.py:792 users/views.py:1802
 msgid "Not set"
 msgstr "Не задано"
 
@@ -3123,7 +3123,7 @@ msgstr "Введите название для поиска или добавь�
 msgid "Searching your library only: items you track, collect or tag. Pick a media type to search online."
 msgstr "Поиск идёт только по вашей библиотеке. Учитываются записи, которые вы отслеживаете, записи из коллекции и записи с метками. Для поиска в интернете выберите тип медиа."
 
-#: app/search_views.py:1934 users/provider_ui.py:814
+#: app/search_views.py:1934 users/provider_ui.py:824
 msgid "Search results"
 msgstr "Результаты поиска"
 
@@ -3574,15 +3574,15 @@ msgstr "Произведения"
 msgid "Films"
 msgstr "Фильмы"
 
-#: app/statistics_trends.py:3783 app/templatetags/app_tags.py:912 users/templatetags/user_tags.py:25
+#: app/statistics_trends.py:3783 app/templatetags/app_tags.py:912 users/templatetags/user_tags.py:26
 msgid "TV Shows"
 msgstr "Сериалы"
 
-#: app/statistics_trends.py:3786 app/templatetags/app_tags.py:922 users/templatetags/user_tags.py:35
+#: app/statistics_trends.py:3786 app/templatetags/app_tags.py:922 users/templatetags/user_tags.py:36
 msgid "Board Games"
 msgstr "Настольные игры"
 
-#: app/statistics_trends.py:3788 app/templatetags/app_tags.py:924 users/media_tags.py:24 users/templatetags/user_tags.py:37
+#: app/statistics_trends.py:3788 app/templatetags/app_tags.py:924 users/media_tags.py:24 users/templatetags/user_tags.py:38
 msgid "Podcasts"
 msgstr "Подкасты"
 
@@ -3590,11 +3590,11 @@ msgstr "Подкасты"
 msgid "Videos"
 msgstr "Видео"
 
-#: app/statistics_trends.py:3790 app/templatetags/app_tags.py:919 users/templatetags/user_tags.py:29
+#: app/statistics_trends.py:3790 app/templatetags/app_tags.py:919 users/templatetags/user_tags.py:30
 msgid "Books"
 msgstr "Книги"
 
-#: app/statistics_trends.py:3791 app/templatetags/app_tags.py:920 templates/app/components/filter_menu.html:381 users/templatetags/user_tags.py:33
+#: app/statistics_trends.py:3791 app/templatetags/app_tags.py:920 templates/app/components/filter_menu.html:381 users/templatetags/user_tags.py:34
 msgid "Comics"
 msgstr "Комиксы"
 
@@ -4400,7 +4400,7 @@ msgstr "Языки и страна"
 msgid "Certification"
 msgstr "Возрастной рейтинг"
 
-#: app/detail_secondary_props.py:418 app/templatetags/app_tags.py:106 app/templatetags/app_tags.py:914 lists/editor.py:241 templates/app/components/detail_secondary_content.html:474 templates/app/components/detail_secondary_content.html:585 templates/app/components/detail_secondary_content.html:657 templates/app/components/detail_secondary_content.html:684 templates/app/podcast_episodes_manage.html:54 users/templatetags/ui_tags.py:1736 users/templatetags/user_tags.py:27
+#: app/detail_secondary_props.py:418 app/templatetags/app_tags.py:106 app/templatetags/app_tags.py:914 lists/editor.py:241 templates/app/components/detail_secondary_content.html:474 templates/app/components/detail_secondary_content.html:585 templates/app/components/detail_secondary_content.html:657 templates/app/components/detail_secondary_content.html:684 templates/app/podcast_episodes_manage.html:54 users/templatetags/ui_tags.py:1736 users/templatetags/user_tags.py:28
 msgid "Episodes"
 msgstr "Серии"
 
@@ -4493,15 +4493,15 @@ msgstr "Скоро"
 msgid "Today"
 msgstr "Сегодня"
 
-#: app/templatetags/app_tags.py:913 users/templatetags/user_tags.py:26
+#: app/templatetags/app_tags.py:913 users/templatetags/user_tags.py:27
 msgid "TV Seasons"
 msgstr "Сезоны"
 
-#: app/anime_seasons.py:340 app/templatetags/app_tags.py:915 templates/app/components/featured_repeat_player_content.html:33 users/templatetags/user_tags.py:28
+#: app/anime_seasons.py:340 app/templatetags/app_tags.py:915 templates/app/components/featured_repeat_player_content.html:33 users/templatetags/user_tags.py:29
 msgid "Movies"
 msgstr "Фильмы"
 
-#: app/templatetags/app_tags.py:921 users/templatetags/user_tags.py:34
+#: app/templatetags/app_tags.py:921 users/templatetags/user_tags.py:35
 msgid "Comic Issues"
 msgstr "Выпуски комиксов"
 
@@ -4900,7 +4900,7 @@ msgstr "Дата окончания"
 msgid "Save plays"
 msgstr "Сохранить воспроизведения"
 
-#: app/track_modal_views.py:181 app/track_modal_views.py:487
+#: app/track_modal_views.py:181 app/track_modal_views.py:487 users/trakt_messages.py:11
 msgid "Saving"
 msgstr "Сохранение"
 
@@ -5023,7 +5023,7 @@ msgstr "Новая метка…"
 msgid "Couldn't update this tag."
 msgstr "Не удалось обновить метку."
 
-#: app/track_modal_views.py:546 app/track_modal_views.py:637 templates/app/components/fill_track.html:55 users/provider_ui.py:764
+#: app/track_modal_views.py:546 app/track_modal_views.py:637 templates/app/components/fill_track.html:55 users/provider_ui.py:774
 msgid "Metadata"
 msgstr "Метаданные"
 
@@ -5212,7 +5212,7 @@ msgstr "Добавьте ссылку в любое календарное пр�
 msgid "Upcoming releases"
 msgstr "Предстоящие релизы"
 
-#: events/views.py:470 templates/events/calendar.html:65
+#: events/views.py:470 integrations/imports/trakt_export_report.py:11 templates/events/calendar.html:65
 msgid "Watch history"
 msgstr "История просмотров"
 
@@ -5296,20 +5296,20 @@ msgstr "Время неизвестно"
 msgid "The task to refresh upcoming releases has been queued."
 msgstr "Обновление списка предстоящих релизов добавлено в очередь."
 
-#: integrations/imports/helpers.py:1415 integrations/views.py:3641 users/views.py:4288
+#: integrations/imports/helpers.py:1428 integrations/views.py:3649 users/views.py:4288
 msgid "Invalid import time."
 msgstr "Неверное время импорта."
 
-#: integrations/imports/helpers.py:1430
+#: integrations/imports/helpers.py:1443
 #, python-format
 msgid "%(value_1)s import task updated."
 msgstr "Задача импорта из %(value_1)s обновлена."
 
-#: integrations/imports/helpers.py:1435 integrations/views.py:3666 integrations/views.py:3682 integrations/views.py:3696
+#: integrations/imports/helpers.py:1448 integrations/views.py:3674 integrations/views.py:3690 integrations/views.py:3704
 msgid "The same import task is already scheduled."
 msgstr "Такой импорт уже запланирован."
 
-#: integrations/imports/helpers.py:1465 integrations/views.py:3699
+#: integrations/imports/helpers.py:1478 integrations/views.py:3707
 #, python-format
 msgid "%(value_1)s import task scheduled."
 msgstr "Импорт из %(value_1)s запланирован."
@@ -5657,7 +5657,7 @@ msgstr "Этот сервер работает без HTTPS, поэтому Trak
 msgid "Copy code"
 msgstr "Скопировать код"
 
-#: integrations/views.py:765 templates/users/about.html:741 templates/users/components/integration_tokens.html:28 templates/users/providers/access_tokens.html:19 users/provider_ui.py:1309
+#: integrations/views.py:765 templates/users/about.html:741 templates/users/components/integration_tokens.html:28 templates/users/providers/access_tokens.html:19 users/provider_ui.py:1319
 msgid "Copied!"
 msgstr "Скопировано!"
 
@@ -5869,833 +5869,833 @@ msgstr "Импорт данных из файла экспорта CLZ доба�
 msgid "A Trakt export file is required."
 msgstr "Выберите файл экспорта Trakt."
 
-#: integrations/views.py:1702
+#: integrations/views.py:1707
 msgid "The task to import collection data from the Trakt CSV file has been queued."
 msgstr "Импорт данных коллекции из CSV-файла Trakt добавлен в очередь."
 
-#: integrations/views.py:1723
+#: integrations/views.py:1728
 msgid "The Trakt export could not be prepared. Check available disk space and try again."
 msgstr "Не удалось подготовить файл экспорта Trakt. Проверьте свободное место на диске и повторите попытку."
 
-#: integrations/views.py:1741
+#: integrations/views.py:1749
 msgid "The task to import your Trakt data export has been queued."
 msgstr "Импорт данных из файла экспорта Trakt добавлен в очередь."
 
-#: integrations/views.py:1755
+#: integrations/views.py:1763
 msgid "A WeTrakr export file is required."
 msgstr "Выберите файл экспорта WeTrakr."
 
-#: integrations/views.py:1775
+#: integrations/views.py:1783
 msgid "The WeTrakr export could not be prepared. Check available disk space and try again."
 msgstr "Не удалось подготовить файл экспорта WeTrakr. Проверьте свободное место на диске и повторите попытку."
 
-#: integrations/views.py:1794
+#: integrations/views.py:1802
 msgid "The task to import your WeTrakr data export has been queued."
 msgstr "Импорт данных из файла экспорта WeTrakr добавлен в очередь."
 
-#: integrations/views.py:1813
+#: integrations/views.py:1821
 msgid "A Letterboxd export file is required."
 msgstr "Нужен файл экспорта Letterboxd."
 
-#: integrations/views.py:1840
+#: integrations/views.py:1848
 msgid "The Letterboxd export could not be prepared. Check available disk space and try again."
 msgstr "Не удалось подготовить файл экспорта Letterboxd. Проверьте свободное место на диске и повторите попытку."
 
-#: integrations/views.py:1858
+#: integrations/views.py:1866
 msgid "The task to import your Letterboxd data export has been queued."
 msgstr "Импорт данных из файла экспорта Letterboxd поставлен в очередь."
 
-#: integrations/views.py:1869
+#: integrations/views.py:1877
 msgid "HowLongToBeat CSV file is required."
 msgstr "Выберите CSV-файл из HowLongToBeat."
 
-#: integrations/views.py:1888
+#: integrations/views.py:1896
 msgid "The task to import media from HowLongToBeat CSV file has been queued."
 msgstr "Импорт записей из CSV-файла HowLongToBeat добавлен в очередь."
 
-#: integrations/views.py:2050
+#: integrations/views.py:2058
 msgid "A Playnite CSV file is required."
 msgstr "Выберите CSV-файл из Playnite."
 
-#: integrations/views.py:2066
+#: integrations/views.py:2074
 msgid "The Playnite library import has been queued."
 msgstr "Импорт библиотеки Playnite добавлен в очередь."
 
-#: integrations/views.py:2076
+#: integrations/views.py:2084
 msgid "A Grouvee export file is required."
 msgstr "Выберите файл экспорта Grouvee."
 
-#: integrations/views.py:2095
+#: integrations/views.py:2103
 msgid "The task to import media from the Grouvee export has been queued."
 msgstr "Импорт записей из файла экспорта Grouvee добавлен в очередь."
 
-#: integrations/views.py:2105
+#: integrations/views.py:2113
 msgid "Steam ID is required."
 msgstr "Укажите ID Steam."
 
-#: integrations/views.py:2116
+#: integrations/views.py:2124
 msgid "The task to import media from Steam has been queued."
 msgstr "Импорт записей из Steam добавлен в очередь."
 
-#: integrations/views.py:2137
+#: integrations/views.py:2145
 msgid "Radarr base URL and API key are required."
 msgstr "Укажите базовый URL и ключ API Radarr."
 
-#: integrations/views.py:2143
+#: integrations/views.py:2151
 #, python-format
 msgid "Failed to connect to Radarr: %(value_1)s"
 msgstr "Не удалось подключить Radarr: %(value_1)s"
 
-#: integrations/views.py:2158
+#: integrations/views.py:2166
 msgid "You already have a Radarr instance connected at this URL."
 msgstr "Сервер Radarr с этим URL уже подключён."
 
-#: integrations/views.py:2168
+#: integrations/views.py:2176
 msgid "Connected Radarr. Initial import queued and recurring sync enabled."
 msgstr "Radarr подключён. Первый импорт добавлен в очередь, регулярная синхронизация включена."
 
-#: integrations/views.py:2199
+#: integrations/views.py:2207
 msgid "Disconnected Radarr."
 msgstr "Radarr отключён."
 
-#: integrations/views.py:2215
+#: integrations/views.py:2223
 msgid "Radarr import queued."
 msgstr "Импорт из Radarr добавлен в очередь."
 
-#: integrations/views.py:2226
+#: integrations/views.py:2234
 msgid "Mylar3 base URL and API key are required."
 msgstr "Укажите базовый URL и ключ API Mylar3."
 
-#: integrations/views.py:2232
+#: integrations/views.py:2240
 #, python-format
 msgid "Failed to connect to Mylar3: %(value_1)s"
 msgstr "Не удалось подключить Mylar3: %(value_1)s"
 
-#: integrations/views.py:2247
+#: integrations/views.py:2255
 msgid "You already have a Mylar3 instance connected at this URL."
 msgstr "Сервер Mylar3 с этим URL уже подключён."
 
-#: integrations/views.py:2257
+#: integrations/views.py:2265
 msgid "Connected Mylar3. Initial import queued and recurring sync enabled."
 msgstr "Mylar3 подключён. Первый импорт добавлен в очередь, регулярная синхронизация включена."
 
-#: integrations/views.py:2289
+#: integrations/views.py:2297
 msgid "Disconnected Mylar3."
 msgstr "Mylar3 отключён."
 
-#: integrations/views.py:2305
+#: integrations/views.py:2313
 msgid "Mylar3 import queued."
 msgstr "Импорт из Mylar3 добавлен в очередь."
 
-#: integrations/views.py:2316
+#: integrations/views.py:2324
 msgid "Kapowarr base URL and API key are required."
 msgstr "Укажите базовый URL и ключ API Kapowarr."
 
-#: integrations/views.py:2322
+#: integrations/views.py:2330
 #, python-format
 msgid "Failed to connect to Kapowarr: %(value_1)s"
 msgstr "Не удалось подключить Kapowarr: %(value_1)s"
 
-#: integrations/views.py:2337
+#: integrations/views.py:2345
 msgid "You already have a Kapowarr instance connected at this URL."
 msgstr "Сервер Kapowarr с этим URL уже подключён."
 
-#: integrations/views.py:2347
+#: integrations/views.py:2355
 msgid "Connected Kapowarr. Initial import queued and recurring sync enabled."
 msgstr "Kapowarr подключён. Первый импорт добавлен в очередь, регулярная синхронизация включена."
 
-#: integrations/views.py:2380
+#: integrations/views.py:2388
 msgid "Disconnected Kapowarr."
 msgstr "Kapowarr отключён."
 
-#: integrations/views.py:2396
+#: integrations/views.py:2404
 msgid "Kapowarr import queued."
 msgstr "Импорт из Kapowarr добавлен в очередь."
 
-#: integrations/views.py:2407
+#: integrations/views.py:2415
 msgid "Sonarr base URL and API key are required."
 msgstr "Укажите базовый URL и ключ API Sonarr."
 
-#: integrations/views.py:2413
+#: integrations/views.py:2421
 #, python-format
 msgid "Failed to connect to Sonarr: %(value_1)s"
 msgstr "Не удалось подключить Sonarr: %(value_1)s"
 
-#: integrations/views.py:2428
+#: integrations/views.py:2436
 msgid "You already have a Sonarr instance connected at this URL."
 msgstr "Сервер Sonarr с этим URL уже подключён."
 
-#: integrations/views.py:2438
+#: integrations/views.py:2446
 msgid "Connected Sonarr. Initial import queued and recurring sync enabled."
 msgstr "Sonarr подключён. Первый импорт добавлен в очередь, регулярная синхронизация включена."
 
-#: integrations/views.py:2469
+#: integrations/views.py:2477
 msgid "Disconnected Sonarr."
 msgstr "Sonarr отключён."
 
-#: integrations/views.py:2485
+#: integrations/views.py:2493
 msgid "Sonarr import queued."
 msgstr "Импорт из Sonarr добавлен в очередь."
 
-#: integrations/views.py:2527 integrations/views.py:2651
+#: integrations/views.py:2535 integrations/views.py:2659
 msgid "That Jellyfin connection no longer exists."
 msgstr "Этого подключения к Jellyfin больше нет."
 
-#: integrations/views.py:2544
+#: integrations/views.py:2552
 msgid "Jellyfin base URL and API key are required."
 msgstr "Укажите базовый URL и ключ API Jellyfin."
 
-#: integrations/views.py:2554
+#: integrations/views.py:2562
 #, python-format
 msgid "Failed to connect to Jellyfin: %(value_1)s"
 msgstr "Не удалось подключиться к Jellyfin — %(value_1)s"
 
-#: integrations/views.py:2560
+#: integrations/views.py:2568
 msgid "Could not resolve a Jellyfin user for this API key. Dashboard API keys are not tied to a user, so enter the exact Jellyfin username in the username field and try again."
 msgstr "Не удалось определить пользователя Jellyfin по этому ключу API. Ключи из панели управления не привязаны к пользователю. Введите точное имя пользователя Jellyfin в поле «Имя пользователя» и повторите попытку."
 
-#: integrations/views.py:2578
+#: integrations/views.py:2586
 msgid "This Jellyfin server and user are already connected."
 msgstr "На этом сервере Jellyfin уже подключён такой пользователь."
 
-#: integrations/views.py:2636
+#: integrations/views.py:2644
 msgid "Connected Jellyfin. Importing your watch history now."
 msgstr "Jellyfin подключён. Импортируем историю просмотров."
 
-#: integrations/views.py:2663
+#: integrations/views.py:2671
 msgid "Disconnected Jellyfin."
 msgstr "Jellyfin отключён."
 
-#: integrations/views.py:2677
+#: integrations/views.py:2685
 msgid "Connect Jellyfin before changing sync settings."
 msgstr "Перед изменением настроек синхронизации подключите Jellyfin."
 
-#: integrations/views.py:2705
+#: integrations/views.py:2713
 msgid "Jellyfin sync settings updated."
 msgstr "Настройки синхронизации с Jellyfin обновлены."
 
-#: integrations/views.py:2719
+#: integrations/views.py:2727
 msgid "Connect Jellyfin before syncing."
 msgstr "Перед синхронизацией подключите Jellyfin."
 
-#: integrations/views.py:2728
+#: integrations/views.py:2736
 msgid "Jellyfin sync queued."
 msgstr "Синхронизация с Jellyfin добавлена в очередь."
 
-#: integrations/views.py:2744
+#: integrations/views.py:2752
 msgid "Connect Jellyfin before importing history."
 msgstr "Перед импортом истории подключите Jellyfin."
 
-#: integrations/views.py:2754
+#: integrations/views.py:2762
 msgid "Jellyfin history import queued."
 msgstr "Импорт истории из Jellyfin добавлен в очередь."
 
-#: integrations/views.py:2770
+#: integrations/views.py:2778
 msgid "Connect Jellyfin before importing Playback Reporting data."
 msgstr "Перед импортом данных из Playback Reporting подключите Jellyfin."
 
-#: integrations/views.py:2776
+#: integrations/views.py:2784
 msgid "Choose a Playback Reporting TSV export first."
 msgstr "Сначала выберите TSV-файл экспорта Playback Reporting."
 
-#: integrations/views.py:2780
+#: integrations/views.py:2788
 msgid "The Playback Reporting export is larger than 50 MB."
 msgstr "Размер файла экспорта Playback Reporting превышает 50 МБ."
 
-#: integrations/views.py:2784
+#: integrations/views.py:2792
 msgid "The Playback Reporting export is empty."
 msgstr "Файл экспорта Playback Reporting пуст."
 
-#: integrations/views.py:2806
+#: integrations/views.py:2814
 msgid "Jellyfin Playback Reporting import queued."
 msgstr "Импорт из Jellyfin Playback Reporting добавлен в очередь."
 
-#: integrations/views.py:2872
+#: integrations/views.py:2880
 msgid "Audiobookshelf base URL and API token are required."
 msgstr "Укажите базовый URL и токен API Audiobookshelf."
 
-#: integrations/views.py:2882
+#: integrations/views.py:2890
 #, python-format
 msgid "Failed to connect to Audiobookshelf: %(value_1)s"
 msgstr "Не удалось подключиться к Audiobookshelf — %(value_1)s"
 
-#: integrations/views.py:2901
+#: integrations/views.py:2909
 msgid "Connected Audiobookshelf. Initial import queued."
 msgstr "Audiobookshelf подключён. Первый импорт добавлен в очередь."
 
-#: integrations/views.py:2918
+#: integrations/views.py:2926
 msgid "Disconnected Audiobookshelf."
 msgstr "Audiobookshelf отключён."
 
-#: integrations/views.py:2927
+#: integrations/views.py:2935
 msgid "Connect Audiobookshelf before importing."
 msgstr "Перед импортом подключите Audiobookshelf."
 
-#: integrations/views.py:2937
+#: integrations/views.py:2945
 msgid "Audiobookshelf import queued."
 msgstr "Импорт из Audiobookshelf добавлен в очередь."
 
-#: integrations/views.py:2958
+#: integrations/views.py:2966
 #, python-format
 msgid "%(value_1)s server URL and API key are required."
 msgstr "Укажите URL сервера и ключ API %(value_1)s."
 
-#: integrations/views.py:2964
+#: integrations/views.py:2972
 #, python-format
 msgid "Failed to connect to %(value_1)s: %(value_2)s"
 msgstr "Не удалось подключиться к %(value_1)s — %(value_2)s"
 
-#: integrations/views.py:2986
+#: integrations/views.py:2994
 #, python-format
 msgid "Connected %(value_1)s. Initial import queued."
 msgstr "Сервис %(value_1)s подключён. Первый импорт добавлен в очередь."
 
-#: integrations/views.py:3002
+#: integrations/views.py:3010
 #, python-format
 msgid "Disconnected %(value_1)s."
 msgstr "Сервис %(value_1)s отключён."
 
-#: integrations/views.py:3010
+#: integrations/views.py:3018
 #, python-format
 msgid "Connect %(value_1)s before importing."
 msgstr "Перед импортом подключите %(value_1)s."
 
-#: integrations/views.py:3022
+#: integrations/views.py:3030
 #, python-format
 msgid "%(value_1)s sync queued."
 msgstr "Синхронизация с %(value_1)s добавлена в очередь."
 
-#: integrations/views.py:3129
+#: integrations/views.py:3137
 msgid "Connect Kavita before refreshing."
 msgstr "Перед обновлением подключите Kavita."
 
-#: integrations/views.py:3138
+#: integrations/views.py:3146
 msgid "Kavita metadata refresh queued."
 msgstr "Обновление метаданных из Kavita добавлено в очередь."
 
-#: integrations/views.py:3195
+#: integrations/views.py:3203
 msgid "Storyteller server URL is required."
 msgstr "Укажите URL сервера Storyteller."
 
-#: integrations/views.py:3204
+#: integrations/views.py:3212
 #, python-format
 msgid "Failed to reach Storyteller: %(value_1)s"
 msgstr "Не удалось связаться со Storyteller — %(value_1)s"
 
-#: integrations/views.py:3209
+#: integrations/views.py:3217
 msgid "Storyteller did not return a device code."
 msgstr "Storyteller не вернул код устройства."
 
-#: integrations/views.py:3228
+#: integrations/views.py:3236
 msgid "Approve the login on your Storyteller server to finish connecting."
 msgstr "Чтобы завершить подключение, подтвердите вход на своём сервере Storyteller."
 
-#: integrations/views.py:3291
+#: integrations/views.py:3299
 msgid "Storyteller login cancelled."
 msgstr "Вход в Storyteller отменён."
 
-#: integrations/views.py:3308
+#: integrations/views.py:3316
 msgid "Disconnected Storyteller."
 msgstr "Storyteller отключён."
 
-#: integrations/views.py:3317
+#: integrations/views.py:3325
 msgid "Connect Storyteller before importing."
 msgstr "Перед импортом подключите Storyteller."
 
-#: integrations/views.py:3323
+#: integrations/views.py:3331
 msgid "Storyteller import queued."
 msgstr "Импорт из Storyteller добавлен в очередь."
 
-#: integrations/views.py:3379
+#: integrations/views.py:3387
 msgid "Server URL, username, and password are required."
 msgstr "Укажите URL сервера, имя пользователя и пароль."
 
-#: integrations/views.py:3394 integrations/views.py:3397 integrations/views.py:3478 integrations/views.py:3481
+#: integrations/views.py:3402 integrations/views.py:3405 integrations/views.py:3486 integrations/views.py:3489
 #, python-format
 msgid "Could not reach KOReader sync server: %(value_1)s"
 msgstr "Сервер синхронизации KOReader недоступен — %(value_1)s"
 
-#: integrations/views.py:3419
+#: integrations/views.py:3427
 msgid "Connected to KOReader. Import queued."
 msgstr "KOReader подключён. Импорт поставлен в очередь."
 
-#: integrations/views.py:3433
+#: integrations/views.py:3441
 msgid "Connected to KOReader. Import scheduled."
 msgstr "KOReader подключён. Импорт запланирован."
 
-#: integrations/views.py:3442
+#: integrations/views.py:3450
 msgid "Connect KOReader before changing settings."
 msgstr "Перед изменением настроек подключите KOReader."
 
-#: integrations/views.py:3455
+#: integrations/views.py:3463
 msgid "Server URL and username are required."
 msgstr "Укажите URL сервера и имя пользователя."
 
-#: integrations/views.py:3507
+#: integrations/views.py:3515
 msgid "KOReader settings saved."
 msgstr "Настройки KOReader сохранены."
 
-#: integrations/views.py:3525
+#: integrations/views.py:3533
 msgid "Disconnected KOReader."
 msgstr "KOReader отключён."
 
-#: integrations/views.py:3534
+#: integrations/views.py:3542
 msgid "Connect KOReader before importing."
 msgstr "Перед импортом подключите KOReader."
 
-#: integrations/views.py:3545
+#: integrations/views.py:3553
 msgid "KOReader import queued."
 msgstr "Импорт из KOReader поставлен в очередь."
 
-#: integrations/views.py:3678
+#: integrations/views.py:3686
 #, python-format
 msgid "%(value_1)s import task re-enabled."
 msgstr "Импорт из %(value_1)s по расписанию снова включён."
 
-#: integrations/views.py:3717
+#: integrations/views.py:3725
 #, python-format
 msgid "The task to import media from %(value_1)s has been queued."
 msgstr "Импорт записей из %(value_1)s добавлен в очередь."
 
-#: integrations/views.py:3736
+#: integrations/views.py:3744
 msgid "Connect WeTrakr before importing."
 msgstr "Перед импортом подключите WeTrakr."
 
-#: integrations/views.py:3754
+#: integrations/views.py:3762
 msgid "An OpenXBL API key is required."
 msgstr "Укажите ключ API OpenXBL."
 
-#: integrations/views.py:3760
+#: integrations/views.py:3768
 #, python-format
 msgid "Could not connect to Xbox: %(value_1)s"
 msgstr "Не удалось подключиться к Xbox — %(value_1)s"
 
-#: integrations/views.py:3766
+#: integrations/views.py:3774
 #, python-format
 msgid "Failed to connect to Xbox (%(value_1)s). Check the logs for details."
 msgstr "Не удалось подключиться к Xbox (%(value_1)s). Подробности в журнале."
 
-#: integrations/views.py:3783
+#: integrations/views.py:3791
 #, python-format
 msgid "Connected to Xbox as %(value_1)s."
 msgstr "Подключён аккаунт Xbox «%(value_1)s»."
 
-#: integrations/views.py:3806
+#: integrations/views.py:3814
 msgid "Disconnected Xbox."
 msgstr "Xbox отключён."
 
-#: integrations/views.py:3815
+#: integrations/views.py:3823
 msgid "Connect Xbox before importing."
 msgstr "Перед импортом подключите Xbox."
 
-#: integrations/views.py:3879
+#: integrations/views.py:3887
 msgid "A PSN NPSSO token is required."
 msgstr "Укажите токен NPSSO для PSN."
 
-#: integrations/views.py:3887
+#: integrations/views.py:3895
 #, python-format
 msgid "Could not connect to PlayStation Network: %(value_1)s"
 msgstr "Не удалось подключиться к PlayStation Network — %(value_1)s"
 
-#: integrations/views.py:3894
+#: integrations/views.py:3902
 #, python-format
 msgid "Failed to connect to PlayStation Network (%(value_1)s). Check the logs for details."
 msgstr "Не удалось подключиться к PlayStation Network (%(value_1)s). Подробности в журнале."
 
-#: integrations/views.py:3921
+#: integrations/views.py:3929
 #, python-format
 msgid "Connected to PlayStation Network as %(value_1)s."
 msgstr "Подключён аккаунт PlayStation Network «%(value_1)s»."
 
-#: integrations/views.py:3942
+#: integrations/views.py:3950
 #, python-format
 msgid "The PlayStation sync has been queued. It repeats every %(value_1)s hours."
 msgstr "Синхронизация с PlayStation добавлена в очередь. Интервал между запусками — %(value_1)s ч."
 
-#: integrations/views.py:3960
+#: integrations/views.py:3968
 msgid "Disconnected PlayStation Network."
 msgstr "Сервис PlayStation Network отключён."
 
-#: integrations/views.py:3969
+#: integrations/views.py:3977
 msgid "Connect PlayStation Network before importing."
 msgstr "Перед импортом подключите PlayStation Network."
 
-#: integrations/views.py:3991
+#: integrations/views.py:3999
 msgid "Email is required."
 msgstr "Введите адрес электронной почты."
 
-#: integrations/views.py:3995 integrations/views.py:4138
+#: integrations/views.py:4003 integrations/views.py:4146
 msgid "Password is required."
 msgstr "Введите пароль."
 
-#: integrations/views.py:4012
+#: integrations/views.py:4020
 msgid "Invalid email or password. For accounts created via 'Sign in with Apple' or 'Sign in with Google', please set a password first using Pocket Casts' 'Forgot Password' feature, then enter your email and new password here."
 msgstr "Неверный адрес электронной почты или пароль. Если вы зарегистрировались через Apple или Google, сначала задайте пароль с помощью функции «Забыли пароль?» в Pocket Casts. Затем введите здесь адрес электронной почты и новый пароль."
 
-#: integrations/views.py:4017
+#: integrations/views.py:4025
 #, python-format
 msgid "Failed to connect to Pocket Casts: %(value_1)s"
 msgstr "Не удалось подключиться к Pocket Casts — %(value_1)s"
 
-#: integrations/views.py:4096
+#: integrations/views.py:4104
 msgid "Connected to Pocket Casts successfully."
 msgstr "Pocket Casts подключён."
 
-#: integrations/views.py:4099
+#: integrations/views.py:4107
 #, python-format
 msgid "Failed to store credentials: %(value_1)s"
 msgstr "Не удалось сохранить данные для входа — %(value_1)s"
 
-#: integrations/views.py:4121
+#: integrations/views.py:4129
 msgid "Disconnected Pocket Casts and removed scheduled imports."
 msgstr "Pocket Casts отключён. Запланированные задачи импорта удалены."
 
-#: integrations/views.py:4134
+#: integrations/views.py:4142
 msgid "Username is required."
 msgstr "Введите имя пользователя."
 
-#: integrations/views.py:4149
+#: integrations/views.py:4157
 msgid "Invalid GPodder username or password."
 msgstr "Неверное имя пользователя или пароль GPodder."
 
-#: integrations/views.py:4152
+#: integrations/views.py:4160
 #, python-format
 msgid "Failed to connect to GPodder: %(value_1)s"
 msgstr "Не удалось подключиться к GPodder — %(value_1)s"
 
-#: integrations/views.py:4210
+#: integrations/views.py:4218
 msgid "Connected to GPodder successfully. Initial sync queued. Recurring syncs will run every 2 hours."
 msgstr "GPodder подключён. Первая синхронизация поставлена в очередь. В дальнейшем синхронизация будет выполняться каждые 2 часа."
 
-#: integrations/views.py:4213
+#: integrations/views.py:4221
 msgid "Connected to GPodder successfully."
 msgstr "GPodder подключён."
 
-#: integrations/views.py:4216
+#: integrations/views.py:4224
 #, python-format
 msgid "Failed to save GPodder connection: %(value_1)s"
 msgstr "Не удалось сохранить настройки подключения к GPodder — %(value_1)s"
 
-#: integrations/views.py:4235
+#: integrations/views.py:4243
 msgid "Disconnected GPodder and removed scheduled imports."
 msgstr "GPodder отключён. Запланированные задачи импорта удалены."
 
-#: integrations/views.py:4245
+#: integrations/views.py:4253
 msgid "Last.fm username is required."
 msgstr "Введите имя пользователя Last.fm."
 
-#: integrations/views.py:4258
+#: integrations/views.py:4266
 msgid "Invalid Last.fm username or user not found. Please check your username and ensure your scrobbles are public."
 msgstr "Неверное имя пользователя Last.fm или пользователь не найден. Проверьте имя и убедитесь, что ваша история прослушиваний открыта для всех."
 
-#: integrations/views.py:4265
+#: integrations/views.py:4273
 msgid "Last.fm API rate limit exceeded. Please try again in a few moments."
 msgstr "Превышен лимит запросов к API Last.fm. Повторите попытку чуть позже."
 
-#: integrations/views.py:4270 integrations/views.py:4274
+#: integrations/views.py:4278 integrations/views.py:4282
 #, python-format
 msgid "Failed to connect to Last.fm: %(value_1)s"
 msgstr "Не удалось подключиться к Last.fm — %(value_1)s"
 
-#: integrations/views.py:4309
+#: integrations/views.py:4317
 #, python-format
 msgid "Connected to Last.fm successfully. Recurring syncs will run every %(value_1)s minutes. Initial sync and full history import queued."
 msgstr "Last.fm подключён. Синхронизация будет выполняться каждые %(value_1)s мин. Первая синхронизация и импорт всей истории поставлены в очередь."
 
-#: integrations/views.py:4314
+#: integrations/views.py:4322
 #, python-format
 msgid "Failed to save Last.fm connection: %(value_1)s"
 msgstr "Не удалось сохранить настройки подключения к Last.fm — %(value_1)s"
 
-#: integrations/views.py:4339 users/views.py:4219
+#: integrations/views.py:4347 users/views.py:4219
 msgid "Disconnected Last.fm."
 msgstr "Last.fm отключён."
 
-#: integrations/views.py:4348
+#: integrations/views.py:4356
 msgid "Connect Last.fm before syncing."
 msgstr "Перед синхронизацией подключите Last.fm."
 
-#: integrations/views.py:4353 integrations/views.py:4371
+#: integrations/views.py:4361 integrations/views.py:4379
 msgid "Last.fm connection is broken. Please reconnect."
 msgstr "Соединение с Last.fm потеряно. Подключите сервис заново."
 
-#: integrations/views.py:4357
+#: integrations/views.py:4365
 msgid "Last.fm sync queued. Scrobbles will be imported shortly."
 msgstr "Синхронизация с Last.fm добавлена в очередь. Скоро начнётся импорт прослушиваний."
 
-#: integrations/views.py:4366
+#: integrations/views.py:4374
 msgid "Connect Last.fm before importing history."
 msgstr "Перед импортом истории подключите Last.fm."
 
-#: integrations/views.py:4375
+#: integrations/views.py:4383
 msgid "Full Last.fm history import already running."
 msgstr "Импорт всей истории из Last.fm уже выполняется."
 
-#: integrations/views.py:4385
+#: integrations/views.py:4393
 msgid "Full Last.fm history import queued."
 msgstr "Импорт всей истории из Last.fm добавлен в очередь."
 
-#: integrations/views.py:4426
+#: integrations/views.py:4434
 msgid "Koito server URL and API key are required."
 msgstr "Укажите URL сервера и ключ API Koito."
 
-#: integrations/views.py:4435
+#: integrations/views.py:4443
 #, python-format
 msgid "Failed to connect to Koito: %(value_1)s"
 msgstr "Не удалось подключиться к Koito — %(value_1)s"
 
-#: integrations/views.py:4459
+#: integrations/views.py:4467
 msgid "Connected Koito. Full history import queued."
 msgstr "Koito подключён. Импорт всей истории добавлен в очередь."
 
-#: integrations/views.py:4476
+#: integrations/views.py:4484
 msgid "Disconnected Koito."
 msgstr "Koito отключён."
 
-#: integrations/views.py:4485
+#: integrations/views.py:4493
 msgid "Connect Koito before syncing."
 msgstr "Перед синхронизацией подключите Koito."
 
-#: integrations/views.py:4490 integrations/views.py:4508
+#: integrations/views.py:4498 integrations/views.py:4516
 msgid "Koito connection is broken. Please reconnect."
 msgstr "Соединение с Koito потеряно. Подключите сервис заново."
 
-#: integrations/views.py:4494
+#: integrations/views.py:4502
 msgid "Koito sync queued. Listens will be imported shortly."
 msgstr "Синхронизация с Koito добавлена в очередь. Скоро начнётся импорт прослушиваний."
 
-#: integrations/views.py:4503
+#: integrations/views.py:4511
 msgid "Connect Koito before importing history."
 msgstr "Перед импортом истории подключите Koito."
 
-#: integrations/views.py:4512
+#: integrations/views.py:4520
 msgid "Full Koito history import already running."
 msgstr "Импорт всей истории из Koito уже выполняется."
 
-#: integrations/views.py:4518
+#: integrations/views.py:4526
 msgid "Full Koito history import queued."
 msgstr "Импорт всей истории из Koito добавлен в очередь."
 
-#: integrations/views.py:4531
+#: integrations/views.py:4539
 msgid "Connect Pocket Casts before importing."
 msgstr "Перед импортом подключите Pocket Casts."
 
-#: integrations/views.py:4600
+#: integrations/views.py:4608
 msgid "The task to import media from Pocket Casts has been queued."
 msgstr "Импорт из Pocket Casts поставлен в очередь."
 
-#: integrations/views.py:4611
+#: integrations/views.py:4619
 msgid "Connect GPodder before syncing."
 msgstr "Перед синхронизацией подключите GPodder."
 
-#: integrations/views.py:4645
+#: integrations/views.py:4653
 msgid "The task to import media from GPodder has been queued. Recurring syncs will run every 2 hours."
 msgstr "Импорт из GPodder поставлен в очередь. Синхронизация будет выполняться каждые 2 часа."
 
-#: integrations/views.py:4650
+#: integrations/views.py:4658
 msgid "The task to import media from GPodder has been queued."
 msgstr "Импорт из GPodder поставлен в очередь."
 
-#: integrations/views.py:4660
+#: integrations/views.py:4668
 msgid "IMDB CSV file is required."
 msgstr "Выберите CSV-файл из IMDb."
 
-#: integrations/views.py:4680
+#: integrations/views.py:4688
 msgid "The task to import media from IMDB CSV file has been queued."
 msgstr "Импорт записей из CSV-файла IMDb добавлен в очередь."
 
-#: integrations/views.py:4691
+#: integrations/views.py:4699
 msgid "Goodreads CSV file is required."
 msgstr "Выберите CSV-файл из Goodreads."
 
-#: integrations/views.py:4710
+#: integrations/views.py:4718
 msgid "The task to import media from Goodreads CSV file has been queued."
 msgstr "Импорт записей из CSV-файла Goodreads добавлен в очередь."
 
-#: integrations/views.py:4722
+#: integrations/views.py:4730
 msgid "Enter a Hardcover API key or select a CSV file."
 msgstr "Введите ключ API Hardcover или выберите CSV-файл."
 
-#: integrations/views.py:4727
+#: integrations/views.py:4735
 msgid "Hardcover API key saved."
 msgstr "Ключ API Hardcover сохранён."
 
-#: integrations/views.py:4746
+#: integrations/views.py:4754
 msgid "The task to import media from Hardcover CSV file has been queued."
 msgstr "Импорт записей из CSV-файла Hardcover добавлен в очередь."
 
-#: integrations/views.py:4756
+#: integrations/views.py:4764
 msgid "Save your Hardcover API key before syncing."
 msgstr "Перед синхронизацией сохраните ключ API Hardcover."
 
-#: integrations/views.py:4768
+#: integrations/views.py:4776
 msgid "Hardcover sync queued."
 msgstr "Синхронизация с Hardcover поставлена в очередь."
 
-#: integrations/views.py:4788
+#: integrations/views.py:4796
 msgid "StoryGraph CSV file is required."
 msgstr "Выберите CSV-файл из StoryGraph."
 
-#: integrations/views.py:4807
+#: integrations/views.py:4815
 msgid "The task to import media from StoryGraph CSV file has been queued."
 msgstr "Импорт записей из CSV-файла StoryGraph добавлен в очередь."
 
-#: integrations/views.py:4818
+#: integrations/views.py:4826
 msgid "A ListenBrainz export file is required."
 msgstr "Выберите файл экспорта ListenBrainz."
 
-#: integrations/views.py:4836
+#: integrations/views.py:4844
 msgid "The task to import your ListenBrainz history has been queued."
 msgstr "Импорт истории прослушиваний из ListenBrainz добавлен в очередь."
 
-#: integrations/views.py:4847
+#: integrations/views.py:4855
 msgid "A YouTube watch history file is required."
 msgstr "Выберите файл с историей просмотров YouTube."
 
-#: integrations/views.py:4866
+#: integrations/views.py:4874
 msgid "The task to import your YouTube watch history has been queued."
 msgstr "Импорт истории просмотров из YouTube добавлен в очередь."
 
-#: integrations/views.py:4880
+#: integrations/views.py:4888
 msgid "Select at least one TV Time CSV file (shows and/or movies)."
 msgstr "Выберите CSV-файл TV Time с сериалами или фильмами. Можно выбрать оба файла."
 
-#: integrations/views.py:4918
+#: integrations/views.py:4926
 msgid "The task to import media from TV Time CSV file(s) has been queued."
 msgstr "Импорт записей из файлов CSV сервиса TV Time добавлен в очередь."
 
-#: integrations/views.py:5013 integrations/views.py:5076
+#: integrations/views.py:5021 integrations/views.py:5084
 msgid "That connection no longer exists."
 msgstr "Этого подключения больше нет."
 
-#: integrations/views.py:5018
+#: integrations/views.py:5026
 msgid "Unknown synchronization direction."
 msgstr "Неизвестное направление синхронизации."
 
-#: integrations/views.py:5025
+#: integrations/views.py:5033
 #, python-format
 msgid "Turned off watched-state sync for %(value_1)s."
 msgstr "Синхронизация отметок о просмотре с %(value_1)s отключена."
 
-#: integrations/views.py:5037
+#: integrations/views.py:5045
 #, python-format
 msgid "%(value_1)s cannot do that yet. Its adapter reports no matching capability."
 msgstr "Сервис %(value_1)s пока не поддерживает это действие. Его адаптер не сообщает о такой возможности."
 
-#: integrations/views.py:5057
+#: integrations/views.py:5065
 #, python-format
 msgid "Enabled what %(value_1)s supports. The rest is listed as unavailable until its adapter is verified."
 msgstr "Из выбранных функций включены те, которые поддерживает %(value_1)s. Остальные будут помечены как недоступные до проверки адаптера."
 
-#: integrations/views.py:5063
+#: integrations/views.py:5071
 #, python-format
 msgid "Updated watched-state sync for %(value_1)s."
 msgstr "Обновлены настройки синхронизации отметок о просмотре с %(value_1)s."
 
-#: integrations/views.py:5085
+#: integrations/views.py:5093
 #, python-format
 msgid "Paused %(value_1)s. Your settings are kept."
 msgstr "Синхронизация с %(value_1)s приостановлена. Настройки сохранены."
 
-#: integrations/views.py:5088
+#: integrations/views.py:5096
 #, python-format
 msgid "Resumed %(value_1)s."
 msgstr "Синхронизация с %(value_1)s возобновлена."
 
-#: integrations/views.py:5103
+#: integrations/views.py:5111
 msgid "That conflict is no longer open."
 msgstr "Этот конфликт уже закрыт."
 
-#: integrations/views.py:5110
+#: integrations/views.py:5118
 #, python-format
 msgid "Resolved. %(value_1)s is now marked %(value_2)s."
 msgstr "Конфликт разрешён. У записи «%(value_1)s» теперь статус «%(value_2)s»."
 
-#: integrations/views.py:5110 users/provider_forms.py:550 users/templatetags/ui_tags.py:1741
+#: integrations/views.py:5118 users/provider_forms.py:550 users/templatetags/ui_tags.py:1741
 msgid "Unwatched"
 msgstr "Не просмотрено"
 
-#: integrations/views.py:5206
+#: integrations/views.py:5214
 msgid "The destination has no episodes to map your viewings onto."
 msgstr "В выбранном сериале нет серий, к которым можно привязать просмотры."
 
-#: integrations/views.py:5238
+#: integrations/views.py:5246
 msgid "Choose an episode for every viewing."
 msgstr "Выберите серию для каждого просмотра."
 
-#: integrations/views.py:5271
+#: integrations/views.py:5279
 #, python-format
 msgid "Could not search %(provider)s: %(error)s"
 msgstr "Не удалось выполнить поиск в %(provider)s: %(error)s"
 
-#: integrations/views.py:5303
+#: integrations/views.py:5311
 msgid "Choose a valid same-type destination."
 msgstr "Выберите подходящую запись того же типа."
 
-#: integrations/views.py:5310
+#: integrations/views.py:5318
 msgid "Refresh the correction preview before applying."
 msgstr "Перед применением обновите предварительный просмотр исправлений."
 
-#: integrations/views.py:5379
+#: integrations/views.py:5387
 msgid "Match corrected and future imports mapped."
 msgstr "Совпадение исправлено. При последующем импорте будет использоваться новая привязка."
 
-#: integrations/views.py:5418
+#: integrations/views.py:5426
 msgid "Future imports will ignore this source identity."
 msgstr "При следующих импортах Floppy будет игнорировать этот идентификатор во внешнем источнике."
 
-#: integrations/views.py:5433
+#: integrations/views.py:5441
 msgid "The saved correction was removed."
 msgstr "Сохранённое исправление удалено."
 
-#: integrations/views.py:5435
+#: integrations/views.py:5443
 msgid "Unknown match decision."
 msgstr "Неизвестный вариант сопоставления."
 
-#: integrations/views.py:5526 templates/integrations/library_panel.html:142
+#: integrations/views.py:5534 templates/integrations/library_panel.html:142
 msgid "Requests"
 msgstr "Запросы"
 
-#: integrations/views.py:5527 templates/integrations/library_panel.html:162
+#: integrations/views.py:5535 templates/integrations/library_panel.html:162
 msgid "Not requested in Seerr."
 msgstr "В Seerr пока нет запроса."
 
-#: integrations/views.py:5528 templates/integrations/library_panel.html:66
+#: integrations/views.py:5536 templates/integrations/library_panel.html:66
 msgid "Search now"
 msgstr "Искать сейчас"
 
-#: integrations/views.py:5532 templates/integrations/library_panel.html:42
+#: integrations/views.py:5540 templates/integrations/library_panel.html:42
 msgid "Has file"
 msgstr "Файл есть"
 
-#: integrations/views.py:5533 templates/integrations/library_panel.html:44
+#: integrations/views.py:5541 templates/integrations/library_panel.html:44
 msgid "Downloading"
 msgstr "Загружается"
 
-#: integrations/views.py:5534 templates/integrations/library_panel.html:46
+#: integrations/views.py:5542 templates/integrations/library_panel.html:46
 msgid "Missing"
 msgstr "Отсутствует"
 
-#: integrations/views.py:5535 templates/integrations/library_panel.html:85
+#: integrations/views.py:5543 templates/integrations/library_panel.html:85
 msgid "Not monitored"
 msgstr "Не отслеживается"
 
-#: integrations/views.py:5536
+#: integrations/views.py:5544
 #, python-format
 msgid "%s of %s episodes have files"
 msgstr "Файлы есть для %s из %s серий"
 
-#: integrations/views.py:5537
+#: integrations/views.py:5545
 #, python-format
 msgid "Added %s"
 msgstr "Добавлено %s"
 
-#: integrations/views.py:5538
+#: integrations/views.py:5546
 #, python-format
 msgid "Open in %s"
 msgstr "Открыть в %s"
 
-#: integrations/views.py:5539
+#: integrations/views.py:5547
 #, python-format
 msgid "Not in %s"
 msgstr "Нет в %s"
@@ -7334,7 +7334,7 @@ msgstr "Поиск по коллекции"
 msgid "Search your collection..."
 msgstr "Поиск по коллекции…"
 
-#: templates/app/collection_list.html:145 templates/app/components/filter_menu.html:55 users/home_screen.py:1238 users/provider_forms.py:562 users/provider_ui.py:717 users/provider_ui.py:752 users/provider_ui.py:765 users/provider_ui.py:836 users/provider_ui.py:1220 users/views.py:3070 users/views.py:3094
+#: templates/app/collection_list.html:145 templates/app/components/filter_menu.html:55 users/home_screen.py:1238 users/provider_forms.py:562 users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:846 users/provider_ui.py:1230 users/views.py:3070 users/views.py:3094
 msgid "Active"
 msgstr "Выбрано"
 
@@ -7468,7 +7468,7 @@ msgstr "Участие в группах"
 msgid "Refreshing photos"
 msgstr "Обновляем фотографии"
 
-#: templates/app/components/cells/episodes_left_cell.html:8 templates/lists/components/list_information.html:117 users/provider_ui.py:1318
+#: templates/app/components/cells/episodes_left_cell.html:8 templates/lists/components/list_information.html:117 users/provider_ui.py:1328
 msgid "Remaining"
 msgstr "Осталось"
 
@@ -7533,7 +7533,7 @@ msgstr "Добавить группу"
 msgid "Unsaved changes"
 msgstr "Есть несохранённые изменения"
 
-#: lists/editor.py:80 lists/editor.py:102 templates/app/components/collection_custom_fields.html:185 users/provider_ui.py:1272 users/views.py:1511
+#: lists/editor.py:80 lists/editor.py:102 templates/app/components/collection_custom_fields.html:185 users/provider_ui.py:1282 users/views.py:1511
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -7744,7 +7744,7 @@ msgstr "Заполнить кадр"
 msgid "View full size"
 msgstr "Открыть в полном размере"
 
-#: templates/app/components/detail_carousel_fragment.html:129 templates/app/components/detail_carousel_fragment.html:265 users/provider_ui.py:1320 users/templatetags/ui_tags.py:1089
+#: templates/app/components/detail_carousel_fragment.html:129 templates/app/components/detail_carousel_fragment.html:265 users/provider_ui.py:1330 users/templatetags/ui_tags.py:1089
 msgid "Previous"
 msgstr "Назад"
 
@@ -8863,7 +8863,7 @@ msgstr "Поддерживается Markdown"
 msgid "Write"
 msgstr "Написать"
 
-#: templates/app/components/markdown_notes.html:22 templates/users/about.html:418 templates/users/about.html:446 templates/users/about.html:474 templates/users/about.html:502 users/advanced_props.py:533 users/views.py:1470
+#: templates/app/components/markdown_notes.html:22 templates/users/about.html:418 templates/users/about.html:446 templates/users/about.html:474 templates/users/about.html:502 users/advanced_props.py:533 users/provider_ui.py:198 users/views.py:1470
 msgid "Preview"
 msgstr "Предпросмотр"
 
@@ -9542,7 +9542,7 @@ msgstr "Первое прослушивание:"
 msgid "Progress:"
 msgstr "Прогресс:"
 
-#: templates/app/music_album_detail.html:197 templates/users/about.html:378 users/provider_ui.py:1209
+#: templates/app/music_album_detail.html:197 templates/users/about.html:378 users/provider_ui.py:1219
 msgid "Actions"
 msgstr "Действия"
 
@@ -9869,7 +9869,7 @@ msgstr "Расхождения в данных"
 msgid "You already track the destination. Choose which value to keep."
 msgstr "Вы уже отслеживаете выбранную запись. Укажите, какое значение оставить."
 
-#: integrations/netflix_labels.py:58 templates/integrations/match_fix.html:206 users/provider_ui.py:1178 users/views.py:1469
+#: integrations/netflix_labels.py:58 templates/integrations/match_fix.html:206 users/provider_ui.py:1188 users/views.py:1469
 msgid "Choose"
 msgstr "Выбрать"
 
@@ -10192,7 +10192,7 @@ msgstr "Сведения о списке"
 msgid "About"
 msgstr "Описание"
 
-#: templates/lists/components/list_information.html:46 users/provider_ui.py:1045
+#: templates/lists/components/list_information.html:46 users/provider_ui.py:1055
 msgid "Items"
 msgstr "Записи"
 
@@ -10663,7 +10663,7 @@ msgstr "Последняя синхронизация: %(value_1)s."
 msgid "Import a public list by URL or ID"
 msgstr "Импортировать публичный список по URL или ID"
 
-#: templates/lists/custom_lists.html:477 templates/lists/custom_lists.html:637 templates/users/onboarding/components/connect_trakt.html:46 users/provider_ui.py:124 users/provider_ui.py:1283
+#: templates/lists/custom_lists.html:477 templates/lists/custom_lists.html:637 templates/users/onboarding/components/connect_trakt.html:46 users/provider_ui.py:124 users/provider_ui.py:197 users/provider_ui.py:1293
 msgid "Import"
 msgstr "Импортировать"
 
@@ -10912,15 +10912,15 @@ msgstr "Завершите настройку аккаунта"
 msgid "You signed in with %(value1)s. Choose a username to finish creating your Floppy account."
 msgstr "Вы вошли через %(value1)s. Выберите имя пользователя, чтобы завершить создание аккаунта Floppy."
 
-#: templates/users/components/outbound_service_status.html:3 users/provider_ui.py:1216
+#: templates/users/components/outbound_service_status.html:3 users/provider_ui.py:1226
 msgid "Connected"
 msgstr "Подключено"
 
-#: users/provider_ui.py:567
+#: users/provider_ui.py:577
 msgid "Disconnected"
 msgstr "Отключено"
 
-#: users/provider_payload.py:173 users/provider_payload.py:210 users/provider_ui.py:280 users/provider_ui.py:304
+#: users/provider_payload.py:173 users/provider_payload.py:210 users/provider_ui.py:290 users/provider_ui.py:314
 msgid "Sync now"
 msgstr "Синхронизировать сейчас"
 
@@ -11398,7 +11398,7 @@ msgstr "Аккаунт — Floppy"
 msgid "Profile Information"
 msgstr "Данные профиля"
 
-#: lists/editor.py:75 templates/users/account.html:41 templates/users/password_recover.html:29 users/forms.py:248 users/provider_forms.py:660 users/provider_ui.py:200 users/provider_ui.py:1299 users/provider_views.py:399 users/provider_views.py:436 users/views.py:3081
+#: lists/editor.py:75 templates/users/account.html:41 templates/users/password_recover.html:29 users/forms.py:248 users/provider_forms.py:660 users/provider_ui.py:210 users/provider_ui.py:1309 users/provider_views.py:399 users/provider_views.py:436 users/views.py:3081
 msgid "Username"
 msgstr "Имя пользователя"
 
@@ -11897,19 +11897,19 @@ msgstr "3 строки"
 msgid "All lines"
 msgstr "Все строки"
 
-#: users/provider_ui.py:566
+#: users/provider_ui.py:576
 msgid "Connection settings"
 msgstr "Настройки подключения"
 
-#: users/provider_ui.py:566
+#: users/provider_ui.py:576
 msgid "Account connection"
 msgstr "Подключение аккаунта"
 
-#: templates/users/components/outbound_service_status.html:6 users/provider_ui.py:690
+#: templates/users/components/outbound_service_status.html:6 users/provider_ui.py:700
 msgid "Needs attention"
 msgstr "Требует внимания"
 
-#: templates/users/components/outbound_service_status.html:12 users/provider_ui.py:1215
+#: templates/users/components/outbound_service_status.html:12 users/provider_ui.py:1225
 msgid "Not connected"
 msgstr "Нет подключения"
 
@@ -11917,15 +11917,15 @@ msgstr "Нет подключения"
 msgid "Edit connection"
 msgstr "Изменить подключение"
 
-#: users/provider_ui.py:567
+#: users/provider_ui.py:577
 msgid "Reconnect"
 msgstr "Подключить заново"
 
-#: users/provider_ui.py:567
+#: users/provider_ui.py:577
 msgid "Connect"
 msgstr "Подключить"
 
-#: users/provider_ui.py:1314
+#: users/provider_ui.py:1324
 msgid "Created"
 msgstr "Создано"
 
@@ -11937,11 +11937,11 @@ msgstr "Ещё не использовался"
 msgid "Revoke"
 msgstr "Отозвать"
 
-#: users/provider_ui.py:383
+#: users/provider_ui.py:393
 msgid "Import as"
 msgstr "Импортировать как"
 
-#: users/provider_ui.py:383
+#: users/provider_ui.py:393
 msgid "Select CLZ Export"
 msgstr "Выбрать файл экспорта CLZ"
 
@@ -12013,11 +12013,11 @@ msgstr "Частота экспорта"
 msgid "Export Once"
 msgstr "Один раз"
 
-#: templates/users/components/export_controls.html:94 users/models.py:398 users/provider_forms.py:234 users/provider_forms.py:637 users/provider_ui.py:1266
+#: templates/users/components/export_controls.html:94 users/models.py:398 users/provider_forms.py:234 users/provider_forms.py:637 users/provider_ui.py:1276
 msgid "Every Day"
 msgstr "Каждый день"
 
-#: templates/users/components/export_controls.html:99 users/models.py:399 users/provider_forms.py:234 users/provider_forms.py:638 users/provider_ui.py:1267
+#: templates/users/components/export_controls.html:99 users/models.py:399 users/provider_forms.py:234 users/provider_forms.py:638 users/provider_ui.py:1277
 msgid "Every 2 Days"
 msgstr "Раз в два дня"
 
@@ -12123,23 +12123,23 @@ msgstr "История экспорта"
 msgid "Showing export activity from the last 7 days."
 msgstr "Здесь показаны все операции экспорта за последние 7 дней."
 
-#: templates/users/components/export_controls.html:316 templates/users/components/import_activity.html:127 users/provider_ui.py:643
+#: templates/users/components/export_controls.html:316 templates/users/components/import_activity.html:127 users/provider_ui.py:653
 msgid "Success"
 msgstr "Успешно"
 
-#: templates/users/components/export_controls.html:318 templates/users/components/import_activity.html:131 users/provider_ui.py:643
+#: templates/users/components/export_controls.html:318 templates/users/components/import_activity.html:131 users/provider_ui.py:653
 msgid "Started"
 msgstr "Запущено"
 
-#: templates/users/components/export_controls.html:320 templates/users/components/import_activity.html:133 templates/users/components/import_activity.html:250 templates/users/components/outbound_service_activity.html:9 templates/users/onboarding/import_status.html:32 users/provider_payload.py:222 users/provider_payload.py:234 users/provider_ui.py:644 users/provider_ui.py:645 users/provider_ui.py:1096 users/provider_ui.py:1317
+#: templates/users/components/export_controls.html:320 templates/users/components/import_activity.html:133 templates/users/components/import_activity.html:250 templates/users/components/outbound_service_activity.html:9 templates/users/onboarding/import_status.html:32 users/provider_payload.py:222 users/provider_payload.py:234 users/provider_ui.py:654 users/provider_ui.py:655 users/provider_ui.py:1106 users/provider_ui.py:1327
 msgid "Failed"
 msgstr "Ошибка"
 
-#: templates/users/advanced.html:91 templates/users/components/export_controls.html:322 templates/users/components/import_activity.html:137 users/advanced_props.py:92 users/provider_ui.py:643
+#: templates/users/advanced.html:91 templates/users/components/export_controls.html:322 templates/users/components/import_activity.html:137 users/advanced_props.py:92 users/provider_ui.py:653
 msgid "Pending"
 msgstr "В ожидании"
 
-#: templates/users/components/export_controls.html:338 templates/users/components/import_activity.html:186 users/provider_ui.py:1304
+#: templates/users/components/export_controls.html:338 templates/users/components/import_activity.html:186 users/provider_ui.py:1314
 msgid "Show details"
 msgstr "Показать подробности"
 
@@ -12167,11 +12167,11 @@ msgstr "Сохранить предпочтения"
 msgid "Playtime"
 msgstr "Время в игре"
 
-#: users/models.py:459 users/provider_payload.py:204
+#: users/models.py:459 users/provider_payload.py:204 users/provider_ui.py:192
 msgid "Repeats"
 msgstr "Повторы"
 
-#: templates/users/components/import_activity.html:7 templates/users/components/import_activity.html:13 templates/users/components/import_activity_loader.html:13 users/provider_ui.py:1289
+#: templates/users/components/import_activity.html:7 templates/users/components/import_activity.html:13 templates/users/components/import_activity_loader.html:13 users/provider_ui.py:1299
 msgid "Active Periodic Imports"
 msgstr "Активные расписания импорта"
 
@@ -12179,11 +12179,11 @@ msgstr "Активные расписания импорта"
 msgid "Automated imports that run on a schedule. These will continue to sync your media until disabled."
 msgstr "Импорт по расписанию автоматически синхронизирует ваши записи, пока вы его не отключите."
 
-#: templates/users/components/import_activity.html:32 users/provider_ui.py:1204
+#: templates/users/components/import_activity.html:32 users/provider_ui.py:1214
 msgid "Edit schedule"
 msgstr "Изменить расписание"
 
-#: templates/users/components/import_activity.html:42 users/provider_ui.py:1303
+#: templates/users/components/import_activity.html:42 users/provider_ui.py:1313
 msgid "Remove schedule"
 msgstr "Удалить расписание"
 
@@ -12207,19 +12207,19 @@ msgstr "Последний импорт: %(value1)s"
 msgid "Next Import: %(value1)s"
 msgstr "Следующий импорт: %(value1)s"
 
-#: templates/users/components/import_activity.html:73 users/provider_ui.py:1208
+#: templates/users/components/import_activity.html:73 users/provider_ui.py:1218
 msgid "Custom schedule"
 msgstr "Своё расписание"
 
-#: templates/users/components/import_activity.html:83 users/provider_forms.py:180 users/provider_forms.py:639 users/provider_ui.py:1263
+#: templates/users/components/import_activity.html:83 users/provider_forms.py:180 users/provider_forms.py:639 users/provider_ui.py:1273
 msgid "Import Time"
 msgstr "Время импорта"
 
-#: templates/users/components/import_activity.html:90 users/provider_ui.py:1207
+#: templates/users/components/import_activity.html:90 users/provider_ui.py:1217
 msgid "Save schedule"
 msgstr "Сохранить расписание"
 
-#: templates/users/components/import_activity.html:96 users/provider_ui.py:1296
+#: templates/users/components/import_activity.html:96 users/provider_ui.py:1306
 msgid "No periodic imports configured"
 msgstr "Импорт по расписанию не настроен"
 
@@ -12227,11 +12227,11 @@ msgstr "Импорт по расписанию не настроен"
 msgid "Enable a recurring import or Plex watchlist sync to see it here"
 msgstr "Включите регулярный импорт или синхронизацию списка «Буду смотреть» из Plex, и расписание появится здесь"
 
-#: templates/users/components/import_activity.html:106 templates/users/components/import_activity.html:112 templates/users/components/import_activity_loader.html:25 users/provider_ui.py:1290
+#: templates/users/components/import_activity.html:106 templates/users/components/import_activity.html:112 templates/users/components/import_activity_loader.html:25 users/provider_ui.py:1300
 msgid "Import History"
 msgstr "История импорта"
 
-#: templates/users/components/import_activity.html:116 users/provider_ui.py:1297
+#: templates/users/components/import_activity.html:116 users/provider_ui.py:1307
 msgid "Showing import activity from the last 7 days."
 msgstr "Здесь показаны все операции импорта за последние 7 дней."
 
@@ -12239,11 +12239,11 @@ msgstr "Здесь показаны все операции импорта за 
 msgid "Finished"
 msgstr "Завершено"
 
-#: templates/users/components/import_activity.html:135 templates/users/components/import_activity.html:252 templates/users/onboarding/import_status.html:33 users/provider_ui.py:644 users/provider_ui.py:645
+#: templates/users/components/import_activity.html:135 templates/users/components/import_activity.html:252 templates/users/onboarding/import_status.html:33 users/provider_ui.py:654 users/provider_ui.py:655
 msgid "Cancelled"
 msgstr "Отменено"
 
-#: templates/users/components/import_activity.html:148 templates/users/components/import_activity.html:268 users/provider_ui.py:1310
+#: templates/users/components/import_activity.html:148 templates/users/components/import_activity.html:268 users/provider_ui.py:1320
 msgid "Cancel import"
 msgstr "Остановить импорт"
 
@@ -12252,11 +12252,11 @@ msgstr "Остановить импорт"
 msgid "%(value1)s (%(value2)s found)"
 msgstr "%(value1)s (найдено: %(value2)s)"
 
-#: templates/users/components/import_activity.html:199 users/provider_ui.py:1306
+#: templates/users/components/import_activity.html:199 users/provider_ui.py:1316
 msgid "Show traceback"
 msgstr "Показать трассировку ошибки"
 
-#: templates/users/components/import_activity.html:219 users/provider_ui.py:1298
+#: templates/users/components/import_activity.html:219 users/provider_ui.py:1308
 msgid "No imports in the last 7 days"
 msgstr "За последние 7 дней импорта не было"
 
@@ -12264,15 +12264,15 @@ msgstr "За последние 7 дней импорта не было"
 msgid "Import your media from any source to see the history here"
 msgstr "Импортируйте записи из любого источника, и здесь появится история импорта"
 
-#: templates/users/components/import_activity.html:230 templates/users/components/import_activity.html:236 users/provider_ui.py:1291
+#: templates/users/components/import_activity.html:230 templates/users/components/import_activity.html:236 users/provider_ui.py:1301
 msgid "Recent Import Runs"
 msgstr "Последние операции импорта"
 
-#: templates/users/components/import_activity.html:239 users/provider_ui.py:1292
+#: templates/users/components/import_activity.html:239 users/provider_ui.py:1302
 msgid "Counts and undo options for supported imports."
 msgstr "Итоги импорта и возможность отменить его, если источник это поддерживает."
 
-#: templates/users/components/import_activity.html:248 users/advanced_props.py:517 users/provider_ui.py:644
+#: templates/users/components/import_activity.html:248 users/advanced_props.py:517 users/provider_ui.py:654
 msgid "Running"
 msgstr "Выполняется"
 
@@ -12286,7 +12286,7 @@ msgstr "Создано: %(value1)s · Обновлено: %(value2)s · Проп
 msgid "· Remaining: %(value1)s"
 msgstr "· Осталось: %(value1)s"
 
-#: templates/users/components/import_activity.html:277 users/provider_ui.py:1312
+#: templates/users/components/import_activity.html:277 users/provider_ui.py:1322
 msgid "Undo this import"
 msgstr "Отменить результаты импорта"
 
@@ -12298,15 +12298,15 @@ msgstr "Загружаем расписания импорта…"
 msgid "Loading recent import history..."
 msgstr "Загружаем недавнюю историю импорта…"
 
-#: users/provider_forms.py:178 users/provider_forms.py:636 users/provider_ui.py:1262
+#: users/provider_forms.py:178 users/provider_forms.py:636 users/provider_ui.py:1272
 msgid "Import Frequency"
 msgstr "Частота импорта"
 
-#: users/models.py:397 users/provider_forms.py:637 users/provider_ui.py:408 users/provider_ui.py:1265
+#: users/models.py:397 users/provider_forms.py:637 users/provider_ui.py:418 users/provider_ui.py:1275
 msgid "One Time Import"
 msgstr "Однократный импорт"
 
-#: templates/users/components/import_source_cleanup.html:7 users/provider_ui.py:1293
+#: templates/users/components/import_source_cleanup.html:7 users/provider_ui.py:1303
 msgid "Imported Media by Source"
 msgstr "Импортированные записи по источникам"
 
@@ -12322,15 +12322,15 @@ msgstr[0] "%(media_type)s · %(count)s запись"
 msgstr[1] "%(media_type)s · %(count)s записи"
 msgstr[2] "%(media_type)s · %(count)s записей"
 
-#: templates/users/components/import_source_cleanup.html:24 users/provider_ui.py:1319
+#: templates/users/components/import_source_cleanup.html:24 users/provider_ui.py:1329
 msgid "Delete all"
 msgstr "Удалить всё"
 
-#: users/provider_ui.py:105 users/provider_ui.py:191
+#: users/provider_ui.py:105 users/provider_ui.py:201
 msgid "File uploads can't be scheduled. This file imports once, now."
 msgstr "Импорт из файла нельзя запланировать. Этот файл будет импортирован один раз, прямо сейчас."
 
-#: users/provider_ui.py:105 users/provider_ui.py:191 users/provider_ui.py:752
+#: users/provider_ui.py:105 users/provider_ui.py:201 users/provider_ui.py:762
 msgid "One-time"
 msgstr "Один раз"
 
@@ -12451,7 +12451,7 @@ msgstr "Тип медиа для удаления"
 msgid "Delete Selected Type"
 msgstr "Удалить записи выбранного типа"
 
-#: templates/users/components/library_danger_zone.html:83 users/provider_ui.py:1211
+#: templates/users/components/library_danger_zone.html:83 users/provider_ui.py:1221
 msgid "Are you sure?"
 msgstr "Вы уверены?"
 
@@ -12487,7 +12487,7 @@ msgstr "для подтверждения."
 msgid "Permanently Delete"
 msgstr "Удалить навсегда"
 
-#: users/provider_forms.py:617 users/provider_ui.py:1202
+#: users/provider_forms.py:617 users/provider_ui.py:1212
 msgid "Media Server Scrobbles"
 msgstr "Скробблинг с медиасерверов"
 
@@ -12532,7 +12532,7 @@ msgstr "Настроить"
 msgid "This library doesn't have a switchable default yet. Configure a provider above to make it available."
 msgstr "Для этой библиотеки пока нельзя сменить сервис по умолчанию. Чтобы появился выбор, настройте сервис выше."
 
-#: templates/users/components/metadata_admin_notice.html:6 users/provider_ui.py:1252
+#: templates/users/components/metadata_admin_notice.html:6 users/provider_ui.py:1262
 msgid "You are not a superuser"
 msgstr "У вас нет прав суперпользователя"
 
@@ -12540,11 +12540,11 @@ msgstr "У вас нет прав суперпользователя"
 msgid "Instance-wide keys can only be changed by a superuser, so those fields are read-only for you. Every provider still accepts a personal key of your own, which is used for your requests instead of the instance key."
 msgstr "Только суперпользователь может изменять общие ключи сервера, поэтому эти поля доступны вам только для чтения. Для каждого сервиса можно указать личный ключ. Тогда для ваших запросов Floppy будет использовать его вместо общего."
 
-#: templates/users/components/metadata_admin_notice.html:14 users/provider_ui.py:1253
+#: templates/users/components/metadata_admin_notice.html:14 users/provider_ui.py:1263
 msgid "Ask an administrator, or promote your own account"
 msgstr "Обратитесь к администратору или выдайте своему аккаунту права суперпользователя"
 
-#: templates/users/components/metadata_admin_notice.html:16 users/provider_ui.py:1254
+#: templates/users/components/metadata_admin_notice.html:16 users/provider_ui.py:1264
 msgid "This instance has no superuser yet"
 msgstr "На этом сервере ещё нет суперпользователя"
 
@@ -12637,11 +12637,11 @@ msgstr "В очереди"
 msgid "Sending"
 msgstr "Отправляется"
 
-#: templates/users/components/outbound_service_activity.html:8 users/provider_payload.py:221 users/provider_ui.py:1096
+#: templates/users/components/outbound_service_activity.html:8 users/provider_payload.py:221 users/provider_ui.py:1106
 msgid "Sent"
 msgstr "Отправлено"
 
-#: integrations/netflix_labels.py:43 templates/users/components/outbound_service_activity.html:10 users/provider_payload.py:222 users/provider_ui.py:1316
+#: integrations/netflix_labels.py:43 templates/users/components/outbound_service_activity.html:10 users/provider_payload.py:222 users/provider_ui.py:1326 users/trakt_messages.py:104
 msgid "Skipped"
 msgstr "Пропущено"
 
@@ -12673,58 +12673,58 @@ msgstr "Скачайте ZIP-архив с обычными файлами CSV �
 msgid "Download portable export (.zip)"
 msgstr "Скачать данные для других приложений (.zip)"
 
-#: templates/users/components/provider_card.html:4 users/provider_ui.py:602
+#: templates/users/components/provider_card.html:4 users/provider_ui.py:612
 #, python-format
 msgid "Open %(name)s"
 msgstr "Открыть %(name)s"
 
-#: templates/users/components/provider_card.html:25 users/provider_ui.py:597
+#: templates/users/components/provider_card.html:25 users/provider_ui.py:607
 #, python-format
 msgid "Unpin %(name)s"
 msgstr "Открепить %(name)s"
 
-#: templates/users/components/provider_card.html:25 users/provider_ui.py:596
+#: templates/users/components/provider_card.html:25 users/provider_ui.py:606
 #, python-format
 msgid "Pin %(name)s"
 msgstr "Закрепить %(name)s"
 
-#: users/provider_ui.py:1230
+#: users/provider_ui.py:1240
 msgid "Provider credentials"
 msgstr "Учётные данные сервиса"
 
-#: users/provider_ui.py:1232
+#: users/provider_ui.py:1242
 msgid "Instance credentials"
 msgstr "Общие учётные данные сервера"
 
-#: users/provider_ui.py:1234
+#: users/provider_ui.py:1244
 msgid "Editable"
 msgstr "Можно изменить"
 
-#: users/provider_ui.py:1235
+#: users/provider_ui.py:1245
 msgid "Read-only"
 msgstr "Только чтение"
 
-#: users/provider_ui.py:1237
+#: users/provider_ui.py:1247
 msgid "Read-only: explain instance credential access"
 msgstr "Узнать, почему общие учётные данные доступны только для чтения"
 
-#: users/provider_ui.py:1236
+#: users/provider_ui.py:1246
 msgid "Public API"
 msgstr "Публичный API"
 
-#: templates/users/components/provider_credential_modal.html:71 users/provider_ui.py:1249
+#: templates/users/components/provider_credential_modal.html:71 users/provider_ui.py:1259
 msgid "Leave a field blank to keep the current fallback."
 msgstr "Чтобы сохранить текущее резервное значение, оставьте поле пустым."
 
-#: users/provider_ui.py:1233
+#: users/provider_ui.py:1243
 msgid "Personal credentials"
 msgstr "Личные учётные данные"
 
-#: users/provider_ui.py:1238
+#: users/provider_ui.py:1248
 msgid "Instance credential access"
 msgstr "Доступ к общим учётным данным сервера"
 
-#: users/provider_ui.py:1251
+#: users/provider_ui.py:1261
 msgid "Only superusers can change instance-wide credentials. Values set in the environment are read-only here and take precedence over stored credentials."
 msgstr "Изменять общие учётные данные сервера могут только суперпользователи. Значения из переменных окружения имеют приоритет над сохранёнными данными и доступны здесь только для чтения."
 
@@ -12768,7 +12768,7 @@ msgstr "Получить ключ в"
 msgid "Personal key"
 msgstr "Личный ключ"
 
-#: templates/users/components/provider_credential_status.html:6 templates/users/components/provider_instance_credentials.html:15 users/provider_ui.py:1241
+#: templates/users/components/provider_credential_status.html:6 templates/users/components/provider_instance_credentials.html:15 users/provider_ui.py:1251
 msgid "Environment"
 msgstr "Окружение"
 
@@ -12784,81 +12784,81 @@ msgstr "Общее значение по умолчанию"
 msgid "Make this the default provider for"
 msgstr "Выберите, для каких разделов использовать этот сервис по умолчанию"
 
-#: templates/users/components/provider_default_shortcuts.html:14 users/provider_ui.py:1003
+#: templates/users/components/provider_default_shortcuts.html:14 users/provider_ui.py:1013
 #, python-format
 msgid "Set as default for %(type)s"
 msgstr "Использовать по умолчанию в разделе «%(type)s»"
 
-#: users/provider_ui.py:1259
+#: users/provider_ui.py:1269
 msgid "Import settings"
 msgstr "Настройки импорта"
 
-#: users/provider_ui.py:434 users/provider_ui.py:461 users/provider_ui.py:1260
+#: users/provider_ui.py:444 users/provider_ui.py:471 users/provider_ui.py:1270
 msgid "Import preferences"
 msgstr "Параметры импорта"
 
-#: users/provider_ui.py:497
+#: users/provider_ui.py:507
 msgid "Sync reading progress"
 msgstr "Синхронизировать прогресс чтения"
 
-#: users/provider_ui.py:498
+#: users/provider_ui.py:508
 msgid "Sync owned collection"
 msgstr "Синхронизировать свою коллекцию"
 
-#: users/provider_ui.py:499
+#: users/provider_ui.py:509
 msgid "Only sync new items"
 msgstr "Синхронизировать только новые записи"
 
-#: users/provider_ui.py:409 users/provider_ui.py:484 users/provider_ui.py:486
+#: users/provider_ui.py:419 users/provider_ui.py:494 users/provider_ui.py:496
 #, python-format
 msgid "Every %(minutes)s minutes"
 msgstr "Раз в %(minutes)s мин"
 
-#: users/provider_ui.py:484
+#: users/provider_ui.py:494
 msgid "Choose when connecting"
 msgstr "Выберите при подключении"
 
-#: users/provider_ui.py:488 users/provider_ui.py:492
+#: users/provider_ui.py:498 users/provider_ui.py:502
 msgid "Every 15 minutes"
 msgstr "Каждые 15 минут"
 
-#: users/provider_ui.py:490
+#: users/provider_ui.py:500
 msgid "Every hour"
 msgstr "Каждый час"
 
-#: users/provider_ui.py:494
+#: users/provider_ui.py:504
 msgid "Every 3 hours"
 msgstr "Каждые 3 часа"
 
-#: users/provider_ui.py:496
+#: users/provider_ui.py:506
 msgid "Every 2 hours"
 msgstr "Каждые 2 часа"
 
-#: users/provider_ui.py:502
+#: users/provider_ui.py:512
 msgid "The interval is chosen in Connection. This integration manages its own reading progress sync."
 msgstr "Интервал задаётся на вкладке «Подключение». Синхронизацией прогресса чтения управляет сама интеграция."
 
-#: users/provider_ui.py:504
+#: users/provider_ui.py:514
 msgid "This integration manages its own schedule and import behavior."
 msgstr "Эта интеграция самостоятельно управляет расписанием и параметрами импорта."
 
-#: users/provider_ui.py:1264
+#: users/provider_ui.py:1274
 msgid "Import Mode"
 msgstr "Режим импорта"
 
-#: users/provider_ui.py:525
+#: users/provider_ui.py:535
 msgid "Collection and wishlist"
 msgstr "Коллекция и список желаний"
 
-#: users/provider_ui.py:525
+#: users/provider_ui.py:535
 msgid "CLZ imports owned copies and wishlist entries. It does not import reading or viewing history."
 msgstr "Из CLZ импортируются ваши экземпляры и список желаний. История чтения и просмотров не импортируется."
 
-#: users/provider_ui.py:521
+#: users/provider_ui.py:531
 msgid "Override mode"
 msgstr "Режим перезаписи"
 
-#: users/provider_ui.py:406
+#: users/provider_ui.py:416
 msgid "New Items Only"
 msgstr "Только новые записи"
 
@@ -12866,35 +12866,35 @@ msgstr "Только новые записи"
 msgid "Overwrite Existing"
 msgstr "Перезаписать существующие"
 
-#: users/provider_ui.py:526
+#: users/provider_ui.py:536
 msgid "Wishlist items"
 msgstr "Записи из списка желаний"
 
-#: users/provider_ui.py:526
+#: users/provider_ui.py:536
 msgid "Tag for wishlist items"
 msgstr "Метка для записей из списка желаний"
 
-#: users/models.py:405 users/provider_ui.py:1268
+#: users/models.py:405 users/provider_ui.py:1278
 msgid "Only Sync New Items"
 msgstr "Синхронизировать только новые записи"
 
-#: users/models.py:406 users/provider_ui.py:1269
+#: users/models.py:406 users/provider_ui.py:1279
 msgid "Sync New Items and Overwrite Existing"
 msgstr "Добавить новые и перезаписать существующие"
 
-#: users/models.py:407 users/provider_ui.py:1270
+#: users/models.py:407 users/provider_ui.py:1280
 msgid "Import Watchlist Data Only"
 msgstr "Импортировать только список «Буду смотреть»"
 
-#: users/models.py:408 users/provider_ui.py:1271
+#: users/models.py:408 users/provider_ui.py:1281
 msgid "Update Collection Metadata Only"
 msgstr "Обновить только метаданные коллекции"
 
-#: users/provider_forms.py:429 users/provider_ui.py:433 users/provider_ui.py:459 users/provider_ui.py:1261
+#: users/provider_forms.py:429 users/provider_ui.py:443 users/provider_ui.py:469 users/provider_ui.py:1271
 msgid "Import options"
 msgstr "Параметры импорта"
 
-#: users/provider_forms.py:510 users/provider_forms.py:643 users/provider_ui.py:104 users/provider_ui.py:128 users/provider_ui.py:317 users/provider_ui.py:1189
+#: users/provider_forms.py:510 users/provider_forms.py:643 users/provider_ui.py:104 users/provider_ui.py:128 users/provider_ui.py:327 users/provider_ui.py:1199
 msgid "This import mode is not supported by this provider."
 msgstr "Сервис не поддерживает этот режим импорта."
 
@@ -12902,7 +12902,7 @@ msgstr "Сервис не поддерживает этот режим импо�
 msgid "Connect this provider before starting an import."
 msgstr "Перед импортом подключите этот сервис."
 
-#: users/provider_payload.py:213 users/provider_ui.py:145 users/provider_ui.py:1100 users/provider_ui.py:1174 users/provider_views.py:560
+#: users/provider_payload.py:213 users/provider_ui.py:145 users/provider_ui.py:1110 users/provider_ui.py:1184 users/provider_views.py:560
 msgid "Open Connection"
 msgstr "Открыть вкладку «Подключение»"
 
@@ -13074,7 +13074,7 @@ msgstr "Подключить Koito"
 msgid "Profile"
 msgstr "Профиль"
 
-#: templates/users/onboarding/components/connect_trakt.html:13 users/provider_ui.py:211 users/provider_ui.py:235 users/provider_ui.py:333 users/provider_ui.py:1279
+#: templates/users/onboarding/components/connect_trakt.html:13 users/provider_ui.py:221 users/provider_ui.py:245 users/provider_ui.py:343 users/provider_ui.py:1289
 msgid "Public profile"
 msgstr "Публичный профиль"
 
@@ -13090,7 +13090,7 @@ msgstr "Файл экспорта данных"
 msgid "Public Trakt username"
 msgstr "Имя пользователя публичного профиля Trakt"
 
-#: users/provider_ui.py:205
+#: users/provider_ui.py:215
 msgid "Connect with Trakt & Import"
 msgstr "Подключить Trakt и импортировать"
 
@@ -13106,35 +13106,35 @@ msgstr "Создайте серверное приложение на стран
 msgid "SIMKL Developer"
 msgstr "SIMKL Developer"
 
-#: users/provider_ui.py:221 users/provider_ui.py:1276
+#: users/provider_ui.py:231 users/provider_ui.py:1286
 msgid "Import anime and manga from your AniList profile."
 msgstr "Импортируйте аниме и мангу из своего профиля AniList."
 
-#: users/provider_ui.py:1277
+#: users/provider_ui.py:1287
 msgid "Import private profile (requires authentication)"
 msgstr "Импортировать закрытый профиль (требуется авторизация)"
 
-#: users/provider_ui.py:222 users/provider_ui.py:245 users/provider_ui.py:1281
+#: users/provider_ui.py:232 users/provider_ui.py:255 users/provider_ui.py:1291
 msgid "Public username"
 msgstr "Имя пользователя публичного профиля"
 
-#: users/provider_ui.py:1282
+#: users/provider_ui.py:1292
 msgid "Public AniList username"
 msgstr "Имя пользователя публичного профиля AniList"
 
-#: users/provider_ui.py:228 users/provider_ui.py:1284
+#: users/provider_ui.py:238 users/provider_ui.py:1294
 msgid "Connect with AniList & Import"
 msgstr "Подключить AniList и импортировать"
 
-#: users/provider_ui.py:233 users/provider_ui.py:1285
+#: users/provider_ui.py:243 users/provider_ui.py:1295
 msgid "Private imports require provider credentials."
 msgstr "Для импорта закрытого профиля нужны учётные данные сервиса."
 
-#: users/provider_ui.py:1286
+#: users/provider_ui.py:1296
 msgid "Configure Connection"
 msgstr "Настроить подключение"
 
-#: users/provider_ui.py:368
+#: users/provider_ui.py:378
 msgid "Kitsu user ID"
 msgstr "ID пользователя Kitsu"
 
@@ -13166,7 +13166,7 @@ msgstr "Импортировать резервную копию библиот�
 msgid "Select File"
 msgstr "Выбрать файл"
 
-#: users/provider_ui.py:370
+#: users/provider_ui.py:380
 msgid "Steam 64-bit ID"
 msgstr "64-битный ID Steam"
 
@@ -13234,27 +13234,27 @@ msgstr "(необязательно)"
 msgid "Bundled default"
 msgstr "встроенное значение по умолчанию"
 
-#: templates/users/components/provider_instance_credentials.html:52 users/provider_ui.py:1245
+#: templates/users/components/provider_instance_credentials.html:52 users/provider_ui.py:1255
 msgid "Remove stored credentials"
 msgstr "Удалить сохранённые данные для входа"
 
-#: users/provider_ui.py:1152
+#: users/provider_ui.py:1162
 msgid "Metadata settings"
 msgstr "Настройки метаданных"
 
-#: users/provider_ui.py:1152
+#: users/provider_ui.py:1162
 msgid "Metadata sources"
 msgstr "Источники метаданных"
 
-#: users/provider_ui.py:717 users/provider_ui.py:752 users/provider_ui.py:765 users/provider_ui.py:1163 users/provider_ui.py:1221 users/views.py:3071 users/views.py:3095
+#: users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:1173 users/provider_ui.py:1231 users/views.py:3071 users/views.py:3095
 msgid "Inactive"
 msgstr "Неактивен"
 
-#: users/provider_ui.py:1156
+#: users/provider_ui.py:1166
 msgid "Used for new titles. Existing entries keep their provider until you move them."
 msgstr "Этот источник используется для новых записей. У существующих записей останется прежний источник, пока вы их не перенесёте."
 
-#: users/provider_ui.py:1157
+#: users/provider_ui.py:1167
 msgid "This library uses its supported source directly; the default cannot be changed."
 msgstr "В этой библиотеке доступен только один источник. Изменить его нельзя."
 
@@ -13262,23 +13262,23 @@ msgstr "В этой библиотеке доступен только один 
 msgid "Ready"
 msgstr "Готов"
 
-#: users/provider_ui.py:1164
+#: users/provider_ui.py:1174
 msgid "Existing entries on another provider or format"
 msgstr "Записей с другим источником или форматом"
 
-#: users/provider_ui.py:1164
+#: users/provider_ui.py:1174
 msgid "Moving preserves history when supported; entries that cannot be moved safely are left unchanged."
 msgstr "При переносе история сохраняется, если источник это поддерживает. Записи, которые нельзя перенести без риска потери данных, останутся без изменений."
 
-#: users/provider_ui.py:1166
+#: users/provider_ui.py:1176
 msgid "Move existing shows"
 msgstr "Перенести добавленные сериалы"
 
-#: users/provider_ui.py:1165
+#: users/provider_ui.py:1175
 msgid "Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged."
 msgstr "При преобразовании записи создаются заново. При переходе на MyAnimeList история просмотра отдельных серий будет потеряна. Если преобразование небезопасно, запись останется без изменений."
 
-#: users/provider_ui.py:1152
+#: users/provider_ui.py:1162
 msgid "Provider settings"
 msgstr "Настройки сервиса"
 
@@ -13291,7 +13291,7 @@ msgstr "Личный ключ поможет избежать ограничен
 msgid "Your %(value1)s"
 msgstr "Ваш %(value1)s"
 
-#: templates/users/components/provider_personal_credentials.html:26 users/provider_ui.py:1247
+#: templates/users/components/provider_personal_credentials.html:26 users/provider_ui.py:1257
 msgid "Save personal key"
 msgstr "Сохранить личный ключ"
 
@@ -13502,7 +13502,7 @@ msgstr "Вкл."
 msgid "Off"
 msgstr "Выкл."
 
-#: users/provider_ui.py:1153
+#: users/provider_ui.py:1163
 msgid "TMDB Proxy"
 msgstr "Прокси для TMDB"
 
@@ -13602,7 +13602,7 @@ msgstr "Импорт — Floppy"
 msgid "Choose an import provider"
 msgstr "Выберите сервис для импорта"
 
-#: templates/users/providers/header_fallback.html:20 users/provider_ui.py:1288
+#: templates/users/providers/header_fallback.html:20 users/provider_ui.py:1298
 msgid "Continue Guided Setup"
 msgstr "Продолжить пошаговую настройку"
 
@@ -14440,11 +14440,11 @@ msgstr "После создания нового токена прежний п�
 msgid "Regenerate"
 msgstr "Создать заново"
 
-#: integrations/imports/media_types.py:100 templates/users/providers.html:24 templates/users/providers/header_fallback.html:6 users/home_screen.py:1244 users/provider_ui.py:1325
+#: integrations/imports/media_types.py:100 templates/users/providers.html:24 templates/users/providers/header_fallback.html:6 users/home_screen.py:1244 users/provider_ui.py:1335
 msgid "Media types"
 msgstr "Типы медиа"
 
-#: templates/users/providers/header_fallback.html:14 users/provider_ui.py:1326
+#: templates/users/providers/header_fallback.html:14 users/provider_ui.py:1336
 msgid "Provider sections"
 msgstr "Разделы сервиса"
 
@@ -14456,7 +14456,7 @@ msgstr "Проверка соответствий"
 msgid "These provider identities were not safe to match automatically."
 msgstr "Для этих записей из внешних сервисов не удалось автоматически подобрать надёжные соответствия."
 
-#: templates/users/providers/integration_activity.html:13 users/provider_payload.py:256 users/provider_ui.py:1103
+#: templates/users/providers/integration_activity.html:13 users/provider_payload.py:256 users/provider_ui.py:1113
 msgid "Ignore"
 msgstr "Игнорировать"
 
@@ -14632,7 +14632,7 @@ msgstr "Перезапустите сервер, затем откройте п�
 msgid "Payload format:"
 msgstr "Формат данных:"
 
-#: users/provider_ui.py:1179
+#: users/provider_ui.py:1189
 msgid "Default"
 msgstr "По умолчанию"
 
@@ -14652,7 +14652,7 @@ msgstr "ItemAdded"
 msgid "ItemRemoved"
 msgstr "ItemRemoved"
 
-#: users/provider_forms.py:680 users/provider_ui.py:1197
+#: users/provider_forms.py:680 users/provider_ui.py:1207
 msgid "Jellyfin Webhook Events"
 msgstr "События вебхука Jellyfin"
 
@@ -14692,11 +14692,11 @@ msgstr "Этот ключ не даёт доступа к API плагина Pla
 msgid "Not yet run."
 msgstr "Ещё не запускалось."
 
-#: users/provider_ui.py:441
+#: users/provider_ui.py:451
 msgid "Import history now"
 msgstr "Импортировать историю сейчас"
 
-#: users/provider_ui.py:453
+#: users/provider_ui.py:463
 msgid "Import / reimport history"
 msgstr "Импортировать историю или повторить импорт"
 
@@ -14892,7 +14892,7 @@ msgstr "Интеграция с Seerr"
 msgid "Use a Seerr webhook to automatically add requested/approved media into Floppy."
 msgstr "Используйте вебхук Seerr, чтобы автоматически добавлять в Floppy записи при создании или одобрении заявки."
 
-#: users/provider_forms.py:715 users/provider_ui.py:1201
+#: users/provider_forms.py:715 users/provider_ui.py:1211
 msgid "Seerr Settings"
 msgstr "Настройки Seerr"
 
@@ -15032,19 +15032,19 @@ msgstr "Синхронизация с MyAnimeList"
 msgid "Sync"
 msgstr "Синхронизация"
 
-#: users/provider_ui.py:1106
+#: users/provider_ui.py:1116
 msgid "Ignored anime"
 msgstr "Игнорируемые аниме"
 
-#: users/provider_ui.py:1097
+#: users/provider_ui.py:1107
 msgid "Retry failed"
 msgstr "Повторить неудачные попытки"
 
-#: users/provider_forms.py:232 users/provider_ui.py:1206
+#: users/provider_forms.py:232 users/provider_ui.py:1216
 msgid "Frequency"
 msgstr "Частота"
 
-#: users/provider_ui.py:1046 users/provider_ui.py:1109
+#: users/provider_ui.py:1056 users/provider_ui.py:1119
 msgid "Select all"
 msgstr "Выбрать всё"
 
@@ -16069,12 +16069,12 @@ msgstr "Чтобы продолжить, выберите хотя бы один
 msgid "Import your library and history from %(provider)s."
 msgstr "Импортируйте библиотеку и историю из %(provider)s."
 
-#: users/provider_forms.py:32 users/provider_ui.py:509 users/provider_ui.py:515
+#: users/provider_forms.py:32 users/provider_ui.py:519 users/provider_ui.py:525
 #, python-format
 msgid "Last sync: %(when)s"
 msgstr "Последняя синхронизация: %(when)s"
 
-#: users/provider_forms.py:37 users/provider_forms.py:54 users/provider_ui.py:511 users/provider_ui.py:517
+#: users/provider_forms.py:37 users/provider_forms.py:54 users/provider_ui.py:521 users/provider_ui.py:527
 #, python-format
 msgid "Error: %(message)s"
 msgstr "Ошибка: %(message)s"
@@ -16100,7 +16100,7 @@ msgstr "Jellyfin → Floppy"
 msgid "Choose a user"
 msgstr "Выберите пользователя"
 
-#: users/provider_forms.py:137 users/provider_ui.py:1034 users/views.py:3075
+#: users/provider_forms.py:137 users/provider_ui.py:1044 users/views.py:3075
 msgid "User"
 msgstr "Пользователь"
 
@@ -16251,7 +16251,7 @@ msgstr "Подключите WeTrakr для автоматического им�
 msgid "WeTrakr account"
 msgstr "Аккаунт WeTrakr"
 
-#: users/provider_ui.py:164 users/provider_ui.py:196 users/provider_ui.py:213
+#: users/provider_ui.py:164 users/provider_ui.py:206 users/provider_ui.py:223
 msgid "Export file"
 msgstr "Файл экспорта"
 
@@ -16271,129 +16271,129 @@ msgstr "Файл CSV"
 msgid "Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."
 msgstr "Загрузите архив .zip с данными Trakt, чтобы импортировать историю, оценки, список «Буду смотреть», коллекцию и списки. Подойдут и отдельные файлы .json или старый формат экспорта .csv. При импорте списков будут заменены все списки, ранее импортированные из Trakt."
 
-#: users/provider_ui.py:195
+#: users/provider_ui.py:205
 msgid "Username and account imports need TRAKT_API and TRAKT_API_SECRET to be set."
 msgstr "Для импорта по имени пользователя или через аккаунт нужно задать TRAKT_API и TRAKT_API_SECRET."
 
-#: users/provider_ui.py:199
+#: users/provider_ui.py:209
 msgid "Import a public Trakt profile."
 msgstr "Импортируйте публичный профиль Trakt."
 
-#: users/provider_ui.py:206
+#: users/provider_ui.py:216
 msgid "Connect with Trakt and import your private profile."
 msgstr "Войдите через Trakt и импортируйте свой закрытый профиль."
 
-#: users/provider_ui.py:207
+#: users/provider_ui.py:217
 #, python-format
 msgid "Your Trakt app needs this Redirect URI: %(uri)s"
 msgstr "Укажите этот Redirect URI в настройках приложения Trakt: %(uri)s"
 
-#: users/provider_ui.py:212 users/provider_ui.py:236 users/provider_ui.py:1280
+#: users/provider_ui.py:222 users/provider_ui.py:246 users/provider_ui.py:1290
 msgid "Private profile"
 msgstr "Закрытый профиль"
 
-#: users/provider_ui.py:218 users/provider_ui.py:1287
+#: users/provider_ui.py:228 users/provider_ui.py:1297
 msgid "This import mode is not supported by AniList."
 msgstr "AniList не поддерживает этот режим импорта."
 
-#: users/provider_ui.py:229
+#: users/provider_ui.py:239
 msgid "Connect with AniList and import your private profile."
 msgstr "Войдите через AniList и импортируйте свой закрытый профиль."
 
-#: users/provider_ui.py:268
+#: users/provider_ui.py:278
 msgid "Connect Tautulli and choose your user to import."
 msgstr "Подключите Tautulli и выберите пользователя для импорта."
 
-#: users/provider_ui.py:269 users/provider_ui.py:278 users/provider_ui.py:303
+#: users/provider_ui.py:279 users/provider_ui.py:288 users/provider_ui.py:313
 msgid "New history"
 msgstr "Новые просмотры"
 
-#: users/provider_ui.py:279
+#: users/provider_ui.py:289
 #, python-format
 msgid "Bring in what %(user)s has watched since the last sync."
 msgstr "Импортировать просмотры пользователя %(user)s с момента последней синхронизации."
 
-#: users/provider_ui.py:281 users/provider_ui.py:305
+#: users/provider_ui.py:291 users/provider_ui.py:315
 msgid "All history"
 msgstr "Вся история"
 
-#: users/provider_ui.py:282
+#: users/provider_ui.py:292
 msgid "Read every session again. Nothing is duplicated, and plays you deleted stay deleted."
 msgstr "Заново обработать все сеансы. Повторных записей не будет, удалённые вами просмотры не восстановятся."
 
-#: users/provider_ui.py:283 users/provider_ui.py:306
+#: users/provider_ui.py:293 users/provider_ui.py:316
 msgid "Import all history"
 msgstr "Импортировать всю историю"
 
-#: users/provider_ui.py:289
+#: users/provider_ui.py:299
 msgid "Takeout file"
 msgstr "Файл Google Takeout"
 
-#: users/provider_ui.py:291
+#: users/provider_ui.py:301
 msgid "Connect YouTube to sync your history automatically."
 msgstr "Подключите YouTube для автоматической синхронизации истории."
 
-#: users/provider_ui.py:292
+#: users/provider_ui.py:302
 msgid "YouTube account"
 msgstr "Аккаунт YouTube"
 
-#: users/provider_ui.py:300
+#: users/provider_ui.py:310
 msgid "Older history is importing in batches. It continues on its own."
 msgstr "Более ранние записи истории загружаются частями. Импорт продолжится автоматически."
 
-#: users/provider_ui.py:301
+#: users/provider_ui.py:311
 msgid "Read everything YouTube still lists, in batches. Nothing is duplicated, and plays you deleted stay deleted."
 msgstr "Загрузить частями всю доступную историю YouTube. Повторных записей не будет, удалённые вами просмотры не восстановятся."
 
-#: users/provider_ui.py:304
+#: users/provider_ui.py:314
 msgid "Bring in what you watched since the last sync."
 msgstr "Импортировать ваши просмотры с момента последней синхронизации."
 
-#: users/provider_ui.py:316
+#: users/provider_ui.py:326
 msgid "Import manga from a MangaBaka library."
 msgstr "Импортируйте мангу из библиотеки MangaBaka."
 
-#: users/provider_ui.py:321
+#: users/provider_ui.py:331
 msgid "Connect MangaBaka to import automatically."
 msgstr "Подключите MangaBaka для автоматического импорта."
 
-#: users/provider_ui.py:322
+#: users/provider_ui.py:332
 msgid "MangaBaka account"
 msgstr "Аккаунт MangaBaka"
 
-#: users/provider_ui.py:435 users/provider_ui.py:465
+#: users/provider_ui.py:445 users/provider_ui.py:475
 msgid "Jellyfin server"
 msgstr "Сервер Jellyfin"
 
-#: users/provider_ui.py:436
+#: users/provider_ui.py:446
 msgid "Connect Jellyfin to import history."
 msgstr "Подключите Jellyfin для импорта истории."
 
-#: users/provider_ui.py:442
+#: users/provider_ui.py:452
 msgid "Pull your watch history straight from your Jellyfin server."
 msgstr "Загружайте историю просмотров прямо с сервера Jellyfin."
 
-#: users/provider_ui.py:450
+#: users/provider_ui.py:460
 msgid "Upload a Playback Reporting TSV if your key can't reach the plugin."
 msgstr "Загрузите файл TSV из Playback Reporting, если ваш ключ не даёт доступа к плагину."
 
-#: users/provider_ui.py:453
+#: users/provider_ui.py:463
 msgid "Select TSV file"
 msgstr "Выбрать файл TSV"
 
-#: users/provider_ui.py:466
+#: users/provider_ui.py:476
 msgid "TSV file"
 msgstr "Файл TSV"
 
-#: users/provider_ui.py:536
+#: users/provider_ui.py:546
 msgid "No tag"
 msgstr "Без метки"
 
-#: users/provider_ui.py:538
+#: users/provider_ui.py:548
 msgid "Files are imported once when uploaded; automatic imports are unavailable."
 msgstr "Данные из файла импортируются один раз при загрузке. Настроить импорт по расписанию нельзя."
 
-#: users/provider_ui.py:662 users/provider_ui.py:736
+#: users/provider_ui.py:672 users/provider_ui.py:746
 #, python-format
 msgid "%(count)s enabled schedule"
 msgid_plural "%(count)s enabled schedules"
@@ -16401,281 +16401,281 @@ msgstr[0] "Активно %(count)s расписание"
 msgstr[1] "Активны %(count)s расписания"
 msgstr[2] "Активно %(count)s расписаний"
 
-#: users/provider_ui.py:675 users/provider_ui.py:709 users/provider_ui.py:1222
+#: users/provider_ui.py:685 users/provider_ui.py:719 users/provider_ui.py:1232
 msgid "Personal credentials active"
 msgstr "Используются личные данные доступа"
 
-#: users/provider_ui.py:676
+#: users/provider_ui.py:686
 msgid "Bundled credentials active"
 msgstr "Используются встроенные данные доступа"
 
-#: users/provider_ui.py:676 users/provider_ui.py:710 users/provider_ui.py:1223
+#: users/provider_ui.py:686 users/provider_ui.py:720 users/provider_ui.py:1233
 msgid "Instance credentials active"
 msgstr "Используются данные доступа сервера"
 
-#: users/provider_ui.py:706 users/provider_ui.py:1225
+#: users/provider_ui.py:716 users/provider_ui.py:1235
 msgid "Uses instance fallback for fields without a personal value."
 msgstr "Для незаполненных полей используются значения, заданные на сервере."
 
-#: users/provider_ui.py:711
+#: users/provider_ui.py:721
 msgid "Public API active"
 msgstr "Используется открытый API"
 
-#: users/provider_ui.py:711 users/provider_ui.py:1224
+#: users/provider_ui.py:721 users/provider_ui.py:1234
 msgid "No credentials active"
 msgstr "Данные доступа не используются"
 
-#: users/provider_ui.py:714 users/provider_ui.py:1226
+#: users/provider_ui.py:724 users/provider_ui.py:1236
 msgid "Public username imports do not require provider credentials."
 msgstr "Для импорта по публичному имени пользователя данные доступа к сервису не нужны."
 
-#: users/provider_ui.py:716 users/provider_ui.py:1217
+#: users/provider_ui.py:726 users/provider_ui.py:1227
 msgid "Connection"
 msgstr "Подключение"
 
-#: users/provider_ui.py:746
+#: users/provider_ui.py:756
 msgid "Scheduled import enabled"
 msgstr "Импорт по расписанию включён"
 
-#: users/provider_ui.py:750 users/provider_ui.py:1218 users/provider_views.py:298 users/provider_views.py:338 users/provider_views.py:357 users/provider_views.py:442
+#: users/provider_ui.py:760 users/provider_ui.py:1228 users/provider_views.py:298 users/provider_views.py:338 users/provider_views.py:357 users/provider_views.py:442
 msgid "Automatic import"
 msgstr "Автоматический импорт"
 
-#: users/provider_ui.py:752
+#: users/provider_ui.py:762
 msgid "File only"
 msgstr "Только из файла"
 
-#: users/provider_ui.py:753
+#: users/provider_ui.py:763
 msgid "Automatic imports are unavailable for file uploads"
 msgstr "Для файлов автоматический импорт недоступен"
 
-#: users/provider_ui.py:754
+#: users/provider_ui.py:764
 msgid "Automatic imports are unavailable for this provider"
 msgstr "Этот сервис не поддерживает автоматический импорт"
 
-#: users/provider_ui.py:754 users/provider_ui.py:1227
+#: users/provider_ui.py:764 users/provider_ui.py:1237
 msgid "No automatic imports configured"
 msgstr "Автоматический импорт не настроен"
 
-#: users/provider_ui.py:755 users/provider_ui.py:1228
+#: users/provider_ui.py:765 users/provider_ui.py:1238
 msgid "Next import"
 msgstr "Следующий импорт"
 
-#: users/provider_ui.py:757 users/provider_ui.py:1219
+#: users/provider_ui.py:767 users/provider_ui.py:1229
 msgid "Last active import"
 msgstr "Последний запуск импорта"
 
-#: users/provider_ui.py:758 users/provider_ui.py:1229
+#: users/provider_ui.py:768 users/provider_ui.py:1239
 msgid "No imports yet"
 msgstr "Импорт ещё не запускался"
 
-#: users/provider_ui.py:785
+#: users/provider_ui.py:795
 msgid "Metadata for imported items"
 msgstr "Метаданные импортированных записей"
 
-#: users/provider_ui.py:790
+#: users/provider_ui.py:800
 msgid "Instance artwork access is not configured"
 msgstr "На сервере не настроен доступ к изображениям"
 
-#: users/provider_ui.py:790
+#: users/provider_ui.py:800
 msgid "Provider credentials required"
 msgstr "Укажите данные доступа к сервису"
 
-#: users/provider_ui.py:792
+#: users/provider_ui.py:802
 msgid "Primary metadata source active"
 msgstr "Основной источник метаданных"
 
-#: users/provider_ui.py:794
+#: users/provider_ui.py:804
 msgid "Supplemental metadata active"
 msgstr "Используются дополнительные метаданные"
 
-#: users/provider_ui.py:795
+#: users/provider_ui.py:805
 msgid "Another provider is selected"
 msgstr "Выбран другой сервис"
 
-#: users/provider_ui.py:814
+#: users/provider_ui.py:824
 msgid "Title details"
 msgstr "Сведения о произведении"
 
-#: users/provider_ui.py:814
+#: users/provider_ui.py:824
 msgid "Cover images"
 msgstr "Обложки"
 
-#: users/provider_ui.py:815
+#: users/provider_ui.py:825
 msgid "Title logos"
 msgstr "Логотипы с названием"
 
-#: users/provider_ui.py:815
+#: users/provider_ui.py:825
 msgid "Background images"
 msgstr "Фоновые изображения"
 
-#: users/provider_ui.py:816
+#: users/provider_ui.py:826
 msgid "Extra gallery images"
 msgstr "Дополнительные изображения для галереи"
 
-#: users/provider_ui.py:816
+#: users/provider_ui.py:826
 msgid "Critic scores"
 msgstr "Оценки критиков"
 
-#: users/provider_ui.py:817
+#: users/provider_ui.py:827
 msgid "Trailers"
 msgstr "Трейлеры"
 
-#: users/provider_ui.py:817
+#: users/provider_ui.py:827
 msgid "Additional metadata"
 msgstr "Дополнительные метаданные"
 
-#: users/provider_forms.py:318 users/provider_ui.py:818
+#: users/provider_forms.py:318 users/provider_ui.py:828
 msgid "Community ratings"
 msgstr "Оценки пользователей"
 
-#: users/provider_ui.py:818
+#: users/provider_ui.py:828
 msgid "Popularity scores"
 msgstr "Показатели популярности"
 
-#: users/provider_ui.py:818
+#: users/provider_ui.py:828
 msgid "Artist biographies"
 msgstr "Биографии исполнителей"
 
-#: users/provider_ui.py:822
+#: users/provider_ui.py:832
 msgid "For games linked to Steam"
 msgstr "Для игр, связанных со Steam"
 
-#: users/provider_ui.py:824
+#: users/provider_ui.py:834
 msgid "For retro games"
 msgstr "Для ретроигр"
 
-#: users/provider_ui.py:826
+#: users/provider_ui.py:836
 msgid "For retro games, when a logo is available"
 msgstr "Для ретроигр с логотипом"
 
-#: users/provider_ui.py:826
+#: users/provider_ui.py:836
 msgid "Title screens or screenshots for retro games"
 msgstr "Заставки или снимки экрана ретроигр"
 
-#: users/provider_ui.py:831
+#: users/provider_ui.py:841
 #, python-format
 msgid "From %(providers)s"
 msgstr "Источники — %(providers)s"
 
-#: users/provider_ui.py:836
+#: users/provider_ui.py:846
 msgid "Not provided"
 msgstr "Нет данных"
 
-#: users/provider_ui.py:837
+#: users/provider_ui.py:847
 msgid "Not selected"
 msgstr "Не выбрано"
 
-#: users/provider_ui.py:837
+#: users/provider_ui.py:847
 msgid "Needs setup"
 msgstr "Требуется настройка"
 
-#: users/provider_ui.py:946
+#: users/provider_ui.py:956
 #, python-format
 msgid "Permanently delete all %(media)s items imported from this source?"
 msgstr "Безвозвратно удалить все записи из раздела «%(media)s», импортированные из этого источника?"
 
-#: users/provider_ui.py:947
+#: users/provider_ui.py:957
 msgid "Artists and albums left with no tracks are removed from your library too."
 msgstr "Если у исполнителя или альбома не останется треков, он тоже исчезнет из библиотеки."
 
-#: users/provider_ui.py:948
+#: users/provider_ui.py:958
 msgid "This cannot be undone."
 msgstr "Это действие нельзя отменить."
 
-#: users/provider_ui.py:1231
+#: users/provider_ui.py:1241
 msgid "Get a key from AniList"
 msgstr "Получить ключ AniList"
 
-#: users/provider_ui.py:1242
+#: users/provider_ui.py:1252
 msgid "Stored"
 msgstr "Сохранено"
 
-#: users/provider_ui.py:1246
+#: users/provider_ui.py:1256
 msgid "Your"
 msgstr "Ваш"
 
-#: users/provider_ui.py:1250
+#: users/provider_ui.py:1260
 msgid "Saved: enter a new value to replace"
 msgstr "Значение сохранено. Чтобы заменить его, введите новое"
 
-#: users/provider_ui.py:1255
+#: users/provider_ui.py:1265
 msgid "Instance-wide keys can only be changed by a superuser. You can still add your own personal key."
 msgstr "Общие ключи сервера может изменить только суперпользователь. Вы можете добавить собственный ключ."
 
-#: users/provider_ui.py:1256
+#: users/provider_ui.py:1266
 msgid "Run this on the host running the container:"
 msgstr "Выполните команду на компьютере, где запущен контейнер"
 
-#: users/provider_ui.py:1257
+#: users/provider_ui.py:1267
 msgid "Run this where Floppy is installed:"
 msgstr "Выполните команду там, где установлен Floppy"
 
-#: users/provider_ui.py:1258
+#: users/provider_ui.py:1268
 msgid "Then sign out and back in. Add --list to see accounts first."
 msgstr "Затем выйдите из аккаунта и войдите снова. Чтобы сначала посмотреть список аккаунтов, добавьте --list."
 
-#: users/provider_forms.py:663 users/provider_forms.py:701 users/provider_ui.py:1273
+#: users/provider_forms.py:663 users/provider_forms.py:701 users/provider_ui.py:1283
 msgid "Saved"
 msgstr "Сохранено"
 
-#: users/provider_ui.py:1274
+#: users/provider_ui.py:1284
 msgid "Could not save preferences. Try again."
 msgstr "Не удалось сохранить настройки. Попробуйте ещё раз."
 
-#: users/provider_ui.py:1275
+#: users/provider_ui.py:1285
 msgid "Retry"
 msgstr "Повторить"
 
-#: users/provider_ui.py:1294
+#: users/provider_ui.py:1304
 msgid "Loading import activity…"
 msgstr "Загружается история импорта…"
 
-#: users/provider_ui.py:1295
+#: users/provider_ui.py:1305
 msgid "Could not load import activity."
 msgstr "Не удалось загрузить историю импорта."
 
-#: users/provider_ui.py:1300
+#: users/provider_ui.py:1310
 msgid "Mode"
 msgstr "Режим"
 
-#: users/provider_ui.py:1301
+#: users/provider_ui.py:1311
 msgid "Last Import"
 msgstr "Последний импорт"
 
-#: users/provider_ui.py:1302
+#: users/provider_ui.py:1312
 msgid "Next Import"
 msgstr "Следующий импорт"
 
-#: users/provider_ui.py:1305
+#: users/provider_ui.py:1315
 msgid "Hide details"
 msgstr "Скрыть подробности"
 
-#: users/provider_ui.py:1307
+#: users/provider_ui.py:1317
 msgid "Hide traceback"
 msgstr "Скрыть трассировку ошибки"
 
-#: users/provider_ui.py:1311
+#: users/provider_ui.py:1321
 msgid "Cancel this import?"
 msgstr "Отменить этот импорт?"
 
-#: users/provider_ui.py:1313
+#: users/provider_ui.py:1323
 msgid "Remove the items this import created? This cannot be undone."
 msgstr "Удалить записи, созданные при этом импорте? Это действие нельзя отменить."
 
-#: users/provider_ui.py:1315
+#: users/provider_ui.py:1325
 msgid "Updated"
 msgstr "Обновлено"
 
-#: users/provider_ui.py:1322
+#: users/provider_ui.py:1332
 msgid "Permanently delete all items of this media type imported from AniList? This cannot be undone."
 msgstr "Безвозвратно удалить все записи этого типа, импортированные из AniList? Это действие нельзя отменить."
 
-#: users/provider_ui.py:1323
+#: users/provider_ui.py:1333
 msgid "Permanently delete everything of a media type imported from this source."
 msgstr "Безвозвратно удалить все записи выбранного типа, импортированные из этого источника."
 
-#: users/provider_ui.py:1324
+#: users/provider_ui.py:1334
 msgid "Could not copy details."
 msgstr "Не удалось скопировать подробности."
 
@@ -16695,7 +16695,7 @@ msgstr "Чтобы возобновить автоматический импо�
 msgid "Connecting starts an initial import and recurring sync."
 msgstr "После подключения начнётся импорт, а затем данные будут регулярно синхронизироваться."
 
-#: users/provider_ui.py:1194 users/provider_views.py:300 users/provider_views.py:339 users/provider_views.py:443
+#: users/provider_ui.py:1204 users/provider_views.py:300 users/provider_views.py:339 users/provider_views.py:443
 msgid "View activity"
 msgstr "Открыть журнал"
 
@@ -16791,15 +16791,15 @@ msgstr "Синхронизировать прогресс чтения по ра
 msgid "Connecting starts recurring history sync."
 msgstr "После подключения история будет регулярно синхронизироваться."
 
-#: users/provider_ui.py:380
+#: users/provider_ui.py:390
 msgid "Import a CSV or XML export from"
 msgstr "Импортировать файл CSV или XML из"
 
-#: users/provider_ui.py:380
+#: users/provider_ui.py:390
 msgid "CLZ (formerly Collectorz.com)"
 msgstr "CLZ (ранее Collectorz.com)"
 
-#: users/provider_ui.py:381
+#: users/provider_ui.py:391
 msgid "Columns Floppy has no built-in home for become custom collection fields."
 msgstr "Для столбцов, которым нет соответствия во Floppy, в коллекции появятся дополнительные поля."
 
@@ -17093,64 +17093,64 @@ msgstr "Миниатюра скрыта"
 msgid "Issue #%(number)s"
 msgstr "Выпуск № %(number)s"
 
-#: users/provider_ui.py:1114 users/templatetags/user_tags.py:30
+#: users/provider_ui.py:1124 users/templatetags/user_tags.py:31
 msgid "Anime title"
 msgstr "Аниме"
 
-#: users/templatetags/user_tags.py:30
+#: users/templatetags/user_tags.py:31
 msgid "Anime titles"
 msgstr "Аниме"
 
-#: users/templatetags/user_tags.py:31
+#: users/templatetags/user_tags.py:32
 msgid "Manga title"
 msgstr "Манга"
 
-#: users/templatetags/user_tags.py:31
+#: users/templatetags/user_tags.py:32
 msgid "Manga titles"
 msgstr "Манга"
 
-#: users/templatetags/user_tags.py:36
+#: users/templatetags/user_tags.py:37
 msgid "Music item"
 msgstr "Музыкальная запись"
 
-#: users/templatetags/user_tags.py:36
+#: users/templatetags/user_tags.py:37
 msgid "Music items"
 msgstr "Музыкальные записи"
 
-#: users/templatetags/user_tags.py:38
+#: users/templatetags/user_tags.py:39
 msgid "list"
 msgstr "список"
 
-#: users/templatetags/user_tags.py:38
+#: users/templatetags/user_tags.py:39
 msgid "lists"
 msgstr "списков"
 
-#: users/templatetags/user_tags.py:40 users/templatetags/user_tags.py:44
+#: users/templatetags/user_tags.py:41 users/templatetags/user_tags.py:45
 msgid "collection entry"
 msgstr "запись коллекции"
 
-#: users/templatetags/user_tags.py:41 users/templatetags/user_tags.py:45
+#: users/templatetags/user_tags.py:42 users/templatetags/user_tags.py:46
 msgid "collection entries"
 msgstr "записей коллекции"
 
-#: users/templatetags/user_tags.py:83
+#: users/templatetags/user_tags.py:93
 msgid "No media was imported."
 msgstr "Ничего не импортировано."
 
-#: users/templatetags/user_tags.py:85
+#: users/templatetags/user_tags.py:95
 msgid "This task was cancelled before it finished."
 msgstr "Задача отменена до завершения."
 
-#: users/templatetags/user_tags.py:88
+#: users/templatetags/user_tags.py:98
 msgid "Unexpected error occurred while processing the task."
 msgstr "При выполнении задачи произошла непредвиденная ошибка."
 
-#: users/templatetags/user_tags.py:126
+#: users/templatetags/user_tags.py:136
 #, python-format
 msgid "%(head)s and %(tail)s"
 msgstr "%(head)s и %(tail)s"
 
-#: users/templatetags/user_tags.py:133
+#: users/templatetags/user_tags.py:143
 #, python-format
 msgid "Imported %(items)s."
 msgid_plural "Imported %(items)s."
@@ -17262,7 +17262,7 @@ msgstr "Копирование отключено. Чтобы включить �
 msgid "Database snapshot (same-host recovery point) saved to:"
 msgstr "Снимок базы данных для восстановления на этом устройстве сохранён в папке"
 
-#: app/sidebar_model.py:108 users/provider_forms.py:329 users/views.py:3004
+#: app/sidebar_model.py:108 integrations/imports/trakt_export_report.py:13 users/provider_forms.py:329 users/views.py:3004
 msgid "Ratings"
 msgstr "Оценки"
 
@@ -17384,7 +17384,7 @@ msgstr "Сохранить пароль"
 msgid "Password updated."
 msgstr "Пароль изменён."
 
-#: integrations/netflix_labels.py:14 users/provider_ui.py:1070 users/provider_ui.py:1122 users/views.py:3120
+#: integrations/netflix_labels.py:14 users/provider_ui.py:1080 users/provider_ui.py:1132 users/views.py:3120
 msgid "Something went wrong. Try again."
 msgstr "Произошла ошибка. Попробуйте ещё раз."
 
@@ -18499,9 +18499,7 @@ msgstr "URL общего вебхука"
 msgid ", then enter the URL above."
 msgstr ", затем введите URL, указанный выше."
 
-# Runtime label.
-#. Resolved at runtime.
-#: users/provider_ui.py:409
+#: integrations/imports/trakt_export_report.py:12
 msgid "Watchlist"
 msgstr "Буду смотреть"
 
@@ -20227,9 +20225,9 @@ msgstr "Комплект"
 msgid "Season Pass"
 msgstr "Сезонный абонемент"
 
-#: users/provider_forms.py:277
+#: users/provider_forms.py:277 users/provider_ui.py:196
 msgid "Action"
-msgstr "Боевик"
+msgstr "Действие"
 
 # Runtime label.
 #. Resolved at runtime.
@@ -20556,7 +20554,7 @@ msgstr "Дата начала удалена"
 msgid "Removed end date"
 msgstr "Дата окончания удалена"
 
-#: users/provider_ui.py:1038
+#: users/provider_ui.py:1048
 msgid "you"
 msgstr "вы"
 
@@ -22609,120 +22607,120 @@ msgstr "Название серии в Floppy и Plex различается"
 msgid "The send failed. Check again to see what is left."
 msgstr "При отправке произошла ошибка. Повторите проверку, чтобы узнать, что осталось отправить."
 
-#: users/provider_ui.py:1028
+#: users/provider_ui.py:1038
 #, python-format
 msgid "Send watched to %(name)s"
 msgstr "Отправить историю просмотров в %(name)s"
 
-#: users/provider_ui.py:1030
+#: users/provider_ui.py:1040
 #, python-format
 msgid "Marks what you watched in Floppy as watched in %(name)s. Nothing is ever marked unwatched."
 msgstr "Отметки о просмотре из Floppy появятся в %(name)s. Все имеющиеся отметки сохранятся."
 
-#: users/provider_ui.py:1033
+#: users/provider_ui.py:1043
 #, python-format
 msgid "Contacting %(name)s"
 msgstr "Подключение к %(name)s…"
 
-#: users/provider_ui.py:1035 users/provider_ui.py:1176
+#: users/provider_ui.py:1045 users/provider_ui.py:1186
 msgid "Server"
 msgstr "Сервер"
 
-#: users/provider_ui.py:1036
+#: users/provider_ui.py:1046
 msgid "PIN"
 msgstr "ПИН-код"
 
-#: users/provider_ui.py:1037
+#: users/provider_ui.py:1047
 msgid "Needed for a Home user who has one."
 msgstr "ПИН-код нужен, если он задан для этого пользователя Plex Home."
 
-#: users/provider_ui.py:1040
+#: users/provider_ui.py:1050
 #, python-format
 msgid "Reading %(name)s. A large library can take a minute."
 msgstr "Получаем данные из %(name)s. Для большой библиотеки это может занять около минуты."
 
-#: users/provider_ui.py:1041
+#: users/provider_ui.py:1051
 msgid "No users or servers owned by this account were found."
 msgstr "У этой учётной записи не найдено пользователей или собственных серверов."
 
-#: users/provider_ui.py:1042
+#: users/provider_ui.py:1052
 msgid "To mark watched"
 msgstr "Будут отмечены как просмотренные"
 
-#: users/provider_ui.py:1043
+#: users/provider_ui.py:1053
 msgid "Already watched"
 msgstr "Уже просмотрено"
 
-#: users/provider_ui.py:1044
+#: users/provider_ui.py:1054
 msgid "Ignored by you"
 msgstr "Вы пропустили"
 
-#: users/provider_ui.py:1047 users/provider_ui.py:1109
+#: users/provider_ui.py:1057 users/provider_ui.py:1119
 msgid "Select none"
 msgstr "Снять выделение"
 
-#: users/provider_ui.py:1049
+#: users/provider_ui.py:1059
 msgid "In Floppy"
 msgstr "В Floppy"
 
-#: users/provider_ui.py:1050
+#: users/provider_ui.py:1060
 #, python-format
 msgid "%(name)s records today as the watch date."
 msgstr "В %(name)s датой просмотра станет сегодняшний день."
 
-#: users/provider_ui.py:1051
+#: users/provider_ui.py:1061
 msgid "Could not read"
 msgstr "Не удалось прочитать"
 
-#: users/provider_ui.py:1052
+#: users/provider_ui.py:1062
 msgid "Left alone"
 msgstr "Без изменений"
 
-#: users/provider_ui.py:1053
+#: users/provider_ui.py:1063
 #, python-format
 msgid "%(name)s already agrees with Floppy."
 msgstr "История просмотров в %(name)s и Floppy уже совпадает."
 
-#: users/provider_ui.py:1054
+#: users/provider_ui.py:1064
 #, python-brace-format
 msgid "Mark {count} as watched"
 msgstr "Отметить как просмотренное ({count})"
 
-#: users/provider_ui.py:1055
+#: users/provider_ui.py:1065
 msgid "Mark as watched?"
 msgstr "Отметить как просмотренное?"
 
-#: users/provider_ui.py:1057
+#: users/provider_ui.py:1067
 #, python-format, python-brace-format
 msgid "Mark {count} items as watched in %(name)s for {user}. Floppy cannot undo this."
 msgstr "В %(name)s у пользователя «{user}» появятся отметки о просмотре выбранных записей ({count}). Отменить это действие в Floppy нельзя."
 
-#: users/provider_ui.py:1062
+#: users/provider_ui.py:1072
 msgid "Change user or server"
 msgstr "Сменить пользователя или сервер"
 
-#: users/provider_ui.py:1063
+#: users/provider_ui.py:1073
 #, python-brace-format
 msgid "Sending {current} of {total}"
 msgstr "Отправка — {current} из {total}"
 
-#: users/provider_ui.py:1064
+#: users/provider_ui.py:1074
 msgid "You can leave this page. The send carries on."
 msgstr "Можно закрыть страницу. Отправка продолжится в фоне."
 
-#: users/provider_ui.py:1065
+#: users/provider_ui.py:1075
 msgid "Marked watched"
 msgstr "Отметки о просмотре добавлены"
 
-#: users/provider_ui.py:1066
+#: users/provider_ui.py:1076
 msgid "Not sent"
 msgstr "Не отправлено"
 
-#: users/provider_ui.py:1067
+#: users/provider_ui.py:1077
 msgid "Changed since the check"
 msgstr "Изменилось после проверки"
 
-#: users/provider_ui.py:1068
+#: users/provider_ui.py:1078
 msgid "Check again"
 msgstr "Проверить ещё раз"
 
@@ -23075,7 +23073,7 @@ msgstr "Запись в архив недоступна. Исправные фа
 msgid "Reconcile archive now"
 msgstr "Сверить архив с медиатекой"
 
-#: templates/users/providers.html:20 users/provider_ui.py:605
+#: templates/users/providers.html:20 users/provider_ui.py:615
 msgid "Capabilities"
 msgstr "Возможности"
 
@@ -23160,15 +23158,15 @@ msgstr "Если запрос к guide не появился, обновите �
 msgid "The history Document can be served by a service worker without cookies. Keep the copy private and never share it."
 msgstr "Документ со страницей истории браузер иногда загружает через сервис-воркер без файлов cookie. Никому не передавайте скопированную команду."
 
-#: users/provider_ui.py:957 users/provider_ui.py:1240
+#: users/provider_ui.py:967 users/provider_ui.py:1250
 msgid "Shared by everyone. Blank keeps the fallback."
 msgstr "Общие для всех пользователей. Оставьте поле пустым, чтобы использовать резервные данные."
 
-#: users/provider_ui.py:959 users/provider_ui.py:1248
+#: users/provider_ui.py:969 users/provider_ui.py:1258
 msgid "Only for you. Avoids shared rate limits."
 msgstr "Личный ключ позволяет пользоваться сервисом без общего лимита запросов."
 
-#: users/provider_ui.py:1163
+#: users/provider_ui.py:1173
 msgid "No additional settings"
 msgstr "Дополнительных настроек нет"
 
@@ -23267,15 +23265,15 @@ msgstr "Выберите файл подходящего формата (%(kinds
 msgid "This provider has no file import."
 msgstr "Для этого источника нет импорта из файла."
 
-#: api/fork_views_providers.py:611
+#: api/fork_views_providers.py:625
 msgid "Connect this provider first."
 msgstr "Сначала подключите этот источник."
 
-#: api/fork_views_providers.py:612 api/fork_views_providers.py:650
+#: api/fork_views_providers.py:626 api/fork_views_providers.py:664
 msgid "Connection is working."
 msgstr "Подключение работает."
 
-#: api/fork_views_providers.py:1229
+#: api/fork_views_providers.py:1243
 msgid "This provider has no catalogs."
 msgstr "У этого источника нет каталогов."
 
@@ -23991,6 +23989,14 @@ msgstr "Загрузка…"
 msgid "Some BookOrbit covers or details could not be fetched"
 msgstr "Не удалось загрузить часть обложек или сведений из BookOrbit"
 
+#: integrations/imports/helpers.py:156
+msgid "The Trakt data export import supports only the 'new' and 'overwrite' modes."
+msgstr "Для импорта архива Trakt доступны только режимы «Только новые записи» и «Перезаписать существующие»."
+
+#: integrations/imports/helpers.py:161
+msgid "Preview works with the Trakt data export, not the older CSV file."
+msgstr "Для предпросмотра нужен архив данных Trakt. Старый формат CSV не поддерживается."
+
 #: integrations/imports/mal.py:116
 msgid "Connect your MyAnimeList account before importing its private list."
 msgstr "Для импорта закрытого списка подключите аккаунт MyAnimeList."
@@ -24006,6 +24012,10 @@ msgstr "Импорт занял слишком много времени и бы
 #: integrations/imports/netflix.py:1262
 msgid "TMDB is not configured. Add a TMDB API key in Settings → Metadata providers before importing your Netflix history."
 msgstr "TMDB не настроен. Прежде чем импортировать историю просмотров Netflix, добавьте ключ API TMDB в разделе «Настройки» → «Источники метаданных»."
+
+#: integrations/imports/trakt_export_report.py:15
+msgid "Comments"
+msgstr "Комментарии"
 
 #: integrations/imports/vestigo.py:94
 msgid "That address does not answer as a Vestigo server"
@@ -24151,7 +24161,7 @@ msgstr "Ваши последние 100 решений."
 msgid "Nothing decided yet"
 msgstr "Вы пока ничего не выбрали"
 
-#: integrations/netflix_labels.py:44 users/provider_ui.py:1106
+#: integrations/netflix_labels.py:44 users/provider_ui.py:1116
 msgid "Restore"
 msgstr "Восстановить"
 
@@ -24223,7 +24233,7 @@ msgstr "Укажите дату"
 msgid "Not matched"
 msgstr "Совпадение не найдено"
 
-#: integrations/tasks/_media_imports.py:222
+#: integrations/tasks/_media_imports.py:224
 msgid "An interrupted Trakt import must resume with its original identity, mode and media types before starting another."
 msgstr "Сначала возобновите прерванный импорт из Trakt с теми же аккаунтом, режимом и типами медиа. Затем можно будет запустить новый импорт."
 
@@ -24253,19 +24263,23 @@ msgstr "Настройки показа оценок TMDb обновлены."
 msgid "Connect your MyAnimeList account before importing a private list."
 msgstr "Перед импортом закрытого списка подключите аккаунт MyAnimeList."
 
-#: integrations/views.py:1899
+#: integrations/views.py:1747
+msgid "The task to preview your Trakt data export has been queued."
+msgstr "Задача предпросмотра данных Trakt добавлена в очередь."
+
+#: integrations/views.py:1907
 msgid "A Netflix viewing history CSV file is required."
 msgstr "Выберите CSV-файл с историей просмотров Netflix."
 
-#: integrations/views.py:1919
+#: integrations/views.py:1927
 msgid "The task to import your Netflix viewing history has been queued."
 msgstr "Импорт истории просмотров Netflix поставлен в очередь."
 
-#: integrations/views.py:4093
+#: integrations/views.py:4101
 msgid "Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes."
 msgstr "Аккаунт Pocket Casts подключён. Первый импорт поставлен в очередь. История прослушиваний проверяется каждые 15 минут."
 
-#: integrations/views.py:4561
+#: integrations/views.py:4569
 msgid "The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes."
 msgstr "Импорт из Pocket Casts поставлен в очередь. История прослушиваний проверяется каждые 15 минут."
 
@@ -24880,7 +24894,7 @@ msgstr "Библиотеки для вебхука"
 msgid "Plays from other libraries are ignored."
 msgstr "Просмотры из других библиотек игнорируются."
 
-#: users/provider_forms.py:456 users/provider_forms.py:663 users/provider_forms.py:701 users/provider_forms.py:703 users/provider_payload.py:328 users/provider_ui.py:201 users/provider_ui.py:223 users/provider_ui.py:246
+#: users/provider_forms.py:456 users/provider_forms.py:663 users/provider_forms.py:701 users/provider_forms.py:703 users/provider_payload.py:328 users/provider_ui.py:211 users/provider_ui.py:233 users/provider_ui.py:256
 msgid "Required"
 msgstr "Обязательно"
 
@@ -25033,11 +25047,11 @@ msgstr "После первого просмотра аниме, добавле�
 msgid "Only these people's plays are tracked. Separate with commas."
 msgstr "Отслеживать просмотры только этих пользователей. Разделяйте имена запятыми."
 
-#: users/provider_forms.py:625 users/provider_ui.py:1198
+#: users/provider_forms.py:625 users/provider_ui.py:1208
 msgid "Plex Webhook Filter"
 msgstr "Фильтр вебхуков Plex"
 
-#: users/provider_forms.py:633 users/provider_ui.py:1199
+#: users/provider_forms.py:633 users/provider_ui.py:1209
 msgid "Plex Watched Changes"
 msgstr "Изменения статуса просмотра в Plex"
 
@@ -25217,7 +25231,7 @@ msgstr[0] "Сопоставить %(counter)s просмотр"
 msgstr[1] "Сопоставить %(counter)s просмотра"
 msgstr[2] "Сопоставить %(counter)s просмотров"
 
-#: users/provider_payload.py:188 users/provider_ui.py:1095 users/provider_ui.py:1177
+#: users/provider_payload.py:188 users/provider_ui.py:1105 users/provider_ui.py:1187
 msgid "Last sync"
 msgstr "Последняя синхронизация"
 
@@ -25307,7 +25321,7 @@ msgstr "Последнее сравнение"
 msgid "Last rating run"
 msgstr "Последняя синхронизация оценок"
 
-#: users/provider_payload.py:301 users/provider_ui.py:1101
+#: users/provider_payload.py:301 users/provider_ui.py:1111
 msgid "Needs a match"
 msgstr "Нужно сопоставить"
 
@@ -25352,329 +25366,337 @@ msgstr "Сериалы (tracking-prod-records.csv)"
 msgid "Movies (tracking-prod-records-v2.csv)"
 msgstr "Фильмы (tracking-prod-records-v2.csv)"
 
-#: users/provider_ui.py:244
+#: users/provider_ui.py:193
+msgid "Combine"
+msgstr "Объединять"
+
+#: users/provider_ui.py:194
+msgid "Keep all"
+msgstr "Сохранять все"
+
+#: users/provider_ui.py:254
 msgid "Import anime and manga from a public list."
 msgstr "Импортировать аниме и мангу из открытого списка."
 
-#: users/provider_ui.py:252
+#: users/provider_ui.py:262
 #, python-format
 msgid "Import %(name)s's list, private entries included."
 msgstr "Импортировать список пользователя %(name)s, включая закрытые записи."
 
-#: users/provider_ui.py:253
+#: users/provider_ui.py:263
 msgid "Import your list, private entries included."
 msgstr "Импортировать ваш список, включая закрытые записи."
 
-#: users/provider_ui.py:258
+#: users/provider_ui.py:268
 msgid "Connect MyAnimeList to import a private list."
 msgstr "Подключите MyAnimeList для импорта закрытого списка."
 
-#: users/provider_ui.py:260
+#: users/provider_ui.py:270
 msgid "Public list"
 msgstr "Открытый список"
 
-#: users/provider_ui.py:261
+#: users/provider_ui.py:271
 msgid "Private list"
 msgstr "Закрытый список"
 
-#: users/provider_ui.py:339
+#: users/provider_ui.py:349
 msgid "Add your SIMKL app's Client ID and Client secret to import."
 msgstr "Для импорта укажите Client ID и Client secret приложения SIMKL."
 
-#: users/provider_ui.py:340 users/provider_ui.py:349
+#: users/provider_ui.py:350 users/provider_ui.py:359
 msgid "SIMKL account"
 msgstr "Аккаунт SIMKL"
 
-#: users/provider_ui.py:344
+#: users/provider_ui.py:354
 msgid "Connect with SIMKL & Import"
 msgstr "Подключить SIMKL и импортировать"
 
-#: users/provider_ui.py:349
+#: users/provider_ui.py:359
 msgid "Import TV shows, movies and anime."
 msgstr "Импортировать сериалы, фильмы и аниме."
 
-#: users/provider_ui.py:350
+#: users/provider_ui.py:360
 msgid "Older SIMKL app"
 msgstr "Приложение SIMKL старого образца"
 
-#: users/provider_ui.py:351
+#: users/provider_ui.py:361
 msgid "For a SIMKL app created before September 18, 2026. SIMKL supports it until about April 2027."
 msgstr "Для приложения SIMKL, созданного до 18 сентября 2026 года. Поддержка продлится ориентировочно до апреля 2027 года."
 
-#: users/provider_ui.py:368
+#: users/provider_ui.py:378
 msgid "Import anime and manga."
 msgstr "Импортировать аниме и мангу."
 
-#: users/provider_ui.py:368
+#: users/provider_ui.py:378
 msgid "Find it on your Kitsu profile page: kitsu.app/users/<ID>."
 msgstr "ID указан в адресе вашего профиля Kitsu — kitsu.app/users/<ID>."
 
-#: users/provider_ui.py:370
+#: users/provider_ui.py:380
 msgid "Import games from your Steam library."
 msgstr "Импортировать игры из библиотеки Steam."
 
-#: users/provider_ui.py:371
+#: users/provider_ui.py:381
 msgid "Your ID is on your Steam account details page. Your profile must be public unless the API key belongs to it."
 msgstr "ID указан на странице аккаунта Steam. Если ключ API принадлежит другому аккаунту, ваш профиль должен быть открытым."
 
-#: users/provider_ui.py:389
+#: users/provider_ui.py:399
 msgid "Detect automatically"
 msgstr "Определить автоматически"
 
-#: users/provider_ui.py:499
+#: users/provider_ui.py:509
 msgid "Sync games and played hours"
 msgstr "Синхронизировать игры и время в игре"
 
-#: users/provider_ui.py:501
+#: users/provider_ui.py:511
 msgid "Recent listening is checked every 15 minutes. New episodes are imported every 2 hours."
 msgstr "Новые прослушивания проверяются каждые 15 минут. Новые выпуски импортируются каждые 2 часа."
 
-#: users/provider_ui.py:503
+#: users/provider_ui.py:513
 msgid "The interval is chosen in Connection. A game updates only when it changes in Vestigo."
 msgstr "Задайте интервал на вкладке «Подключение». Игра обновляется только при изменениях в Vestigo."
 
-#: users/provider_ui.py:575
+#: users/provider_ui.py:585
 msgctxt "provider tab"
 msgid "Import"
 msgstr "Импорт"
 
-#: users/provider_ui.py:1095
+#: users/provider_ui.py:1105
 msgid "No full sync yet."
 msgstr "Полная синхронизация ещё не запускалась."
 
-#: users/provider_ui.py:1096
+#: users/provider_ui.py:1106
 msgid "Preparing sync"
 msgstr "Подготовка к синхронизации"
 
-#: users/provider_ui.py:1097
+#: users/provider_ui.py:1107
 #, python-brace-format
 msgid "{current} of {total}"
 msgstr "{current} из {total}"
 
-#: users/provider_ui.py:1098
+#: users/provider_ui.py:1108
 msgid "Review and sync"
 msgstr "Проверить и синхронизировать"
 
-#: users/provider_ui.py:1098
+#: users/provider_ui.py:1108
 msgid "Nothing is sent until you confirm."
 msgstr "Данные отправятся только после подтверждения."
 
-#: users/provider_ui.py:1099
+#: users/provider_ui.py:1109
 msgid "Turn sync on to run a full sync."
 msgstr "Чтобы запустить полную синхронизацию, включите синхронизацию."
 
-#: users/provider_ui.py:1100
+#: users/provider_ui.py:1110
 msgid "Connect MyAnimeList to use sync."
 msgstr "Подключите MyAnimeList для синхронизации."
 
-#: users/provider_ui.py:1101
+#: users/provider_ui.py:1111
 msgid "No mapping issues."
 msgstr "Все совпадения найдены."
 
-#: users/provider_ui.py:1102
+#: users/provider_ui.py:1112
 #, python-brace-format
 msgid "Season {season}"
 msgstr "Сезон {season}"
 
-#: users/provider_ui.py:1102
+#: users/provider_ui.py:1112
 msgid "Match whole season"
 msgstr "Сопоставить весь сезон"
 
-#: users/provider_ui.py:1103
+#: users/provider_ui.py:1113
 #, python-brace-format
 msgid "Episode {episode}"
 msgstr "Серия {episode}"
 
-#: users/provider_ui.py:1104
+#: users/provider_ui.py:1114
 msgid "Your matches"
 msgstr "Ваши соответствия"
 
-#: users/provider_ui.py:1104
+#: users/provider_ui.py:1114
 msgid "No saved matches."
 msgstr "Нет сохранённых соответствий."
 
-#: users/provider_ui.py:1104
+#: users/provider_ui.py:1114
 msgid "Undo match"
 msgstr "Отменить сопоставление"
 
-#: users/provider_ui.py:1105
+#: users/provider_ui.py:1115
 #, python-brace-format
 msgid "Season {season}, episode {episodes} to MAL {malId}, episode {malEpisodes}"
 msgstr "Сезон {season}, серии {episodes} → MAL {malId}, серии {malEpisodes}"
 
-#: users/provider_ui.py:1106
+#: users/provider_ui.py:1116
 msgid "No ignored anime."
 msgstr "Нет пропущенных аниме."
 
-#: users/provider_ui.py:1107
+#: users/provider_ui.py:1117
 msgid "Checking your MyAnimeList list"
 msgstr "Проверяем ваш список в MyAnimeList"
 
-#: users/provider_ui.py:1108
+#: users/provider_ui.py:1118
 msgid "Pull into Floppy"
 msgstr "Загрузить в Floppy"
 
-#: users/provider_ui.py:1108
+#: users/provider_ui.py:1118
 msgid "Send to MyAnimeList"
 msgstr "Отправить в MyAnimeList"
 
-#: users/provider_ui.py:1110
+#: users/provider_ui.py:1120
 msgid "Not on your MyAnimeList list yet"
 msgstr "Ещё нет в вашем списке MyAnimeList"
 
-#: users/provider_ui.py:1111
+#: users/provider_ui.py:1121
 msgid "Pull from MyAnimeList instead"
 msgstr "Вместо этого загрузить из MyAnimeList"
 
-#: users/provider_ui.py:1112
+#: users/provider_ui.py:1122
 #, python-brace-format
 msgid "Open {title}"
 msgstr "Открыть «{title}»"
 
-#: users/provider_ui.py:1112
+#: users/provider_ui.py:1122
 msgid "Everything is up to date."
 msgstr "Все данные актуальны."
 
-#: users/provider_ui.py:1113
+#: users/provider_ui.py:1123
 #, python-brace-format
 msgid "Sync {count} titles"
 msgstr "Синхронизировать ({count})"
 
-#: users/provider_ui.py:1113
+#: users/provider_ui.py:1123
 msgid "Sync 1 title"
 msgstr "Синхронизировать 1 запись"
 
-#: users/provider_ui.py:1114
+#: users/provider_ui.py:1124
 msgid "Match to MyAnimeList"
 msgstr "Сопоставить с MyAnimeList"
 
-#: users/provider_ui.py:1115
+#: users/provider_ui.py:1125
 msgid "No matching titles."
 msgstr "Совпадений не найдено."
 
-#: users/provider_ui.py:1116
+#: users/provider_ui.py:1126
 #, python-brace-format
 msgid "{title}, season {season}"
 msgstr "{title}, сезон {season}"
 
-#: users/provider_ui.py:1117
+#: users/provider_ui.py:1127
 #, python-brace-format
 msgid "{title}, season {season}, episode {episode}"
 msgstr "{title}, сезон {season}, серия {episode}"
 
-#: users/provider_ui.py:1118
+#: users/provider_ui.py:1128
 msgid "First MAL episode"
 msgstr "Первая серия в MAL"
 
-#: users/provider_ui.py:1118
+#: users/provider_ui.py:1128
 msgid "MAL episode"
 msgstr "Серия в MAL"
 
-#: users/provider_ui.py:1119
+#: users/provider_ui.py:1129
 msgid "Later episodes follow in order."
 msgstr "Остальные серии идут по порядку."
 
-#: users/provider_ui.py:1120
+#: users/provider_ui.py:1130
 msgid "MyAnimeList lists no episode count for this title."
 msgstr "В MyAnimeList не указано количество серий этого аниме."
 
-#: users/provider_ui.py:1121
+#: users/provider_ui.py:1131
 msgid "Save match"
 msgstr "Сохранить соответствие"
 
-#: users/provider_ui.py:1121
+#: users/provider_ui.py:1131
 msgid "This is taking too long. Check the background worker."
 msgstr "Синхронизация затянулась. Проверьте обработчик фоновых задач."
 
-#: users/provider_ui.py:1122
+#: users/provider_ui.py:1132
 msgid "Sync queued."
 msgstr "Синхронизация поставлена в очередь."
 
-#: users/provider_ui.py:1175
+#: users/provider_ui.py:1185
 msgid "No titles to show yet."
 msgstr "Здесь пока нет произведений."
 
-#: users/provider_ui.py:1180
+#: users/provider_ui.py:1190
 msgid "Test connection"
 msgstr "Проверить подключение"
 
-#: users/provider_ui.py:1181
+#: users/provider_ui.py:1191
 msgid "Check the saved server"
 msgstr "Проверить сохранённый сервер"
 
-#: users/provider_ui.py:1182
+#: users/provider_ui.py:1192
 msgid "Test"
 msgstr "Проверить"
 
-#: users/provider_ui.py:1183
+#: users/provider_ui.py:1193
 msgid "The check failed. Try again."
 msgstr "Проверка не удалась. Повторите попытку."
 
-#: users/provider_ui.py:1184
+#: users/provider_ui.py:1194
 msgid "Connect your account to set up tracking."
 msgstr "Подключите аккаунт, чтобы настроить отслеживание."
 
-#: users/provider_ui.py:1185
+#: users/provider_ui.py:1195
 msgid "Sign in with your username and password to manage this."
 msgstr "Чтобы изменить настройки, войдите с именем пользователя и паролем."
 
-#: users/provider_ui.py:1186
+#: users/provider_ui.py:1196
 msgid "Catalog status"
 msgstr "Состояние каталога"
 
-#: users/provider_ui.py:1187
+#: users/provider_ui.py:1197
 msgid "Counting titles…"
 msgstr "Считаем произведения…"
 
-#: users/provider_ui.py:1188
+#: users/provider_ui.py:1198
 msgid "Could not count the titles."
 msgstr "Не удалось подсчитать произведения."
 
-#: users/provider_ui.py:1190
+#: users/provider_ui.py:1200
 msgid "Saved."
 msgstr "Сохранено."
 
-#: users/provider_ui.py:1191
+#: users/provider_ui.py:1201
 msgid "Could not save these settings."
 msgstr "Не удалось сохранить настройки."
 
-#: users/provider_ui.py:1192
+#: users/provider_ui.py:1202
 msgid "Import queued. Progress appears under Activity."
 msgstr "Импорт добавлен в очередь. За ходом импорта можно следить в разделе «Активность»."
 
-#: users/provider_ui.py:1193
+#: users/provider_ui.py:1203
 msgid "Uploading"
 msgstr "Загружаем файл"
 
-#: users/provider_ui.py:1195
+#: users/provider_ui.py:1205
 msgid "Could not start the import."
 msgstr "Не удалось запустить импорт."
 
-#: users/provider_ui.py:1196
+#: users/provider_ui.py:1206
 msgid "This account is view-only, so provider settings cannot be changed."
 msgstr "Этому аккаунту доступен только просмотр. Изменять настройки сервисов нельзя."
 
-#: users/provider_ui.py:1200
+#: users/provider_ui.py:1210
 msgid "KOReader"
 msgstr "KOReader"
 
-#: users/provider_ui.py:1203
+#: users/provider_ui.py:1213
 msgid "Recurring imports from this schedule will stop."
 msgstr "Импорт по этому расписанию прекратится."
 
-#: users/provider_ui.py:1205
+#: users/provider_ui.py:1215
 msgid "Edit import frequency"
 msgstr "Изменить частоту импорта"
 
-#: users/provider_ui.py:1210
+#: users/provider_ui.py:1220
 msgid "The request failed. Try again."
 msgstr "Запрос не выполнен. Повторите попытку."
 
-#: users/provider_ui.py:1213
+#: users/provider_ui.py:1223
 msgid "Permanently delete all items of this media type imported from this source? This cannot be undone."
 msgstr "Удалить навсегда все записи этого типа медиа, импортированные из этого источника? Отменить действие будет нельзя."
 
-#: users/provider_ui.py:1214
+#: users/provider_ui.py:1224
 msgid "Import details"
 msgstr "Подробности импорта"
 
@@ -25748,40 +25770,256 @@ msgstr "Подключить TMDB"
 msgid "Connect %(name)s to use sync."
 msgstr "Подключите %(name)s для синхронизации."
 
-#: users/templatetags/user_tags.py:53
+#: users/templatetags/user_tags.py:54
 #, python-format
 msgid "%(count)s play(s) could not be matched automatically; resolve them on the Netflix review page."
 msgstr "Не удалось автоматически сопоставить просмотры (%(count)s). Проверьте их на странице «Проверка просмотров Netflix»."
 
-#: users/templatetags/user_tags.py:54
+#: users/templatetags/user_tags.py:55
 #, python-format
 msgid "TMDB was unavailable for %(count)s play(s). Floppy will try them again on its own."
 msgstr "При обработке просмотров (%(count)s) TMDB был недоступен. Floppy повторит попытку автоматически."
 
-#: users/templatetags/user_tags.py:55
+#: users/templatetags/user_tags.py:56
 #, python-format
 msgid "%(count)s trailer(s) were skipped."
 msgstr "Пропущено трейлеров — %(count)s."
 
-#: users/templatetags/user_tags.py:56
+#: users/templatetags/user_tags.py:57
 #, python-format
 msgid "%(count)s play(s) were left out because you skipped the same title before."
 msgstr "Пропущено просмотров — %(count)s. Ранее вы уже пропускали эти фильмы или сериалы."
 
-#: users/templatetags/user_tags.py:57
+#: users/templatetags/user_tags.py:58
 #, python-format
 msgid "%(count)s row(s) with an empty title were skipped."
 msgstr "Пропущено строк без названия — %(count)s."
 
-#: users/templatetags/user_tags.py:72
+#: users/templatetags/user_tags.py:75
 #, python-format
 msgid "Could not read %(title)s from Vestigo"
 msgstr "Не удалось загрузить «%(title)s» из Vestigo"
 
-#: users/templatetags/user_tags.py:96
+#: users/templatetags/user_tags.py:106
 #, python-format
 msgid "Removed %(removed)s of %(total)s pending row(s)."
 msgstr "Из очереди на проверку удалено записей — %(removed)s из %(total)s."
+
+#: users/trakt_messages.py:13
+msgid "already in your library"
+msgstr "уже есть в библиотеке"
+
+#: users/trakt_messages.py:14
+msgid "removed by you earlier"
+msgstr "вы удалили ранее"
+
+#: users/trakt_messages.py:15
+msgid "repeated in the file"
+msgstr "повторяются в файле"
+
+#: users/trakt_messages.py:16
+msgid "of a media type you left out"
+msgstr "относятся к невыбранному типу медиа"
+
+#: users/trakt_messages.py:17
+msgid "listed twice in the file"
+msgstr "запись дублируется в файле"
+
+#: users/trakt_messages.py:18
+msgid "combined with a nearby watch"
+msgstr "объединено с близким по времени просмотром"
+
+#: users/trakt_messages.py:19
+msgid "you chose to ignore it"
+msgstr "вы выбрали «Игнорировать»"
+
+#: users/trakt_messages.py:20
+msgid "no TMDB match"
+msgstr "нет совпадения в TMDB"
+
+#: users/trakt_messages.py:21
+msgid "not found on TMDB"
+msgstr "не найдено в TMDB"
+
+#: users/trakt_messages.py:22
+msgid "ran out of time"
+msgstr "истекло время ожидания"
+
+#: users/trakt_messages.py:23
+msgid "unexpected error"
+msgstr "непредвиденная ошибка"
+
+#: users/trakt_messages.py:24
+msgid "media type not chosen"
+msgstr "тип медиа не выбран"
+
+#: users/trakt_messages.py:25
+msgid "you removed it from your library"
+msgstr "вы удалили запись из библиотеки"
+
+#: users/trakt_messages.py:26
+msgid "empty note"
+msgstr "пустая заметка"
+
+#: users/trakt_messages.py:27
+msgid "no watched episode to rate"
+msgstr "нет просмотренной серии для оценки"
+
+#: users/trakt_messages.py:28
+msgid "already tracked as anime on MyAnimeList"
+msgstr "уже отслеживается как аниме в MyAnimeList"
+
+#: users/trakt_messages.py:31
+msgid "Preview only. Nothing was changed."
+msgstr "Это предпросмотр. Ничего не изменилось."
+
+#: users/trakt_messages.py:32
+msgid "- Some runtimes are not known yet, so 3 hours was assumed."
+msgstr "- Если длительность неизвестна, для расчёта используется 3 часа."
+
+#: users/trakt_messages.py:33
+msgid "- A finished show may also get watches filled in for episodes not in the file."
+msgstr "- Для завершённого сериала могут добавиться просмотры серий, которых нет в файле."
+
+#: users/trakt_messages.py:34
+msgid "Overwrite: no titles you track would be replaced."
+msgstr "При перезаписи ни одно из отслеживаемых произведений не изменится."
+
+#: users/trakt_messages.py:35
+msgid "The uploaded file is not a valid Trakt export archive."
+msgstr "Загруженный файл не является архивом экспорта Trakt."
+
+#: users/trakt_messages.py:36
+msgid "The Trakt export archive is too large to import."
+msgstr "Архив Trakt слишком велик для импорта."
+
+#: users/trakt_messages.py:37
+msgid "Your watches, ratings and watchlist were saved, but your lists were not. Your earlier Trakt lists are unchanged. Import the same file again with Only new items to retry."
+msgstr "Просмотры, оценки и список «Буду смотреть» сохранены. Остальные списки импортировать не удалось. Ваши прежние списки Trakt не изменились. Повторите импорт этого файла в режиме «Только новые записи»."
+
+#: users/trakt_messages.py:44
+#, python-format
+msgid "Watch history: %s in the file, %s would be added."
+msgstr "История просмотров. Записей в файле — %s, будет добавлено — %s."
+
+#: users/trakt_messages.py:46
+#, python-format
+msgid "Collection: %s movies and shows in the file."
+msgstr "Фильмов и сериалов в коллекции из файла — %s."
+
+#: users/trakt_messages.py:48
+#, python-format
+msgid "Lists: %s would be written from the file."
+msgstr "Из файла будет записано списков — %s."
+
+#: users/trakt_messages.py:50
+#, python-format
+msgid "- %s repeat watches would be combined with a nearby one: %s"
+msgstr "- Повторные просмотры, которые объединятся с близкими по времени — %s. Примеры — %s"
+
+#: users/trakt_messages.py:52
+#, python-format
+msgid "- %s with no TMDB number, matched by title if possible: %s"
+msgstr "- Без идентификатора TMDB — %s. Попробуем найти по названию — %s"
+
+#: users/trakt_messages.py:54
+#, python-format
+msgid "Overwrite: %s titles would be deleted and rebuilt from the file, including %s stored watches: %s"
+msgstr "При перезаписи будут удалены и заново созданы из файла произведения (%s) и сохранённые просмотры (%s). Список произведений — %s"
+
+#: users/trakt_messages.py:56
+#, python-format
+msgid "- %s would be deleted (%s items)."
+msgstr "- Список «%s» будет удалён. Элементов в нём — %s."
+
+#: users/trakt_messages.py:58
+#, python-format
+msgid "- %s would be replaced and lose %s items: %s"
+msgstr "- Список «%s» будет заменён. Из него исчезнут элементы (%s) — %s"
+
+#: users/trakt_messages.py:59
+#, python-format
+msgid "- %s would be replaced."
+msgstr "- Список «%s» будет заменён."
+
+#: users/trakt_messages.py:60
+#, python-format
+msgid "%s: could not be read, skipped."
+msgstr "Файл %s не удалось прочитать. Он пропущен."
+
+#: users/trakt_messages.py:61
+#, python-format
+msgid "%s: unexpected contents, skipped."
+msgstr "Содержимое файла %s не соответствует ожидаемому формату. Файл пропущен."
+
+#: users/trakt_messages.py:69
+#, python-format
+msgid ", watched %s"
+msgstr ", просмотр %s"
+
+#: users/trakt_messages.py:72
+#, python-format
+msgid "; and %s more"
+msgstr " и ещё %s"
+
+#: users/trakt_messages.py:78
+#, python-format
+msgid "%s: %s in the file, %s for titles you already track (skipped)."
+msgstr "%s. Записей в файле — %s. Из них для уже отслеживаемых произведений — %s. Они будут пропущены."
+
+#: users/trakt_messages.py:80
+#, python-format
+msgid "%s: %s in the file, %s for titles you already track (rebuilt)."
+msgstr "%s. Записей в файле — %s. Из них для уже отслеживаемых произведений — %s. Они будут созданы заново."
+
+#: users/trakt_messages.py:86
+#, python-format
+msgid "%s: %s in the file, %s imported, %s skipped, %s unresolved, %s not reached."
+msgstr "%s. В файле — %s, импортировано — %s, пропущено — %s, не удалось сопоставить — %s, не обработано — %s."
+
+#: users/trakt_messages.py:87
+#, python-format
+msgid "%s: %s in the file, %s imported, %s skipped, %s unresolved."
+msgstr "%s. В файле — %s, импортировано — %s, пропущено — %s, не удалось сопоставить — %s."
+
+#: users/trakt_messages.py:101
+#, python-format
+msgid "- %(count)s %(reason)s"
+msgstr "- %(count)s — %(reason)s"
+
+#: users/trakt_messages.py:104
+msgid "Unresolved"
+msgstr "Не удалось сопоставить"
+
+#: users/trakt_messages.py:105
+#, python-format
+msgid "- %s, %s (%s): %s"
+msgstr "- %s, %s (%s) — %s"
+
+#: users/trakt_messages.py:118
+msgid "An unexpected error stopped it."
+msgstr "Произошла непредвиденная ошибка."
+
+#: users/trakt_messages.py:119
+msgid "Nothing was saved from your watches, ratings or watchlist."
+msgstr "Просмотры, оценки и список «Буду смотреть» не сохранены."
+
+#: users/trakt_messages.py:120
+msgid "Some collection entries may already be saved."
+msgstr "Часть коллекции уже могла сохраниться."
+
+#: users/trakt_messages.py:121
+msgid "Your watches, ratings and watchlist were saved."
+msgstr "Просмотры, оценки и список «Буду смотреть» сохранены."
+
+#: users/trakt_messages.py:122
+msgid "Fix the problem, then import the same file again with Only new items."
+msgstr "Исправьте ошибку и повторите импорт этого файла в режиме «Только новые записи»."
+
+#: users/trakt_messages.py:125
+#, python-format
+msgid "The import stopped during %s. %s"
+msgstr "Импорт остановлен на этапе «%s». %s"
 
 #: users/views.py:361 users/views.py:2704
 msgid "Plex token expired or revoked. Please reconnect."
