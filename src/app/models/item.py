@@ -515,6 +515,27 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         help_text="When Rotten Tomatoes was last asked about this title",
     )
+    backloggd_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text="Backloggd page confirmed to be this game",
+    )
+    backloggd_rating = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Backloggd community average (0.5-5 stars)",
+    )
+    backloggd_rating_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Number of Backloggd ratings behind the average",
+    )
+    backloggd_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Backloggd was last asked about this game",
+    )
     opencritic_id = models.PositiveIntegerField(
         null=True,
         blank=True,

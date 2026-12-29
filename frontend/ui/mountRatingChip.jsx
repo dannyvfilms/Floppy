@@ -8,6 +8,7 @@ const sheetPalette = { ...basePalette, surfaceDim: 'var(--color-page-bg)' };
 import { formatResult, overallSummary, ratingFormValues } from './ratingScaleModel';
 import { RatingStarIcon } from './RatingStarIcon.web';
 import { rootStyle } from './rootStyle.web';
+import { themePalette } from './themePalette';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -246,4 +247,37 @@ function Adapter({ host, props }) {
 
 export function mountRatingChip(host, props) {
   return mountRoot(host, <Adapter host={host} props={props} />);
+}
+
+// One source's score (the shared detail chip), drawn inside the page's link to
+// that source. The page lays sources out as cards on phones and beside a filled
+// carousel, and as pills elsewhere; only the card layouts set the card width.
+const SOURCE_ACCENTS = { backloggd: { fill: 'rgba(99, 102, 241, 0.10)', border: 'rgba(129, 140, 248, 0.26)' } };
+const isCard = host => Boolean(getComputedStyle(host).getPropertyValue('--detail-card-width').trim());
+
+function SourceScore({ host, chip, ScoreChip }) {
+  const [card, setCard] = React.useState(() => isCard(host));
+  React.useEffect(() => {
+    const update = () => setCard(isCard(host));
+    const grid = host.closest('.detail-carousel-grid');
+    const observer = new MutationObserver(update);
+    if (grid) observer.observe(grid, { childList: true, subtree: true });
+    window.addEventListener('resize', update);
+    return () => { observer.disconnect(); window.removeEventListener('resize', update); };
+  }, [host]);
+  const palette = { ...themePalette(['text', 'textSecondary', 'textMuted', 'surface', 'badgeBorder']), scoreAccents: SOURCE_ACCENTS };
+  return <ScoreChip chip={chip} palette={palette} compact={!card}
+    countStyle={{ fontWeight: '400', color: palette.textSecondary }}
+    style={card ? { width: '100%', boxShadow: '0 4px 12px rgba(0, 0, 0, 0.12)' } : null} />;
+}
+
+export function mountScoreChip(host, props) {
+  // Loaded only here, so rating chips elsewhere do not download the detail page
+  // module. The server chip stays until it arrives.
+  let dispose;
+  let gone = false;
+  import('./DetailPage').then(({ ScoreChip }) => {
+    if (!gone) dispose = mountRoot(host, <SourceScore host={host} chip={props.chip} ScoreChip={ScoreChip} />);
+  });
+  return () => { gone = true; dispose?.(); };
 }
