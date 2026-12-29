@@ -1420,6 +1420,8 @@ def create_import_schedule(
         task_kwargs = json.loads(existing.kwargs)
         if token:
             task_kwargs["token"] = token
+        # Left out means everything, so a redone connection must not keep it.
+        task_kwargs.pop("media_types", None)
         if extra_kwargs:
             task_kwargs.update(extra_kwargs)
         existing.kwargs = json.dumps(task_kwargs)

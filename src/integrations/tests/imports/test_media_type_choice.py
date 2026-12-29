@@ -5,12 +5,14 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django_celery_beat.models import PeriodicTask
 
 from app.models import Anime, Item, Manga, MediaTypes, Movie, Sources, Status
-from integrations.imports import mal, media_types, yamtrack
+from integrations import tasks
+from integrations.imports import helpers, mal, media_types, yamtrack
+from integrations.models import ImportRun
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 
@@ -120,3 +122,39 @@ class MediaTypeChoiceTests(TestCase):
         for slug, expected in (("kitsu", True), ("anilist", True), ("steam", False)):
             page = self.client.get(reverse("provider_detail", args=[slug]) + "?tab=import")
             self.assertEqual('"name": "media_types"' in page.content.decode(), expected, slug)
+
+    def test_backup_watch_receipts_follow_the_choice(self):
+        importer_ = yamtrack.YamtrackImporter(
+            SimpleUploadedFile("b.csv", b"row_type\n"), self.user, "new",
+        )
+        row = {"row_type": "manual_play", "manual_play_data": '{"model": "movieplay"}'}
+        with media_types.scope("yamtrack", ["book"]), patch(
+            "integrations.playback_portable.restore_manual",
+        ) as restore:
+            importer_._process_row(row)
+
+        restore.assert_not_called()
+
+    def test_choosing_all_clears_an_old_schedule_choice(self):
+        request = RequestFactory().post("/")
+        request.user = self.user
+        with patch("integrations.imports.helpers.messages"):
+            for extra in ({"media_types": ["tv"]}, {}):
+                helpers.create_import_schedule(
+                    "name", request, "new", "Daily", "01:00", "Trakt",
+                    extra_kwargs=extra, replace_existing=True,
+                )
+
+        self.assertNotIn("media_types", json.loads(PeriodicTask.objects.get().kwargs))
+
+    def test_an_interrupted_trakt_import_keeps_its_choice(self):
+        def fake(identifier, user, mode, **kwargs):
+            return {}, ""
+
+        fake.__module__ = "integrations.imports.trakt"
+        with patch("integrations.imports.trakt.importer", fake):
+            for chosen in (None, ["tv"]):
+                tasks.import_media(fake, None, self.user.id, "new", media_types=chosen)
+
+        keys = {run.prepared_state["request_key"] for run in ImportRun.objects.all()}
+        self.assertEqual(len(keys), 2)
