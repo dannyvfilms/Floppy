@@ -54,6 +54,12 @@ GitHub has no public API for attaching images to a PR. The script uses the undoc
 
 `gh` 2.99 adds `gh pr edit --attach`, which would replace the upload code, but it needs write access to the PR's own repository.
 
+## Cloud sessions
+
+`--post` does not work from a Claude cloud session: its GitHub proxy accepts only JSON request bodies, so the image upload is refused with HTTP 415. Do not retry it, and do not commit the images to a branch to get around it.
+
+Capture as usual, look at the PNGs, then publish them in one HTML page as a private Claude artifact and put its link in the PR description and your reply. Label each frame before or after, with platform and width, and state what was not captured. Use seeded data only.
+
 ## Limits
 
 - Seeded data only. A change that depends on specific library content or a non-default setting needs a seed change to show up.

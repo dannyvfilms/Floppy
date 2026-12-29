@@ -214,6 +214,13 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   concrete before/after output for behavior that still images cannot show. Keep task
   artifacts out of tracked documentation. If either side cannot be captured, provide
   the available evidence, state the blocker and do not claim the comparison is complete.
+- A cloud session delivers the review artifact as a published Claude artifact page: a
+  private claude.ai link holding the labeled before/after frames and each platform's
+  evidence level. Put that link in the completion message and the PR description. It
+  cannot upload images to GitHub (`docs/agents/pr_screenshots.md`, "Cloud sessions"),
+  and files sent only in the chat or left in the container are not delivered. "Attach
+  these yourself" is not a finished artifact. If the session has no way to publish a
+  page, say so and send the files.
 - The v26.10.29 web release is the visual baseline for React and React Native components.
   Treat a layout or visual change from it as a regression unless a redesign is documented.
 - Report one evidence level per platform (web, iOS, Android), never a combined pass:
