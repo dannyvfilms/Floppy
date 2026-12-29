@@ -19,7 +19,13 @@ class MergeSplitShowItemsMigrationTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
-        self.before = executor.migrate(BEFORE).apps
+        executor.migrate(BEFORE)
+        # migrate() can return a state that still has fields from migrations it
+        # just unapplied, so build the state from what is applied now.
+        loader = MigrationExecutor(connection).loader
+        self.before = loader.project_state(
+            list(loader.applied_migrations.keys() & loader.graph.nodes.keys()),
+        ).apps
 
     def _forward(self):
         executor = MigrationExecutor(connection)

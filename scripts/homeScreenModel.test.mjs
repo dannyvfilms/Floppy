@@ -45,6 +45,16 @@ test('the Not Yet Rated preset is a completed, unrated, last-watched library row
   assert.deepEqual(saved.filters, row.filters);
 });
 
+test('the Upcoming preset lists tracked titles with a date ahead, soonest first', () => {
+  const row = newRow(all, 'upcoming', 'u', { upcoming: 'Upcoming' });
+  assert.equal(row.row_type, 'library_query');
+  assert.equal(row.custom_title, 'Upcoming');
+  assert.deepEqual([row.sort_by, row.direction], ['upcoming', 'asc']);
+  assert.deepEqual(row.filters.media_types, ['movie', 'tv']);
+  assert.deepEqual(row.filters.status, ['Planning', 'In progress', 'Completed']);
+  assert.equal(row.filters.release, 'upcoming');
+});
+
 test('the Not Yet Rated preset respects the enabled media types', () => {
   const section = { ...all, available_media_types: ['movie', 'music'] };
   const row = newRow(section, 'not_yet_rated', 'd', { notYetRated: 'Not Yet Rated' });

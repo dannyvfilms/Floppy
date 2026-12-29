@@ -7,6 +7,7 @@ from typing import Any
 from django.utils.translation import gettext_noop
 
 from app.models import MediaTypes
+from app.models.item import critic_rating_media_types
 
 TableType = str
 VisibilityRule = Callable[[str, str, Any], bool]
@@ -76,6 +77,10 @@ def _show_popularity(media_type: str, _current_sort: str, _user: Any) -> bool:
 
 
 def _show_critic_rating(media_type: str, _current_sort: str, _user: Any) -> bool:
+    return media_type in critic_rating_media_types()
+
+
+def _show_audience_rating(media_type: str, _current_sort: str, _user: Any) -> bool:
     return media_type not in (
         MediaTypes.MUSIC.value,
         MediaTypes.PODCAST.value,
@@ -169,6 +174,16 @@ MEDIA_COLUMNS: list[ColumnDef] = [
         cell_template="app/components/cells/media_score_cell.html",
         table_types=("media",),
         default_order=30,
+    ),
+    ColumnDef(
+        key="audience_rating",
+        label=gettext_noop("Audience Rating"),
+        th_classes="p-2 text-center w-28",
+        td_classes="p-2 text-center",
+        cell_template="app/components/cells/audience_rating_cell.html",
+        table_types=("media",),
+        is_visible=_show_audience_rating,
+        default_order=34,
     ),
     ColumnDef(
         key="critic_rating",

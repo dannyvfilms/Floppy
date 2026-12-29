@@ -30,7 +30,7 @@ const defaultPalette = themePalette([
 function itemKeys(items) {
   const seen = new Map();
   return items.map((item, index) => {
-    const id = item?.id ?? index;
+    const id = item?.id ?? item?.cardKey ?? index;
     const repeat = seen.get(id) || 0;
     seen.set(id, repeat + 1);
     return repeat ? `${id}#${repeat}` : id;

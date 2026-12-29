@@ -14,7 +14,7 @@ the closed iPhone Duo is the reported viewport for the Library grid issue.
 
 | Surface | Observed behavior | Remaining work |
 | --- | --- | --- |
-| Discover | Layout could plausibly match the PWA, but no content feeds through. | Investigate content loading, then compare the populated layout. |
+| Discover | One `DiscoverView` and `useDiscoverPage` on web and in the app. | None for the page itself. |
 | Library / media lists | Lists load. Grid stops at two columns on the closed Duo, where three are expected. | Match the PWA's three-column grid at that viewport and check other widths. |
 | Calendar | Loads the correct layout. | Detailed interaction and state parity remain unverified. |
 | Collection | Loads, but needs work; Custom does little. | Compare Collection and Custom behavior with the PWA before defining the fixes. |
@@ -76,7 +76,7 @@ Historical acceptance below is not full native parity acceptance.
 
 The owner accepted integration as a baseline for continued Expo development, with
 native polish remaining. Prioritize the Settings loading failures
-and Discover's missing content, then the Library grid and the remaining page
+first, then the Library grid and the remaining page
 comparisons. Causes of the reported failures are not yet diagnosed. No platform
 carve-out or feature loss is accepted by documenting these gaps.
 
@@ -177,7 +177,7 @@ data; each needs a manual look.
 | Page | Web route | Registry | Web server footprint | Native screen (lines) | Native demo refs | Verified (web / iOS / Android) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Home | `/` | shared | 139 L / 6 | HomeScreen (506) | 29 (`demoRowDefs`, `/demo/…` hrefs) | web / **iOS parity** / – |
-| Discover | `/discover` | **legacy** | 577 L / 12 | DiscoverScreen (14) | 1 | – / – / – |
+| Discover | `/discover` | shared | 577 L / 12 | DiscoverScreen (14) | 1 | – / – / – |
 | Library | `/medialist/<type>` | shared | 276 L / 6 | LibraryScreen (472) | 7 | – |
 | Search | `/search` | shared | 398 L / 0 | SearchScreen (29) | 0 | – |
 | Detail | `/details/…` | shared (header + synopsis only on web) | 154 L + 624 L secondary / 15 | DetailScreen (203) | 0 | – |
@@ -204,7 +204,7 @@ Reading the table:
 
 - **0 pages** have the evidence required by `docs/plans/expo-web-parity.md` gate 4
   (native visual comparison at the same fixture state on iPhone, iPad and Duo).
-- **6 pages** are explicitly native-owned (`legacy`): Discover, Settings Sidebar,
+- **5 pages** are explicitly native-owned (`legacy`): Settings Sidebar,
   Providers, Auth, Onboarding, Utilities.
 - **Home is at parity with the PWA on iOS** (2026-11-09): the owner accepted it after
   side-by-side use of the PWA and Expo Go in Device Hub (iOS 27.2, iPhone Duo): cards, status
@@ -309,8 +309,8 @@ Follows `docs/plans/expo-web-parity.md` and the gaps above.
    page model.
 4. **Library, Search, Home, Collection, People/Music**: composition and live data
    already shared; the work is matching layout and states.
-5. **Statistics, History, Calendar, Discover**: data heavy; Discover is still
-   native-owned.
+5. **Statistics, History, Calendar, Discover**: data heavy; Discover shares one
+   page and its state.
 6. **Settings and providers**: replace the native launcher with the real settings
    navigation, then give provider families view models.
 7. **Auth, onboarding, utilities, shell navigation.**

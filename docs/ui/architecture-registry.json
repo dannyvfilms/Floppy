@@ -619,8 +619,8 @@
       "register": "DISCOVER",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not yet a page-level web mount: the browser Discover page keeps its Alpine-owned chrome and mounts the shared row/feedback/state sections because the row islands preserve pre-mount grid measurement. No 1440/390 browser pass was taken for this wrapper."
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "unverified",
@@ -2946,7 +2946,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Comfortable recommendations and hidden entries inspected in Chromium desktop and phone component fixtures. Local preview data only."
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
         },
         "ios": {
           "status": "verified",
@@ -6860,6 +6860,26 @@
         }
       }
     },
+    "frontend/pages/useDiscoverPage.js": {
+      "components": [
+        "useDiscoverPage"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chrome, signed in with real recommendations, against the previous page: All Media, Anime, TV and Hidden at 1440 and 390 px, light and dark. Hide, undo, plan, lists, more rows and refresh."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro, signed in: All Media shelves, long-press menu, hiding from the second shelf and undo."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Used by expo/app/surfaces/DiscoverSlot.jsx. Android was not run on this revision."
+        }
+      }
+    },
     "frontend/pages/useProgressPage.js": {
       "components": [
         "useProgressPage",
@@ -9287,10 +9307,6 @@
     },
     "frontend/ui/mountBadge.jsx": {
       "register": "BADGE",
-      "purpose": "Django/browser integration for the registered surface."
-    },
-    "frontend/ui/mountFilterChips.jsx": {
-      "register": "SHELL",
       "purpose": "Django/browser integration for the registered surface."
     },
     "frontend/providers/mount.jsx": {

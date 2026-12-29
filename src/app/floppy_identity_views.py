@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from app import views
-from app.models import FloppyIdentity, Item
+from app.models import FloppyIdentity, Item, Season
 from app.models.item import SHOW_MEDIA_TYPES
 from app.services import metadata_resolution
 from app.services.floppy_identity import (
@@ -25,6 +25,7 @@ from app.services.floppy_identity import (
     can_view_identity,
     can_view_private_item,
     identity_controls,
+    identity_for_item,
     record_key,
     resolve_identity,
     set_relationship,
@@ -105,6 +106,39 @@ def _one_stored_record(identities):
     return live
 
 
+def _tracked_anime_identity(viewer, source, media_type, series, season, episode):
+    """Return the address of the viewer's season or episode in a grouped anime.
+
+    Its season and episodes may sit in the TV child buckets (#2711), which the
+    anime address does not search.
+    """
+    if viewer is None or media_type not in {"season", "episode"}:
+        return None
+    tracked = (
+        Season.objects.filter(
+            user=viewer,
+            item__source=source,
+            item__media_id=series,
+            item__season_number=season,
+            item__episode_order__isnull=True,
+            related_tv__item__library_media_type="anime",
+        )
+        .select_related("item")
+        .order_by("pk")
+        .first()
+    )
+    if tracked is None:
+        return None
+    item = tracked.item
+    if media_type == "episode":
+        item = (
+            Item.objects.in_series(item)
+            .filter(media_type="episode", season_number=season, episode_number=episode)
+            .first()
+        )
+    return identity_for_item(item)
+
+
 def _legacy_detail(request, renderer, media_type, arguments):
     source = arguments["source"]
     series = arguments["media_id"]
@@ -150,6 +184,12 @@ def _legacy_detail(request, renderer, media_type, arguments):
         if not identities:
             return response
     viewer, public_list = _context(request)
+    tracked = bucket == "anime" and _tracked_anime_identity(
+        viewer, source, media_type, series, season, episode
+    )
+    # A deleted record must not stand in for the copy the viewer tracks.
+    if tracked and all(i.pk == tracked.pk or not i.item_id for i in identities):
+        identities = [tracked]
     visible = [
         identity
         for identity in identities

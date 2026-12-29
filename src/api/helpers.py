@@ -29,7 +29,7 @@ from app.models import (
     ReviewVisibility,
     Season,
 )
-from app.models.item import stored_bucket
+from app.models.item import RATING_SORTS, stored_bucket
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -216,7 +216,7 @@ MEDIA_EXISTING_SORTS = [
     "start_date",
     "end_date",
     "last_watched",
-] + [f.name for f in Item._meta.fields]
+] + [f.name for f in Item._meta.fields if f.name != "created_by"]
 
 MEDIA_SEASONS_ADDITIONAL_SORTS = [
     "progress",
@@ -230,6 +230,8 @@ MEDIA_MANUAL_SORTS = [
     "added",
     "updated",
     "itemid",
+    "audience_rating",
+    "critic_rating",
 ]
 
 LIST_SORTS = [
@@ -728,6 +730,11 @@ def paginate_list_items(request, user, user_list):
         return None, media_objects
     if sort_order == "desc":
         media_objects.reverse()
+    if sort in RATING_SORTS:
+        # Unrated titles go last in both directions, as on the web list page.
+        media_objects.sort(
+            key=lambda media: getattr(_item_from_result(media), sort, None) is None
+        )
 
     return paginate_data(request, media_objects, limit, offset), None
 
@@ -950,9 +957,21 @@ def _validate_dates(filtered_body):
     return filtered_body, None
 
 
-def apply_image_url(item, image_url):
-    """Set an item's image from a client-supplied URL, if it changed."""
+def image_change_error(user, item, image_url):
+    """Say why this viewer may not set this image, or return None when they may."""
+    if image_url and item.image != image_url and not custom_metadata.may_set_image(item, user):
+        return custom_metadata.creator_only_message()
+    return None
+
+
+def apply_image_url(user, item, image_url):
+    """Set an item's image from a client-supplied URL, if it changed.
+
+    On a title someone else made, only this user's own view of it changes.
+    """
     if image_url and item.image != image_url:
+        if custom_metadata.save_personal_image(item, user, image_url):
+            return
         item.image = image_url
         item.save(
             update_fields=[
@@ -1104,6 +1123,15 @@ _AGGREGATED_SORT_KEYS = {
     "itemid": itemid_key_compare,
     "mediaid": _sort_mediaid,
     "progress": lambda media: int(getattr(media, "progress", 0) or 0),
+    "audience_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "audience_rating", None),
+    ),
+    "critic_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "critic_rating", None),
+    ),
+    "provider_rating": lambda media: _sort_nullable(
+        getattr(_item_from_result(media), "provider_rating", None),
+    ),
     "score": lambda media: _sort_nullable(
         getattr(media, "aggregated_score", getattr(media, "score", None)),
     ),

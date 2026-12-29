@@ -159,7 +159,7 @@ def _enrich_comic_issues(issues, user, source):
         if entry["item"] is not None:
             # An issue title edited on top of the provider display wins over
             # the provider's missing placeholder name in this list.
-            edited = custom_metadata.edited_title(entry["item"])
+            edited = custom_metadata.edited_title(entry["item"], user)
             if edited:
                 entry["title"] = edited
         enriched.append(entry)
@@ -491,10 +491,15 @@ def media_details(
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
-        carousel = carousel_media.resolve_carousel_media(
-            media_type, source, media_id,
-            cached_only=bool(field_selection and field_selection["stored_only"]),
-        )
+        try:
+            carousel = carousel_media.resolve_carousel_media(
+                media_type, source, media_id,
+                cached_only=bool(field_selection and field_selection["stored_only"]),
+            )
+        except services.ProviderAPIError:
+            # An empty answer lets the page drop its waiting-for-artwork layout;
+            # an error status leaves the title and buttons hidden.
+            carousel = None
         if field_selection:
             carousel = apply_carousel_fields(carousel, field_selection)
         html = render_to_string(
@@ -1601,6 +1606,14 @@ def media_details(
             media_metadata, detail_item
         )
     media_metadata = apply_detail_selection(request, media_metadata, field_selection)
+    if (
+        not public_view
+        and isinstance(media_metadata, dict)
+        and custom_metadata.has_item_overrides(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_personal_overlay_metadata(
+            media_metadata, detail_item, request.user
+        )
 
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
     if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value) and isinstance(

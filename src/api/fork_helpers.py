@@ -4,7 +4,6 @@
 from http import HTTPStatus as HTTP  # noqa: N814
 from urllib.parse import urlencode
 
-from django.apps import apps
 from django.db.models import Exists, OuterRef
 from django.urls import reverse
 from rest_framework.exceptions import APIException
@@ -14,7 +13,6 @@ from app.collection_views import _resolve_collection_item
 from app.helpers import extract_release_datetime
 from app.models import (
     BasicMedia,
-    CollectionEntry,
     ComicIssue,
     Item,
     MediaTypes,
@@ -122,32 +120,6 @@ def sort_history_results(request, results):
             status=HTTP.BAD_REQUEST,
         )
     return sorted(results, key=key, reverse=descending), None
-
-
-def may_use_manual_title(user, media_type, media_id):
-    """Whether this viewer may read and track an existing manual title.
-
-    Manual items have no owner column: a title belongs to whoever tracks it.
-    A copy in the viewer's collection also counts while nobody else tracks the
-    title, so collecting another person's title by id does not open it.
-    """
-    tv_family = (MediaTypes.TV.value, MediaTypes.SEASON.value, MediaTypes.EPISODE.value)
-    types = tv_family if media_type in tv_family else (media_type,)
-    items = Item.objects.filter(
-        source=Sources.MANUAL.value, media_id=str(media_id), media_type__in=types,
-    )
-    # An episode row has no user of its own; its season row covers it.
-    trackers = [
-        apps.get_model("app", kind).objects.filter(item__in=items.filter(media_type=kind))
-        for kind in types
-        if kind != MediaTypes.EPISODE.value
-    ]
-    if any(rows.filter(user=user).exists() for rows in trackers):
-        return True
-    return (
-        CollectionEntry.objects.filter(user=user, item__in=items).exists()
-        and not any(rows.exists() for rows in trackers)
-    )
 
 
 def request_library(

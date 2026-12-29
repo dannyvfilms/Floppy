@@ -122,7 +122,6 @@ Status: `Partial / coexisting`
 - `expo/app/surfaces/ShellSlot.jsx`, `expo/app/surfaces/NativeShell.ios.jsx`, `expo/app/surfaces/NativeShell.jsx`, `expo/app/surfaces/NativeRoot.ios.jsx`, `expo/app/surfaces/NativeRoot.jsx`, `expo/app/safeAreaSpacing.mjs`, `expo/app/surfaces/menuGeometry.mjs`, `expo/app/routes/_layout.jsx`, `expo/app/routes/index.jsx`, `expo/App.js` (Expo navigation model, native toolbar and drawer/canvas transition; on a phone (no rail) the shared `TopBar` (menu button, then search) sits in flow above the page and a left-edge drag goes back, while a rail device keeps the floating search and toolbar buttons; iOS animates drawer geometry in both fold directions unless Reduce Motion is enabled; an iOS screen-scoped safe-area provider supplies live horizontal insets while the navigator supplies vertical insets; the foreground shell reserves those insets and shared spacing subtracts them from the usual Search and sidebar margins; `useVerticalBarEdgeIOS` supplies the rail trait and reserved regions remain for fold layout; Android and web retain the shared modal path)
 - `frontend/ui/Icon.jsx`, `src/app/icon_specs.py` (shared icon shapes for React; used by the sidebar and the card hover buttons)
 - `src/app/card_events.py` (the floppyCardUpdate event sent by `media_save` and the score views so React cards refresh their status chip and rating)
-- `frontend/ui/mountFilterChips.jsx` (Discover media-type chips; the shared row is `DiscoverTabs` in `frontend/discover/DiscoverScreen.jsx`)
 - `src/templates/base_public.html`
 - 2026-11-26 Android back gesture: `expo/App.js` (`BackHandler` walks the in-app history).
 
@@ -160,7 +159,7 @@ built, not committed, so its files are not listed here. The Python composition t
 - `frontend/ui/DropdownMenu.jsx` (`FORM-CONTROLS` shared anchored presentation, consumed by Sidebar and the opt-in SelectField popover; web and Android runtime regression unverified)
 - The web mount root in `frontend/settings/` gives `DropdownMenu` the web's safe area from the `--safe-*` variables, so menus stay out of the iPhone Duo rail (see `docs/architecture/device-poses.md`).
 - `frontend/ui/SheetBackButton.jsx` and `frontend/ui/SheetCard.jsx` (`FORM-CONTROLS`; the read-only sheet header's Back action and the browser sheet card behind `ModalSheet` in `Modal.jsx`/`Modal.web.jsx`/`Modal.native.jsx`; consumers: `RatingSheet` and, through its `back` prop, `AdaptivePresentationSheet`; the Statistics streak sheet navigates with them).
-- `frontend/ui/Title.jsx` (`FORM-CONTROLS` shared title for sheets, dialogs, form bars and pages: 16, 18, 20 and 24 pt at 600, and 24 and 28 pt at 700; consumers: `AdaptivePresentationSheet`, `Screen`, `BarcodeScannerModal`, `ListDetailScreen`, `MusicParts`, `controls/Dialog`, `SelectField`, `MediaCardFormControls`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `TagManagement`, `TrackForm`, `SmartRules`, `StatisticsSections`, `ListHeader`, `ListRecommendationsView`, `DeviceConnect`; universal react-native, web and native; `DeviceApproval`, hero and detail headings and Home row titles keep their own)
+- `frontend/ui/Title.jsx` (`FORM-CONTROLS` shared title for sheets, dialogs, form bars and pages: 16, 18, 20 and 24 pt at 600, and 24 and 28 pt at 700; consumers: `AdaptivePresentationSheet`, `Screen`, `ListDetailScreen`, `MusicParts`, `controls/Dialog`, `SelectField`, `MediaCardFormControls`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `TagManagement`, `TrackForm`, `SmartRules`, `StatisticsSections`, `ListHeader`, `ListRecommendationsView`, `DeviceConnect`; universal react-native, web and native; `DeviceApproval`, hero and detail headings and Home row titles keep their own)
 - The Expo sheet header and hosted confirmations are fully React-owned. `renderBrowseSheet` presents rating editors with a toolbar. Plain panels use the same close request when supplied. `Modal.web.jsx` returns focus to a connected opener without scrolling if focus falls to the document body. Browser rating dialogs outside a host retain their own modal focus handling. Chromium verified hosted confirmation, focus and retained scroll. Android verified the plain close tap and Keep Editing in a rating fixture. iOS Simulator verified the same fixture’s close callback and system confirmation, without a physical tap. No legacy host replacement remains.
 - `expo/app/components/AdaptivePresentationSheet.jsx`, `expo/app/components/SheetCloseButton.jsx`, `expo/app/components/SheetCloseButton.ios.jsx`, `expo/app/components/SheetHost.jsx`, `expo/app/components/SheetHost.ios.jsx`, `expo/app/components/useSheetInsets.js`, `expo/app/components/useSheetInsets.ios.js` (Expo UI sheet adapter and platform close controls; iOS applies a reduced horizontal safe-area inset to content while the close control can occupy the Duo rail; Detail actions consume it, while other modal surfaces remain on `Modal` until individually migrated). The preview rendered on a physical Duo; browser and Android rendering remain unverified.
 - Detail and Collection use the embedded `CollectionCopyDialog` inside `AdaptivePresentationSheet`. Web retains its dialog host. `DropdownMenu` supplies the sidebar and optional `SelectField` popover; multi-select is opt-in. The native modal host isolates registration from active-entry updates and sheets host nested dialogs locally. These remain partial/coexisting until remaining consumers migrate; Duo opened the Collection sheet and selected Format, while browser, Android and multi-select runtime remain unverified.
@@ -498,6 +497,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/cells/artist_score_cell.html`
 - `src/templates/app/components/cells/artist_start_date_cell.html`
 - `src/templates/app/components/cells/artist_status_cell.html`
+- `src/templates/app/components/cells/audience_rating_cell.html`
 - `src/templates/app/components/cells/critic_rating_cell.html`
 - `src/templates/app/components/cells/episodes_left_cell.html`
 - `src/templates/app/components/cells/last_watched_cell.html`
@@ -653,7 +653,7 @@ Status: `Partial / coexisting`
 
 ## DISCOVER
 
-Status: `Partial / coexisting`
+Status: `Web Migrated`
 
 - `src/templates/app/anime_seasons.html`, `src/app/anime_seasons.py`, `src/app/anime_seasons_views.py` (Anime Seasons page: the mount root over server media cards in a page slot; the season read for web and native), `expo/app/screens/AnimeSeasonsScreen.jsx`, `src/templates/app/components/anime_season_row.html`, `src/templates/app/components/anime_season_row_cards.html`, `expo/app/surfaces/AnimeSeasonRow.jsx`, `expo/app/data/animeSeasonCards.js` (the next season preset row)
 - `src/templates/app/components/anime_season_row.html`
@@ -967,7 +967,7 @@ Status: `Legacy`
 
 Status: `Partial / coexisting`
 
-- `src/templates/app/components/cover_change_section.html`
+- `src/templates/app/components/cover_change_section.html` (the current cover comes from `current_cover`, which is the viewer's own on a title someone else made)
 - `src/templates/app/components/edition_picker_result.html`
 - `src/templates/app/components/edition_picker_results.html`
 - `src/templates/app/components/hardcover_edition_results.html`
@@ -1338,6 +1338,7 @@ Status: `Web Migrated`
 - Shared `DropdownMenu.jsx` (mapped under `FORM-CONTROLS`): optional `onRequestClose` so Escape can step up one menu level; other consumers unchanged.
 - Unified row filters (#2357): `HomeScreenEditor` draws one Filter chip per library row whose menu lists every `homeScreenModel.filterMenuFields` entry (Status included, server order) with its active value; `applyFilter` touches only the chosen field. Sort remains a separate chip. Same component on web (`mountHomeScreen`) and Expo (`HomeSettingsSlot`); no payload change.
 - Not Yet Rated preset (#2022): `HomeScreenEditor` Add Row menu (`not_yet_rated`, beside Last Watched) and `homeScreenModel.newRow` seed an ordinary `library_query` row (Movies/TV as enabled, Completed, Not Rated, Progress All, `end_date` desc, TV level Seasons, title from the server `notYetRated` label in `src/users/home_screen.py`). No new row type, setting or migration; existing rows untouched. Web menu verified in Chromium at desktop and phone widths, and the menu and added row verified in Expo Go on Android with a temporary fixture. iOS remains structurally verified.
+- Upcoming preset (#2471): `HomeScreenEditor` Add Row menu and `homeScreenModel.newRow` seed the row; `_has_upcoming_date_q` in `src/app/library_query/filters.py` limits it, `_annotate_upcoming` in `src/users/home_screen.py` dates shows, and `media_card_model._event_label` names the episode for `MediaCard`.
 - `src/templates/users/home_screen.html`: page shell, props and save form only.
 
 ## SET-PROVIDERS
@@ -1704,7 +1705,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/AuthView.jsx`
 - `frontend/pages/CalendarView.jsx`
 - `frontend/pages/CollectionView.jsx`
-- `frontend/pages/DiscoverView.jsx` (its heading text is the Expo copy; the web island gets the translated text from `discover_header_react` in `src/app/templatetags/app_tags.py`)
+- `frontend/pages/DiscoverView.jsx` (the whole page on web, iOS and Android; web text is translated by `page_props` in `src/app/discover_presentation.py`)
+- `frontend/pages/useDiscoverPage.js` (its state on all three)
 - `frontend/pages/ErrorsView.jsx`
 - `frontend/pages/HistoryView.jsx`
 - `frontend/pages/HomeView.jsx`
@@ -1863,7 +1865,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/SearchResults.web.jsx`
 - `frontend/ui/searchFilters.js`
 - `frontend/ui/searchRows.js`
-- `frontend/ui/alpineScope.web.js` (mirrors the page's Alpine scope for `mountDiscover`, `mountFilterChips`, `mountFilterBar`, `mountMediaCard` and `MediaCard.web`; waits for Alpine when an island draws first)
+- `frontend/ui/alpineScope.web.js` (mirrors the page's Alpine scope for `mountFilterBar`, `mountMediaCard` and `MediaCard.web`; waits for Alpine when an island draws first)
 - `frontend/ui/shelfWidth.web.js`
 - `frontend/ui/keyboardOverlap.web.js`
 - `expo/app/data/useKeyboardOverlap.js`
@@ -2216,6 +2218,13 @@ windowing; web retains lazy images. MediaCardSlot owns the menu-to-editor
 boundary.
 
 - History list row date line (time and duration): `src/app/history_views.py` `_history_row_date_line` for the web island; `rowDateLine` in `expo/app/screens/HistoryScreen.jsx` over `historyTransportCore.js` for Expo; drawn by `frontend/ui/HistoryRow.jsx`.
+- Audience and Critic Rating list sorts (#2671): web order in `src/lists/views_helpers.py` `LIST_SORT_KEYS`; app order in `expo/app/screens/ListDetailScreen.jsx` (`src/api/helpers.py`); card note in `frontend/ui/ListResults.jsx`.
+- Grouped sort rows (#2671): `sortRows` in `frontend/ui/FilterBar.jsx`; labels `rating` and `userRating` from `src/app/filter_bar.py`.
+- Library rating sorts in the app (#2671): `AUDIENCE_MEDIA_TYPES` and `CRITIC_MEDIA_TYPES` in the Expo library screen; grouped Games ordering is server-side.
 
 - `expo/app/components/AdaptivePresentationSheet.jsx`: the iOS body is out of flow inside a flexed frame so its scroll view is bounded by the sheet; Android and web keep the body in flow.
 2026-12-27: link actions on the browser `MediaCard` (grid overlay and list row, `MediaCard.web.jsx`) render through `IconButton` with `linkProps`: a real anchor with the same 36 px target and look as the other actions. The native card already draws links in the 36 pt `MediaCardActionButton`. Checked by `scripts/buttonSize.test.mjs`.
+- Search people row: `_people_row` in `src/app/search_views.py` sends person lines as `parts`; `frontend/ui/searchRows.js` turns them into the shared person card for `SearchResults.web.jsx` and `SearchResultsSlot.jsx`.
+- 2026-12-28 (#2426) `frontend/ui/TrackDialog.jsx` (asks before dropping edits; consumers `mountTrackForm.jsx`, `MediaCardSlot.jsx`, `DetailFeatures.jsx` through `TrackPresentation.jsx`), `expo/app/components/MusicParts.jsx`, `expo/app/surfaces/ShellSlot.jsx` (Android header margins, search text per page)
+- 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
+- 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.

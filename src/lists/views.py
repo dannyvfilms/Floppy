@@ -25,6 +25,7 @@ from app.library_query.spec import STATUS_MATCH_ANY
 from app.media_list_filters import parse_media_list_filters
 from app.media_list_views import MEDIA_LIST_NO_STATUS, MEDIA_LIST_NO_STATUS_LABEL
 from app.models import Item, MediaTypes
+from app.models.item import critic_rating_media_types
 from app.providers import (
     services,  # noqa: F401 — kept so legacy test patches on lists.views.services still work
 )
@@ -116,9 +117,16 @@ def list_detail(request, list_reference):
             # Private list - show 404 with message
             msg = "This list is private."
             raise Http404(msg)
-        # Should not reach here, but handle gracefully
+        # An unlisted list asked for by number: the same answer as a missing one.
         msg = "List not found"
         raise Http404(msg)
+
+    is_partial = request.headers.get("HX-Request") and not request.headers.get("HX-Boosted")
+    if custom_list.is_unlisted and not custom_list.opened_by_link and not is_partial:
+        # The number works for its own people only, so show them the address
+        # that also works for anyone they pass it to.
+        query = request.GET.urlencode()
+        return redirect(custom_list.get_absolute_url() + (f"?{query}" if query else ""))
 
     if custom_list.is_smart:
         # Render current membership now; refresh it in the background so the
@@ -337,8 +345,16 @@ def list_detail(request, list_reference):
         (
             choice
             for choice in ListDetailSortChoices.choices
-            if choice[0] != ListDetailSortChoices.PLATFORM
-            or current_media_type == MediaTypes.GAME.value
+            if (
+                choice[0] != ListDetailSortChoices.PLATFORM
+                or current_media_type == MediaTypes.GAME.value
+            )
+            # Not every media type has a critic source.
+            and (
+                choice[0] != ListDetailSortChoices.CRITIC_RATING
+                or any(entry["value"] in critic_rating_media_types()
+                       for entry in media_type_breakdown)
+            )
         ),
         key=lambda x: x[1],
     )
@@ -359,7 +375,7 @@ def list_detail(request, list_reference):
         "current_direction": params["direction"],
         "sort_default_state": sort_default_state,
         "sort_default_url": (
-            reverse("list_sort_default", args=[custom_list.id])
+            reverse("list_sort_default", args=[custom_list.public_reference])
             if request.user.is_authenticated
             else ""
         ),
@@ -417,7 +433,7 @@ def list_detail(request, list_reference):
         "table_type": "list",
         "table_column_update_url": reverse(
             "list_detail_columns",
-            args=[custom_list.id],
+            args=[custom_list.public_reference],
         ),
         "table_column_media_type": current_media_type,
         "table_refresh_url": reverse(

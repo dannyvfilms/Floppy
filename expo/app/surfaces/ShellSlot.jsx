@@ -129,6 +129,8 @@ export default function ShellSlot({
   softScrollEdge = false,
   active = 'home',
   activeHref = '/',
+  // { key, query }: `key` changes with the page, `query` is the text the Search page is showing.
+  searchPage,
   canGoBack = false,
   onBack,
   onNavigate,
@@ -305,8 +307,9 @@ export default function ShellSlot({
     ? <OnboardingScreen onFinish={closeWizard} onBack={closeWizard} />
     : <ErrorBoundary resetKey={activeHref} onGoHome={() => onNavigate?.('home')}>{children}</ErrorBoundary>;
   const search = <SearchSlot
-    key={searchType}
+    key={`${searchType}:${searchPage?.key || ''}`}
     expanded
+    initialQuery={searchPage?.query || ''}
     initialMediaType={searchType}
     onTypeChange={setLastSubmittedType}
     dismissSignal={dismissSignal}
@@ -328,7 +331,8 @@ export default function ShellSlot({
     </NativeShell>;
   }
 
-  const shell = <Shell
+  // The page's own side margins, clear of a side cutout. iOS gets them from NativeShell.
+  const shell = <View style={navigationPadding}><Shell
     open={open}
     onToggleMenu={() => setOpen(value => !value)}
     onCloseMenu={() => setOpen(false)}
@@ -342,7 +346,7 @@ export default function ShellSlot({
     palette={shellPalette}
   >
     {sidebar}
-  </Shell>;
+  </Shell></View>;
   if (!overlaySearch) return <ShellBackContext.Provider value={androidBack}>{shell}{content}</ShellBackContext.Provider>;
   // Android also lets detail artwork continue under search; other pages keep the reviewed shell.
   return <ShellBackContext.Provider value={androidBack}><View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>

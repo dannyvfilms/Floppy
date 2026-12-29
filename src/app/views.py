@@ -353,6 +353,7 @@ from app.services import (
     bulk_music_tracking,
     manual_music,
     metadata_resolution,
+    rottentomatoes_scores,
 )
 from app.services import game_lengths as game_length_services
 from app.services import music as sync_services
@@ -849,12 +850,18 @@ def rt_extras(
                 [season_number],
             )
             rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores, season_number,
+            )
             rt_link = (rt_scores or {}).get("url")
         elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
             media_metadata = services.get_media_metadata(
                 media_type, media_id, source
             )
             rt_scores = rottentomatoes.media_scores(media_metadata)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores,
+            )
             rt_link = (rt_scores or {}).get("url")
     except services.ProviderAPIError:
         # the page already showed any provider error; just leave the extras out
@@ -1518,6 +1525,7 @@ def _create_manual_podcast_show(request, form):
 
     item = form.save()
     show = PodcastShow.objects.create(
+        created_by=request.user,
         podcast_uuid=item.media_id,
         source=Sources.MANUAL.value,
         title=item.title,

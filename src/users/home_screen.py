@@ -55,7 +55,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
-from app.models.item import stored_bucket
+from app.models.item import critic_rating_media_types, stored_bucket
 from app.models.tv import TERMINAL_PRODUCTION_STATUSES
 from app.release_years import prefill_display_release_years
 from app.request_timing import boundary
@@ -160,7 +160,8 @@ HOME_PROGRESS_MEDIA_TYPES = {
     MediaTypes.ANIME.value,
 }
 HOME_PROGRESS_FILTER_MEDIA_TYPES = {*HOME_PROGRESS_MEDIA_TYPES, HOME_ALL_MEDIA_TYPE}
-CRITIC_RATING_MEDIA_TYPES = {
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
+AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,
     MediaTypes.MOVIE.value,
@@ -475,6 +476,7 @@ def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
     if media_type == HOME_ALL_MEDIA_TYPE:
         return [
             {"value": HomeSortChoices.RECENT, "label": gettext("Recent")},
+            {"value": HomeSortChoices.UPCOMING, "label": gettext("Upcoming")},
             {"value": MediaSortChoices.END_DATE, "label": gettext("Last Watched")},
             {"value": MediaSortChoices.TITLE, "label": gettext("Title")},
             {"value": MediaSortChoices.SCORE, "label": gettext("Rating")},
@@ -493,6 +495,10 @@ def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
         (MediaSortChoices.END_DATE, gettext("Last Watched")),
     ]
 
+    if media_type in AUDIENCE_RATING_MEDIA_TYPES:
+        sort_choices.append(
+            (MediaSortChoices.AUDIENCE_RATING, gettext("Audience Rating")),
+        )
     if media_type in CRITIC_RATING_MEDIA_TYPES:
         sort_choices.append((MediaSortChoices.CRITIC_RATING, gettext("Critic Rating")))
     if media_type in AUTHOR_MEDIA_TYPES:
@@ -1005,6 +1011,7 @@ def build_filter_field_data(
                 {"value": "all", "label": "All"},
                 {"value": "released", "label": "Released"},
                 {"value": "not_released", "label": "Not Released"},
+                {"value": "upcoming", "label": "Upcoming"},
             ],
         },
         {
@@ -1105,6 +1112,7 @@ _SUMMARY_STATIC_FILTER_LABELS = {
     "release": {
         "released": "Released",
         "not_released": "Not Released",
+        "upcoming": "Upcoming",
     },
     "source": dict(Sources.choices),
     "format": {
@@ -1264,6 +1272,7 @@ def settings_editor_labels() -> dict[str, str]:
         "libraryRow": gettext("Library Row"),
         "lastWatched": gettext("Last Watched"),
         "notYetRated": gettext("Not Yet Rated"),
+        "upcoming": gettext("Upcoming"),
         "upNext": gettext("Up Next"),
         "recentlyPlayed": gettext("Recently Played Row"),
         "addList": gettext("Add List"),
@@ -1549,6 +1558,9 @@ def _normalized_filter_payload(filters: dict | None, media_type: str) -> dict:
         raw_filters.get("progress", normalized.get("progress")),
         HOME_QUERY_DEFAULT_FILTERS["progress"],
     )
+    # "Upcoming" is a Home choice; smart rules know only released or not.
+    if str(raw_filters.get("release") or "").strip().lower() == "upcoming":
+        normalized["release"] = "upcoming"
     payload = {
         key: normalized.get(key, HOME_QUERY_DEFAULT_FILTERS.get(key, ""))
         for key in HOME_SCREEN_FILTER_KEYS
@@ -1792,7 +1804,9 @@ def validate_library_row_filters(
     raw_release = (
         str(raw_filters.get("release", normalized["release"]) or "").strip().lower()
     )
-    if raw_release and raw_release not in {"all", "released", "not_released"}:
+    if raw_release and raw_release not in {
+        "all", "released", "not_released", "upcoming",
+    }:
         msg = f"Unsupported release filter for {media_type}."
         raise HomeScreenValidationError(msg)
     raw_year = str(raw_filters.get("year", normalized["year"]) or "").strip().lower()
@@ -3100,10 +3114,10 @@ def sort_home_entries(
         return _sort_numeric(entries, episodes_left, direction)
     if sort_by == MediaSortChoices.SCORE:
         return _sort_numeric(entries, _entry_score, direction)
-    if sort_by == MediaSortChoices.CRITIC_RATING:
+    if sort_by in (MediaSortChoices.AUDIENCE_RATING, MediaSortChoices.CRITIC_RATING):
         return _sort_numeric(
             entries,
-            lambda entry: _coerce_numeric(getattr(entry.item, "provider_rating", None)),
+            lambda entry: _coerce_numeric(getattr(entry.item, sort_by, None)),
             direction,
         )
     if sort_by == MediaSortChoices.TITLE:
@@ -3225,11 +3239,45 @@ def _batch_entries(user, candidates) -> list[HomeRowEntry]:
     return [HomeRowEntry(item=c.item, media=c.media) for c in candidates]
 
 
+def _annotate_upcoming(media_entries):
+    """Set each tracker's next event; a show takes the soonest date of its seasons."""
+    from events.models import upcoming_events
+
+    media_entries = list(media_entries)
+    BasicMedia.objects._annotate_next_event(media_entries)
+    shows = {}
+    for media in media_entries:
+        if media.item.media_type == MediaTypes.TV.value:
+            shows.setdefault((media.item.media_id, media.item.source), []).append(media)
+    media_ids = sorted({media_id for media_id, _source in shows})
+    for start in range(0, len(media_ids), 500):
+        events = (
+            upcoming_events()
+            .filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__season_number__gt=0,
+                item__media_id__in=media_ids[start : start + 500],
+            )
+            .select_related("item")
+            .only(
+                "content_number",
+                "datetime",
+                "item__media_id",
+                "item__source",
+                "item__season_number",
+            )
+            .order_by("datetime", "item__season_number", "content_number")
+        )
+        for event in events:
+            for media in shows.pop((event.item.media_id, event.item.source), ()):
+                media.next_event = event
+
+
 def _upcoming_values(user, candidates, direction):
     entries = _batch_entries(user, candidates)
     media_entries = [entry.media for entry in entries if entry.media]
     if media_entries:
-        BasicMedia.objects._annotate_next_event(media_entries)
+        _annotate_upcoming(media_entries)
     descending = direction == DirectionChoices.DESC
     values = []
     for entry in entries:
@@ -3505,7 +3553,7 @@ def _row_entries(
         media_lookup = _media_lookup_for_items(user, items)
         if upcoming:
             # Cached rankings store item IDs; the visible trackers are loaded again.
-            BasicMedia.objects._annotate_next_event(media_lookup.values())
+            _annotate_upcoming(media_lookup.values())
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, items)
@@ -3859,6 +3907,7 @@ def _build_row_section(
         "show_played_chip": row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED,
         "show_media_type_chip": _show_media_type_chip(user, row, media_type),
         "card_width_class": "w-44",
+        "card_surface": "upcoming" if (row.filters or {}).get("release") == "upcoming" else "",
         "mixed_media": media_type == HOME_ALL_MEDIA_TYPE,
         "video_landscape": media_type == "video",
         "grid_class": "media-grid media-grid-square"

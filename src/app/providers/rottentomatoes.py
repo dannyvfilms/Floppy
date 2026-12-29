@@ -138,7 +138,7 @@ def media_scores(media_metadata):
     return data
 
 
-def _match(titles, rt_type, year):
+def find_match(titles, rt_type, year):
     """Return the best_match result for a lookup, cached.
 
     A no-match result is cached as False so the site is not re-searched on
@@ -172,7 +172,7 @@ def scores(titles, rt_type, year=None):
         return {}
 
     try:
-        match = _match(titles, rt_type, year)
+        match = find_match(titles, rt_type, year)
     except requests.exceptions.RequestException as error:
         return request_failed(titles[0], error)
 
@@ -211,7 +211,7 @@ def season_scores(tv_metadata, season_number):
     if resolved is None:
         return {}
     try:
-        match = _match(*resolved)
+        match = find_match(*resolved)
     except requests.exceptions.RequestException as error:
         return request_failed(tv_metadata.get("title"), error)
     if not match:
@@ -250,7 +250,8 @@ def season_scores(tv_metadata, season_number):
     return data
 
 
-def _stored_lookup(item):
+def stored_lookup(item):
+    """Return the lookup for a stored title, using the show's for a season."""
     if item is None:
         return None
     if item.media_type == MediaTypes.SEASON.value:
@@ -293,7 +294,7 @@ def _cached_lookups(media_metadata, item):
     live = lookup(media_metadata)
     if live:
         yield live
-    stored = _stored_lookup(item)
+    stored = stored_lookup(item)
     if stored and stored != live:
         yield stored
 

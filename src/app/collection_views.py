@@ -42,6 +42,7 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item
 from app.templatetags import app_tags
 from app.text_search import fold_text
 from integrations.models import CollectionSourceState
@@ -1088,9 +1089,8 @@ def collection_add(request):
         messages.error(request, gettext("Item ID is required"))
         return _collection_redirect(request)
 
-    try:
-        item = Item.objects.get(id=item_id)
-    except Item.DoesNotExist:
+    item = openable_item(request.user, item_id)
+    if item is None:
         if request.headers.get("HX-Request"):
             return HttpResponseBadRequest("Item not found")
         messages.error(request, gettext("Item not found"))
@@ -2058,7 +2058,7 @@ def collection_fields_save(request):
         return JsonResponse({"success": False, "error": str(exc)}, status=404)
 
     html = None
-    item = Item.objects.filter(id=payload.get("item_id")).first()
+    item = openable_item(request.user, payload.get("item_id"))
     if item is not None:
         html = render_to_string(
             "app/components/collection_custom_fields.html",

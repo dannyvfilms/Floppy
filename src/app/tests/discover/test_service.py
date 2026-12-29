@@ -46,6 +46,7 @@ from app.discover.service import (
     _top_picks_candidates,
     get_discover_rows,
 )
+from app.discover.trakt_candidates import _related_candidates_for_anchors
 from app.models import (
     TV,
     Anime,
@@ -3343,6 +3344,33 @@ class DiscoverServiceTests(TestCase):
         self.assertAlmostEqual(
             reranked[0].display_score,
             round(max(0.0, min(1.0, 0.45 + (reranked[0].final_score * 0.39))), 6),
+        )
+
+    @patch("app.discover.trakt_candidates.TMDB_ADAPTER.related", return_value=[])
+    def test_related_titles_are_only_requested_by_tmdb_id(self, mock_related):
+        """A title from elsewhere uses its linked TMDB id, or is skipped."""
+        anchors = [
+            SimpleNamespace(
+                item=Item(
+                    media_id=media_id,
+                    source=source,
+                    media_type=MediaTypes.TV.value,
+                    title=media_id,
+                    provider_external_ids=external_ids,
+                )
+            )
+            for media_id, source, external_ids in (
+                ("11", Sources.TMDB.value, {}),
+                ("22", Sources.TVDB.value, {"tmdb_id": 33}),
+                ("44", Sources.TVDB.value, {}),
+                ("home-video", Sources.MANUAL.value, {}),
+            )
+        ]
+        _related_candidates_for_anchors(
+            anchors, MediaTypes.TV.value, row_key="row", source_reason="{anchor_title}",
+        )
+        self.assertEqual(
+            [call.args[1] for call in mock_related.call_args_list], ["11", "33"],
         )
 
     @patch("app.discover.service.TMDB_ADAPTER.genre_discovery")
@@ -6997,7 +7025,9 @@ class DiscoverServiceTests(TestCase):
             )
             for index in range(10)
         ]
-        anchor_item = SimpleNamespace(media_id="anchor-1", title="Anchor Favorite")
+        anchor_item = SimpleNamespace(
+            media_id="anchor-1", title="Anchor Favorite", source=Sources.TMDB.value,
+        )
         mock_anchors.return_value = [SimpleNamespace(item=anchor_item)]
         mock_related.return_value = [
             self._provider_candidate(f"related-{index}", f"Related {index}")
@@ -7096,7 +7126,9 @@ class DiscoverServiceTests(TestCase):
         )
 
         mock_planning.return_value = []
-        anchor_item = SimpleNamespace(media_id="anchor-1", title="Anchor Favorite")
+        anchor_item = SimpleNamespace(
+            media_id="anchor-1", title="Anchor Favorite", source=Sources.TMDB.value,
+        )
         mock_anchors.return_value = [SimpleNamespace(item=anchor_item)]
         mock_related.return_value = [
             self._provider_candidate("prov-watched", "Watched Provider"),

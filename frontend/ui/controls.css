@@ -142,14 +142,15 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
   scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .ui-scroll-row::-webkit-scrollbar { display: none; }
 .ui-scroll-row > * { flex-shrink: 0; }
-.ui-scroll-row[data-more-end] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+.ui-scroll-row[data-more-end], [data-chip-frame][data-more-end] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent); }
-.ui-scroll-row[data-more-start] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+.ui-scroll-row[data-more-start], [data-chip-frame][data-more-start] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
   mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent); }
-.ui-scroll-row[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+.ui-scroll-row[data-more-start][data-more-end], [data-chip-frame][data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
   mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 .ui-tabs { gap: 1.25rem; border-bottom: 1px solid var(--color-surface-border); }
 .ui-filter-chips { gap: .5rem; padding-block: .125rem; }
+[data-chip-frame] { min-width: 0; padding-block: .125rem; }
 .ui-filter-chip { border: 1px solid transparent; border-radius: 9999px; padding: .3125rem .75rem; font-size: .875rem;
   line-height: 1.25rem; font-weight: 500; background: var(--color-surface-strong); color: var(--color-text-secondary); cursor: pointer;
   transition: background-color .15s, color .15s; white-space: nowrap; }
@@ -286,8 +287,6 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
 .ui-bulk-problems { border-left: 3px solid var(--color-error, #f87171); padding-left: .75rem; }
 .ui-progress { height: .5rem; border-radius: 999px; background: var(--color-surface); overflow: hidden; margin-top: .5rem; }
 .ui-progress > div { height: 100%; background: var(--ui-action, #4f46e5); transition: width .3s; }
-/* Once React owns a chip row, its server fallback's flex-wrap no longer applies. */
-[data-filter-chips-root][data-react-mounted] { display: block; min-width: 0; }
 
 /* Spinner: the host adds no box, so the ring sits where the legacy element did. */
 .ui-spinner-host { display: contents; }.ui-spinner { display: block; box-sizing: border-box; flex-shrink: 0; border-radius: 9999px;

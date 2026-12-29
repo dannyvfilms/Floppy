@@ -21,9 +21,8 @@ import { createListTransport, listItemsFromPayload } from './listTransport.js';
 import { calendarModelFromPayload } from './calendarTransport.js';
 import {
   createDiscoverTransport,
-  discoverRowsFromPayload,
-  hiddenFromPayload,
 } from './discoverTransport.js';
+import { discoverRowsFromPayload, hiddenFromPayload } from './discoverTransportCore.js';
 import { createLibraryTransport, mediaRowsFromPayload } from './libraryTransport.js';
 import {
   createSearchTransport,

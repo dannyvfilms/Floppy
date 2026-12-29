@@ -2,9 +2,8 @@ import { getActiveAuthSession } from './authSession.js';
 import {
   createLocalDiscoverActions,
   createRemoteDiscoverActions,
-  discoverRowsFromPayload,
-  hiddenFromPayload,
   discoverMediaOptionsFromPayload,
+  loadDiscoverPage,
 } from './discoverTransportCore.js';
 
 export function createDiscoverTransport(options = {}) {
@@ -21,7 +20,6 @@ export function createDiscoverTransport(options = {}) {
 }
 
 export {
-  discoverRowsFromPayload,
-  hiddenFromPayload,
   discoverMediaOptionsFromPayload,
+  loadDiscoverPage,
 };

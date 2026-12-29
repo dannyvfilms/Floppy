@@ -13,15 +13,16 @@ from app.forms import get_form_class
 from app.models import BasicMedia, Item, MediaTypes, Sources
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.manual_access import may_use_manual_title
 from users.models import MediaStatusChoices
 
-from .fork_helpers import may_use_manual_title
 from .helpers import (
     MEDIA_TYPE_COMPLETE_MODEL_MAP,
     apply_image_url,
     check_source_type,
     check_valid_type,
     get_media_status,
+    image_change_error,
     resolve_item_queryset,
 )
 from .serializers import HistorySerializer, serialize_data
@@ -162,8 +163,11 @@ def create_provider_consumption(user, media_type, body):
             {"detail": "Invalid media data.", "errors": media_form.errors},
         )
 
+    image_url = media_form.cleaned_data.get("image_url")
+    if error := image_change_error(user, item, image_url):
+        raise ConsumptionError(HTTP.BAD_REQUEST, {"detail": error})
     media_form.save()
-    apply_image_url(item, media_form.cleaned_data.get("image_url"))
+    apply_image_url(user, item, image_url)
     provider_count_fields = metadata_utils.apply_provider_episode_count(item, metadata)
     provider_count_fields.extend(
         metadata_utils.apply_provider_volume_count(item, metadata),

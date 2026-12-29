@@ -40,6 +40,7 @@ from app.providers import services
 from app.redis_diagnosis import queue_failure_message
 from app.services import metadata_resolution
 from app.services import music as music_services
+from app.services.manual_access import openable_item, openable_item_or_404
 from app.templatetags.app_tags import media_type_readable_plural
 from integrations.upload_staging import (
     enqueue_staged_task,
@@ -71,16 +72,13 @@ logger = logging.getLogger(__name__)
 
 
 @require_POST
-def update_list_table_columns(request, list_id):
+def update_list_table_columns(request, list_reference):
     """Persist list-table column prefs without overwriting regular media-list prefs."""
     if not request.user.is_authenticated:
         return HttpResponseBadRequest("Authentication required")
 
-    custom_list = get_object_or_404(
-        CustomList.objects.select_related("owner").prefetch_related("collaborators"),
-        id=list_id,
-    )
-    if not custom_list.user_can_view(request.user):
+    custom_list = CustomList.objects.get_by_reference(list_reference)
+    if custom_list is None or not custom_list.user_can_view(request.user):
         msg = "List not found"
         raise Http404(msg)
 
@@ -666,7 +664,7 @@ def list_item_toggle(request):
     custom_list_id = request.POST["custom_list_id"]
     as_json = request.POST.get("format") == "json"
 
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=item.media_type,
@@ -750,7 +748,7 @@ def bulk_list_remove(request):
     """Take several items off one editable manual list."""
     from app.bulk_actions import posted_item_ids
 
-    item_ids = posted_item_ids(request.POST)
+    item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
             {"success": False, "error": "At least one item is required."},
@@ -816,7 +814,7 @@ def bulk_list_add(request):
     """Add several items to one editable manual list."""
     from app.bulk_actions import posted_item_ids
 
-    item_ids = posted_item_ids(request.POST)
+    item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
             {"success": False, "error": "At least one item is required."},
@@ -900,9 +898,8 @@ def fetch_release_year(request):
     if not item_id:
         return JsonResponse({"error": "item_id required"}, status=400)
 
-    try:
-        item = Item.objects.get(id=item_id)
-    except Item.DoesNotExist:
+    item = openable_item(request.user, item_id)
+    if item is None:
         return JsonResponse({"error": "Item not found"}, status=404)
 
     if item.release_datetime:
