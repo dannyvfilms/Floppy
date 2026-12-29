@@ -65,6 +65,7 @@ from integrations.imports import (
     youtube_history,
     youtube_takeout,
 )
+from integrations.imports import media_types as media_type_scope
 from integrations.imports.helpers import MediaImportError
 from integrations.jellyfin_client import JellyfinClientError
 from integrations.jellyfin_sync import (
@@ -166,6 +167,7 @@ def import_media(
     user_id,
     mode,
     oauth_username=None,
+    media_types=None,
     **extra_kwargs,
 ):
     """Handle the import process for different media services."""
@@ -195,7 +197,11 @@ def import_media(
 
         # Credentials never participate in checkpoint storage. Public/OAuth
         # identity and mode must match the original immutable eligibility plan.
-        state["request_key"] = durable.digest([user_id, mode, oauth_username])
+        # A partial media type choice is part of the identity too. Everything
+        # keeps the old key, so earlier checkpoints still resume.
+        picked = media_type_scope.clean(source, media_types)
+        identity = [user_id, mode, oauth_username, *([picked] if picked else [])]
+        state["request_key"] = durable.digest(identity)
         import_run = ImportRun.objects.filter(
             user=user, source=source, cancel_requested=False,
             prepared_state__request_key=state["request_key"],
@@ -206,7 +212,7 @@ def import_media(
         if import_run is None and ImportRun.objects.filter(
             user=user, source=source, status__in=[ImportRun.Status.FAILED, ImportRun.Status.RUNNING],
         ).exclude(prepared_digest="").exclude(phase="complete").exists():
-            message = "An interrupted Trakt import must resume with its original identity and mode before starting another."
+            message = "An interrupted Trakt import must resume with its original identity, mode and media types before starting another."
             raise helpers.MediaImportError(message)
     if import_run is None:
         import_run = ImportRun.objects.create(user=user, source=source, task_id=task_id, prepared_state=state)
@@ -223,6 +229,7 @@ def import_media(
             # would not see the user's personal provider keys (#1488).
             credentials.current_user_scope(user),
             helpers.watchlist_only_scope(watchlist_scope),
+            media_type_scope.scope(source, media_types),
             helpers.record_bulk_rows() as bulk_rows,
             importing_watch_state(),
         ):
@@ -401,7 +408,7 @@ def _queue_post_import_collection_update(user_id, importer_func):
 
 
 @shared_task(name="Import from Trakt")
-def import_trakt(user_id, mode, token=None, username=None, redirect_uri=None):
+def import_trakt(user_id, mode, token=None, username=None, redirect_uri=None, media_types=None):
     """Celery task for importing media data from Trakt.
 
     Can import using either OAuth (token provided) or public username.
@@ -413,11 +420,12 @@ def import_trakt(user_id, mode, token=None, username=None, redirect_uri=None):
         mode,
         username,
         redirect_uri=redirect_uri,
+        media_types=media_types,
     )
 
 
 @shared_task(name="Import from MDBList")
-def import_mdblist(user_id, mode, username=None):
+def import_mdblist(user_id, mode, username=None, media_types=None):
     """Celery task for importing tracking data from MDBList.
 
     The API key is decrypted from the user's MDBListAccount at run time so
@@ -429,7 +437,7 @@ def import_mdblist(user_id, mode, username=None):
         msg = "Connect your MDBList account before importing."
         raise helpers.MediaImportError(msg)
     api_key = helpers.decrypt_or_raise(account.api_key)
-    return import_media(mdblist.importer, api_key, user_id, mode)
+    return import_media(mdblist.importer, api_key, user_id, mode, media_types=media_types)
 
 
 @shared_task(name="Import from SIMKL")
@@ -440,6 +448,7 @@ def import_simkl(
     username=None,
     anime_destination=None,
     refresh_token=None,
+    media_types=None,
 ):
     """Celery task for importing media data from SIMKL.
 
@@ -453,25 +462,26 @@ def import_simkl(
         user_id,
         mode,
         refresh_token=refresh_token,
+        media_types=media_types,
     )
 
 
 @shared_task(name="Import from MyAnimeList")
-def import_mal(username, user_id, mode, private=False):
+def import_mal(username, user_id, mode, private=False, media_types=None):
     """Celery task for importing anime and manga data from MyAnimeList."""
-    return import_media(mal.importer, username, user_id, mode, private=private)
+    return import_media(mal.importer, username, user_id, mode, private=private, media_types=media_types)
 
 
 @shared_task(name="Import from AniList")
-def import_anilist(user_id, mode, token=None, username=None):
+def import_anilist(user_id, mode, token=None, username=None, media_types=None):
     """Celery task for importing media data from AniList."""
-    return import_media(anilist.importer, token, user_id, mode, username)
+    return import_media(anilist.importer, token, user_id, mode, username, media_types=media_types)
 
 
 @shared_task(name="Import from Kitsu")
-def import_kitsu(username, user_id, mode):
+def import_kitsu(username, user_id, mode, media_types=None):
     """Celery task for importing anime and manga data from Kitsu."""
-    return import_media(kitsu.importer, username, user_id, mode)
+    return import_media(kitsu.importer, username, user_id, mode, media_types=media_types)
 
 
 @shared_task(name="Import from MangaBaka")
@@ -501,9 +511,9 @@ def import_mangabaka(user_id, mode, token=None):
 
 
 @shared_task(name="Import from Yamtrack")
-def import_yamtrack(file, user_id, mode):
+def import_yamtrack(file, user_id, mode, media_types=None):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
-    return _run_file_import(yamtrack.importer, file, user_id, mode)
+    return _run_file_import(yamtrack.importer, file, user_id, mode, media_types=media_types)
 
 
 @shared_task(name="Import from CLZ")
@@ -557,7 +567,9 @@ def import_trakt_collection_csv(file, user_id, mode):
 
 
 @shared_task(name="Import Trakt data export")
-def import_trakt_export(file, user_id, mode, keep_plays=False, preview=False):
+def import_trakt_export(
+    file, user_id, mode, keep_plays=False, preview=False, media_types=None,
+):
     """Celery task for importing a Trakt data export archive.
 
     ``preview`` only reports what an import would change: it records no import
@@ -567,7 +579,10 @@ def import_trakt_export(file, user_id, mode, keep_plays=False, preview=False):
         user = get_user_model().objects.get(id=user_id)
         if not user.is_active:
             return "Import skipped: the account is deactivated."
-        with open_import_file(file) as uploaded_file:
+        with (
+            media_type_scope.scope("trakt_export", media_types),
+            open_import_file(file) as uploaded_file,
+        ):
             return trakt_export_preview.preview(
                 uploaded_file, user, mode, keep_plays=keep_plays,
             )
@@ -577,6 +592,7 @@ def import_trakt_export(file, user_id, mode, keep_plays=False, preview=False):
         user_id,
         mode,
         keep_plays=keep_plays,
+        media_types=media_types,
     )
 
 
@@ -929,9 +945,9 @@ def import_psn_recurring(user_id, mode="new"):
 
 
 @shared_task(name="Import from IMDB")
-def import_imdb(file, user_id, mode):
+def import_imdb(file, user_id, mode, media_types=None):
     """Celery task for importing media data from IMDB."""
-    return _run_file_import(imdb.importer, file, user_id, mode)
+    return _run_file_import(imdb.importer, file, user_id, mode, media_types=media_types)
 
 
 def _run_goodreads_import(file, user_id, mode):
@@ -1009,9 +1025,9 @@ def import_tvtime_movies(file, user_id, mode):
 
 
 @shared_task(name="Import from Plex")
-def import_plex(library, user_id, mode, username=None):
+def import_plex(library, user_id, mode, username=None, media_types=None):
     """Celery task for importing media data from Plex."""
-    return import_media(plex.importer, library, user_id, mode)
+    return import_media(plex.importer, library, user_id, mode, media_types=media_types)
 
 
 @shared_task(name=plex.MARK_WATCHED_TASK_NAME)

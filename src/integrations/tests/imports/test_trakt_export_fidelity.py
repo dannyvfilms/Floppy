@@ -18,6 +18,7 @@ from app.models import (
     Sources,
     Status,
 )
+from integrations.imports import media_types
 from integrations.imports.helpers import MediaImportError
 from integrations.imports.trakt_export import (
     TraktExportImporter,
@@ -95,6 +96,19 @@ class TraktExportFidelityTests(TestCase):
             completed.assert_not_called()
             importer(_archive(), self.user, "overwrite")
             completed.assert_called()
+
+    def test_media_type_choice_reaches_preview_and_report(self, *_mocks):
+        """A type left out is neither previewed as new nor reported as imported."""
+        with media_types.scope("trakt_export", ["movie"]):
+            text = preview(_archive(), self.user, "new", keep_plays=True)
+            report = format_import_message(
+                *importer(_archive(), self.user, "new", keep_plays=True),
+            )
+
+        self.assertIn("5 in the file, 2 would be added", text)
+        self.assertIn("2 of a media type you left out", text)
+        self.assertIn("Skipped, media type not chosen (2)", report)
+        self.assertEqual(self._counts()[1], 0)
 
     def test_keep_plays_stores_each_watch_once(self, *_mocks):
         """Every source watch is kept, none invented, and reruns add nothing."""

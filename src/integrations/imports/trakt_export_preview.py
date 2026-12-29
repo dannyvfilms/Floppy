@@ -10,6 +10,7 @@ from collections import Counter
 import app
 from app import fork_services_play_dedupe as play_dedupe
 from app.models import MediaTypes, Sources
+from integrations.imports import media_types as media_type_scope
 from integrations.imports.trakt import _parse_watched_at
 from integrations.imports.trakt_export import TraktExportArchive, stored_plays
 from integrations.imports.trakt_export_report import describe
@@ -61,6 +62,12 @@ def _tracked(user):
         ).values_list("item__media_id", "item__title"):
             tracked[media_type, media_id] = title
     return tracked
+
+
+def _chosen(entry):
+    """Whether the import would bring in this record's media type."""
+    kind = MediaTypes.MOVIE if "movie" in entry else MediaTypes.TV
+    return media_type_scope.selected(kind.value)
 
 
 def _plural(count, one, many):
@@ -124,6 +131,9 @@ def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
             counts["repeated in the file"] += 1
             continue
         seen_ids.add(event_id)
+        if not _chosen(entry):
+            counts["of a media type you left out"] += 1
+            continue
         if not key:
             no_match.append(describe(entry))
             continue
@@ -155,7 +165,12 @@ def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
     ]
     lines.extend(
         f"- {counts[reason]} {reason}"
-        for reason in ("already in your library", "removed by you earlier", "repeated in the file")
+        for reason in (
+            "already in your library",
+            "removed by you earlier",
+            "repeated in the file",
+            "of a media type you left out",
+        )
         if counts[reason]
     )
     if combined:
@@ -187,12 +202,17 @@ def _section_lines(archive, mode, tracked):
         if name == "collection":
             lines.append(f"{label}: {len(entries)} movies and shows in the file.")
             continue
+        total = len(entries)
+        entries = [entry for entry in entries if _chosen(entry)]
+        left_out = total - len(entries)
         already = sum(_title_key(entry) in tracked for entry in entries)
         note = "skipped" if mode == "new" else "rebuilt"
         lines.append(
-            f"{label}: {len(entries)} in the file, {already} for titles you already "
+            f"{label}: {total} in the file, {already} for titles you already "
             f"track ({note}).",
         )
+        if left_out:
+            lines.append(f"- {left_out} of a media type you left out")
     return lines
 
 
@@ -201,7 +221,9 @@ def _overwrite_lines(archive, user, mode, tracked):
         return []
     named = set()
     for prefixes in (("watched-history",), *(section[2] for section in SECTIONS[:-1])):
-        named.update(_title_key(entry) for entry in archive.load(*prefixes))
+        named.update(
+            _title_key(entry) for entry in archive.load(*prefixes) if _chosen(entry)
+        )
     replaced = named & tracked.keys()
     if not replaced:
         return ["Overwrite: no titles you track would be replaced."]

@@ -12,7 +12,7 @@ from app import helpers as app_helpers
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services
 from integrations import import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 
 logger = logging.getLogger(__name__)
@@ -243,8 +243,9 @@ class AniListImporter:
         )
         self._progress_current = 0
 
-        self._process_media_data(response["data"]["anime"], MediaTypes.ANIME.value)
-        self._process_media_data(response["data"]["manga"], MediaTypes.MANGA.value)
+        for media_type in (MediaTypes.ANIME.value, MediaTypes.MANGA.value):
+            if media_types.selected(media_type):
+                self._process_media_data(response["data"][media_type], media_type)
 
         helpers.cleanup_existing_media(self.to_delete, self.user)
         helpers.bulk_create_media(self.bulk_media, self.user)
