@@ -1164,7 +1164,7 @@ class MediaDetailsViewTests(TestCase):
         self.assertTemplateUsed(response, "app/comic_issue_details.html")
         self.assertTrue(response.context["has_collection_data"])
         self.assertIsNotNone(response.context["collection_entry"])
-        self.assertContains(response, "COLLECTION")
+        self.assertContains(response, "detail-sidebar-collection-heading")
         self.assertContains(
             response,
             reverse(

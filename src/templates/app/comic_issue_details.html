@@ -173,7 +173,8 @@
 
 {# Details panel — mirrors the existing comic issue detail sidebar #}
 <div class="grid grid-cols-1 md:grid-cols-[250px_1fr] gap-6 md:gap-10">
-  <div class="flex flex-col bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start self-start">
+  <div class="flex flex-col self-start">
+    <div class="flex flex-col bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
     <div {% detail_section_attrs user "comic_issue" "sidebar" "details" %}>
     {% if media.details.issue_number %}
       <div class="mb-4">
@@ -211,45 +212,10 @@
         </div>
       </div>
     {% endif %}
+    </div>
 
-    {# Collection #}
-    {% if not public_view|default:False %}
-      <div {% detail_section_attrs user "comic_issue" "sidebar" "collection" %}>
-      <div class="flex items-center justify-between mb-2 mt-6">
-        <h3 class="text-sm font-semibold text-[var(--color-text-muted)] tracking-wide">{% translate "COLLECTION" %}</h3>
-        <div x-data="{ collectionOpen: false }">
-          <button class="p-1.5 text-white ui-corner bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
-                  hx-get="{% media_view_url 'collection_modal' media %}"
-                  hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'
-                  hx-target="#{% component_id 'collection' media %}"
-                  @click="collectionOpen = true"
-                  title="{% translate "Add collection data" %}">{% include "app/icons/plus.svg" with classes="w-3.5 h-3.5" %}</button>
-
-          <div x-show="collectionOpen"
-          @mousedown.self="if (!$event.target.closest('[data-cf-dropdown-menu]')) collectionOpen = false"
-               @keydown.escape.window="collectionOpen = false"
-               class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div class="w-152 modal-max-height overflow-y-auto px-4 md:px-0 relative z-60">
-              <div id="{% component_id 'collection' media %}"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      {% if collection_entries %}
-        <div>
-          {% for owned_entry in collection_entries %}
-            {% include "app/components/collection_entry_summary.html" with collection_entry=owned_entry media_type=media_type user=user source_style_game_meta=True flat_list=True is_last=forloop.last entry_quality_label="" %}
-          {% endfor %}
-        </div>
-      {% elif collection_entry %}
-        <div>
-          {% include "app/components/collection_entry_summary.html" with collection_entry=collection_entry media_type=media_type user=user source_style_game_meta=True flat_list=True is_last=True entry_quality_label="" %}
-        </div>
-      {% else %}
-        <p class="text-[var(--color-text-muted)] text-sm">{% translate "No collection data available" %}</p>
-      {% endif %}
-      </div>
-    {% endif %}
+    {# The shared Collection card sits outside the facts box, so no card is inside a card. #}
+    {% include "app/components/detail_collection.html" with detail_family="comic_issue" %}
   </div>
 </div>
 

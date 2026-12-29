@@ -818,23 +818,41 @@ def episode_collection_button(context, episode):
     from users.templatetags.ui_tags import icon_button
 
     collected = _episode_value(episode, "collection_entry")
-    label = _("Edit collection data") if collected else _("Add collection data")
     return icon_button(
         "cube",
-        label,
+        _("Edit collection data") if collected else _("Add collection data"),
         "indigo" if collected else "gray",
         alpine="collectionOpen",
-        hx_get=media_view_url("collection_modal", episode),
-        hx_vals=json.dumps(
-            {
-                "return_url": quote_return_url(context.get("detail_return_url") or ""),
-                "season_number": str(_episode_value(episode, "season_number")),
-                "episode_number": str(_episode_value(episode, "episode_number")),
-            }
-        ),
-        hx_target=f"#{component_id('collection', episode)}",
+        **_collection_modal_attrs(context, episode),
         data_children_action="collection",
     )
+
+
+@register.simple_tag(takes_context=True)
+def collection_add_button(context, media):
+    """Render the + button in a detail page's Collection heading."""
+    from users.templatetags.ui_tags import icon_button
+
+    return icon_button(
+        "plus",
+        _("Add collection data"),
+        "indigo",
+        alpine="collectionOpen",
+        **_collection_modal_attrs(context, media),
+    )
+
+
+def _collection_modal_attrs(context, media):
+    """Return the htmx attributes that load the collection modal for `media`."""
+    values = {"return_url": quote_return_url(context.get("detail_return_url") or "")}
+    for name in ("season_number", "episode_number"):
+        number = _episode_value(media, name)
+        values[name] = "" if number is None else str(number)
+    return {
+        "hx_get": media_view_url("collection_modal", media),
+        "hx_vals": json.dumps(values),
+        "hx_target": f"#{component_id('collection', media)}",
+    }
 
 
 def quote_return_url(url):

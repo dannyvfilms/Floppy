@@ -7,6 +7,10 @@ saying so, mounted by the `collection` card in `mountDetailSidebarCard`, like th
 native `DetailCollectionBlock` on Android. The + button stays in the heading.
 The server text remains only as the pre-mount fallback.
 
+The card's markup is `components/detail_collection.html`, included by
+`detail_secondary_content.html` and `comic_issue_details.html`, so both mount the
+same `collection` card.
+
 ## Streaming rows
 
 `DetailWatchProviders` (`frontend/ui/DetailSecondary.jsx`, C-ROW) lists one
