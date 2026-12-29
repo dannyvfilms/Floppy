@@ -1,33 +1,43 @@
 # ListenBrainz
 
-Floppy reads listens from a ListenBrainz account. It never sends listens back.
+Floppy works with ListenBrainz in three separate ways:
 
-There are three ways in, and they share one duplicate check:
+| You want | Use | Needs |
+| --- | --- | --- |
+| New listens from your listenbrainz.org account | Providers, ListenBrainz, Connection | Your user name |
+| Your whole listenbrainz.org history | The same connection | Your user token |
+| To load a history file you downloaded | Providers, ListenBrainz, Import | The export file |
+| A scrobbler to send listens straight to Floppy | `/apis/listenbrainz/1/` | A Floppy token |
 
-| Way | Where | When to use it |
-|---|---|---|
-| Account sync | Settings → Providers → ListenBrainz → Connection | A listenbrainz.org account you want kept up to date |
-| Export file | Same page → Import | A one-time import of a ListenBrainz export |
-| Webhook (Floppy acting as a ListenBrainz server) | Player settings | A player that can submit to a custom ListenBrainz URL |
+Music tracking must be on. Floppy never sends listens to listenbrainz.org.
 
-## Account sync
+## Connect
 
-Enter your ListenBrainz username. No token or password is asked for or stored:
-listens on listenbrainz.org are public, and Floppy reads only those.
+Open **Providers**, **ListenBrainz**, **Connection**. Enter your user name, your
+user token from <https://listenbrainz.org/settings/>, or both. The token is stored
+encrypted.
 
-- Every 15 minutes Floppy asks for listens since the last run, looking back 24
-  hours so a listen that a player submitted late is still found.
-- Connecting also imports your full history, oldest first, a few thousand listens
-  per background task, so it does not hold up other work. It can be cancelled and
-  run again.
-- A listen is skipped when the same track, or the same title and artist, is
-  already recorded within one second of it. Album names are not compared, because
-  services name albums differently.
+- **User name only.** New listens are imported from the time you connect.
+- **With a token.** Floppy also asks ListenBrainz for a full export and imports
+  it. Preparing the export can take a while. The Import tab shows the stage and
+  lets you cancel. Listens already imported are kept.
+
+## Keeping up to date
+
+Floppy checks for new listens every 15 minutes. You can turn this off on the
+Import tab, and use **Sync now** at any time. A long gap is read oldest first, up
+to 10,000 listens a run, and continues on the next run.
+
+## Duplicates
+
+A listen is skipped when Floppy already has a play of the same track by the same
+artist at the same second. Letter case is ignored, and a missing album on either
+side still matches. The same play reported with a different title or a different
+time is recorded twice.
 
 ## Limits
 
-- A listen submitted more than 24 hours after it was played is only picked up by
-  **Reimport full history**.
-- If two services credit a track to differently written artists and neither sends
-  matching MusicBrainz ids, it can be recorded twice.
-- The hosted service is used. A self-hosted ListenBrainz server is not supported.
+- A check only looks forward from the newest listen already read (with one hour
+  of overlap). Listens you add to ListenBrainz later with an older date are not
+  seen. **Reimport full history** picks them up.
+- Listens you delete on ListenBrainz are not deleted in Floppy.

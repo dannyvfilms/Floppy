@@ -1,300 +1,457 @@
-"""Celery tasks that pull a connected ListenBrainz account's listens.
+"""Read a connected listenbrainz.org account: new listens and full history.
 
-Plays go through the same processor as listens pushed to Floppy and the export
-file import, so all three agree on what a play is and skip each other's copies.
+Receive-only. Both paths record listens through the same processor as the
+ListenBrainz file import, so a listen seen twice is recorded once.
 """
 
 import logging
+import secrets
+import tempfile
+import zipfile
+from datetime import UTC, datetime
 
-from celery import current_task, shared_task
+from celery import shared_task
 from django.core.cache import cache
-from django.db.models import F
+from django.db import OperationalError
 from django.utils import timezone
 
 from app.log_safety import exception_summary
 from app.services import music_scrobble
 from app.services.watch_state import importing_watch_state
 from integrations import connection_health, listenbrainz_api
-from integrations.imports.helpers import retry_on_lock
+from integrations.imports import helpers
+from integrations.tasks._import_helpers import (
+    LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    LISTENBRAINZ_IMPORT_TIME_LIMIT,
+)
 from integrations.webhooks.listenbrainz import ListenBrainzScrobbleProcessor
 
 logger = logging.getLogger(__name__)
 
 LISTENBRAINZ_POLL_TASK_NAME = "Poll ListenBrainz for user"
-# Its own source: the export file import is "listenbrainz", runs as one task and
-# is cancelled by revoking it, while this one requeues itself.
-LISTENBRAINZ_SYNC_SOURCE = "listenbrainz_sync"
-# Offline scrobblers submit hours late with the original time, so each poll
-# looks back a day. Anything later than that needs a full history import.
-POLL_REWIND_SECONDS = 24 * 60 * 60
-POLL_MAX_PAGES = 5
-HISTORY_PAGES_PER_TASK = 3
-LOCK_TIMEOUT = 60 * 60
+
+# Listens are recorded a little late by some clients, so each poll reads this far
+# behind the checkpoint again. Duplicates are skipped.
+POLL_OVERLAP_SECONDS = 60 * 60
+# Bounds one run. The checkpoint moves after every page, so the next run goes on.
+MAX_PAGES_PER_POLL = 10
+# Export preparation is slow; wait longer between checks, up to two minutes.
+EXPORT_FIRST_WAIT_SECONDS = 30
+EXPORT_MAX_WAIT_SECONDS = 120
+POLL_LOCK_SECONDS = 15 * 60
+# About a day of waiting.
+EXPORT_MAX_CHECKS = 720
 
 
-def _record(listens, user, *, fast_mode):
-    """Record listens oldest first and return counts and the days touched."""
+def _listened_at(listen):
+    try:
+        return int(listen.get("listened_at") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _account(user_id):
+    from integrations.models import ListenBrainzAccount
+
+    return (
+        ListenBrainzAccount.objects.filter(user_id=user_id)
+        .select_related("user")
+        .first()
+    )
+
+
+def _token(account):
+    return helpers.decrypt_or_raise(account.token) if account.token else ""
+
+
+def _record(listens, user, processor):
+    """Record listens oldest first and return the counts and affected days."""
     from app import history_cache
 
-    processor = ListenBrainzScrobbleProcessor()
-    stats = {"processed": 0, "skipped": 0, "errors": 0, "affected_day_keys": set()}
-    for listen in sorted(listens, key=lambda row: row.get("listened_at") or 0):
+    processed = skipped = errors = 0
+    days = set()
+    for listen in sorted(listens, key=_listened_at):
         try:
-            event = processor.build_event(listen, user, fast_mode=fast_mode)
+            event = processor.build_event(listen, user, fast_mode=True)
             if event is None or music_scrobble.is_duplicate_event(event):
-                stats["skipped"] += 1
+                skipped += 1
                 continue
-            music = retry_on_lock(
+            music = helpers.retry_on_lock(
                 lambda event=event: music_scrobble.record_music_playback(event)
             )
+        except OperationalError:
+            raise  # The database is busy: keep the checkpoint and retry later.
         except Exception as error:
-            stats["errors"] += 1
+            errors += 1
             logger.warning(
-                "ListenBrainz listen failed for user %s: %s",
+                "A ListenBrainz listen for user %s failed: %s",
                 user.id,
                 exception_summary(error),
             )
             continue
         if music is None:
-            stats["skipped"] += 1
+            skipped += 1
             continue
-        stats["processed"] += 1
-        if music.end_date:
-            day_key = history_cache.history_day_key(music.end_date)
-            if day_key:
-                stats["affected_day_keys"].add(day_key)
-    return stats
+        processed += 1
+        day = history_cache.history_day_key(event.played_at)
+        if day:
+            days.add(day)
+    return {"processed": processed, "skipped": skipped, "errors": errors, "days": days}
 
 
-def _refresh_statistics(user_id, day_keys):
-    if not day_keys:
-        return
+def _refresh_after_poll(user_id, days, processed):
     from app import statistics_cache
+    from app.tasks import enrich_albums_task, enrich_music_library_task
 
-    statistics_cache.invalidate_statistics_days(
-        user_id, day_values=list(day_keys), reason="listenbrainz_batch_import"
-    )
-    statistics_cache.schedule_all_ranges_refresh(user_id)
+    if days:
+        statistics_cache.invalidate_statistics_days(
+            user_id, day_values=list(days), reason="listenbrainz_poll"
+        )
+        statistics_cache.schedule_all_ranges_refresh(user_id)
+    if processed:
+        try:
+            enrich_music_library_task.delay(user_id)
+            enrich_albums_task.delay(user_id)
+        except Exception as error:  # pragma: no cover - broker outage
+            logger.warning(
+                "Could not queue music enrichment after ListenBrainz sync: %s",
+                exception_summary(error),
+            )
 
 
-def _record_failure(account, error):
-    connection_health.record_failure(
-        account,
-        error,
-        auth=isinstance(error, listenbrainz_api.ListenBrainzUserNotFoundError),
-    )
+def sync_new_listens(account):
+    """Read listens newer than the checkpoint, oldest page first.
 
-
-def _run_incremental_listenbrainz_sync(account) -> dict:
-    """Pull the listens newer than the saved cursor."""
-    user = account.user
-    if not getattr(user, "music_enabled", False):
-        return {"status": "skipped", "message": "Music tracking is disabled."}
-
-    cursor = account.last_fetch_timestamp_uts or int(timezone.now().timestamp())
-    min_ts = cursor - POLL_REWIND_SECONDS
-    totals = {"processed": 0, "affected_day_keys": set()}
-    errors = 0
+    The checkpoint is saved after each recorded page, so a failure part way
+    keeps what was read and repeats only the rest.
+    """
+    token = _token(account)
+    processor = ListenBrainzScrobbleProcessor()
+    totals = {"processed": 0, "skipped": 0, "errors": 0}
+    days = set()
+    checkpoint = account.last_fetch_timestamp_uts or 0
+    min_ts = max(checkpoint - POLL_OVERLAP_SECONDS, 0)
     try:
-        for _page in range(POLL_MAX_PAGES):
-            listens = listenbrainz_api.get_listens(account.username, min_ts=min_ts)
+        for _page in range(MAX_PAGES_PER_POLL):
+            listens = listenbrainz_api.get_listens(
+                account.username, token=token, min_ts=min_ts
+            )
             if not listens:
                 break
-            stats = _record(listens, user, fast_mode=False)
-            totals["processed"] += stats["processed"]
-            totals["affected_day_keys"] |= stats["affected_day_keys"]
-            errors += stats["errors"]
-            newest = max(row.get("listened_at") or 0 for row in listens)
-            cursor = max(cursor, newest)
-            if len(listens) < listenbrainz_api.PAGE_SIZE:
+            result = _record(listens, account.user, processor)
+            for key in totals:
+                totals[key] += result[key]
+            days |= result["days"]
+            newest = max(map(_listened_at, listens))
+            checkpoint = max(checkpoint, newest)
+            account.last_fetch_timestamp_uts = checkpoint
+            helpers.retry_on_lock(
+                lambda: account.save(
+                    update_fields=["last_fetch_timestamp_uts", "updated_at"]
+                )
+            )
+            if len(listens) < listenbrainz_api.MAX_LISTENS_PER_REQUEST:
                 break
-            # One second back, so listens sharing the boundary time are not lost.
-            min_ts = max(newest - 1, min_ts + 1)
-    except listenbrainz_api.ListenBrainzAPIError as error:
+            # Ask again from the newest second so none of its listens is missed;
+            # step past it if a whole page shares that second.
+            min_ts = newest - 1 if newest - 1 > min_ts else newest
+    finally:
+        _refresh_after_poll(account.user_id, days, totals["processed"])
+    return totals
+
+
+def _poll(account):
+    if not getattr(account.user, "music_enabled", False):
+        return {"processed": 0, "errors": 0, "message": "Music tracking is disabled."}
+    if account.history_import_is_active and account.history_import_stage == "importing":
+        # The checkpoint does not move, so the next run reads what was missed.
+        return {"processed": 0, "errors": 0, "message": "History import running."}
+    lock_key = f"listenbrainz_poll:{account.user_id}"
+    if not cache.add(lock_key, 1, timeout=POLL_LOCK_SECONDS):
+        return {"processed": 0, "errors": 0, "message": "Already checking."}
+    try:
+        with importing_watch_state():
+            totals = sync_new_listens(account)
+    except Exception as error:
+        auth = isinstance(error, listenbrainz_api.ListenBrainzAuthError)
+        known = isinstance(
+            error, (listenbrainz_api.ListenBrainzAPIError, helpers.MediaImportError)
+        )
+        message = str(error) if known else "Unexpected ListenBrainz sync error."
         logger.warning(
-            "ListenBrainz poll failed for user %s: %s",
-            user.id,
+            "ListenBrainz sync failed for user %s: %s",
+            account.user_id,
             exception_summary(error),
         )
-        _refresh_statistics(user.id, totals["affected_day_keys"])
-        _record_failure(account, error)
-        return {"status": "error", "message": str(error)}
-
-    _refresh_statistics(user.id, totals["affected_day_keys"])
+        connection_health.record_failure(account, message, auth=auth)
+        return {"processed": 0, "errors": 1, "message": message}
+    finally:
+        cache.delete(lock_key)
     account.last_sync_at = timezone.now()
-    extra = ["last_sync_at"]
-    # A play that failed to save keeps the cursor, so the next poll retries it.
-    if not errors:
-        account.last_fetch_timestamp_uts = cursor
-        extra.append("last_fetch_timestamp_uts")
-    retry_on_lock(
-        lambda: connection_health.record_success(account, extra_fields=extra)
-    )
+    connection_health.record_success(account, extra_fields=("last_sync_at",))
     return {
-        "status": "success",
+        "processed": totals["processed"],
+        "errors": totals["errors"],
         "message": f"Processed {totals['processed']} new ListenBrainz listen(s).",
     }
 
 
 @shared_task(name=LISTENBRAINZ_POLL_TASK_NAME)
-def poll_listenbrainz_for_user(user_id):
-    """Poll one account; a broken one only once it is due a re-probe."""
+def poll_listenbrainz_for_user(user_id, manual=False):  # Celery kwargs
+    """Read new listens for one user. A schedule respects the auto-sync switch."""
+    account = _account(user_id)
+    if account is None or not account.username:
+        return {"processed": 0, "errors": 0, "message": "No connected account."}
+    if not manual and not (
+        account.auto_sync and connection_health.due_for_probe(account)
+    ):
+        return {"processed": 0, "errors": 0, "message": "Automatic updates are off."}
+    return _poll(account)
+
+
+def queue_history_import(account):
+    """Claim the account for a new import chain and start it."""
+    from integrations.models import LastFMHistoryImportStatus
+
+    account.history_import_status = LastFMHistoryImportStatus.QUEUED
+    account.history_import_token = secrets.token_hex(16)
+    account.history_import_stage = "preparing"
+    account.history_import_heartbeat_at = timezone.now()
+    account.history_import_last_error_message = ""
+    account.save(
+        update_fields=[
+            "history_import_status",
+            "history_import_token",
+            "history_import_stage",
+            "history_import_heartbeat_at",
+            "history_import_last_error_message",
+            "updated_at",
+        ]
+    )
+    prepare_listenbrainz_history.delay(
+        user_id=account.user_id, run_token=account.history_import_token
+    )
+
+
+def cancel_history_import(account):
+    """Stop the current import chain. Listens already imported are kept."""
+    from integrations.models import LastFMHistoryImportStatus
+
+    _update_history(
+        account.user_id,
+        account.history_import_token,
+        history_import_status=LastFMHistoryImportStatus.FAILED,
+        history_import_token="",
+        history_import_stage="",
+        history_import_last_error_message="Cancelled by user.",
+    )
+
+
+def _update_history(user_id, run_token, **fields):
+    """Write import state only while ``run_token`` still owns the import."""
     from integrations.models import ListenBrainzAccount
 
-    account = (
-        ListenBrainzAccount.objects.filter(user_id=user_id)
-        .select_related("user")
-        .first()
-    )
-    if not account or not connection_health.due_for_probe(account):
-        return {"message": "No ListenBrainz account is due."}
-    return {"message": _run_incremental_listenbrainz_sync(account)["message"]}
-
-
-def _finish_history(account, run, status, message=""):
-    """Close the run and leave the account in a state that can be restarted."""
-    from integrations.models import ImportRun, LastFMHistoryImportStatus
-
-    account.history_import_status = status
-    account.history_import_last_error_message = message[:500]
-    fields = ["history_import_status", "history_import_last_error_message"]
-    if status == LastFMHistoryImportStatus.COMPLETED:
-        account.history_import_completed_at = timezone.now()
-        fields.append("history_import_completed_at")
-    retry_on_lock(lambda: account.save(update_fields=fields))
-    run_status = (
-        ImportRun.Status.COMPLETED
-        if status == LastFMHistoryImportStatus.COMPLETED
-        else ImportRun.Status.FAILED
-    )
-    ImportRun.objects.filter(id=run.id, status=ImportRun.Status.RUNNING).update(
-        status=run_status, finished_at=timezone.now()
+    return helpers.retry_on_lock(
+        lambda: ListenBrainzAccount.objects.filter(
+            user_id=user_id, history_import_token=run_token
+        ).update(updated_at=timezone.now(), **fields)
     )
 
 
-@shared_task(name="Import from ListenBrainz History")
-def import_listenbrainz_history(user_id, import_run_id=None):
-    """Walk a whole history oldest first, a few pages per task.
-
-    Oldest first, so each song's last play is the one left showing on it.
-    With no `import_run_id` this starts at the first listen. The saved cursor
-    lets the next task carry on where this one stopped.
-    """
-    from integrations.models import (
-        ImportRun,
-        LastFMHistoryImportStatus,
-        ListenBrainzAccount,
-    )
-
-    account = (
-        ListenBrainzAccount.objects.filter(user_id=user_id)
-        .select_related("user")
-        .first()
-    )
-    if not account or not account.is_connected:
-        return {"message": "No connected ListenBrainz account."}
-    if not getattr(account.user, "music_enabled", False):
-        return {"message": "Music tracking is disabled."}
-
-    lock_key = f"listenbrainz_history_import_lock:{user_id}"
-    if not cache.add(lock_key, "1", timeout=LOCK_TIMEOUT):
-        return {"message": "Full ListenBrainz history import already running."}
-
-    try:
-        task_id = current_task.request.id if current_task else None
-        if import_run_id:
-            run = ImportRun.objects.filter(
-                id=import_run_id, status=ImportRun.Status.RUNNING
-            ).first()
-            if run is None:
-                return {"message": "Full ListenBrainz history import stopped."}
-        else:
-            run = ImportRun.objects.create(
-                user_id=user_id, source=LISTENBRAINZ_SYNC_SOURCE, task_id=task_id
-            )
-            account.history_import_cursor_uts = None
-            account.history_import_started_at = timezone.now()
-            account.history_import_completed_at = None
-        if run.cancel_requested:
-            _finish_history(
-                account, run, LastFMHistoryImportStatus.FAILED, "Cancelled by user."
-            )
-            return {"message": "Full ListenBrainz history import cancelled."}
-
-        account.history_import_status = LastFMHistoryImportStatus.RUNNING
-        account.history_import_last_error_message = ""
-        retry_on_lock(account.save)
-
-        day_keys = set()
-        complete = False
+def _pick_export(token, account):
+    """Return a usable export: ours, one being prepared, or a new one."""
+    if account.history_export_id:
         try:
-            for _page in range(HISTORY_PAGES_PER_TASK):
-                cursor = account.history_import_cursor_uts or 0
-                listens = listenbrainz_api.get_listens(account.username, min_ts=cursor)
-                if not listens:
-                    complete = True
-                    break
-                with importing_watch_state():
-                    stats = _record(listens, account.user, fast_mode=True)
-                day_keys |= stats["affected_day_keys"]
-                ImportRun.objects.filter(id=run.id).update(
-                    created_count=F("created_count") + stats["processed"],
-                    skipped_count=F("skipped_count") + stats["skipped"],
-                    failed_count=F("failed_count") + stats["errors"],
-                )
-                newest = max(row.get("listened_at") or 0 for row in listens)
-                # One second back, so listens sharing the boundary time are
-                # read again (and skipped) rather than lost.
-                next_cursor = newest - 1 if newest - 1 > cursor else newest
-                account.history_import_cursor_uts = next_cursor
-                retry_on_lock(
-                    lambda: account.save(update_fields=["history_import_cursor_uts"])
-                )
-                if len(listens) < listenbrainz_api.PAGE_SIZE:
-                    complete = True
-                    break
-        except listenbrainz_api.ListenBrainzAPIError as error:
-            _record_failure(account, error)
-            _finish_history(
-                account, run, LastFMHistoryImportStatus.FAILED, str(error)
-            )
-            raise
-        except Exception as error:
-            _finish_history(
-                account,
-                run,
-                LastFMHistoryImportStatus.FAILED,
-                exception_summary(error),
-            )
-            raise
-        finally:
-            _refresh_statistics(user_id, day_keys)
-
-        run.refresh_from_db(fields=["cancel_requested"])
-        if run.cancel_requested:
-            _finish_history(
-                account, run, LastFMHistoryImportStatus.FAILED, "Cancelled by user."
-            )
-            return {"message": "Full ListenBrainz history import cancelled."}
-        if complete:
-            _finish_history(account, run, LastFMHistoryImportStatus.COMPLETED)
-            _enqueue_enrichment(user_id)
-            return {"message": "ListenBrainz history imported."}
-    finally:
-        cache.delete(lock_key)
-
-    import_listenbrainz_history.delay(user_id=user_id, import_run_id=run.id)
-    return {"message": "ListenBrainz history import continuing."}
+            export = listenbrainz_api.get_export(token, account.history_export_id)
+        except listenbrainz_api.ListenBrainzNotFoundError:
+            export = None
+        if export and export.get("status") != "failed":
+            return export
+    for export in listenbrainz_api.list_exports(token):
+        # A bounded export is someone's partial range, not the full history.
+        if (
+            export.get("status") in {"waiting", "in_progress"}
+            and not export.get("start_time")
+            and not export.get("end_time")
+        ):
+            return export
+    return listenbrainz_api.create_export(token)
 
 
-def _enqueue_enrichment(user_id):
-    """Fill artwork and genres afterwards; the backfill skips those lookups."""
-    from app.tasks import enrich_albums_task, enrich_music_library_task
+def _timestamp(value):
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return int(parsed.timestamp())
+
+
+def _fail_history(user_id, run_token, error):
+    """Record why the import stopped, for the provider page."""
+    from integrations.models import LastFMHistoryImportStatus
+
+    known = isinstance(
+        error, (listenbrainz_api.ListenBrainzAPIError, helpers.MediaImportError)
+    )
+    owned = _update_history(
+        user_id,
+        run_token,
+        history_import_status=LastFMHistoryImportStatus.FAILED,
+        history_import_stage="",
+        history_import_last_error_message=(
+            str(error)[:500] if known else "The history import failed."
+        ),
+    )
+    account = _account(user_id)
+    if (
+        owned
+        and account
+        and isinstance(error, listenbrainz_api.ListenBrainzAuthError)
+    ):
+        connection_health.record_failure(account, str(error), auth=True)
+
+
+def _owned_account(user_id, run_token):
+    account = _account(user_id)
+    if account is None or not run_token or account.history_import_token != run_token:
+        return None
+    return account
+
+
+def _require_music(user):
+    if not getattr(user, "music_enabled", False):
+        msg = "Turn on music tracking before importing ListenBrainz history."
+        raise helpers.MediaImportError(msg)
+
+
+def _check_export(export, checks):
+    """Return the export's status, or raise when waiting cannot help."""
+    status = export.get("status")
+    if status == "failed":
+        msg = "ListenBrainz could not prepare the export. Try again later."
+        raise listenbrainz_api.ListenBrainzAPIError(msg)
+    if status != "completed" and checks >= EXPORT_MAX_CHECKS:
+        msg = "ListenBrainz did not finish the export in a day. Try again later."
+        raise listenbrainz_api.ListenBrainzAPIError(msg)
+    return status
+
+
+@shared_task(name="Wait for ListenBrainz export")
+def prepare_listenbrainz_history(user_id, run_token, checks=0):
+    """Ask ListenBrainz for a full export and check until it is ready.
+
+    Waiting is done by scheduling the next check, so no worker sits idle.
+    """
+    account = _owned_account(user_id, run_token)
+    if account is None:
+        return "ListenBrainz history import cancelled."
 
     try:
-        enrich_music_library_task.delay(user_id)
-        enrich_albums_task.delay(user_id)
-    except Exception as error:  # pragma: no cover - broker outage
-        logger.warning(
-            "Could not queue music enrichment: %s", exception_summary(error)
+        _require_music(account.user)
+        export = _pick_export(_token(account), account)
+        status = _check_export(export, checks)
+        export_id = export["export_id"]
+    except Exception as error:
+        _fail_history(user_id, run_token, error)
+        raise
+
+    owned = _update_history(
+        user_id,
+        run_token,
+        history_export_id=export_id,
+        history_import_stage="downloading" if status == "completed" else "preparing",
+        history_import_heartbeat_at=timezone.now(),
+    )
+    if not owned:
+        return "ListenBrainz history import cancelled."
+    if status == "completed":
+        import_listenbrainz_history.delay(user_id=user_id, run_token=run_token)
+        return "ListenBrainz export ready."
+    prepare_listenbrainz_history.apply_async(
+        kwargs={"user_id": user_id, "run_token": run_token, "checks": checks + 1},
+        countdown=min(
+            EXPORT_FIRST_WAIT_SECONDS * (checks + 1), EXPORT_MAX_WAIT_SECONDS
+        ),
+    )
+    return "Waiting for ListenBrainz to prepare the export."
+
+
+def _import_export(account, run_token):
+    """Download the prepared export and run the ListenBrainz file import on it."""
+    from integrations.imports import listenbrainz
+    from integrations.models import LastFMHistoryImportStatus
+    from integrations.tasks._media_imports import import_media
+
+    user_id = account.user_id
+    token = _token(account)
+    export = listenbrainz_api.get_export(token, account.history_export_id)
+    _update_history(
+        user_id,
+        run_token,
+        history_import_status=LastFMHistoryImportStatus.RUNNING,
+        history_import_stage="downloading",
+        history_import_heartbeat_at=timezone.now(),
+    )
+    with tempfile.NamedTemporaryFile(suffix=".zip") as archive:
+        listenbrainz_api.download_export(token, account.history_export_id, archive)
+        if not zipfile.is_zipfile(archive):
+            msg = "The export download was incomplete. Import again to retry."
+            raise listenbrainz_api.ListenBrainzAPIError(msg)
+        archive.seek(0)
+        # A cancel during the download must not start the import.
+        if not _update_history(
+            user_id,
+            run_token,
+            history_import_stage="importing",
+            history_import_heartbeat_at=timezone.now(),
+        ):
+            return "ListenBrainz history import cancelled."
+
+        def cancelled():
+            # Writing the heartbeat also asks whether this run still owns the
+            # import: nothing is updated after a cancel or restart.
+            return not _update_history(
+                user_id, run_token, history_import_heartbeat_at=timezone.now()
+            )
+
+        message = import_media(
+            listenbrainz.importer, archive, user_id, "new", should_stop=cancelled
         )
+
+    # The export holds nothing newer than the moment it was requested, so make
+    # sure polling starts no later than that.
+    requested = _timestamp(export.get("created"))
+    fields = {}
+    current = _account(user_id)
+    if requested and current and (current.last_fetch_timestamp_uts or 0) > requested:
+        fields["last_fetch_timestamp_uts"] = requested
+    _update_history(
+        user_id,
+        run_token,
+        history_import_status=LastFMHistoryImportStatus.COMPLETED,
+        history_import_stage="",
+        history_export_id=None,
+        history_import_completed_at=timezone.now(),
+        history_import_last_error_message="",
+        **fields,
+    )
+    return message
+
+
+@shared_task(
+    name="Import from ListenBrainz History",
+    soft_time_limit=LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=LISTENBRAINZ_IMPORT_TIME_LIMIT,
+)
+def import_listenbrainz_history(user_id, run_token):
+    """Download a prepared ListenBrainz export and import its listens."""
+    account = _owned_account(user_id, run_token)
+    if account is None or not account.history_export_id:
+        return "ListenBrainz history import cancelled."
+    try:
+        return _import_export(account, run_token)
+    except Exception as error:
+        _fail_history(user_id, run_token, error)
+        raise

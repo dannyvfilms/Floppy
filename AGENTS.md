@@ -225,6 +225,13 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   concrete before/after output for behavior that still images cannot show. Keep task
   artifacts out of tracked documentation. If either side cannot be captured, provide
   the available evidence, state the blocker and do not claim the comparison is complete.
+- A cloud session delivers the review artifact as a published Claude artifact page: a
+  private claude.ai link holding the labeled before/after frames and each platform's
+  evidence level. Put that link in the completion message and the PR description. It
+  cannot upload images to GitHub (`docs/agents/pr_screenshots.md`, "Cloud sessions"),
+  and files sent only in the chat or left in the container are not delivered. "Attach
+  these yourself" is not a finished artifact. If the session has no way to publish a
+  page, say so and send the files.
 - The v26.10.29 web release is the visual baseline for React and React Native components.
   Treat a layout or visual change from it as a regression unless a redesign is documented.
 - Report one evidence level per platform (web, iOS, Android), never a combined pass:
@@ -593,7 +600,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/live-updates.md`: how an open page checks for changes or waits for a job, on web and native — the one poller, the change stamp that makes an unchanged check cheap, and the test that catches a page with its own timer.
 - `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
-- `docs/integrations/listenbrainz.md`: syncing a hosted ListenBrainz account by username, the full-history import, and how repeat plays are avoided.
+- `docs/integrations/listenbrainz.md`: reading a listenbrainz.org account (polling, full-history export), and how it differs from the file import and the scrobble API.
 - `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
 - `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
@@ -643,7 +650,9 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
 - Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
-  `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
+  `docs/ui/provider-pages.md`. Before adding a provider feature, apply its "Import
+  or Sync" rule: into Floppy is Import; out to the other service is Sync, whatever
+  an issue or plan calls it. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 

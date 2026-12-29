@@ -25,6 +25,7 @@ from integrations.imports import media_types
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
+    FILE_AND_ACCOUNT_IMPORTS,
     FILE_ONLY_IMPORTS,
     ONE_TIME_IMPORTS,
     SEND_WATCHED,
@@ -452,6 +453,12 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             hidden=hidden, postFields=[], anyMode=True,
             native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
         )
+        library = _import_source(
+            request, preferences, action="jellyfin_library_import", submit=_("Import library now"),
+            description=_("Add the movies already on your server to your collection. Nothing is removed."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_library_{account.id}"},
+        )
         upload = {
             "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
             "next": request.get_full_path(), "hidden": hidden,
@@ -472,6 +479,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
+                ("library", _("Jellyfin library"), library),
                 ("file", _("TSV file"), upload),
             ]),
         })
@@ -483,6 +491,8 @@ def import_preferences(request, slug, context=None):
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
              "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+    if slug == "listenbrainz" and context.get("listenbrainz_account"):
+        fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
     if slug == "youtube" and youtube:
         fixed = fixed | {"youtube"}
@@ -493,7 +503,7 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug in {"koito", "pocketcasts"}:
+        elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
@@ -746,9 +756,9 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        # YouTube's file import runs once, but the provider itself can sync.
-        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
-        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
+        # A file import runs once, but some of these providers can also sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
+        file_only = slug in FILE_ONLY_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),

@@ -71,9 +71,9 @@ def _coerce_uploaded_file(file):
     raise TypeError(msg)
 
 
-# Last.fm, Koito and ListenBrainz account backfills reschedule themselves across many task
+# Last.fm and Koito backfills reschedule themselves across many task
 # invocations, so one run legitimately outlives any single task's time limit.
-SELF_RESCHEDULING_IMPORT_SOURCES = ("lastfm", "koito", "listenbrainz_sync")
+SELF_RESCHEDULING_IMPORT_SOURCES = ("lastfm", "koito")
 
 # Stremio imports set their own limits, which can exceed a lowered global one.
 STREMIO_IMPORT_SOFT_TIME_LIMIT = 20 * 60

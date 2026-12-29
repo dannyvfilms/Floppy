@@ -228,6 +228,11 @@ urlpatterns = [
     path("jellyfin/push", views.jellyfin_push_now, name="jellyfin_push_now"),
     path("jellyfin/pull", views.jellyfin_pull_now, name="jellyfin_pull_now"),
     path(
+        "jellyfin/library-import",
+        views.jellyfin_library_import,
+        name="jellyfin_library_import",
+    ),
+    path(
         "jellyfin/playback-reporting/import",
         views.jellyfin_playback_reporting_import,
         name="jellyfin_playback_reporting_import",
@@ -236,6 +241,36 @@ urlpatterns = [
     path("import/goodreads", views.import_goodreads, name="import_goodreads"),
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
+    path(
+        "import/listenbrainz/connect",
+        views.listenbrainz_connect,
+        name="listenbrainz_connect",
+    ),
+    path(
+        "import/listenbrainz/disconnect",
+        views.listenbrainz_disconnect,
+        name="listenbrainz_disconnect",
+    ),
+    path(
+        "import/listenbrainz/poll",
+        views.poll_listenbrainz_manual,
+        name="poll_listenbrainz_manual",
+    ),
+    path(
+        "import/listenbrainz/history",
+        views.import_listenbrainz_history_manual,
+        name="import_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/history/cancel",
+        views.cancel_listenbrainz_history,
+        name="cancel_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/auto-sync",
+        views.listenbrainz_auto_sync,
+        name="listenbrainz_auto_sync",
+    ),
     path(
         "import/listenbrainz",
         views.import_listenbrainz,
@@ -474,26 +509,6 @@ urlpatterns = [
         "sync/mal/export/schedule/delete",
         views.mal_export_schedule_delete,
         name="mal_export_schedule_delete",
-    ),
-    path(
-        "import/listenbrainz-account/connect",
-        views.listenbrainz_connect,
-        name="listenbrainz_connect",
-    ),
-    path(
-        "import/listenbrainz-account/disconnect",
-        views.listenbrainz_disconnect,
-        name="listenbrainz_disconnect",
-    ),
-    path(
-        "import/listenbrainz-account/history",
-        views.import_listenbrainz_history_manual,
-        name="import_listenbrainz_history",
-    ),
-    path(
-        "import/listenbrainz-account/poll",
-        views.poll_listenbrainz_manual,
-        name="poll_listenbrainz_manual",
     ),
     path("import/koito/connect", views.koito_connect, name="koito_connect"),
     path("import/koito/disconnect", views.koito_disconnect, name="koito_disconnect"),

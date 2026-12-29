@@ -2395,6 +2395,21 @@ def _decorate_plex_sections(sections, plex_account):
     return decorated
 
 
+def _listenbrainz_history_label(account):
+    """Say where a ListenBrainz history import is."""
+    if account.history_import_status in {"queued", "running"}:
+        if not account.history_import_is_active:
+            return "Stopped before it finished"
+        return {
+            "preparing": "ListenBrainz is preparing your export",
+            "downloading": "Downloading your export",
+            "importing": "Importing listens",
+        }.get(account.history_import_stage, "Queued")
+    if account.history_import_status == "idle":
+        return "Not started" if account.token else "Needs your user token"
+    return account.get_history_import_status_display()
+
+
 def import_data_context(request):
     """Build the existing import controls without running an import."""
     user = _get_import_data_user(request.user)
@@ -2452,12 +2467,11 @@ def import_data_context(request):
     listenbrainz_history_can_start = False
     listenbrainz_history_button_label = "Import full history"
     if listenbrainz_account:
-        if listenbrainz_account.history_import_status != "idle":
-            listenbrainz_history_status_label = (
-                listenbrainz_account.get_history_import_status_display()
-            )
+        listenbrainz_history_status_label = _listenbrainz_history_label(
+            listenbrainz_account
+        )
         listenbrainz_history_can_start = (
-            not listenbrainz_account.history_import_is_active
+            listenbrainz_account.history_import_can_start
         )
         if listenbrainz_account.history_import_status in {"completed", "failed"}:
             listenbrainz_history_button_label = "Reimport full history"
@@ -2556,10 +2570,6 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
-        "listenbrainz_account": listenbrainz_account,
-        "listenbrainz_history_status_label": listenbrainz_history_status_label,
-        "listenbrainz_history_can_start": listenbrainz_history_can_start,
-        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "tautulli_account": tautulli_account,
         "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
@@ -2585,6 +2595,10 @@ def import_data_context(request):
         "koito_history_status_label": koito_history_status_label,
         "koito_history_can_start": koito_history_can_start,
         "koito_history_button_label": koito_history_button_label,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "hardcover_personal_key": credentials.has_user_value("hardcover", user),
         "trakt_configured": bool(credentials.get("trakt", "client_id")),
         "trakt_redirect_uri": trakt_redirect_uri,
@@ -4043,14 +4057,21 @@ def cancel_import_run(request, run_id):
 
 
 def _reset_history_import_status(user, source):
-    """Leave a cancelled account backfill in a state the user can restart.
+    """Leave a cancelled Last.fm/Koito backfill in a state the user can restart.
 
     Both keep their own queued/running status on the account, which a revoked
     task never clears, so the "Import full history" button would stay disabled.
     """
     from integrations.models import LastFMHistoryImportStatus
 
-    if source not in {"lastfm", "koito", "listenbrainz_sync"}:
+    if source == "listenbrainz":
+        # A file upload shares this source, so only stop a history import that
+        # is at the importing stage: that is the run being cancelled.
+        account = getattr(user, "listenbrainz_account", None)
+        if account and account.history_import_stage == "importing":
+            tasks.cancel_history_import(account)
+        return
+    if source not in {"lastfm", "koito"}:
         return
 
     # A queued continuation chunk belongs to a run that is still RUNNING; close
@@ -4065,7 +4086,10 @@ def _reset_history_import_status(user, source):
         finished_at=timezone.now(),
     )
 
-    account = getattr(user, f"{source.removesuffix('_sync')}_account", None)
+    if source == "lastfm":
+        account = getattr(user, "lastfm_account", None)
+    else:
+        account = getattr(user, "koito_account", None)
     if account is None or not account.history_import_is_active:
         return
 

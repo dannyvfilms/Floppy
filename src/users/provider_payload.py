@@ -52,7 +52,7 @@ SYNC_COPY = {
     "gpodder": gettext_lazy("Sync your podcast history."),
     "lastfm": gettext_lazy("Import your latest Last.fm listens."),
     "koito": gettext_lazy("Import your latest Koito listens. Floppy never sends listens back."),
-    "listenbrainz": gettext_lazy("Import your latest ListenBrainz listens. Floppy never sends listens back."),
+    "listenbrainz": gettext_lazy("Import your latest listens from listenbrainz.org. Floppy never sends listens back."),
     "xbox": gettext_lazy("Sync played games and hours played. Not every title reports hours."),
     "psn": gettext_lazy("Sync played games and hours played."),
     "radarr": gettext_lazy("Sync owned movies from Radarr."),
@@ -182,7 +182,9 @@ def account_import(request, slug, context):
     else:
         account = context.get(f"{slug}_account")
         if account:
-            name = getattr(account, "gamertag", "") or getattr(account, "online_id", "") or getattr(account, "lastfm_username", "") or getattr(account, "username", "")
+            name = getattr(account, "gamertag", "") or getattr(account, "online_id", "") or getattr(account, "lastfm_username", "")
+            if slug == "listenbrainz":
+                name = account.username
             if name:
                 model["facts"].append({"label": _("Account"), "value": name})
             if getattr(account, "last_sync_at", None):

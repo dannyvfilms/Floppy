@@ -6,37 +6,15 @@
 {% load static %}
 {% if media.media_type == MediaTypes.SEASON.value %}
   <div class="mb-1 text-center md:text-start">
-    <div class="inline-flex items-center gap-2 md:flex md:gap-2">
-      <h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">
-        <a href="{{ carousel_logo_url }}">{{ media|display_title:user }}</a>
-      </h1>
-      {% if media.season_alternative_title %}
-        <div class="relative shrink-0" x-data="{ tooltipOpen: false }">
-          <button @mouseenter="tooltipOpen = true"
-                  @mouseleave="tooltipOpen = false"
-                  @click="tooltipOpen = !tooltipOpen"
-                  @click.outside="tooltipOpen = false"
-                  class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center"
-                  type="button"
-                  aria-label="{% translate "Show alternative title" %}">
-            {% include "app/icons/info.svg" with classes="w-4 h-4" %}
-          </button>
-          <div x-show="tooltipOpen"
-               x-transition:enter="transition ease-out duration-200"
-               x-transition:enter-start="opacity-0 scale-95"
-               x-transition:enter-end="opacity-100 scale-100"
-               x-transition:leave="transition ease-in duration-150"
-               x-transition:leave-start="opacity-100 scale-100"
-               x-transition:leave-end="opacity-0 scale-95"
-               class="absolute right-0 bottom-full mb-2 w-56 max-w-[calc(100vw-2rem)] p-3 text-[var(--color-text)] text-xs rounded-lg z-10"
-               style="display: none;
-                      background: rgba(0, 0, 0, 0.85);
-                      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3)">
-            <p>{{ media.season_alternative_title }}</p>
-          </div>
-        </div>
-      {% endif %}
-    </div>
+    {% if media.season_alternative_title %}
+      {% include "app/components/detail_title_with_alternative.html" with title=media|display_title:user alt_title=media.season_alternative_title href=carousel_logo_url %}
+    {% else %}
+      <div class="inline-flex items-center gap-2 md:flex md:gap-2">
+        <h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">
+          <a href="{{ carousel_logo_url }}">{{ media|display_title:user }}</a>
+        </h1>
+      </div>
+    {% endif %}
   </div>
 
   <div class="detail-season-switcher mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
@@ -148,35 +126,13 @@
   {% if media_type != MediaTypes.VIDEO.value or not carousel_supported %}
   {% with media|alternative_title:user as detail_alt_title %}
     <div class="mb-3 md:mb-1 text-center md:text-start">
-      <div class="inline-flex items-center gap-2 md:flex md:gap-2">
-        <h1 class="text-3xl font-bold">{{ media|display_title:user }}</h1>
-        {% if detail_alt_title %}
-          <div class="relative shrink-0" x-data="{ tooltipOpen: false }">
-            <button @mouseenter="tooltipOpen = true"
-                    @mouseleave="tooltipOpen = false"
-                    @click="tooltipOpen = !tooltipOpen"
-                    @click.outside="tooltipOpen = false"
-                    class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center"
-                    type="button"
-                    aria-label="{% translate "Show alternative title" %}">
-              {% include "app/icons/info.svg" with classes="w-4 h-4" %}
-            </button>
-            <div x-show="tooltipOpen"
-                 x-transition:enter="transition ease-out duration-200"
-                 x-transition:enter-start="opacity-0 scale-95"
-                 x-transition:enter-end="opacity-100 scale-100"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 scale-100"
-                 x-transition:leave-end="opacity-0 scale-95"
-                 class="absolute right-0 bottom-full mb-2 w-56 max-w-[calc(100vw-2rem)] p-3 text-[var(--color-text)] text-xs rounded-lg z-10"
-                 style="display: none;
-                        background: rgba(0, 0, 0, 0.85);
-                        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3)">
-              <p>{{ detail_alt_title }}</p>
-            </div>
-          </div>
-        {% endif %}
-      </div>
+      {% if detail_alt_title %}
+        {% include "app/components/detail_title_with_alternative.html" with title=media|display_title:user alt_title=detail_alt_title href="" %}
+      {% else %}
+        <div class="inline-flex items-center gap-2 md:flex md:gap-2">
+          <h1 class="text-3xl font-bold">{{ media|display_title:user }}</h1>
+        </div>
+      {% endif %}
     </div>
   {% endwith %}
   {% endif %}

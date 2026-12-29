@@ -41,6 +41,10 @@ _EXPORT_MODULES = {
         "integrations.tasks._availability",
     ),
     **dict.fromkeys(
+        ("JELLYFIN_LIBRARY_TASK_NAME", "import_jellyfin_library"),
+        "integrations.tasks._jellyfin_library",
+    ),
+    **dict.fromkeys(
         (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
@@ -61,6 +65,17 @@ _EXPORT_MODULES = {
     ),
     **dict.fromkeys(
         (
+            "LISTENBRAINZ_POLL_TASK_NAME",
+            "cancel_history_import",
+            "import_listenbrainz_history",
+            "poll_listenbrainz_for_user",
+            "prepare_listenbrainz_history",
+            "queue_history_import",
+        ),
+        "integrations.tasks._listenbrainz",
+    ),
+    **dict.fromkeys(
+        (
             "LASTFM_PARTIAL_SYNC_ERROR",
             "_enqueue_lastfm_music_enrichment",
             "_refresh_lastfm_statistics",
@@ -71,15 +86,6 @@ _EXPORT_MODULES = {
             "poll_lastfm_for_user",
         ),
         "integrations.tasks._lastfm",
-    ),
-    **dict.fromkeys(
-        (
-            "LISTENBRAINZ_POLL_TASK_NAME",
-            "LISTENBRAINZ_SYNC_SOURCE",
-            "import_listenbrainz_history",
-            "poll_listenbrainz_for_user",
-        ),
-        "integrations.tasks._listenbrainz",
     ),
     **dict.fromkeys(
         (
@@ -268,6 +274,7 @@ __all__ = [
     "COMPACT_RECEIPTS_TASK_NAME",
     "ERROR_TITLE",
     "GOODREADS_IMPORT_TASK_NAME",
+    "JELLYFIN_LIBRARY_TASK_NAME",
     "JELLYFIN_PULL_INTERVAL_MINUTES",
     "JELLYFIN_PULL_TASK_NAME",
     "KOITO_PARTIAL_SYNC_ERROR",
@@ -275,7 +282,6 @@ __all__ = [
     "LASTFM_PARTIAL_SYNC_ERROR",
     "LEGACY_GOODREADS_IMPORT_TASK_NAMES",
     "LISTENBRAINZ_POLL_TASK_NAME",
-    "LISTENBRAINZ_SYNC_SOURCE",
     "MAL_FULL_SYNC_TASK_NAME",
     "MAL_SYNC_TASK_NAME",
     "TAUTULLI_RECURRING_TASK_NAME",
@@ -293,6 +299,7 @@ __all__ = [
     "_run_incremental_lastfm_sync",
     "_webhook_history_user",
     "bulk_sync_mal_status",
+    "cancel_history_import",
     "check_pocketcasts_listening",
     "compact_integration_event_receipts",
     "compact_watch_state_changes",
@@ -323,6 +330,7 @@ __all__ = [
     "import_hardcover_account",
     "import_hltb",
     "import_imdb",
+    "import_jellyfin_library",
     "import_jellyfin_playback_reporting",
     "import_kapowarr",
     "import_kapowarr_recurring",
@@ -381,6 +389,7 @@ __all__ = [
     "poll_lastfm_account",
     "poll_lastfm_for_user",
     "poll_listenbrainz_for_user",
+    "prepare_listenbrainz_history",
     "preview_mal_sync",
     "process_stremio_tracker_event",
     "process_stremio_webhook",
@@ -388,6 +397,7 @@ __all__ = [
     "pull_jellyfin_history",
     "push_jellyfin_watched",
     "queue_availability_sync",
+    "queue_history_import",
     "reconcile_watched_state",
     "refresh_plex_sections",
     "remove_tautulli_schedule",
