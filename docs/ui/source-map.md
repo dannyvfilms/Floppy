@@ -2248,3 +2248,4 @@ boundary.
 - Rating services: `users/provider_forms.py` `rating_forms` (models) → `frontend/providers/ProviderSettingsFormView.jsx` (web and Expo); actions in `integrations/rating_views.py`.
 
 Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` -> `ProviderFileImportView` (web and Expo) -> `POST /integrations/import/trakt/export` or `api/v1/providers/trakt/file-import/` (`keep_plays`, `preview`).
+- Idle Sync prompt: `users/provider_views.py` `_sync_needs_connection` -> `page.connectFirst` -> `ProviderDetailView` (web and Expo), ahead of `TrackerSyncView` and `ProviderSendView`.

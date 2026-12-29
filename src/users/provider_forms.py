@@ -387,6 +387,8 @@ def rating_forms(request, slug, tab, context):
             forms[f"{slug}_login"] = _rating_login_form(request, slug)
         if slug in RATING_PROVIDERS:
             forms[f"{slug}_display"] = _rating_display_form(request, slug)
+        for form in forms.values():
+            form["placement"] = "after"
         return forms
     if not connected:
         return {}

@@ -243,8 +243,9 @@ function formKeys(tab, forms) {
   return [...(FORMS_BY_TAB[tab] || []).filter(key => forms?.[key]), ...connectionFormKeys(tab, forms)];
 }
 
-function FormStack({ tab, forms, copy, t, onSaveForm, preferences, palette, plain, onOpenUrl }) {
-  const keys = formKeys(tab, forms);
+function FormStack({ tab, forms, copy, t, onSaveForm, preferences, palette, plain, onOpenUrl, after = false }) {
+  // A form marked `after` follows the account card: it may depend on the keys saved there.
+  const keys = formKeys(tab, forms).filter(key => (forms[key].placement === 'after') === after);
   return keys.map(key => <FormCard key={key} formKey={key} form={forms[key]} copy={copy} t={t}
     onSaveForm={onSaveForm} preferences={preferences} palette={palette} plain={plain} onOpenUrl={onOpenUrl} />);
 }
@@ -390,6 +391,7 @@ export function ProviderDetailView({
         onConnect={browserConnect || onConnect} onDisconnect={onDisconnect}
         onFollowUp={onOpenUrl} onOpenLink={onOpenUrl} onCopy={onCopy} />
       {!connection.account ? linkAccount : null}
+      <FormStack key="forms-after" tab="connection" {...formProps} after />
       {connection.canTest && connection.account?.saved !== false ? <TestCard copy={copy} onTest={onTest} palette={palette} /> : null}
     </>,
     tracking: () => <>
@@ -428,10 +430,11 @@ export function ProviderDetailView({
       {onFetchActivity ? <ProviderActivityView model={{ labels: page.labels }} t={t} palette={palette} renderSheet={renderSheet}
         onFetch={onFetchActivity} onAction={({ action, values }) => onActivityAction(action, values)} onCopy={onCopy} /> : null}
     </>,
-    sync: () => detail.trackerSync ? tracker : page.connectFirst ? <>
+    // One idle template for every provider: a custom Sync view only draws once connected.
+    sync: () => page.connectFirst ? <>
       <RowGroup palette={palette}><GroupedRow label={page.connectFirst.text} palette={palette} /></RowGroup>
       <Button label={page.connectFirst.label} width="full" size="base" onPress={openTab('connection')} />
-    </> : <>
+    </> : detail.trackerSync ? tracker : <>
       {page.send ? <ProviderSendView send={page.send} request={onSendStep} palette={palette} /> : null}
       {forms}
     </>,

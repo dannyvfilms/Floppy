@@ -565,9 +565,7 @@ def provider_detail(request, slug):
         context["account_connection"]["title"] = _("%(label)s account") % {"label": label}
         context["account_connection"]["submitLabel"] = _("Connect %(label)s") % {"label": label}
     context["provider_page"] = provider_ui.provider_page(request, provider, tab, credential_context=context)
-    if tab == "sync" and slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
-        form.get("tab") == "sync" for form in context["provider_forms"].values()
-    ):
+    if tab == "sync" and _sync_needs_connection(request, slug, context):
         context["provider_page"]["connectFirst"] = {
             "text": _("Connect %(name)s to use sync.") % {"name": provider["label"]}, "label": _("Open Connection"),
         }
@@ -576,6 +574,20 @@ def provider_detail(request, slug):
         return context
     context["provider_detail"] = provider_payload.build(request, slug, provider, context, session=True, embedded=True)
     return render(request, "users/provider_detail.html", context)
+
+
+def _sync_needs_connection(request, slug, context):
+    """Say whether a Sync tab has nothing to show until an account is connected."""
+    # These two draw their own Sync view, so ask their account directly.
+    if slug == "plex":
+        account = context.get("plex_account")
+        return not (account and account.plex_token)
+    if slug == "mal":
+        account = getattr(request.user, "mal_account", None)
+        return not (account and account.is_connected)
+    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
+        form.get("tab") == "sync" for form in context["provider_forms"].values()
+    )
 
 
 @require_GET
