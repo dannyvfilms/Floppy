@@ -41,6 +41,10 @@ _EXPORT_MODULES = {
         "integrations.tasks._availability",
     ),
     **dict.fromkeys(
+        ("JELLYFIN_LIBRARY_TASK_NAME", "import_jellyfin_library"),
+        "integrations.tasks._jellyfin_library",
+    ),
+    **dict.fromkeys(
         (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
@@ -270,6 +274,7 @@ __all__ = [
     "COMPACT_RECEIPTS_TASK_NAME",
     "ERROR_TITLE",
     "GOODREADS_IMPORT_TASK_NAME",
+    "JELLYFIN_LIBRARY_TASK_NAME",
     "JELLYFIN_PULL_INTERVAL_MINUTES",
     "JELLYFIN_PULL_TASK_NAME",
     "KOITO_PARTIAL_SYNC_ERROR",
@@ -325,6 +330,7 @@ __all__ = [
     "import_hardcover_account",
     "import_hltb",
     "import_imdb",
+    "import_jellyfin_library",
     "import_jellyfin_playback_reporting",
     "import_kapowarr",
     "import_kapowarr_recurring",

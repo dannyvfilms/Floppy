@@ -25,6 +25,7 @@ from integrations.jellyfin_collection import (
     connection_key,
     jellyfin_links_remain,
     release_missing_versions,
+    sibling_keys,
     title_lock_key,
 )
 from integrations.source_sync import remove_collection_source_state
@@ -86,6 +87,7 @@ def store_jellyfin_media_info(
             key=_key(user, account),
             jellyfin_item=jellyfin_item,
             placeholder_id=placeholder_id,
+            siblings=sibling_keys(user, account),
         )
     logger.info(
         "Stored Jellyfin media info for item %s: %s copies changed",

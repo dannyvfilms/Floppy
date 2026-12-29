@@ -154,6 +154,30 @@ and scroll sideways to show the current one. Rules and review criteria:
 Server-rendered tab bodies keep their own existing blocks; only the wrapper card
 around the page was removed.
 
+## Import or Sync: which tab a feature goes on
+
+The direction of the data decides the tab and the words. Ask which side changes.
+
+| | Import tab | Sync tab |
+|---|---|---|
+| Direction | Provider → Floppy | Floppy → provider |
+| What changes | Floppy only | The other service or server |
+| Words | "Import", for example "Import history now", "Import library now" | "Sync", "Send" or "Push" |
+| Examples | Jellyfin watch history, Jellyfin library, file uploads | Pushing watched status to Jellyfin, sending history to Plex, MyAnimeList full sync |
+
+- A pull is an import even when it runs on a schedule, repeats, or updates what
+  an earlier run brought in. "Keeping Floppy up to date" does not make it a sync.
+- A feature that writes to the other service goes on Sync, even if it reads from
+  it first to decide what to send.
+- A feature that does both gets a control on each tab, so someone can turn one
+  direction on without the other.
+- Use the same word in the button, messages, Activity entry, route and task name.
+  The wording in an issue or plan does not override this.
+
+Some saved-account imports still say "Sync now" or "Schedule sync"
+(`users/provider_payload.py`, and Tautulli and YouTube in `users/provider_ui.py`).
+They predate this rule. Do not copy them for a new feature.
+
 ## Sending watched history
 
 A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the shared send flow in its Sync tab, on the web and in the app, from `frontend/providers/ProviderSendView.jsx`. A new provider adds its entry there and serves the same `targets`, `preview`, `send` and `status` replies; it does not add a template or a popup.
