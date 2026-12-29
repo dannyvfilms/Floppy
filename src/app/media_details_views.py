@@ -1021,7 +1021,7 @@ def media_details(
         # Stored text has no locale provenance. An explicit TMDB language must
         # use its language-keyed provider cache while the upgrade repair runs.
         and not (
-            source == Sources.TMDB.value
+            source in (Sources.TMDB.value, Sources.BGG.value)
             and (
                 getattr(request.user, "metadata_language", "")
                 or metadata_resolution.metadata_language_default(

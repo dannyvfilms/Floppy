@@ -153,6 +153,24 @@ def detail_promoted_facts(media_type, details):
 
 
 @register.filter
+def alternative_title_tooltip(text):
+    """Return the shared Tooltip's props for a title's other name."""
+    return {
+        "label": _("Show alternative title"),
+        "text": str(text),
+        "textSize": 30,
+        "placement": "bottom",
+    }
+
+
+@register.filter
+def split_last_word(value):
+    """Return ``(everything before, last word)`` so markup can bind to the end."""
+    head, _, last = str(value).strip().rpartition(" ")
+    return head, last
+
+
+@register.filter
 def translate_detail_value(value):
     """Translate dynamic media-detail values while preserving their data."""
     if value is None:
@@ -1088,6 +1106,16 @@ def alternative_title(item, user):
     return alternative
 
 
+@register.filter
+def season_display_title(title, number):
+    """Translate only the generic label for this season, keeping provider names."""
+    if number in (0, "0") and title == "Specials":
+        return _("Specials")
+    if number is not None and title == f"Season {number}":
+        return _("Season %(number)s") % {"number": number}
+    return title
+
+
 @register.simple_tag
 def season_card_title(item):
     """Return the best display title for a season card."""
@@ -1109,9 +1137,10 @@ def season_card_title(item):
         normalized_provider_title
         and normalized_provider_title != normalized_fallback_title
     ):
+        label = season_display_title(normalized_provider_title, season_number)
         if normalized_fallback_title:
-            return f"{normalized_fallback_title}: {normalized_provider_title}"
-        return normalized_provider_title
+            return f"{normalized_fallback_title}: {label}"
+        return label
 
     try:
         season_number = int(season_number) if season_number is not None else None
@@ -1119,7 +1148,9 @@ def season_card_title(item):
         season_number = None
 
     if season_number is not None:
-        season_str = "Specials" if season_number == 0 else f"Season {season_number}"
+        season_str = _("Specials") if season_number == 0 else _("Season %(number)s") % {
+            "number": season_number,
+        }
         if normalized_fallback_title:
             return f"{normalized_fallback_title} {season_str}"
         return season_str

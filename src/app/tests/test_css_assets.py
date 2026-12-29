@@ -128,7 +128,7 @@ class PhoneLayoutCssContractTests(SimpleTestCase):
             r"repeat\(auto-fill, min\(calc\([^;]*var\(--card-cap\)\)\) !important"
         ),
         "rating chips sit below the action row on phones": (
-            r'"actions actions"\s+"chips chips"\s+"synopsis synopsis"'
+            r'"poster"\s+"title"\s+"actions"\s+"chips"\s+"synopsis"'
         ),
         "chip row fades only on the side that has more to scroll to": (
             r"\.detail-score-card-row--fade-left \{\s+--row-fade-left: transparent"

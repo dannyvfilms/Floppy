@@ -269,6 +269,43 @@ class RussianPresentationTests(SimpleTestCase):
             english = anime_seasons_page_model(query, [], 0, None)
         self.assertEqual(english["season"]["label"], "Spring 2024")
 
+    def test_season_labels_follow_the_ui_language_and_keep_named_seasons(self):
+        from app.templatetags.app_tags import season_card_title
+
+        media = {
+            "title": "Example",
+            "source": "tvdb",
+            "media_id": "259640",
+            "season_header_title": "Season 3",
+            "season_number": 3,
+        }
+        options = [
+            {**media, "season_number": 0, "season_title": "Specials"},
+            {**media, "season_number": 2, "season_title": "Season 2"},
+            {**media, "season_number": 3, "season_title": "Alicization"},
+        ]
+        context = {
+            "media": media,
+            "season_number": 3,
+            "tv": {"related": {"seasons": options}},
+            "MediaTypes": MediaTypes,
+            "parent_media_type": MediaTypes.TV.value,
+        }
+        picker = "app/components/detail_season_picker.html"
+        with translation.override("ru"):
+            markup = render_to_string(picker, context)
+            self.assertIn('data-label="Сезон 3"', markup)
+            self.assertIn("<span>Сезон 3</span>", markup)
+            self.assertIn('data-title="Спецвыпуски"', markup)
+            self.assertIn('data-title="Сезон 2"', markup)
+            self.assertIn('data-title="Alicization"', markup)
+            self.assertIn('data-number="3"', markup)
+            self.assertEqual(season_card_title(media), "Example Сезон 3")
+            self.assertEqual(season_card_title(options[2]), "Example: Alicization")
+        with translation.override("en"):
+            self.assertIn('data-label="Season 3"', render_to_string(picker, context))
+            self.assertEqual(season_card_title(media), "Example Season 3")
+
     def test_video_duration_preserves_seconds_in_each_language(self):
         from app.history_processor import _watch_duration
 

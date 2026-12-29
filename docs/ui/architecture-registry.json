@@ -4396,6 +4396,7 @@
     "frontend/ui/Modal.jsx": {
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost",
@@ -5285,6 +5286,26 @@
         "android": {
           "status": "unverified",
           "evidence": "English fallback retained. No native device run."
+        }
+      }
+    },
+    "frontend/ui/controls/inlineTrigger.js": {
+      "components": [
+        "inlineTrigger"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses inlineTrigger.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: the title info icon sits after the last word (2026-12-28)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run."
         }
       }
     },
@@ -7166,6 +7187,50 @@
     }
   },
   "platform": {
+    "frontend/ui/controls/inlineTrigger.native.js": {
+      "kind": "adapter",
+      "register": "CONTROL-KIT",
+      "components": [
+        "inlineTrigger"
+      ],
+      "purpose": "Sit the Tooltip trigger on the capitals inside a line of native text.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses inlineTrigger.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: the title info icon sits after the last word (2026-12-28)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/controls/inlineTrigger.web.js": {
+      "kind": "adapter",
+      "register": "CONTROL-KIT",
+      "components": [
+        "inlineTrigger"
+      ],
+      "purpose": "Keep the Tooltip trigger inside a line of web text; React Native has no inline-flex.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Compiled; no React title with another name was opened in a browser."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
     "frontend/ui/ratingPrecision.web.js": {
       "kind": "adapter",
       "register": "RATING",
@@ -9014,6 +9079,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost",
@@ -9040,6 +9106,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost",

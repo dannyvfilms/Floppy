@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { Modal as NativeModal, Pressable } from 'react-native';
+import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
 import { SheetCard } from './SheetCard';
 
 export function Modal(props) { return <NativeModal {...props} />; }
@@ -19,6 +19,15 @@ export function DialogHost({ open, busy, onClose, children, presentation: Presen
 // Navigation must start below Android's status bar.
 export function NavigationModal(props) { return <Modal {...props} statusBarTranslucent={false} />; }
 export function ModalCloseButton(props) { return <Pressable {...props} />; }
+// The anchored bubble presentation: the caller places the children; an outside press or Escape closes.
+export function ModalPopover({ open, onClose, overlayColor = 'transparent', children }) {
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ flex: 1 }} pointerEvents="box-none" accessibilityViewIsModal>
+      <Pressable accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: overlayColor }]} onPress={onClose} />
+      {children}
+    </View>
+  </Modal>;
+}
 // The read-only sheet presentation (A-EDITOR, C-SHEET-NAV): the shared card, hosted in this platform's Modal.
 export function ModalSheet({ open, onClose, ...card }) {
   return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>

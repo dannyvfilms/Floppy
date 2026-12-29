@@ -87,7 +87,8 @@ function PersonIntro({ person, labels, palette, variant, showBiography, canViewH
     palette={{ ...colors, surfaceBorder: colors.border, accent: favoriteColor(colors) }} /> : null;
   const synopsis = showBiography ? <DetailSynopsis model={model} palette={colors} hideWhenEmpty
     labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }} /> : null;
-  return <DetailView model={model} palette={colors}
+  // A person keeps the portrait beside the name, as on the web person page.
+  return <DetailView model={model} palette={colors} stackedHeader={false}
     labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }}
     headerSlot={wide ? <>{quick}{synopsis}</> : null}
     actionsSlot={wide ? <></> : quick || <></>}
