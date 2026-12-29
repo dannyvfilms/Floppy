@@ -1505,9 +1505,11 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
-        "collectionBadge": gettext("Collection badge"),
-        "collectionBadgeHelp": gettext(
-            "Show where a title is collected in the top-left corner, in place of its status. "
+        "cornerBadge": gettext("Top-left badge"),
+        "cornerStatus": gettext("Status"),
+        "cornerCollection": gettext("Collection"),
+        "cornerBadgeHelp": gettext(
+            "Collection shows where a title is collected instead of its status. "
             "Plex and Jellyfin libraries are then read and added to your Collection."
         ),
     }

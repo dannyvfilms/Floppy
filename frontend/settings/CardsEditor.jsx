@@ -56,8 +56,10 @@ const defaultLabels = {
   removeLines: 'Remove all lines',
   everyType: 'All media types',
   touchActions: 'Actions on touch',
-  collectionBadge: 'Collection badge',
-  collectionBadgeHelp: 'Show where a title is collected in the top-left corner, in place of its status. Plex and Jellyfin libraries are then read and added to your Collection.',
+  cornerBadge: 'Top-left badge',
+  cornerStatus: 'Status',
+  cornerCollection: 'Collection',
+  cornerBadgeHelp: 'Collection shows where a title is collected instead of its status. Plex and Jellyfin libraries are then read and added to your Collection.',
   touchActionsHelp: 'Desktop keeps them on hover.',
   preferences: 'Title language and progress',
   save: 'Save',
@@ -552,8 +554,10 @@ export function CardsEditor({
     <RowGroup key="every" {...group} title={copy.everyType}>
       <GroupedSwitchRow key="touch" label={copy.touchActions} help={copy.touchActionsHelp} value={!touchActions} disabled={disabled}
         palette={colors} onValueChange={value => update(saved, !value)} />
-      <GroupedSwitchRow key="badge" label={copy.collectionBadge} help={copy.collectionBadgeHelp} value={Boolean(collectionBadge)}
-        disabled={disabled} palette={colors} onValueChange={value => update(saved, touchActions, value)} />
+      <GroupedSelectRow key="badge" {...select} label={copy.cornerBadge} help={copy.cornerBadgeHelp}
+        value={collectionBadge ? 'collection' : 'status'}
+        options={[choice('status', copy.cornerStatus), choice('collection', copy.cornerCollection)]}
+        onChange={event => update(saved, touchActions, event.target.value === 'collection')} />
       {preferencesLink ? <GroupedRow key="preferences" label={copy.preferences} chevron palette={colors} {...preferencesLink} /> : null}
     </RowGroup>
 

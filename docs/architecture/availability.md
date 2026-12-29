@@ -39,7 +39,7 @@ The card chip, the filter choices and the API pick it up.
 
 ## What people see
 
-Settings, Media Cards, "Collection badge" replaces the status in a card's top-left
+Settings, Media Cards, "Top-left badge" set to Collection replaces the status in a card's top-left
 corner with where the title is collected. It is off until chosen. The chip names
 the servers that hold the title, or else the recorded format such as Blu-ray. A
 show or season counts when any of its episodes does. An upcoming-date chip and a
