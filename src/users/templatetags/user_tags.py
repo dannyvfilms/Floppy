@@ -447,6 +447,8 @@ def detail_layout_family(media_type, music_detail_kind=""):
         return "game"
     if media_type == "comic":
         return "comic"
+    if media_type == "comicissue":
+        return "comic_issue"
     if media_type == "podcast":
         return "podcast"
     return "media"
