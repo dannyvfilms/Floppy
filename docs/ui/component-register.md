@@ -2282,3 +2282,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
 ## Tooltip bubble (#1779)
 
 2026-12-28: the shared `Tooltip` bubble hugs its text, sits centred under or over its trigger with a pointer, and closes on a tap on it, an outside tap or Escape; the close cross is gone. Its anchored modal is `ModalPopover` in the shared `Modal` files, beside `ModalSheet`. Every consumer gets it: detail titles, rail headings, Statistics comparisons, the setup guide, import settings and the server-rendered tooltip islands. Verified on web and the iOS Simulator for the detail title; other consumers and Android not looked at.
+
+- 2026-12-29 (#2189) TMDB provider page forms (`users/provider_forms.py` `tmdb_forms`): Display ratings on Connection; incoming ratings switch, run action with its result, and conflict list on Sync. Drawn by the existing `ProviderSettingsFormView` on web and Expo; no component changed. Status: React-owned. Web: Chromium at phone and desktop widths. iOS and Android: not run (same form payload through `POST /api/v1/providers/tmdb/forms/<key>/`, covered by `integrations.tests.test_rating_pull`).

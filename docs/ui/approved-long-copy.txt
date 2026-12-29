@@ -1,0 +1,2 @@
+# Explanatory text the maintainer approved past the C-ROW limit, one string per line,
+# exactly as scripts/check_ui_copy.py prints it. Only the maintainer adds lines.
