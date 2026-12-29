@@ -221,8 +221,10 @@ def reconcile(binding, adapter, mode):
         ("imported", "cleared", "exported", "conflicts", "skipped", "unmatched"), 0
     )
     matched = set()
+    tracked = set()
     clear_checks = 0
     for item, external_id in _library(user, adapter):
+        tracked.add(item.pk)
         if external_id is None:
             report["skipped"] += item.pk in rated
             continue
@@ -254,6 +256,10 @@ def reconcile(binding, adapter, mode):
             report["conflicts"] += action == CONFLICT
             continue
         _apply(binding, item, action, mode, score, remote, started, report, adapter)
+    if mode != COMPARE:
+        # A title that left the library (removed or re-matched) has no conflict
+        # left to settle.
+        binding.rating_baselines.exclude(item_id__in=tracked).delete()
     report["unmatched"] = len(remote_ratings.keys() - matched)
     return report
 
