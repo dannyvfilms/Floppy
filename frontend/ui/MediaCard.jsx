@@ -123,6 +123,13 @@ function StatusChip({ chip, palette, labels, selecting }) {
       <Text style={[styles.chipText, { color: palette.chipText }]}>{chip.label}</Text>
     </View>;
   }
+  // Native shows the icon only: there is no hover to name the places, as on touch web.
+  if (chip.kind === 'collection') {
+    return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
+      accessible accessibilityLabel={chip.label}>
+      <Icon spec={chip.icon} size={16} color={palette.chipText} />
+    </View>;
+  }
   const status = chip.status || '';
   const color = palette.statusColors[status] || palette.accent || palette.link;
   return <View style={[styles.chip, styles.statusChip, selecting && styles.statusChipSelecting, { backgroundColor: palette.chipBackground }]}
