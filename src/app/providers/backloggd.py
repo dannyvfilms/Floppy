@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import re
 
-from bs4 import BeautifulSoup
 from django.conf import settings
 
 from app.providers import services
@@ -48,6 +47,9 @@ def parse_game_page(html):
     is what tells a real game page apart. That error page shows other games, so
     nothing else on it may be read. ``rating`` is None for an unrated game.
     """
+    # Imported here so starting the web process does not load it.
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html, "html.parser")
     if soup.find(id="game-page-meta") is None:
         return None
