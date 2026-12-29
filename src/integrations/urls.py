@@ -35,6 +35,17 @@ urlpatterns = [
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
     path("tmdb/callback", tmdb_views.tmdb_callback, name="tmdb_callback"),
     path("tmdb/settings", tmdb_views.tmdb_settings, name="tmdb_settings"),
+    path("tmdb/sync-ratings", tmdb_views.tmdb_sync_ratings, name="tmdb_sync_ratings"),
+    path(
+        "tmdb/resolve-conflicts",
+        tmdb_views.tmdb_resolve_conflicts,
+        name="tmdb_resolve_conflicts",
+    ),
+    path(
+        "tmdb/display-ratings",
+        tmdb_views.tmdb_display_ratings,
+        name="tmdb_display_ratings",
+    ),
     path("tmdb/disconnect", tmdb_views.tmdb_disconnect, name="tmdb_disconnect"),
     path(
         "tmdb/export-ratings",
@@ -217,6 +228,11 @@ urlpatterns = [
     path("jellyfin/push", views.jellyfin_push_now, name="jellyfin_push_now"),
     path("jellyfin/pull", views.jellyfin_pull_now, name="jellyfin_pull_now"),
     path(
+        "jellyfin/library-import",
+        views.jellyfin_library_import,
+        name="jellyfin_library_import",
+    ),
+    path(
         "jellyfin/playback-reporting/import",
         views.jellyfin_playback_reporting_import,
         name="jellyfin_playback_reporting_import",
@@ -225,6 +241,36 @@ urlpatterns = [
     path("import/goodreads", views.import_goodreads, name="import_goodreads"),
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
+    path(
+        "import/listenbrainz/connect",
+        views.listenbrainz_connect,
+        name="listenbrainz_connect",
+    ),
+    path(
+        "import/listenbrainz/disconnect",
+        views.listenbrainz_disconnect,
+        name="listenbrainz_disconnect",
+    ),
+    path(
+        "import/listenbrainz/poll",
+        views.poll_listenbrainz_manual,
+        name="poll_listenbrainz_manual",
+    ),
+    path(
+        "import/listenbrainz/history",
+        views.import_listenbrainz_history_manual,
+        name="import_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/history/cancel",
+        views.cancel_listenbrainz_history,
+        name="cancel_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/auto-sync",
+        views.listenbrainz_auto_sync,
+        name="listenbrainz_auto_sync",
+    ),
     path(
         "import/listenbrainz",
         views.import_listenbrainz,
@@ -642,5 +688,17 @@ urlpatterns = [
         r"(?P<extra>[^/]*)\.json$",
         views.stremio_addon_library,
         name="stremio_addon_library",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/push/"
+        r"(?P<media_type>[^/]+)/(?P<media_id>[^/]+)\.json$",
+        views.stremio_addon_watch_state_push,
+        name="stremio_addon_watch_state_push",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/"
+        r"pull\.json$",
+        views.stremio_addon_watch_state_pull,
+        name="stremio_addon_watch_state_pull",
     ),
 ]

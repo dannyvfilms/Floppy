@@ -30,6 +30,7 @@ WEBHOOK_PROCESSORS = {
     "seerr": "integrations.webhooks.seerr.SeerrWebhookProcessor",
     "kodi": "integrations.webhooks.kodi.KodiWebhookProcessor",
     "stremio": "integrations.webhooks.stremio.StremioWebhookProcessor",
+    "aiostreams": "integrations.webhooks.aiostreams.AIOStreamsWebhookProcessor",
 }
 
 # Queue wait is logged as a millisecond value plus one fixed bucket label, so

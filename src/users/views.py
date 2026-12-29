@@ -84,6 +84,7 @@ from integrations import (
     seerr_api,
     tasks,
 )
+from integrations import tasks as integration_tasks
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -331,6 +332,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "listenbrainz_account",
             "tautulli_account",
             "youtube_account",
             "mal_account",
@@ -1504,22 +1506,13 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
-        "touchActions": gettext("Actions on touch"),
-        "touchActionsHelp": gettext("Desktop keeps them on hover."),
-        "preferences": gettext("Title language and progress"),
-        "save": gettext("Save"),
-        "saving": gettext("Saving…"),
-        "savedTitle": gettext("All changes saved"),
-        "savedCopy": gettext("Your card layouts are up to date."),
-        "dirtyTitle": gettext("Unsaved changes"),
-        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
-        "savingTitle": gettext("Saving card layouts"),
-        "savingCopy": gettext("Applying your card layouts…"),
-        "errorTitle": gettext("Could not save card layouts"),
-        "saveError": gettext("Check your settings and try again."),
-        "validationError": gettext("Some card settings need attention."),
-        "lineError": gettext("Each line needs one to three properties."),
-        "progressError": gettext("Progress must be on its own line."),
+        "cornerBadge": gettext("Top-left badge"),
+        "cornerStatus": gettext("Status"),
+        "cornerCollection": gettext("Collection"),
+        "cornerBadgeHelp": gettext(
+            "Collection shows where a title is collected instead of its status. "
+            "Plex and Jellyfin libraries are then read and added to your Collection."
+        ),
     }
 
 
@@ -1547,7 +1540,15 @@ def cards(request, media_type=None):
                 request.POST.get("clickable_media_cards") == "on"
             )
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in request.POST:
+            chosen = request.POST.get("card_collection_badge") == "on"
+            listing_due = chosen and not request.user.card_collection_badge
+            request.user.card_collection_badge = chosen
+            fields.append("card_collection_badge")
         request.user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(request.user.id)
         messages.success(request, "Media cards updated")
         return _cards_redirect(media_type)
     if media_type is None:
@@ -1565,6 +1566,7 @@ def cards(request, media_type=None):
                 "catalog": _cards_catalog(),
                 "saved": saved,
                 "touchActions": request.user.clickable_media_cards,
+                "collectionBadge": request.user.card_collection_badge,
                 "active": media_type,
                 "previewUrl": reverse("api_settings_user_card_preview"),
                 "preferencesUrl": reverse("preferences") + "#display-layout",
@@ -2393,6 +2395,21 @@ def _decorate_plex_sections(sections, plex_account):
     return decorated
 
 
+def _listenbrainz_history_label(account):
+    """Say where a ListenBrainz history import is."""
+    if account.history_import_status in {"queued", "running"}:
+        if not account.history_import_is_active:
+            return "Stopped before it finished"
+        return {
+            "preparing": "ListenBrainz is preparing your export",
+            "downloading": "Downloading your export",
+            "importing": "Importing listens",
+        }.get(account.history_import_stage, "Queued")
+    if account.history_import_status == "idle":
+        return "Not started" if account.token else "Needs your user token"
+    return account.get_history_import_status_display()
+
+
 def import_data_context(request):
     """Build the existing import controls without running an import."""
     user = _get_import_data_user(request.user)
@@ -2445,6 +2462,19 @@ def import_data_context(request):
         koito_history_can_start = koito_account.history_import_can_start
         if koito_account.history_import_status in {"completed", "failed"}:
             koito_history_button_label = "Reimport full history"
+    listenbrainz_account = getattr(user, "listenbrainz_account", None)
+    listenbrainz_history_status_label = "Not started"
+    listenbrainz_history_can_start = False
+    listenbrainz_history_button_label = "Import full history"
+    if listenbrainz_account:
+        listenbrainz_history_status_label = _listenbrainz_history_label(
+            listenbrainz_account
+        )
+        listenbrainz_history_can_start = (
+            listenbrainz_account.history_import_can_start
+        )
+        if listenbrainz_account.history_import_status in {"completed", "failed"}:
+            listenbrainz_history_button_label = "Reimport full history"
     radarr_instances = list(user.radarr_instances.order_by("created_at"))
     sonarr_instances = list(user.sonarr_instances.order_by("created_at"))
     mylar_instances = list(user.mylar_instances.order_by("created_at"))
@@ -2565,6 +2595,10 @@ def import_data_context(request):
         "koito_history_status_label": koito_history_status_label,
         "koito_history_can_start": koito_history_can_start,
         "koito_history_button_label": koito_history_button_label,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "hardcover_personal_key": credentials.has_user_value("hardcover", user),
         "trakt_configured": bool(credentials.get("trakt", "client_id")),
         "trakt_redirect_uri": trakt_redirect_uri,
@@ -4030,6 +4064,13 @@ def _reset_history_import_status(user, source):
     """
     from integrations.models import LastFMHistoryImportStatus
 
+    if source == "listenbrainz":
+        # A file upload shares this source, so only stop a history import that
+        # is at the importing stage: that is the run being cancelled.
+        account = getattr(user, "listenbrainz_account", None)
+        if account and account.history_import_stage == "importing":
+            tasks.cancel_history_import(account)
+        return
     if source not in {"lastfm", "koito"}:
         return
 

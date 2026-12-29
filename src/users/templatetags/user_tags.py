@@ -203,6 +203,10 @@ SOURCES_CONFIG = {
         "name": "Jellyfin",
         "logo": static("img/jellyfin-logo.svg"),
     },
+    "jellyfin_library": {
+        "name": "Jellyfin Library",
+        "logo": static("img/jellyfin-logo.svg"),
+    },
     "emby": {
         "name": "Emby",
         "logo": static("img/emby-logo.png"),
@@ -259,6 +263,18 @@ SOURCES_CONFIG = {
         "name": "Tautulli",
         "logo": static("img/tautulli-logo.svg"),
     },
+    "gonic": {
+        "name": "Gonic",
+        "logo": static("img/gonic-logo.png"),
+    },
+    "navidrome": {
+        "name": "Navidrome",
+        "logo": static("img/navidrome-logo.png"),
+    },
+    "kodi": {
+        "name": "Kodi",
+        "logo": static("img/kodi-logo.png"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
@@ -274,6 +290,10 @@ SOURCES_CONFIG = {
     "igdb": {
         "name": "IGDB",
         "logo": static("img/igdb-logo.png"),
+    },
+    "backloggd": {
+        "name": "Backloggd",
+        "logo": static("img/backloggd-logo.svg"),
     },
     "opencritic": {
         "name": "OpenCritic",

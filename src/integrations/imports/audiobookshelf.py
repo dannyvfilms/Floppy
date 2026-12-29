@@ -31,20 +31,23 @@ from app.models import (
     Status,
 )
 from app.providers import services
-from app.services.synced_status import keep_held_status
+from app.services.item_merge import merge_item
+from app.services.synced_status import keep_furthest, keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionUnreachableError,
     MediaImportError,
     UnreachableLimit,
     decrypt_or_raise,
+    is_same_audiobook,
     request_failure_class,
     retry_on_lock,
     save_tracked_entry,
     stamp_entry_source,
 )
-from integrations.models import AudiobookshelfAccount
+from integrations.models import AudiobookshelfAccount, BookOrbitBookLink
 from integrations.safe_fetch import send_to_self_hosted
 from lists.models import CustomList, CustomListItem
 from lists.smart_rules import sync_smart_lists_for_item
@@ -229,6 +232,10 @@ class AudiobookshelfImporter:
                     progress_entries,
                 )
             )
+            if not media_types.selected(MediaTypes.BOOK.value):
+                book_progress_entries = []
+            if not media_types.selected(MediaTypes.PODCAST.value):
+                podcast_progress_entries = []
             existing_items = self._existing_book_items(book_progress_entries)
             changed_entries, unchanged_entries = (
                 self._partition_book_progress_entries(
@@ -364,6 +371,7 @@ class AudiobookshelfImporter:
         finished_at = self._parse_datetime(progress_entry.get("finishedAt"))
         started_at = self._parse_datetime(progress_entry.get("startedAt"))
 
+        self._take_over_bookorbit_copy(item)
         existing = app.models.Book.objects.filter(user=self.user, item=item).first()
         defaults = keep_held_status(
             existing,
@@ -375,6 +383,8 @@ class AudiobookshelfImporter:
             },
             self._parse_datetime(progress_entry.get("lastUpdate")),
         )
+        if self._shared_with_bookorbit(item):
+            defaults = keep_furthest(existing, defaults)
         # The format note only seeds a new entry; later syncs keep the user's notes.
         media = save_tracked_entry(
             app.models.Book,
@@ -385,6 +395,73 @@ class AudiobookshelfImporter:
             {**defaults, "notes": "Format: Audiobook (Audiobookshelf)"},
         )
         return stamp_entry_source(media, ENTRY_SOURCE)
+
+    def _take_over_bookorbit_copy(self, item):
+        """Move a BookOrbit-only copy of this audiobook onto the ABS item.
+
+        BookOrbit makes its own item when it syncs a book first. Without this
+        the first ABS sync would list the book a second time. A book already
+        tracked on both is left for the user, so no entry is folded away.
+        """
+        if app.models.Book.objects.filter(user=self.user, item=item).exists():
+            return
+        links = BookOrbitBookLink.objects.filter(
+            user=self.user,
+            item__source=Sources.MANUAL.value,
+            item__format="audiobook",
+        ).select_related("item")
+        copies = {
+            link.item.pk: link.item
+            for link in links
+            if is_same_audiobook(item, link.item)
+        }
+        if len(copies) != 1:
+            return
+        copy = copies.popitem()[1]
+        # A merge moves every user's rows, so never merge a shared manual item.
+        if app.models.Book.objects.filter(item=copy).exclude(user=self.user).exists():
+            return
+        retry_on_lock(lambda: self._merge_copy(copy, item))
+
+    def _merge_copy(self, copy, item):
+        """Merge ``copy`` into ``item``, keeping details only the copy has."""
+        with transaction.atomic():
+            fields = []
+            for field in (
+                "synopsis",
+                "image",
+                "series_name",
+                "series_position",
+                "genres",
+                "publishers",
+                "languages",
+                "release_datetime",
+            ):
+                value = getattr(copy, field)
+                if value not in (None, "", [], settings.IMG_NONE) and getattr(
+                    item,
+                    field,
+                ) in (None, "", [], settings.IMG_NONE):
+                    setattr(item, field, value)
+                    fields.append(field)
+            if copy.manual_metadata:
+                item.manual_metadata = {
+                    **copy.manual_metadata,
+                    **(item.manual_metadata or {}),
+                }
+                fields.append("manual_metadata")
+            if fields:
+                item.save(update_fields=fields)
+            # Let BookOrbit fill anything still blank on the item it moves to.
+            BookOrbitBookLink.objects.filter(item=copy).update(details_state="")
+            merge_item(loser=copy, keeper=item)
+
+    def _shared_with_bookorbit(self, item):
+        """Return whether BookOrbit also reports this user's copy of ``item``."""
+        return (
+            hasattr(self.user, "bookorbit_account")
+            and BookOrbitBookLink.objects.filter(user=self.user, item=item).exists()
+        )
 
     def _upsert_book_item(
         self,
@@ -503,10 +580,22 @@ class AudiobookshelfImporter:
         runtime_minutes = int(duration_seconds // 60) if duration_seconds else None
         metadata_fetched_at = timezone.now()
 
+        identity = {
+            "media_id": media_id,
+            "source": Sources.AUDIOBOOKSHELF.value,
+            "media_type": MediaTypes.BOOK.value,
+        }
+        # A cover or series another sync supplied is not erased by having none.
+        kept = app.models.Item.objects.filter(**identity).first()
+        if kept:
+            if image == settings.IMG_NONE and kept.image:
+                image = kept.image
+            if not series_name:
+                series_name = kept.series_name
+                series_position = kept.series_position
+
         item, _ = app.models.Item.objects.update_or_create(
-            media_id=media_id,
-            source=Sources.AUDIOBOOKSHELF.value,
-            media_type=MediaTypes.BOOK.value,
+            **identity,
             defaults={
                 **title_fields,
                 "title": title,
@@ -747,6 +836,8 @@ class AudiobookshelfImporter:
         The shelf is a convenience on top of the progress import, so a failure
         to read it is logged and never fails the sync.
         """
+        if not media_types.selected(MediaTypes.BOOK.value):
+            return
         try:
             library_item_ids = self._continue_series_library_item_ids()
         except (AudiobookshelfClientError, requests.exceptions.RequestException):

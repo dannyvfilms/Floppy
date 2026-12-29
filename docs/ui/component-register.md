@@ -530,6 +530,7 @@ form remains the no-JavaScript fallback. Fractional steps request the decimal
 keyboard on web, iOS and Android. Retire the fallback when the manual entry form
 has a shared owner.
 
+- Score chip (`ScoreChip`, exported from `DetailPage.jsx`): consumers are `DetailScoreRow` (Expo, unchanged) and `mountScoreChip` in `mountRatingChip.jsx` (web, the Backloggd chip only). The other web score chips are still server templates in `detail_score_chips.html`; each retires as it moves to this mount. Verification: web checked in Chromium; iOS and Android not run.
 - Browser runtime: Chromium at desktop and phone widths verified decimal entry,
   form submission values, stepping and range validation.
 - iOS runtime: Expo Go on an iPhone simulator verified tracking score entry and
@@ -1025,6 +1026,7 @@ Duo compared before and after; desktop comparison pending. iOS — runtime, Expo
 iPhone Duo compared before and after. Android — unverified; runtime comparison
 pending. These checks do not establish complete page parity.
 
+- Backloggd community score (switched off unless `BACKLOGGD_ENABLED`): game detail pages can show one more score chip.
 - Shared components `DetailPageView`, `DetailEpisodePageView`, `DetailChipCard`, `DetailListCard`, `DetailIssueCards` and `DetailEpisodeCards` (`frontend/pages/DetailView.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/ui/DetailEpisode.jsx`) have no mounting screen: Expo `DetailScreen` renders `DetailView` from the structured detail endpoint. Status `Partial / coexisting`, native readiness `Primitives`. Browser, iOS and Android: not verified.
 
 - Purpose/usage: general and medium-specific detail pages.
@@ -1565,6 +1567,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Native readiness: `Primitives`. Expo loads and saves profiles and the touch-action preference through `/api/v1/user/cards/`.
 - Implementation: `frontend/settings/CardsEditor.jsx`, `CardPreview.jsx`, `frontend/pages/SettingsCardsView.jsx`; adapters `frontend/settings/mountCards.jsx` + `src/templates/users/cards.html` (web) and `expo/app/surfaces/CardsSettingsSlot.jsx` (native).
 - Contract: per-type values, defaults, order and preview match the canonical projection. Built from `RowGroup`, `GroupedSelectRow`, `GroupedSwitchRow`, `GroupedRow`, `GroupColumns` and `ReorderList`. The preview sits beside the rows from 540 wide and above them below that. Each card line is one row that opens to its own settings. Person cards offer "Age at release" beside Role, on by default and always visible; settings saved before it existed gain it once (`age_offered` marks a save since).
+- Collection badge and server filters (#2113): a "Top-left badge" dropdown (Status or Collection; `collectionBadge` prop) posts with the web form and `PUT /api/v1/user/cards/`. It swaps the top-left status chip for a `collection` chip from `card_model`: `MediaCard.web.jsx` shows an icon that names the servers or format on hover or focus, `MediaCard.jsx` shows the icon with the same name as its accessibility label (no hover on touch). The Collection filter gains an "On <server>" choice per connected server in the web filter menu, the React filter bar and the Expo filter sheet. Browser: verified in Chromium. iOS: Not verified. Android: Not verified. An upcoming-date chip still draws on web without a status slot.
 - Data: `src/users/card_metadata.py`; web posts the page form, native writes `PUT /api/v1/user/cards/`; both draw the preview from `POST /api/v1/user/cards/preview/`.
 - Reuse/blockers: none. Platform differences: the web posts a form and keeps one address per type; native uses the system picker and a docked save bar.
 - Remaining consumers and retirement: complete; the Alpine editor, `cards_preview.html` and its route are deleted.
@@ -1698,7 +1701,7 @@ templates are compatibility/composition sources, not equally active parallel pag
   `AccountConnection.jsx` via `provider_views.ACCOUNT_CONNECTIONS` / `INSTANCE_CONNECTIONS` (Kapowarr,
   Mylar, Radarr, Sonarr, GPodder, Pocket Casts, Koito, Last.fm, PSN, Storyteller, Kavita, Komga, Xbox,
   Stremio sign-in, MAL authorize). Webhook setup instructions use `SetupGuide.jsx`
-  (`provider_guides.py`: Emby, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
+  (`provider_guides.py`: Emby, Gonic, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
   guides, the Stremio addon steps; token-bearing URLs and links are read from the server fallback, never
   serialized). Small integration settings forms use `SettingsForm.jsx` (`provider_forms.py`:
   Plex usernames and mark-watched, Jellyfin webhook events, Seerr automation and connection, KOReader
@@ -1717,9 +1720,14 @@ templates are compatibility/composition sources, not equally active parallel pag
   toggle that re-submits server URL, API key and username, prefilled from non-secret fields; the API key is never
   serialized). Status: React-owned on browser (Connection tab), verified in the browser only; iOS and Android not
   verified. The KefinTweaks copy addition is covered by the server-render guide test; it changes no layout or styling.
+  Merged files (#2016): the outdated-template warning text now also names multi-episode files, and the
+  copied template gains `IndexNumberEnd` (`provider_guides.py`). Copy only, no component or layout change,
+  so web and native receive it through the same guide model; no browser, iOS or Android check was made.
+  The Gonic guide (#2003) is a new `provider_guides` entry for `SetupGuide.jsx`; no component changed. Its provider-list logo is cropped from Gonic's own artwork. Navidrome and Kodi logos come from their own repositories. Verified in the
+  browser only; iOS and Android not run.
   Remaining legacy, with blockers: Jellyfin Import/Sync/Tracking cards and the Emby/Kodi Sync push forms
   (per-tab conditional flags share one POST that must preserve the other tab's flags, covered by
-  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Kodi, Navidrome and Nuvio
+  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Gonic, Kodi, Navidrome and Nuvio
   guides stay expanded (their URL sits mid-step, not a plain "set the URL" step; reopen when the step copy is split). Remaining legacy, each with a
   concrete blocker: Plex libraries picker and webhook sharing (Tracking/Import tabs; live library fetch,
   per-share Alpine state); Jellyfin account/push controls (conditional per-tab
@@ -2104,6 +2112,8 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
 
 - Setup guide redesign (issue #1449 review, 2026-11-30): `frontend/ui/SetupGuide.jsx` is one card for every provider (Tautulli, Plex, Jellyfin, Emby, Kodi, Seerr, Stremio, Navidrome, Nuvio, onboarding): value to copy, `actions`, numbered steps, `notes` (previously not drawn), and a `SelectField` for `methods`. Server fallback `setup_guide.html`. `ImportPreferencesCard` draws fixed schedules as locked dropdowns for every fixed-schedule provider. Web: Chromium, desktop and 390px (Tautulli, Jellyfin, Koito). iOS and Android: not verified.
 
+- ListenBrainz account (issue #2076, 2026-12-29): no component or styling change. Connection uses `ConnectionSettings` (`provider_views.ACCOUNT_CONNECTIONS`); Import adds the account import card, "Automatic updates" and "Full history" provider forms beside the existing file import card. All from server view models, so web and Expo read the same data; no platform carve-out. Web: see the pull request. iOS and Android: not verified.
+
 - Tautulli provider (issue #1449, 2026-11-30): no new component. A `tautulli` entry in the provider catalog feeds the shared `ProviderPageView`, `CatalogCard`, `AccountConnection`, `SettingsForm` (user choice, sync, full import, new webhook URL; each model carries `tab` so Expo draws it) and `SetupGuide`, with the existing server templates as fallbacks (`provider_import.html`, `content_legacy.html`). Web: Chromium against a local server and a fake Tautulli, desktop and 390px. iOS and Android: see the source map entry.
 
 - ListenBrainz file import (issue #1442, 2026-11-29): a new `listenbrainz` entry in `provider_ui.FILE_IMPORTS`, rendered by the existing shared `ProviderPageView`, `CatalogCard` and `ProviderFileImportView` on web and Expo, with `file_import_fallback.html` and the `provider_import.html` modal as server fallbacks. No component code changed. Web: Chromium against a local server (directory, Import, Activity, phone width). iOS: Expo Go on an iPhone 16 Pro simulator (directory search, Overview, Import, picking a zip and queuing it). Android: not run.
@@ -2266,3 +2276,25 @@ iOS and web use separate modal hosts and retain their existing ownership.
 2026-12-28: Search people row. The server sends each person's lines as `parts`, the shape `personCardModel` reads; the older flat shape crashed the whole Search page when a name matched. `useStreamedRows` (`frontend/ui/searchRows.js`, web and Expo) now builds person cards before it stores a row, so a row it cannot read is listed as unavailable and the other rows still show. Consumers: `SearchResults.web.jsx` and `SearchResultsSlot.jsx`. React-owned; no legacy consumer. Checked by `scripts/searchFilters.test.mjs` and `app.tests.test_search_filters`.
 
 2026-12-28: covers and metadata on a self-made title. The cover picker partial (`cover_change_section.html`, legacy template, unchanged look) now shows the viewer's own cover when they have one, and the Metadata editor (`metadata_panel.py`, `TrackTabsGrouped`) lists only the fields the server offers that viewer. `MusicScreen` shows Manage episodes only when the server says the viewer added the show (`can_manage_episodes`). No component changed; web, iOS and Android read the same server replies. Rule: `docs/architecture/manual-title-access.md`. Personal names and covers now apply to every media type and show on cards: `media_card_model.py` and `ItemSerializer` send them, and the server-rendered table and list rows (`media_image_cell.html`, `media_title_cell.html`, `media_card_list.html`, `collection_table_rows.html`; legacy templates, unchanged look) read them through `item_cover` and `own_title`.
+- Jellyfin library source (2026-12-29, #2112): the existing Jellyfin `Import options` card on the Import tab gains a third `Source`, `Jellyfin library`, with `Import library now`. Changed: the server model only (`users.provider_ui.jellyfin_file_imports`, `users.provider_forms`, key `jellyfin_library_<account>`); `ProviderFileImportView` draws it on web and Expo with no component change, and the Django fallback is `import_sources_fallback.html`. Results appear in Activity under `Jellyfin Library`.
+
+## Title info button (#1779)
+
+2026-12-28: the info button for a title's other name follows the last word of the title (contract F-ICON.4). Native and Expo web: `AltTitle` in `frontend/ui/DetailComposition.jsx` now uses the shared `Tooltip` with its new `inline` form, replacing a hand-rolled panel that pushed the page down. `inlineTrigger` (`inlineTrigger.js` for iOS and Android, `inlineTrigger.web.js` for web) is the one platform difference: native text takes a small nudge, web needs `inline-flex`. Server-rendered web page: the shared `Tooltip` island (`detail_title_with_alternative.html`) for films, games and seasons; opens on tap or click, closes with Escape, its close button or an outside tap. Consumers: detail pages on web, iOS and Android, and the title header in `ListSearchView`. Status: partial/coexisting (web detail page stays server-owned; retire the template with it). Media cards keep their own control. Browser and iOS Simulator verified; Android not verified.
+
+## Phone detail header (#1779)
+
+2026-12-28: on a phone the cover is centred with the title under it, so long titles use the full width (A-DETAIL). `DetailHeader` in `frontend/ui/DetailComposition.jsx` takes `stacked`; `frontend/pages/DetailView.jsx` sets it under 768 wide, and `PeopleView` opts out so people keep the portrait beside the name. The server-rendered web page does the same in `input.css` (`.detail-carousel-grid`, `.detail-flat-top`). The backdrop header and wider screens are unchanged. Status: partial/coexisting. Android not verified.
+
+Year (and runtime) share the progress line under the title on phones, on web and in the app; the backdrop header is unchanged.
+
+## Tooltip bubble (#1779)
+
+2026-12-28: the shared `Tooltip` bubble hugs its text, sits centred under or over its trigger with a pointer, and closes on a tap on it, an outside tap or Escape; the close cross is gone. Its anchored modal is `ModalPopover` in the shared `Modal` files, beside `ModalSheet`. Every consumer gets it: detail titles, rail headings, Statistics comparisons, the setup guide, import settings and the server-rendered tooltip islands. Verified on web and the iOS Simulator for the detail title; other consumers and Android not looked at.
+
+- 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx` (new, fully React-owned): the "Media types" row and its switches, built from `ExpandableRow` and `GroupedSwitchRow`. Consumers: `ProviderFileImportView` (AniList, Kitsu, MyAnimeList, Trakt, SIMKL and the Floppy, IMDb and Trakt export uploads) and `ProviderSettingsFormView` (`media_types` field: Plex, MDBList, private MyAnimeList), both inside `ProviderDetailView` on web and in the Expo app. All types start on and the last one stays on. Browser and iOS Simulator checked; Android unverified.
+- 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
+- 2026-12-28 (#1636) `frontend/providers/ProviderImportPanel.jsx`: the Sync now card takes the shared `MediaTypesRow` when the account brings in more than one type (Audiobookshelf, Kavita, Komga, BookOrbit, Stremio), and the choice is saved for scheduled syncs. `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` start the row from the saved choice. Consumers: web `providers/mount.jsx` and `ProviderDetailScreen.jsx`. Android not verified.
+- 2026-12-29 (#2189) TMDB provider page forms (`users/provider_forms.py` `tmdb_forms`): Display ratings on Connection; incoming ratings switch, run action with its result, and conflict list on Sync. Drawn by the existing `ProviderSettingsFormView` on web and Expo; no component changed. Status: React-owned. Web: Chromium at phone and desktop widths. iOS and Android: not run (same form payload through `POST /api/v1/providers/tmdb/forms/<key>/`, covered by `integrations.tests.test_rating_pull`).
+
+- Trakt export choices (#1892, 2026-12-28): the shared `ProviderFileImportView` draws `selectFields` (Repeats: Combine / Keep all; Action: Import / Preview) with `GroupedSelectRow`, described by `users.provider_ui._trakt_sources`; only the Trakt export source uses it. Consumers: web provider page and Expo `ProviderDetailScreen`, same component. The onboarding Trakt upload and the no-JS fallback keep the defaults. Status unchanged: partial/coexisting. Verification is recorded in the pull request.

@@ -49,7 +49,7 @@ export function DetailActionBar({ primary, edit, quick = [], palette, quickPalet
   </View>;
 }
 
-function ScoreChip({ chip, palette, onPress, compact }) {
+export function ScoreChip({ chip, palette, onPress, compact, style: extraStyle, countStyle }) {
   const accent = (palette.scoreAccents || {})[chip.key] || (palette.scoreAccents || {}).provider;
   const count = chip.count ? String(chip.count) : '';
   if (compact) {
@@ -60,9 +60,9 @@ function ScoreChip({ chip, palette, onPress, compact }) {
           : <Text style={[styles.scoreBrand, { color: palette.text }]}>{String(chip.label).slice(0, 4).toUpperCase()}</Text>}
       </View>
       <Text style={[styles.scorePillText, { color: palette.text }]}>{chip.value}</Text>
-      {count ? <Text style={[styles.scorePillText, { color: palette.textMuted }]}>{`| ${count}`}</Text> : null}
+      {count ? <Text style={[styles.scorePillText, { color: palette.textMuted }, countStyle]}>{`| ${count}`}</Text> : null}
     </>;
-    if (!onPress) return <View accessible accessibilityLabel={`${chip.label} ${chip.value}`} style={pillStyle}>{pillBody}</View>;
+    if (!onPress) return <View accessible accessibilityLabel={`${chip.label} ${chip.value}`} style={[pillStyle, extraStyle]}>{pillBody}</View>;
     return <Pressable accessibilityRole="button" accessibilityLabel={`${chip.label} ${chip.value}`} onPress={onPress} style={pillStyle}>{pillBody}</Pressable>;
   }
   const body = <>
@@ -79,7 +79,7 @@ function ScoreChip({ chip, palette, onPress, compact }) {
   const style = [styles.scoreChip, {
     backgroundColor: accent ? accent.fill : palette.surface,
     borderColor: accent ? accent.border : palette.border,
-  }];
+  }, extraStyle];
   if (!onPress) return <View accessible accessibilityLabel={`${chip.label} ${chip.value}`} style={style}>{body}</View>;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${chip.label} ${chip.value}`} onPress={onPress} style={style}>{body}</Pressable>;
 }

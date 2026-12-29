@@ -10,7 +10,7 @@ from django.utils.translation import gettext as _
 
 from app import helpers as app_helpers
 
-JELLYFIN_TEMPLATE = '{\n  "ServerId": "{{ServerId}}",\n  "UserId": "{{UserId}}",\n  "MediaSourceId": "{{MediaSourceId}}",\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}{{else}}null{{/if_exist}},\n    "IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}{{else}}null{{/if_exist}}\n    {{/if_equals}}\n  }\n}'
+JELLYFIN_TEMPLATE = '{\n  "ServerId": "{{ServerId}}",\n  "UserId": "{{UserId}}",\n  "MediaSourceId": "{{MediaSourceId}}",\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}{{else}}null{{/if_exist}},\n    "IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}{{else}}null{{/if_exist}},\n    "IndexNumberEnd": {{#if_exist EpisodeNumberEnd}}{{EpisodeNumberEnd}}{{else}}null{{/if_exist}}\n    {{/if_equals}}\n  }\n}'
 
 SEERR_TEMPLATE = """{
   "media_type": "{{media_type}}",
@@ -180,6 +180,15 @@ def setup_guide(request, slug):
             [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
             [_t("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret.")],
         ], {"webhook": url})
+    if slug == "gonic":
+        # No trailing slash: Gonic appends "/1/submit-listens" to this itself.
+        url = absolute("/apis/listenbrainz")
+        return _guide(_("Gonic Integration"),
+                      _("Record what you play in Gonic through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
+            [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
+            [_t("Sign in to Gonic's web page as the person who listens, find"), _b("listenbrainz"), _t(", and set"), _b("server addr"), _t("to this address."), _copy("webhook")],
+            [_t("Paste the secret into"), _b("api key"), _t("and click update. Each Gonic user links their own account.")],
+        ], {"webhook": url})
     if slug == "nuvio":
         url = absolute("/")
         return _guide(_("Nuvio Integration"),
@@ -238,7 +247,7 @@ def setup_guides(request, slug, context):
     if slug == "jellyfin":
         url = app_helpers.build_absolute_app_url(request, reverse("jellyfin_webhook", args=[request.user.token]))
         warning = {"title": _("Webhook template needs updating"),
-                   "text": _("Floppy is receiving updates from an older Jellyfin webhook template. Re-copy the template below into the Webhook plugin so the watched checkmark you set in Jellyfin and the Jellyfin link on shows can sync.")} \
+                   "text": _("Floppy is receiving updates from an older Jellyfin webhook template. Re-copy the template below into the Webhook plugin so the watched checkmark you set in Jellyfin, the Jellyfin link on shows and every episode of a multi-episode file can sync.")} \
             if context.get("jellyfin_template_outdated") else None
         official, _copy_values = _guide(
             _("Jellyfin Integration (Official Repo)"),

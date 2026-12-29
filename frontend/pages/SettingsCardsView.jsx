@@ -17,6 +17,8 @@ export function SettingsCardsView({
   initialTouchActions = false,
   active,
   touchActions = false,
+  collectionBadge = false,
+  initialCollectionBadge,
   onChange,
   onSave,
   validate,
@@ -36,7 +38,7 @@ export function SettingsCardsView({
     {content || <>
     <CardsEditor catalog={catalog} saved={saved} initialSaved={initialSaved}
       initialTouchActions={initialTouchActions} active={active}
-      touchActions={touchActions} onChange={onChange} onSave={onSave} validate={validate}
+      touchActions={touchActions} collectionBadge={collectionBadge} initialCollectionBadge={initialCollectionBadge} onChange={onChange} onSave={onSave} validate={validate}
       labels={labels} palette={palette} disabled={disabled} renderPreview={renderPreview}
       renderPicker={renderPicker} onTypeChange={onTypeChange} preferencesLink={preferencesLink} SaveBar={SaveBar} />
     </>}

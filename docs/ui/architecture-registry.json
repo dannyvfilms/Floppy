@@ -3622,6 +3622,26 @@
         }
       }
     },
+    "frontend/providers/MediaTypesRow.jsx": {
+      "components": [
+        "MediaTypesRow"
+      ],
+      "register": "SET-IMPORT",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "AniList and MyAnimeList import tabs in Chromium at desktop and 375 px: opened the row and turned a type off."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo app on an iPhone 16 Plus simulator (iOS 18.6): AniList Import, turning Manga off left 'Anime' selected."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android emulator run was performed."
+        }
+      }
+    },
     "frontend/providers/ProviderFileImportView.jsx": {
       "components": [
         "ProviderFileImportView"
@@ -4374,6 +4394,7 @@
     "frontend/ui/Modal.jsx": {
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"
@@ -5242,6 +5263,26 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/controls/inlineTrigger.js": {
+      "components": [
+        "inlineTrigger"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses inlineTrigger.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: the title info icon sits after the last word (2026-12-28)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run."
+        }
+      }
+    },
     "frontend/ui/recommendationSources.js": {
       "components": [
         "RECOMMENDATION_SOURCES",
@@ -7120,6 +7161,50 @@
     }
   },
   "platform": {
+    "frontend/ui/controls/inlineTrigger.native.js": {
+      "kind": "adapter",
+      "register": "CONTROL-KIT",
+      "components": [
+        "inlineTrigger"
+      ],
+      "purpose": "Sit the Tooltip trigger on the capitals inside a line of native text.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses inlineTrigger.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: the title info icon sits after the last word (2026-12-28)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/controls/inlineTrigger.web.js": {
+      "kind": "adapter",
+      "register": "CONTROL-KIT",
+      "components": [
+        "inlineTrigger"
+      ],
+      "purpose": "Keep the Tooltip trigger inside a line of web text; React Native has no inline-flex.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Compiled; no React title with another name was opened in a browser."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
     "frontend/ui/ratingPrecision.web.js": {
       "kind": "adapter",
       "register": "RATING",
@@ -8968,6 +9053,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"
@@ -8993,6 +9079,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"

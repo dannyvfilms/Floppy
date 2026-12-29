@@ -69,6 +69,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Metadata providers | `src/app/providers/` (one module per provider; `src/app/providers/services.py` dispatches and owns the HTTP session) | `docs/architecture/outbound-fetch.md`, `docs/architecture/provider-credential-consumers.md` |
 | Switching a tracked TV show's provider | `src/app/services/tv_switch_decision.py` verifies the provider pair, inventories retained records and coordinates shared moves. `src/app/services/sync_lock.py` protects the transaction. `src/app/services/library_migration.py` transfers one viewer's tracking. | `docs/architecture/provider-settings.md` |
 | Stored Rotten Tomatoes scores and the background lookup behind the Critic Rating sort | `src/app/services/rottentomatoes_scores.py`, `src/app/tasks_rottentomatoes.py` | |
+| Backloggd community game ratings (experimental, off by default) | `src/app/providers/backloggd.py` (public page parsing), `src/app/services/backloggd_scores.py`, `src/app/tasks_backloggd.py` | |
 | Catalog season and episode IDs | `src/app/services/episode_evidence.py` validates provider response fields and records provider responses and viewer-scoped reports. `src/app/models/episode_evidence.py` stores the source, scope and revision of each observation. `src/app/services/episode_matching.py` checks membership and typed IDs. `src/app/services/imdb_ratings.py` selects the IMDb title whose aggregate rating is displayed. | `docs/architecture/provider-settings.md` |
 | Permanent video addresses and viewer groups | `src/app/models/floppy_identity.py`, `src/app/services/floppy_identity.py` | `docs/architecture/catalog-identity.md` |
 | Who may open a self-made (manual) title | `src/app/services/manual_access.py`; asked for every URL by `ManualTitleAccessMiddleware` (`src/app/middleware.py`) and `CanOpenManualTitle` (`src/api/authentication.py`) | `docs/architecture/manual-title-access.md` |
@@ -80,14 +81,18 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Retained source playback | `src/integrations/external_references.py` manages source records and `src/integrations/playback_portable.py` exports and restores them. | `docs/architecture/catalog-identity.md` |
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
-| Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
+| Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md`, `docs/architecture/audiobooks.md` |
 | Undo one import run | `src/app/services/import_undo.py` (finds every model with an `import_run` field; no per-provider list). Rows are stamped by `stamp_import_run` in `src/integrations/import_scope.py`, so importers never set it. A new play or tracker model needs the field; `app.tests.test_import_undo` fails without it | |
+| Reading a hosted ListenBrainz account | `src/integrations/listenbrainz_api.py` (read-only client for listenbrainz.org), `src/integrations/tasks/_listenbrainz.py` (polling new listens, full-history export and its cancel). The file import is `src/integrations/imports/listenbrainz.py`; scrobblers submitting to Floppy go through `src/api/listenbrainz_views.py` | `docs/integrations/listenbrainz.md` |
+| Trakt data export import | `src/integrations/imports/trakt_export.py` (reads the file through the Trakt importer), `src/integrations/imports/trakt_export_preview.py` (what an import would change, writes nothing), `src/integrations/imports/trakt_export_report.py` (per-record outcomes). | `docs/integrations/trakt-export.md` |
+| Importing only some media types | `src/integrations/imports/media_types.py` lists what each source offers and holds the running import's choice; `helpers.should_process_media` and `bulk_create_media` enforce it, and importers that write elsewhere ask `media_types.selected` | |
 | Netflix import and its review | `src/integrations/imports/netflix_export.py` (reads the file), `src/integrations/imports/netflix.py` (matches and records), `src/integrations/netflix_settle.py` (settles whole shows, suggestions), `src/integrations/netflix_triage.py` (review rules) | `docs/agents/netflix_import.md` |
 | Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
 | Backups and exports | `src/integrations/exports.py` owns the restorable CSV backup, scheduled backups and provider-shaped exports; `src/integrations/portable_export.py` owns the read-only portable ZIP of concept-specific CSVs and must not change the backup format | `docs/architecture/portable-export.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
 | Durable archive of tracked metadata and artwork (`LOCAL_ARCHIVE`) | `src/app/local_archive.py` (tracked inventory, manifest reconciliation, retained URL and backdrop resolution), `src/app/models/local_archive.py` (entry/asset/alias manifest), `src/app/tasks_local_archive.py` (bounded background reconcile), `src/app/image_cache.py` (approved downloader, pinned cleanup and archive serving), `src/app/backdrops.py` (archived backdrop fallback) | `docs/architecture/local-archive.md`, `docs/architecture/provider-offline.md` |
 | Jellyfin watched-state push | `src/integrations/jellyfin_sync.py`, `src/integrations/state/adapters/jellyfin.py` | `docs/architecture/watched-state-sync.md` |
+| Bringing a provider's ratings in (comparison, conflicts, first import) | `src/integrations/state/rating_pull.py` over `src/integrations/state/adapters/tmdb.py`; runs in `src/integrations/tasks/_ratings.py`. Outbound edits stay in `src/integrations/state/ratings.py` | `docs/architecture/rating-sync.md` |
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py`; Statistics worker reverse routes in `src/app/statistics_urls.py` | `AGENTS.md` (queue rule under Local Commands) |
 | Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Checks an open page repeats on a timer (what changed elsewhere, is the job done) | `src/app/live_updates.py` (change stamp, `live_poll`), `src/api/fork_views_live.py`, `frontend/ui/poller.mjs`, `frontend/ui/usePoller.js`, `frontend/ui/livePoll.web.js`, `frontend/ui/playbackRefresh.web.mjs` (applies a Now Playing check to the cards already on Home), `expo/app/data/libraryChanges.js` | `docs/architecture/live-updates.md` |
@@ -147,8 +152,15 @@ Django apps live under `src/`. Paths below are repository-relative.
   info, linked through `CollectionEntrySource`;
   `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
   and, after a removal, checks which of a title's other versions are gone.
+  `src/integrations/tasks/_jellyfin_library.py` (Import library now) records
+  every movie already on the server through the same ownership and copy code;
+  it only adds and updates.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
+- **Which server holds a title.** `src/integrations/availability.py` (provider
+  registry, card collection lookup, filter choices, `record_inventory`) and
+  `src/integrations/inventory.py` (full Plex and Jellyfin listings, run by
+  `src/integrations/tasks/_availability.py`). See `docs/architecture/availability.md`.
 - **Personal media associations.** `src/app/models/media_association.py` stores
   viewer owned links to titles and people. `src/app/services/media_associations.py`
   owns reads and writes; `src/api/fork_views_media_associations.py` adapts
@@ -234,7 +246,8 @@ never left in the old file for others to reach into.
 modules so far: `src/integrations/webhook_views.py` (media-server and Seerr
 webhooks), `src/integrations/cover_proxy_views.py` (Audiobookshelf and Plex
 cover proxies), `src/integrations/stremio_views.py` (Stremio connect and the
-add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
+add-on; its AIOStreams `watch_state` protocol is
+`src/integrations/aiostreams_watch_state.py`), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
 `src/integrations/tautulli_views.py` (Tautulli connect, user choice and webhook). Their shared
 helpers are in `src/integrations/view_helpers.py`. Connect and import views
 for the other sources are still in `views.py`; a new view for a split subject

@@ -186,6 +186,8 @@ ACCOUNT_CONNECTIONS = {
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
+    "listenbrainz": ("Connect ListenBrainz", (("username", "ListenBrainz username", "text", "Your ListenBrainz username", False),
+                                             ("token", "User token (needed for full history)", "password", "User token", False))),
     "psn": ("Connect PlayStation", (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
     "storyteller": ("Connect Storyteller", (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
@@ -357,6 +359,13 @@ def provider_detail(request, slug):
                 "description": _("Choose how often to import on the Import tab."),
                 "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
             } if account else None
+        if slug == "listenbrainz":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Read your listens from listenbrainz.org. A user name is enough for new listens. Add your user token, found in your ListenBrainz settings, to import your full history. This is separate from scrobbling to Floppy."),
+                "connected": _("New listens are checked every 15 minutes."),
+                "attention": _("ListenBrainz rejected the token. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
@@ -443,7 +452,7 @@ def provider_detail(request, slug):
             connect_url=reverse("gpodder_connect"), disconnect_url=reverse("gpodder_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
-    if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
+    if tab in {"connection", "tracking"} and slug in {"emby", "gonic", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "tracking"} and slug == "stremio") or (
         slug == "simkl" and (tab == "connection" or (tab == "import" and not context.get("simkl_configured")))
@@ -516,10 +525,10 @@ def provider_detail(request, slug):
             request, connected=bool(account), saved=bool(account), attention=attention,
             fields=[], follow_up=None, connect_url=reverse("tmdb_connect"), disconnect_url=reverse("tmdb_disconnect"),
             messages={
-                "connected": _("Connected as %(name)s. Choose what Floppy sends on the Sync tab.") % {
+                "connected": _("Connected as %(name)s.") % {
                     "name": (account.username if account else "") or _("your TMDB account")},
                 "attention": _("TMDB rejected your login. Reconnect to continue."),
-                "disconnected": _("Link your TMDB account to send your ratings."),
+                "disconnected": _("Link your account to sync ratings."),
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message)} if account and account.last_error_message else None,
         )
