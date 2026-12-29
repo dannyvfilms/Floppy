@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("app", "0275_backloggd_scores"),
-        ("integrations", "0085_listenbrainzaccount"),
+        ("integrations", "0086_rating_services"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
