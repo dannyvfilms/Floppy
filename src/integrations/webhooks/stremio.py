@@ -64,11 +64,18 @@ class StremioWebhookProcessor(BaseWebhookProcessor):
         media_type = payload.get("type")
 
         if media_type == "movie":
-            self._update_live_playback_movie(user, imdb_id)
+            self._update_live_playback_movie(payload, user, imdb_id)
         elif media_type == "series":
             self._update_live_playback_episode(payload, user, imdb_id)
 
-    def _update_live_playback_movie(self, user, imdb_id):
+    def _playback_event_fields(self, _payload):
+        """Return what the client reported about this playback transition.
+
+        Stremio's ping carries no position, so it is always a bare start.
+        """
+        return {"event_type": "media.play"}
+
+    def _update_live_playback_movie(self, payload, user, imdb_id):
         find_response = app.providers.tmdb.find(imdb_id, "imdb_id")
         movie_results = find_response.get("movie_results") or []
         if not movie_results:
@@ -80,7 +87,7 @@ class StremioWebhookProcessor(BaseWebhookProcessor):
         movie_metadata = app.providers.tmdb.movie(media_id)
         live_playback.apply_playback_event(
             user_id=user.id,
-            event_type="media.play",
+            **self._playback_event_fields(payload),
             playback_media_type=MediaTypes.MOVIE.value,
             media_id=str(media_id),
             source=Sources.TMDB.value,
@@ -132,7 +139,7 @@ class StremioWebhookProcessor(BaseWebhookProcessor):
 
         live_playback.apply_playback_event(
             user_id=user.id,
-            event_type="media.play",
+            **self._playback_event_fields(payload),
             playback_media_type=MediaTypes.EPISODE.value,
             media_id=str(show_id),
             source=Sources.TMDB.value,

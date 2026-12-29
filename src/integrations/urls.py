@@ -35,6 +35,17 @@ urlpatterns = [
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
     path("tmdb/callback", tmdb_views.tmdb_callback, name="tmdb_callback"),
     path("tmdb/settings", tmdb_views.tmdb_settings, name="tmdb_settings"),
+    path("tmdb/sync-ratings", tmdb_views.tmdb_sync_ratings, name="tmdb_sync_ratings"),
+    path(
+        "tmdb/resolve-conflicts",
+        tmdb_views.tmdb_resolve_conflicts,
+        name="tmdb_resolve_conflicts",
+    ),
+    path(
+        "tmdb/display-ratings",
+        tmdb_views.tmdb_display_ratings,
+        name="tmdb_display_ratings",
+    ),
     path("tmdb/disconnect", tmdb_views.tmdb_disconnect, name="tmdb_disconnect"),
     path(
         "tmdb/export-ratings",
@@ -642,5 +653,17 @@ urlpatterns = [
         r"(?P<extra>[^/]*)\.json$",
         views.stremio_addon_library,
         name="stremio_addon_library",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/push/"
+        r"(?P<media_type>[^/]+)/(?P<media_id>[^/]+)\.json$",
+        views.stremio_addon_watch_state_push,
+        name="stremio_addon_watch_state_push",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/"
+        r"pull\.json$",
+        views.stremio_addon_watch_state_pull,
+        name="stremio_addon_watch_state_pull",
     ),
 ]

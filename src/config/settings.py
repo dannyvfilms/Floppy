@@ -1521,6 +1521,10 @@ YOUTUBE_API_KEY = config(
     default=secret("YOUTUBE_API_KEY_FILE", ""),
 )
 
+# Backloggd community game scores, read from its public pages. Unofficial and
+# experimental, so off unless the operator turns it on.
+BACKLOGGD_ENABLED = config("BACKLOGGD_ENABLED", default=False, cast=bool)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(
@@ -2224,6 +2228,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Reconcile playback surfaces",
         "schedule": 60,
         "options": {"expire_seconds": 60},
+    },
+    # Only profiles that turned incoming ratings on and ran a first import.
+    "sync_incoming_ratings": {
+        "task": "Schedule incoming rating sync",
+        "schedule": crontab(minute="41", hour="*/6"),
     },
     "cleanup_task_results": {
         "task": "Cleanup task results",

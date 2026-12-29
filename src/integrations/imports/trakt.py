@@ -29,7 +29,7 @@ from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services, tmdb, tvdb
 from app.services import episode_evidence, grouped_anime, item_merge
 from integrations import external_references, import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.imports.history_pages import HistoryPages
 from integrations.matching import unique_title_match
@@ -1588,6 +1588,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_movie(self, entry):
         """Process a single movie watch event."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return
         if helpers.watchlist_only.get():
             return
         movie = entry["movie"]
@@ -1664,6 +1666,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_episode(self, entry):
         """Process a single episode watch event."""
+        if not media_types.selected(MediaTypes.TV.value):
+            return
         if helpers.watchlist_only.get():
             return
         show = entry["show"]
@@ -2187,6 +2191,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_movie(self, entry, trakt_collection):
         """Process a single Trakt collection movie entry."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return
         movie = entry["movie"]
         tmdb_id = self._get_tmdb_id(movie, MediaTypes.MOVIE.value)
         if not tmdb_id:
@@ -2208,6 +2214,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_show(self, entry, trakt_collection):
         """Process a single Trakt collection show entry, including its episodes."""
+        if not media_types.selected(MediaTypes.TV.value):
+            return
         show = entry["show"]
         tmdb_id = self._get_tmdb_id(show, MediaTypes.TV.value)
         if not tmdb_id:
@@ -2363,6 +2371,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_generic_entry(self, entry, entry_type, attribute_updates):
         """Process a generic entry (watchlist, rating, or comment)."""
+        kind = MediaTypes.MOVIE if entry["type"] == "movie" else MediaTypes.TV
+        if not media_types.selected(kind.value):
+            return
         if entry["type"] == "movie":
             logger.debug(
                 "Processing movie %s for %s",

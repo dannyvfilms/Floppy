@@ -355,7 +355,7 @@ def _page_upload(request, slug):
         uploads.appendlist(row["field"], SimpleUploadedFile(name, data))
     values = body.get("values") if isinstance(body.get("values"), dict) else {}
     names = {row["name"] for key in ("postFields", "textFields") for row in chosen.get(key) or []}
-    names |= {chosen.get("mediaField"), "frequency", "time", "mode"} - {None}
+    names |= {chosen.get("mediaField"), (chosen.get("mediaChoice") or {}).get("name"), "frequency", "time", "mode"} - {None}
     post = {
         "mode": request.user.import_mode, "frequency": "once", "time": str(request.user.import_time)[:5],
         **{key: value for key, value in values.items() if key in names}, **(chosen.get("hidden") or {}),
@@ -743,6 +743,8 @@ class ProviderImportView(drf_views.APIView):
         }
         if slug == "mal" and private:
             post["private"] = "on"
+        if isinstance(body.get("media_types"), list):
+            post["media_types"] = body["media_types"]
         return _call(request, view, post=post)
 
 
