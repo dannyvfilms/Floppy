@@ -11,6 +11,10 @@
             hx-target="#session-history-modal-host"
             hx-swap="innerHTML"
             @click="$dispatch('open-session-history')">
+      {# Phones put the year and runtime on the progress line; outside the island so it is not replaced. #}
+      {% with year=media.details|release_year runtime=media.details.runtime %}
+        {% if year or runtime %}<span class="detail-activity-mobile-meta hidden">{% if year %}{{ year }}{% endif %}{% if year and runtime %} · {% endif %}{% if runtime %}{{ runtime }}{% endif %}</span>{% endif %}
+      {% endwith %}
       <span data-detail-activity-subtitle-root
             data-dates="{% if activity_subtitle.date_start %}{{ activity_subtitle.date_start|user_date_format:user }}{% if activity_subtitle.date_end and not activity_subtitle.collapse_same_day and activity_subtitle.date_start != activity_subtitle.date_end %} - {{ activity_subtitle.date_end|user_date_format:user }}{% endif %}{% elif activity_subtitle.date_end %}{{ activity_subtitle.date_end|user_date_format:user }}{% endif %}"
             data-duration="{% if activity_subtitle.duration_text %}{% if ' watched' in activity_subtitle.duration_text %}{{ activity_subtitle.duration_text|cut:' watched' }} {% translate 'watched' %}{% elif ' played' in activity_subtitle.duration_text %}{{ activity_subtitle.duration_text|cut:' played' }} {% translate 'played' %}{% elif ' listened' in activity_subtitle.duration_text %}{{ activity_subtitle.duration_text|cut:' listened' }} {% translate 'listened' %}{% elif ' read' in activity_subtitle.duration_text %}{{ activity_subtitle.duration_text|cut:' read' }} {% translate 'read' %}{% else %}{{ activity_subtitle.duration_text }}{% endif %}{% endif %}"
