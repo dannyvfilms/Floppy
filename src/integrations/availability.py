@@ -11,12 +11,21 @@ See docs/architecture/availability.md.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from django.db.models import Value
+from django.contrib.auth import get_user_model
+from django.db.models import Exists, OuterRef, Value
 from django.db.models.functions import Concat
 from django.utils.translation import gettext
 
 from app.models import CollectionEntry, MediaTypes
-from integrations.models import CollectionSourceState, PlexAccount
+from integrations.models import (
+    CollectionSourceState,
+    JellyfinAccount,
+    KapowarrInstance,
+    MylarInstance,
+    PlexAccount,
+    RadarrInstance,
+    SonarrInstance,
+)
 
 
 @dataclass(frozen=True)
@@ -25,36 +34,43 @@ class Provider:
 
     key: str
     label: str
-    connected: Callable
+    connections: Callable
 
 
-def _related(name):
-    return lambda user: getattr(user, name).exists()
-
-
-def _plex_connected(user):
-    return PlexAccount.objects.filter(user=user).exclude(plex_token="").exists()
-
-
-_CONNECTED = {
-    "plex": _plex_connected,
-    "jellyfin": _related("jellyfin_accounts"),
-    "radarr": _related("radarr_instances"),
-    "sonarr": _related("sonarr_instances"),
-    "mylar": _related("mylar_instances"),
-    "kapowarr": _related("kapowarr_instances"),
+# Each provider's saved connections; a model with a ``user`` field.
+_CONNECTIONS = {
+    "plex": lambda: PlexAccount.objects.exclude(plex_token=""),
+    "jellyfin": JellyfinAccount.objects.all,
+    "radarr": RadarrInstance.objects.all,
+    "sonarr": SonarrInstance.objects.all,
+    "mylar": MylarInstance.objects.all,
+    "kapowarr": KapowarrInstance.objects.all,
 }
 
 # The labels are the ones Collection already shows for a copy's source.
 PROVIDERS = {
-    key: Provider(key, label, _CONNECTED[key])
+    key: Provider(key, label, _CONNECTIONS[key])
     for key, label in CollectionSourceState.SOURCE_CHOICES
 }
 
 
 def connected_providers(user):
-    """Return the providers this user has a server connected for."""
-    return [provider for provider in PROVIDERS.values() if provider.connected(user)]
+    """Return the providers this user has a server connected for.
+
+    One query for all of them: list pages ask this on every render.
+    """
+    found = (
+        get_user_model()
+        .objects.filter(pk=user.pk)
+        .values(
+            **{
+                f"has_{key}": Exists(provider.connections().filter(user=OuterRef("pk")))
+                for key, provider in PROVIDERS.items()
+            },
+        )
+        .get()
+    )
+    return [provider for key, provider in PROVIDERS.items() if found[f"has_{key}"]]
 
 
 # The collection filter value that means "held by this server".

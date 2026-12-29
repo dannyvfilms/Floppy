@@ -8,7 +8,11 @@ from app.card_surfaces import card_context
 from app.media_card_model import card_model
 from app.models import CollectionEntry, Item, MediaTypes, Movie, Sources
 from integrations import inventory
-from integrations.availability import PROVIDERS, record_inventory
+from integrations.availability import (
+    PROVIDERS,
+    connected_providers,
+    record_inventory,
+)
 from integrations.imports.helpers import MediaImportError, encrypt
 from integrations.models import (
     CollectionSourceState,
@@ -262,8 +266,9 @@ class CollectionBadgeTests(AvailabilityCase):
             set(PROVIDERS),
             {key for key, _label in CollectionSourceState.SOURCE_CHOICES},
         )
-        for provider in PROVIDERS.values():
-            provider.connected(self.user)
+        with self.assertNumQueries(1):
+            connected = connected_providers(self.user)
+        self.assertEqual([provider.key for provider in connected], ["radarr"])
 
 
 class ServerFilterTests(AvailabilityCase):
