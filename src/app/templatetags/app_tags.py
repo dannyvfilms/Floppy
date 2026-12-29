@@ -864,6 +864,63 @@ def detail_track_label(media_type, instance):
 
 
 @register.simple_tag(takes_context=True)
+def episode_page_button(context, kind, episode):
+    """Render the notes, lists or history button on an episode's own page."""
+    from app.media_card_model import lists_modal_spec
+    from users.templatetags.ui_tags import icon_button
+
+    return_url = context.get("detail_return_url") or ""
+    item = _episode_value(episode, "item")
+    if kind == "notes":
+        key = "-".join(
+            str(context.get(name))
+            for name in ("source", "media_id", "season_number", "episode_number")
+        )
+        return icon_button(
+            "page",
+            _("Add or edit notes"),
+            "surface",
+            alpine="trackOpen",
+            hx_get=reverse(
+                "track_modal",
+                kwargs={
+                    "source": context.get("source"),
+                    "media_type": MediaTypes.EPISODE.value,
+                    "media_id": context.get("media_id"),
+                    "season_number": context.get("season_number"),
+                },
+            ),
+            hx_vals=json.dumps({
+                "return_url": quote_return_url(return_url),
+                "episode_number": str(context.get("episode_number")),
+                "focus": "notes",
+            }),
+            hx_target=f"#episode-notes-new-modal-{key}",
+            hx_trigger="click",
+        )
+    if kind == "lists":
+        target = item or episode
+        return icon_button(
+            "listAdd",
+            _("Add to custom lists"),
+            "surface",
+            modal=lists_modal_spec(
+                target, f"#{component_id('lists', target)}", return_url,
+            ),
+        )
+    return icon_button(
+        "history",
+        _("View your activity history"),
+        "surface",
+        alpine="historyOpen",
+        hx_get=media_view_url("history_modal", item),
+        hx_vals=json.dumps({"return_url": quote_return_url(return_url)}),
+        hx_target=f"#{component_id('history', item)}",
+        hx_trigger="click once",
+    )
+
+
+@register.simple_tag(takes_context=True)
 def collection_add_button(context, media):
     """Render the + button in a detail page's Collection heading."""
     from users.templatetags.ui_tags import icon_button

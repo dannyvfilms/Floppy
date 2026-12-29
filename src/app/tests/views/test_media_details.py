@@ -13072,16 +13072,13 @@ class AnimeEpisodeShowTitleLinkTests(TestCase):
 
 
 class EpisodePickerTemplateContractTests(SimpleTestCase):
-    def test_long_title_is_constrained_inside_episode_picker(self):
+    def test_episode_page_uses_the_shared_picker(self):
         template = Path(
             settings.BASE_DIR, "templates", "app", "components", "detail_episode_nav.html"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('class="relative min-w-0 flex-1 md:max-w-xs"', template)
-        self.assertIn(
-            'class="block min-w-0 flex-1 truncate text-sm font-medium"',
-            template,
-        )
+        self.assertIn("data-detail-season-picker-root", template)
+        self.assertNotIn("<button", template)
 
 
 class EpisodeSharedPageTests(TestCase):
