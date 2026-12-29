@@ -507,7 +507,7 @@ def account_import_forms(request, slug, tab, context):
              "value": account.auto_sync},
         ], submit="Save")
         auto.update(tab="import", title=_("Automatic updates"), tone="surface",
-                    intro=_("Every 15 minutes. Scrobbles sent to Floppy are not affected."))
+                    intro=_("Every 15 minutes. Scrobbling is unchanged."))
         forms["listenbrainz_auto_sync"] = auto
         if account.history_import_is_active:
             cancel = _form(request, "listenbrainz-history-cancel", "cancel_listenbrainz_history", [], submit="Cancel import")
