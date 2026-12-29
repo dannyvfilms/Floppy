@@ -11,8 +11,10 @@ from django_celery_beat.models import PeriodicTask
 
 from app.models import Anime, Item, Manga, MediaTypes, Movie, Sources, Status
 from integrations import tasks
-from integrations.imports import helpers, mal, media_types, yamtrack
-from integrations.models import ImportRun
+from integrations.imports import helpers, komga, mal, media_types, netflix, yamtrack
+from integrations.imports.trakt_collection import importer as collection_importer
+from integrations.models import ImportRun, KomgaAccount, NetflixPendingRow
+from users import provider_forms
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 
@@ -123,6 +125,69 @@ class MediaTypeChoiceTests(TestCase):
             page = self.client.get(reverse("provider_detail", args=[slug]) + "?tab=import")
             self.assertEqual('"name": "media_types"' in page.content.decode(), expected, slug)
 
+    def test_netflix_neither_records_nor_queues_a_type_not_picked(self):
+        csv = b"Title,Date\nA Film That Does Not Exist: Season 1: Episode 2,not a date\n"
+        with media_types.scope("netflix", ["movie"]):
+            netflix.NetflixImporter(SimpleUploadedFile("n.csv", csv), self.user, "new").import_data()
+
+        self.assertFalse(NetflixPendingRow.objects.filter(user=self.user).exists())
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_trakt_collection_csv_leaves_out_a_type_not_picked(self, metadata):
+        csv = b"type,title,tmdb_id\nmovie,A Film,1\n"
+        with media_types.scope("trakt_collection", ["tv"]):
+            collection_importer(SimpleUploadedFile("c.csv", csv), self.user, "new")
+
+        metadata.assert_not_called()
+
+    def test_komga_leaves_out_comics(self):
+        KomgaAccount.objects.create(user=self.user, base_url="https://komga.local/", api_key=helpers.encrypt("k"))
+        book = {
+            "id": "1", "media": {"mediaType": "application/vnd.comicbook+zip", "pagesCount": 3},
+            "metadata": {"title": "One"}, "readProgress": {"page": 1},
+        }
+        with media_types.scope("komga", ["book"]), patch.object(
+            komga.KomgaImporter, "import_entry",
+        ) as write:
+            importer_ = komga.KomgaImporter(self.user)
+            importer_._import_book(book, {}, {})
+
+        write.assert_not_called()
+
+    def test_a_connected_sync_keeps_its_saved_choice(self):
+        KomgaAccount.objects.create(user=self.user, base_url="https://komga.local/", api_key=helpers.encrypt("k"))
+        self.client.force_login(self.user)
+        with patch("integrations.tasks.import_komga.delay"):
+            self.client.post(reverse("import_komga"), {"media_types": ["book"]})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.import_media_types, {"komga": ["book"]})
+
+        seen = []
+
+        def fake_sync(identifier, user, mode):
+            seen.append(media_types.selected(MediaTypes.COMIC_ISSUE.value))
+            return {}, ""
+
+        fake_sync.__module__ = "integrations.imports.komga"
+        tasks.import_media(fake_sync, None, self.user.id, "new")
+        self.assertEqual(seen, [False])
+
+        with patch("integrations.tasks.import_komga.delay"):
+            self.client.post(reverse("import_komga"), {"media_types": ["book", "comic"]})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.import_media_types, {})
+
+    def test_app_sync_now_saves_the_choice(self):
+        KomgaAccount.objects.create(user=self.user, base_url="https://komga.local/", api_key=helpers.encrypt("k"))
+        self.client.force_login(self.user)
+        with patch("integrations.tasks.import_komga.delay"):
+            response = self.client.post(
+                "/api/v1/providers/komga/sync/", {"media_types": ["comic"]}, content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.import_media_types, {"komga": ["comic"]})
+
     def test_backup_watch_receipts_follow_the_choice(self):
         importer_ = yamtrack.YamtrackImporter(
             SimpleUploadedFile("b.csv", b"row_type\n"), self.user, "new",
@@ -158,3 +223,32 @@ class MediaTypeChoiceTests(TestCase):
 
         keys = {run.prepared_state["request_key"] for run in ImportRun.objects.all()}
         self.assertEqual(len(keys), 2)
+
+    def test_an_uploaded_file_ignores_the_saved_server_choice(self):
+        self.user.import_media_types = {"jellyfin_playback_reporting": ["movie"]}
+        self.user.save()
+        seen = []
+
+        def fake(identifier, user, mode):
+            seen.append(media_types.selected(MediaTypes.TV.value))
+            return {}, ""
+
+        fake.__module__ = "integrations.imports.jellyfin_playback_reporting"
+        with patch("integrations.imports.jellyfin_playback_reporting.importer", fake):
+            tasks.import_media(fake, None, self.user.id, "new")
+
+        self.assertEqual(seen, [True])
+
+    def test_app_forms_keep_the_media_type_field(self):
+        request = RequestFactory().get("/")
+        request.user = self.user
+        account = MagicMock(tautulli_user_id="1")
+        forms = provider_forms.tautulli_forms(request, "import", account)
+
+        for form in forms.values():
+            self.assertIn("media_types", [field["name"] for field in form["fields"]])
+
+    def test_comic_issues_follow_comics(self):
+        offered = media_types.SOURCE_MEDIA_TYPES["yamtrack"]
+
+        self.assertNotIn(MediaTypes.COMIC_ISSUE.value, offered)

@@ -111,13 +111,19 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
             forms.append((f"jellyfin_history_{account.id}", history))
             # Not drawn as its own card: it is the server source of the import
             # card, kept here so a native client can submit it.
-            pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
+            pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now",
+                         _media_fields(user, "jellyfin_playback_reporting"), base, submit="Import history now")
             pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
             library = _form(request, f"jellyfin-library-{account.id}", "jellyfin_library_import", [], base, submit="Import library now")
             library.update(tab="source")
             forms.append((f"jellyfin_library_{account.id}", library))
     return forms
+
+
+def _media_fields(user, source):
+    """Declare the Media types field, or a native form post would drop it."""
+    return [media_types.field(source, media_types.saved(user, source))]
 
 
 def tautulli_forms(request, tab, account):
@@ -142,8 +148,8 @@ def tautulli_forms(request, tab, account):
         forms["tautulli_user"] = picker
     elif tab == "import" and account.tautulli_user_id:
         # No ``tab``: the Source card submits these, so they are not drawn alone.
-        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
-        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
+        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", _media_fields(request.user, "tautulli"), submit="Sync now")
+        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", _media_fields(request.user, "tautulli"), {"full": "on"}, submit="Import all history")
     elif tab == "tracking":
         reset = _form(request, "tautulli-webhook-reset", "tautulli_webhook_reset", [], submit="New webhook URL")
         # No ``tab``: the webhook guide draws this as one of its actions.
@@ -175,7 +181,7 @@ def _account_import_form(request, form_id, action, hidden=None, source=None):
          "options": [{"value": value, "label": _(label)} for value, label in IMPORT_FREQUENCIES]},
         {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
          "showWhen": {"name": "frequency", "not": "once"}},
-        *filter(None, [media_types.field(source)]),
+        *filter(None, [media_types.field(source, media_types.saved(user, source) if source else None)]),
     ], {"mode": user.import_mode, **(hidden or {})}, submit="Import")
 
 
@@ -638,7 +644,9 @@ def build(request, slug, tab, context):
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
-        forms["wetrakr_import"] = _account_import_form(request, "wetrakr-import", "import_wetrakr_account")
+        forms["wetrakr_import"] = _account_import_form(
+            request, "wetrakr-import", "import_wetrakr_account", source="wetrakr",
+        )
     elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
         # Rebuilt from this form when the native client submits the account source.
         forms["mangabaka_import"] = _account_import_form(request, "mangabaka-import", "import_mangabaka")
