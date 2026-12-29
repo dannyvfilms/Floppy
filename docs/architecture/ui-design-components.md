@@ -882,7 +882,7 @@ left-aligned, iOS per system nav bar, web left in content.
 
 ## C-SHEET-NAV — Navigable read-only sheets
 
-> Status: proposed, awaiting maintainer approval. Extends A-EDITOR, which covers editing sheets.
+Extends A-EDITOR, which covers editing sheets.
 
 #### Card
 
