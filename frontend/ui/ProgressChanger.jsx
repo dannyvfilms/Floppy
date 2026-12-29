@@ -67,7 +67,7 @@ function AdjustIcon({ operation, color, size }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, maxWidth: '100%' },
-  rowCompact: { width: '100%', justifyContent: 'flex-start', gap: 8 },
+  rowCompact: { width: '100%', gap: 8 },
   textOnly: { width: '100%' },
   button: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   valueWrap: { alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
