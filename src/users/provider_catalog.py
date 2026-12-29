@@ -5,6 +5,7 @@ other settings surfaces and their existing deep links.
 """
 
 from app.providers import credentials
+from integrations.rating_services import SERVICES
 
 # Values are the import modal slug and the media tags used by that modal.
 IMPORTS = {
@@ -402,8 +403,17 @@ def catalog():
         result[slug]["sync"] = True
     for slug in SEND_WATCHED:
         result[slug]["sync"] = True
-    for slug in ("mal", "tmdb", "wetrakr", "simkl"):
-        result[slug]["sync"] = True
+    result.setdefault(
+        "tvmaze",
+        {
+            "slug": "tvmaze",
+            "label": "TVmaze",
+            "media_types": {"tv"},
+            "description": "Sync your show and episode ratings with TVmaze.",
+        },
+    )
+    for slug in (*SERVICES, "wetrakr", "simkl"):
+        result[slug].update(sync=True, connection=True)
     # Audiobookshelf supplies metadata for imported items, rather than acting as
     # the selectable search/default provider for books or podcasts.
     result["audiobookshelf"].update(metadata_role="imported", metadata_related_media={"book"})
@@ -587,6 +597,11 @@ def provider_state(provider, user):
             if account
             else "Needs setup"
         )
+    if slug in SERVICES and slug not in {"tmdb", "mal"} and provider.get("sync"):
+        enabled = user.sync_bindings.filter(
+            client_kind=slug, status="active", kill_switch=False
+        ).exists()
+        capabilities["sync"] = "Enabled" if enabled else "Not enabled"
     if slug in {"tmdb", "wetrakr", "simkl"} and provider.get("sync"):
         sync_saved, sync_waiting = account_saved, awaiting_authorization
         if slug == "simkl":

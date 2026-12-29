@@ -39,6 +39,8 @@ class TMDbRatingAdapter:
     """Sync a personal rating without changing Floppy's stored score."""
 
     CAPABILITIES = frozenset({CAPABILITY_RATING_PUSH, CAPABILITY_RATING_PULL})
+    # Season ratings stay in Floppy.
+    media_types = ("movie", "tv", "episode")
 
     def __init__(self, account):
         """Use one account's encrypted session."""

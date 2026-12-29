@@ -2571,6 +2571,13 @@ class SyncClientKind(models.TextChoices):
     TMDB = "tmdb", "TMDb"
     WETRAKR = "wetrakr", "WeTrakr"
     SIMKL = "simkl", "SIMKL"
+    TRAKT = "trakt", "Trakt"
+    MAL = "mal", "MyAnimeList"
+    HARDCOVER = "hardcover", "Hardcover"
+    MANGABAKA = "mangabaka", "MangaBaka"
+    MANGAUPDATES = "mangaupdates", "MangaUpdates"
+    MUSICBRAINZ = "musicbrainz", "MusicBrainz"
+    TVMAZE = "tvmaze", "TVmaze"
 
 
 class SyncDirection(models.TextChoices):
@@ -3309,6 +3316,41 @@ class RatingSyncBaseline(models.Model):
     def __str__(self):
         """Identify the baseline without loading its related rows."""
         return f"RatingSyncBaseline(binding={self.binding_id}, item={self.item_id})"
+
+
+class RatingAccount(models.Model):
+    """A login used only to sync ratings, for services with no other account."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="rating_accounts",
+    )
+    provider = models.CharField(max_length=32, choices=SyncClientKind)
+    account_id = models.CharField(max_length=255, blank=True, default="")
+    username = models.CharField(max_length=255, blank=True, default="")
+    # Encrypted JSON of whatever the service needs; see rating_services.
+    secret = models.TextField(blank=True, default="")
+    # A two-step login that is waiting for the user's approval.
+    pending = models.BooleanField(default=False)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One login per user and service."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider"], name="unique_rating_account"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the login without exposing a credential."""
+        return f"RatingAccount({self.provider}, {self.user_id})"
 
 
 class TMDbAccount(models.Model):

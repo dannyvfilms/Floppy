@@ -184,6 +184,8 @@ A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the s
 
 A tracker that keeps its own list, such as MyAnimeList, uses `frontend/providers/TrackerSyncView.jsx` instead: the last sync, a review of every change before anything is sent, episode matches, and the settings forms under them. The server describes it in `users/provider_ui.py` (`mal_sync`), and the app reaches the same steps at `/api/v1/providers/<slug>/send/<step>/`.
 
+Signing in to a provider, approving a code and disconnecting belong on the Connection tab, never on Sync. A Sync tab with no connected account shows only the shared "Connect … to use sync." prompt, including providers with their own Sync view (`_sync_needs_connection` in `users/provider_views.py`).
+
 Everything else a Sync tab lets someone choose is a form in `users/provider_forms.py` with `tab` set to `sync`. The web and the app draw it from that description, so a new option needs no template and no native screen. `confirm` asks first and `tone: "surface"` marks a secondary action.
 
 ## Build and verification

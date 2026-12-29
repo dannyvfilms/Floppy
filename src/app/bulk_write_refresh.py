@@ -247,10 +247,10 @@ BULK_WRITE_SITES = {
     ("integrations/state/rating_pull.py", "resolve_conflict", UNKNOWN): _not_tracking(
         "outbound sync deliveries"
     ),
-    ("integrations/tmdb_views.py", "tmdb_settings", UNKNOWN): _not_tracking(
+    ("integrations/rating_views.py", "settings", UNKNOWN): _not_tracking(
         "outbound sync deliveries"
     ),
-    ("integrations/tmdb_views.py", "_stop_bindings", UNKNOWN): _not_tracking(
+    ("integrations/rating_views.py", "stop_bindings", UNKNOWN): _not_tracking(
         "outbound sync deliveries"
     ),
     ("integrations/state/destinations.py", "PushDestination.stop_bindings", UNKNOWN): _not_tracking(
