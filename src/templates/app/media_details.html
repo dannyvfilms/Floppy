@@ -78,7 +78,7 @@
           <div class="detail-flat-top__poster w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0">
             <img data-media-artwork alt="{{ media|display_title:user }}"
                  class="w-full rounded-lg shadow-lg bg-[var(--color-surface)] object-cover"
-                 src="{{ media.image|image_url }}">
+                 src="{{ media.image|default:IMG_NONE|image_url }}">
           </div>
 
           {# Media details #}
@@ -105,10 +105,10 @@
           <div class="detail-secondary-layout flex flex-col md:flex-row gap-6 md:gap-10">
             {# Reserve the fragment's measured height so the swap does not move the page. #}
             <div class="hidden w-full rounded-lg bg-[var(--color-surface)] animate-pulse md:block"
-                 style="height: {% if detail_secondary_skeleton_desktop %}{{ detail_secondary_skeleton_desktop }}{% elif media_type == "book" or media_type == "comic" or media_type == "manga" %}484{% elif media_type == "music" %}224{% elif media_type == "tv" or media_type == "anime" %}1495{% else %}1246{% endif %}px"
+                 style="height: {% if detail_secondary_skeleton_desktop %}{{ detail_secondary_skeleton_desktop }}{% elif media_type == "book" or media_type == "comic" or media_type == "comicissue" or media_type == "manga" %}484{% elif media_type == "music" %}224{% elif media_type == "tv" or media_type == "anime" %}1495{% else %}1246{% endif %}px"
                  aria-hidden="true"></div>
             <div class="w-full rounded-lg bg-[var(--color-surface)] animate-pulse md:hidden"
-                 style="height: {% if detail_secondary_skeleton_mobile %}{{ detail_secondary_skeleton_mobile }}{% elif media_type == "book" or media_type == "comic" or media_type == "manga" %}460{% elif media_type == "music" %}272{% elif media_type == "tv" or media_type == "anime" %}2288{% else %}2251{% endif %}px"
+                 style="height: {% if detail_secondary_skeleton_mobile %}{{ detail_secondary_skeleton_mobile }}{% elif media_type == "book" or media_type == "comic" or media_type == "comicissue" or media_type == "manga" %}460{% elif media_type == "music" %}272{% elif media_type == "tv" or media_type == "anime" %}2288{% else %}2251{% endif %}px"
                  aria-hidden="true"></div>
           </div>
         </div>

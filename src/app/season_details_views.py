@@ -54,6 +54,7 @@ from app.services.identity_watches import (
     episode_row_addresses,
     episode_row_watch_summaries,
 )
+from app.services.metadata_fallback import stored_people_and_providers
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
@@ -372,6 +373,12 @@ def season_details(
                 season_item=season_item,
                 show_item=show_item,
             )
+
+    # Both fallback paths, including later visits to a season saved as local only.
+    if season_metadata_missing:
+        season_metadata.update(
+            stored_people_and_providers(season_item, parent=show_item)
+        )
 
     if current_instance is not None and isinstance(season_metadata, dict):
         try:

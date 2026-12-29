@@ -2101,6 +2101,7 @@ CELERY_TASK_ROUTES = {
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from TubeHaus (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Vestigo (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
