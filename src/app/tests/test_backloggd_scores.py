@@ -118,6 +118,15 @@ class RefreshTests(TestCase):
             self.assertEqual(backloggd_scores.refresh_item(self.item), "skipped")
         fetch.assert_called_once()
 
+    def test_the_app_scores_request_queues_a_refresh(self, _metadata):
+        user = get_user_model().objects.create_user(username="a", password="p")
+        Game.objects.bulk_create([Game(item=self.item, user=user)])
+        self.client.force_login(user)
+        with patch(FETCH, return_value=page()) as fetch:
+            response = self.client.get("/api/v1/media/game/igdb/119133/scores/")
+        self.assertEqual(response.status_code, 200)
+        fetch.assert_called_once()
+
     def test_queued_once(self, _metadata):
         with patch(FETCH, side_effect=ValueError) as fetch:
             self.assertTrue(backloggd_scores.queue_refresh(self.item))

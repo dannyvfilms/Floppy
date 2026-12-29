@@ -56,7 +56,12 @@ from app.detail_secondary_props import (
 from app.helpers import current_entry_key
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, rottentomatoes, services, tmdb
-from app.services import metadata_fields, metadata_resolution, youtube_game_watch
+from app.services import (
+    backloggd_scores,
+    metadata_fields,
+    metadata_resolution,
+    youtube_game_watch,
+)
 from app.services.metadata_fallback import (
     stored_metadata_fallback,
     with_stored_book_details,
@@ -2467,6 +2472,9 @@ class MediaScoresView(drf_views.APIView):
             if mal and (source != "mal" or not has_primary):
                 chips.append({"key": "mal", "label": "MyAnimeList",
                               "rating": mal["rating"], "count": mal["rating_count"]})
+            # The app never renders the web page, so it asks for a refresh here.
+            if visibility.get("backloggd", True):
+                backloggd_scores.queue_refresh(item)
             backloggd_score = _build_backloggd_context(item, route_type)
             if backloggd_score:
                 chips.append({
