@@ -243,29 +243,20 @@ def mal_forms(request, tab, context):
 
 
 def _tmdb_report_line(report):
-    """Say what the last incoming run did, or what a comparison would do."""
+    """One line under the run action; the counts are rows on the Activity tab."""
     if report.get("running"):
-        return _("Working. Reload this page to see the result.")
+        return _("Working. Reload to see the result.")
     if report.get("error"):
-        return _("The last run failed: %(error)s") % {"error": report["error"]}
+        return _("Last run failed. See Activity.")
     if "mode" not in report:
-        return ""
-    counts = (
-        _("To bring in: %(imported)d. To clear: %(cleared)d. To send: %(exported)d.")
-        if report["mode"] == "compare"
-        else _("Brought in: %(imported)d. Cleared: %(cleared)d. Queued to send: %(exported)d.")
-    ) % report
-    rest = _(
-        "Conflicts: %(conflicts)d. On TMDB but not in your library: %(unmatched)d. "
-        "Skipped (not matched to TMDB): %(skipped)d."
-    ) % report
-    return f"{counts} {rest}"
+        return _("Differences become conflicts.")
+    return _("Last run is listed under Activity.")
 
 
 def _tmdb_run_form(request, sync):
     """Offer only the runs the chosen directions allow."""
     pull, push = sync.get("import_enabled"), sync["enabled"]
-    options = [{"value": "compare", "label": _("Compare only (changes nothing)")}]
+    options = [{"value": "compare", "label": _("Compare only")}]
     if pull:
         options.append({"value": "import", "label": _("Bring in TMDB ratings")})
     if push:
@@ -278,10 +269,6 @@ def _tmdb_run_form(request, sync):
          "help": _tmdb_report_line(sync.get("report") or {})},
     ], submit="Run")
     form["title"] = _("Existing ratings")
-    form["intro"] = " ".join(filter(None, [
-        _("Nothing already rated is overwritten; differences are listed as conflicts."),
-        _("After a first import, TMDB changes are checked every few hours.") if pull else "",
-    ]))
     return form
 
 
@@ -317,7 +304,7 @@ def tmdb_forms(request, tab, context):
         visibility = request.user.metadata_field_preferences.get("rating_visibility", {})
         display = _form(request, "tmdb-display", "tmdb_display_ratings", [
             {"name": "display", "type": "toggle", "label": _("Display ratings"), "value": visibility.get("tmdb", True),
-             "help": _("Shows TMDB's community score on title pages. No TMDB account is needed.")},
+             "help": _("TMDB's score on title pages.")},
         ], submit="Save")
         display["title"] = _("Community ratings")
         display["tab"] = "connection"
@@ -326,13 +313,12 @@ def tmdb_forms(request, tab, context):
         return {}
     settings = _form(request, "tmdb-sync", "tmdb_settings", [
         {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
-         "help": _("Scores round to the nearest half point. Clearing one removes it from TMDB. "
-                   "TMDB may drop rated titles from its watchlist, depending on your TMDB settings.")},
+         "help": _("TMDB may drop rated titles from watchlist.")},
         {"name": "import_enabled", "type": "toggle", "label": _("Bring in my TMDB ratings"), "value": bool(sync.get("import_enabled")),
-         "help": _("Updates titles already in your library. Only ratings change.")},
+         "help": _("Rates library titles. Checks every 6 hours.")},
     ], submit="Save")
     settings["title"] = _("Ratings")
-    settings["intro"] = _("Movies, shows and episodes. Season ratings stay in Floppy.")
+    settings["intro"] = _("Season ratings stay in Floppy.")
     forms = {"tmdb_sync": settings}
     if sync["enabled"] or sync.get("import_enabled"):
         forms["tmdb_run"] = _tmdb_run_form(request, sync)
@@ -341,7 +327,7 @@ def tmdb_forms(request, tab, context):
     if sync["enabled"]:
         export = _form(request, "tmdb-export", "tmdb_export_ratings", [], submit="Export existing ratings")
         export["title"] = _("Export")
-        export["intro"] = _("Sends your latest rating for each title, including cleared ones. This replaces TMDB's scores.")
+        export["intro"] = _("Replaces TMDB's scores with yours.")
         export["tone"] = "surface"
         forms["tmdb_export"] = export
     _on_sync_tab(forms)

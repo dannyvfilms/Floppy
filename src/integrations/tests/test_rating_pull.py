@@ -279,6 +279,39 @@ class RatingPullTests(RatingSyncTestCase):
             ["Decide later", "Keep Floppy: 6", "Use TMDB: 9"],
         )
 
+    def test_explanatory_text_fits_one_phone_line(self):
+        """C-ROW: text under a heading, group or row is about 44 characters."""
+        self.set_local(Decimal(6))
+        self.tmdb.ratings = {"movie/550": 9.0}
+        self.run_sync("merge")
+
+        for tab in ("connection", "sync"):
+            forms = self.client.get(
+                reverse("provider_detail", args=["tmdb"]) + f"?tab={tab}"
+            ).context["provider_forms"]
+            for form in forms.values():
+                texts = [form.get("intro", "")]
+                texts += [field.get("help", "") for field in form["fields"]]
+                for text in texts:
+                    with self.subTest(tab=tab, text=str(text)):
+                        self.assertLessEqual(len(str(text)), 44)
+
+    def test_activity_lists_the_run_as_short_rows(self):
+        """Each count is its own row rather than a paragraph."""
+        self.tmdb.ratings = {"movie/550": 8.0, "movie/1": 3.0}
+        self.run_sync("compare")
+
+        response = self.client.get(
+            reverse("provider_detail", args=["tmdb"]) + "?tab=activity"
+        )
+
+        groups = response.context["provider_detail"]["statusGroups"]
+        rows = next(g["rows"] for g in groups if g["title"] == "Last comparison")
+        self.assertEqual(
+            [(row["label"], row["value"]) for row in rows][-3:],
+            [("Conflicts", "0"), ("Not in your library", "1"), ("No TMDB match", "0")],
+        )
+
     def test_display_switch_needs_no_account(self):
         """Hiding TMDb's community score is a viewer preference."""
         self.account.delete()
