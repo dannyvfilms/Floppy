@@ -81,6 +81,9 @@ JELLYFIN_TEMPLATE_OUTDATED_TTL = 30 * 24 * 60 * 60
 # Set while episode library events arrive without SeriesId (#2108), i.e. from
 # a template that predates the field.
 JELLYFIN_SERIES_ID_MISSING_KEY = "jellyfin_series_id_missing:{user_id}"
+# Set while episode playback events arrive without IndexNumberEnd (#2016), i.e.
+# from a template that only marks the first episode of a merged file.
+JELLYFIN_EPISODE_END_MISSING_KEY = "jellyfin_episode_end_missing:{user_id}"
 # The blank copy an ItemAdded made, for a retry or redelivery of that event.
 # Kept longer than the redelivery window (docs/architecture/webhook-delivery.md).
 JELLYFIN_PLACEHOLDER_KEY = "jellyfin_placeholder:{user_id}:{event_id}:{item_id}"
@@ -91,13 +94,25 @@ def jellyfin_template_outdated(user_id) -> bool:
     """Return whether this user's Jellyfin webhook uses the old template."""
     return bool(
         cache.get(JELLYFIN_TEMPLATE_OUTDATED_KEY.format(user_id=user_id))
-        or cache.get(JELLYFIN_SERIES_ID_MISSING_KEY.format(user_id=user_id)),
+        or cache.get(JELLYFIN_SERIES_ID_MISSING_KEY.format(user_id=user_id))
+        or cache.get(JELLYFIN_EPISODE_END_MISSING_KEY.format(user_id=user_id)),
     )
 
 
 def _note_series_id(jellyfin_item, user_id):
     key = JELLYFIN_SERIES_ID_MISSING_KEY.format(user_id=user_id)
     if jellyfin_item.get("SeriesId"):
+        cache.delete(key)
+    else:
+        cache.set(key, True, JELLYFIN_TEMPLATE_OUTDATED_TTL)
+
+
+def _note_episode_end(payload, user_id):
+    item = payload.get("Item")
+    if not isinstance(item, dict) or item.get("Type") != "Episode":
+        return
+    key = JELLYFIN_EPISODE_END_MISSING_KEY.format(user_id=user_id)
+    if "IndexNumberEnd" in item:
         cache.delete(key)
     else:
         cache.set(key, True, JELLYFIN_TEMPLATE_OUTDATED_TTL)
@@ -305,6 +320,9 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                 return
             payload = {**payload, "Event": mark_event}
             event_type = mark_event
+
+        if event_type in JELLYFIN_EVENT_MAP:
+            _note_episode_end(payload, user.id)
 
         # Update live playback state (before media tracking)
         account, _ = attribute_connection(user, payload)
