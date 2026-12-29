@@ -214,6 +214,23 @@ class CardEventOrderTests(TestCase):
         self.assertEqual(self._state()["view_offset_seconds"], 950)
 
 
+class CardTitleTests(TestCase):
+    """The card names the show even before its episode is saved."""
+
+    def test_unsaved_episode_uses_the_title_the_client_sent(self):
+        state = {"media_type": MediaTypes.EPISODE.value, "title": "Ranma 1/2"}
+
+        self.assertEqual(live_playback._resolve_card_title(state, None), "Ranma 1/2")
+
+    def test_no_title_at_all_says_now_playing(self):
+        state = {"media_type": MediaTypes.EPISODE.value}
+
+        self.assertEqual(
+            live_playback._resolve_card_title(state, None),
+            "Now Playing",
+        )
+
+
 class ApplyPlaybackEventImageTests(TestCase):
     """Image resolution happens when webhook events are applied."""
 
