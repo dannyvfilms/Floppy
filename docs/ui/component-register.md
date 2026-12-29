@@ -1698,7 +1698,7 @@ templates are compatibility/composition sources, not equally active parallel pag
   `AccountConnection.jsx` via `provider_views.ACCOUNT_CONNECTIONS` / `INSTANCE_CONNECTIONS` (Kapowarr,
   Mylar, Radarr, Sonarr, GPodder, Pocket Casts, Koito, Last.fm, PSN, Storyteller, Kavita, Komga, Xbox,
   Stremio sign-in, MAL authorize). Webhook setup instructions use `SetupGuide.jsx`
-  (`provider_guides.py`: Emby, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
+  (`provider_guides.py`: Emby, Gonic, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
   guides, the Stremio addon steps; token-bearing URLs and links are read from the server fallback, never
   serialized). Small integration settings forms use `SettingsForm.jsx` (`provider_forms.py`:
   Plex usernames and mark-watched, Jellyfin webhook events, Seerr automation and connection, KOReader
@@ -1717,9 +1717,11 @@ templates are compatibility/composition sources, not equally active parallel pag
   toggle that re-submits server URL, API key and username, prefilled from non-secret fields; the API key is never
   serialized). Status: React-owned on browser (Connection tab), verified in the browser only; iOS and Android not
   verified. The KefinTweaks copy addition is covered by the server-render guide test; it changes no layout or styling.
+  The Gonic guide (#2003) is a new `provider_guides` entry for `SetupGuide.jsx`; no component changed. Verified in the
+  browser only; iOS and Android not run.
   Remaining legacy, with blockers: Jellyfin Import/Sync/Tracking cards and the Emby/Kodi Sync push forms
   (per-tab conditional flags share one POST that must preserve the other tab's flags, covered by
-  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Kodi, Navidrome and Nuvio
+  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Gonic, Kodi, Navidrome and Nuvio
   guides stay expanded (their URL sits mid-step, not a plain "set the URL" step; reopen when the step copy is split). Remaining legacy, each with a
   concrete blocker: Plex libraries picker and webhook sharing (Tracking/Import tabs; live library fetch,
   per-share Alpine state); Jellyfin account/push controls (conditional per-tab
