@@ -23,8 +23,8 @@ used the shared detail screen.
 Episodes render the same way; the separate episode template is retired. Their show
 title, picker line (`detail_episode_nav.html`), watch buttons
 (`detail_episode_actions.html`) and rating chip are entries in
-`detail_types.py`, and they have no information column, so the `episode`
-section-visibility group (genres, notes, cast, crew) spans the page.
+`detail_types.py`. Their information column holds the shared Genres card (one
+grouped row), with notes, cast and crew beside it.
 
 ## Streaming rows
 

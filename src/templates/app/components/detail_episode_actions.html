@@ -3,10 +3,10 @@
 {% load user_tags %}
 {# Action buttons — mirrors media_details.html order-1/order-2 button row #}
 {% if not public_view and episode %}
-  <div class="order-1 mb-6 flex flex-col gap-3 sm:order-2 sm:flex-row sm:flex-wrap sm:items-center">
+  <div class="detail-episode-actions order-1 mb-6 flex flex-col gap-3 md:order-2 md:flex-row md:flex-wrap md:items-center">
     <div class="mt-4 mb-5 flex flex-wrap gap-2">
       {# Hero track button — OOB-addressable so episode_save can flip it in place #}
-      <div x-data="{ trackOpen: false }" class="w-full sm:w-auto sm:shrink-0">
+      <div x-data="{ trackOpen: false }" class="w-full md:w-auto md:shrink-0">
         {% include "app/components/detail_episode_hero_track_button.html" with episode=episode source=source media_id=media_id season_number=season_number episode_number=episode_number %}
         <div x-show="trackOpen"
         @mousedown.self="trackOpen = false"
@@ -21,13 +21,13 @@
         </div>
       </div>
 
-      {# Secondary icon buttons — h-11 w-11 rounded-xl, same as season/show page #}
-      <div class="flex w-full items-center justify-center gap-2 sm:w-auto sm:flex-wrap">
+      {# Secondary buttons share the row on phones, as on the other detail pages. #}
+      <div class="flex w-full items-center gap-2 md:w-auto md:flex-wrap">
         {% if detail_link_sections %}
           {% include "app/components/detail_link_menu.html" %}
         {% endif %}
         {# Notes shortcut: edits the latest watch (or starts a new one) with the notes field open. #}
-        <div x-data="{ trackOpen: false }" class="shrink-0">
+        <div x-data="{ trackOpen: false }" class="flex-1 md:flex-none">
           {% episode_page_button "notes" episode %}
           <div x-show="trackOpen"
           @mousedown.self="trackOpen = false"
@@ -43,13 +43,13 @@
         </div>
 
         {% if episode.item or season_metadata %}
-          <div class="shrink-0">
+          <div class="flex-1 md:flex-none">
             {% episode_page_button "lists" episode %}
           </div>
         {% endif %}
 
         {% if episode.item %}
-          <div x-data="{ historyOpen: false }" class="shrink-0">
+          <div x-data="{ historyOpen: false }" class="flex-1 md:flex-none">
             {% episode_page_button "history" episode %}
             <div x-show="historyOpen"
             @mousedown.self="historyOpen = false"

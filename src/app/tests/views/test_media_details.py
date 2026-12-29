@@ -13090,6 +13090,24 @@ class EpisodeSharedPageTests(TestCase):
         self.client.force_login(user)
 
     def test_episode_uses_the_shared_page_with_its_own_controls(self):
+        response = self._episode_page(["Drama"])
+
+        self.assertTemplateUsed(response, "app/media_details.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_nav.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_actions.html")
+        self.assertContains(response, "Mark Watched")
+        self.assertContains(response, "episode-rating-chip-tmdb-4591-1-1")
+        # Genres is the shared information column card, and provider text stays text.
+        self.assertContains(response, "detail-secondary-sidebar--episode w-full")
+        self.assertContains(response, "detail-sidebar-genres")
+        self.assertNotContains(response, "<script>alert(1)</script>")
+
+    def test_episode_without_genres_has_no_information_column(self):
+        response = self._episode_page([])
+
+        self.assertNotContains(response, "detail-secondary-sidebar--episode")
+
+    def _episode_page(self, genres):
         season = {
             "media_id": "4591",
             "source": Sources.TMDB.value,
@@ -13097,7 +13115,7 @@ class EpisodeSharedPageTests(TestCase):
             "title": "Shared Show",
             "season_number": 1,
             "image": "http://example.com/season.jpg",
-            "genres": ["Drama"],
+            "genres": genres,
             "episodes": [
                 {"episode_number": 1, "name": "Pilot", "air_date": None,
                  "overview": "A <script>alert(1)</script> start", "still_path": None},
@@ -13118,15 +13136,7 @@ class EpisodeSharedPageTests(TestCase):
                 follow=True,
             )
 
-        self.assertTemplateUsed(response, "app/media_details.html")
-        self.assertTemplateUsed(response, "app/components/detail_episode_nav.html")
-        self.assertTemplateUsed(response, "app/components/detail_episode_actions.html")
-        self.assertContains(response, "Mark Watched")
-        self.assertContains(response, "Drama")
-        self.assertContains(response, "episode-rating-chip-tmdb-4591-1-1")
-        # No information column, and provider text stays text.
-        self.assertNotContains(response, "detail-secondary-sidebar w-full")
-        self.assertNotContains(response, "<script>alert(1)</script>")
+        return response
 
 
 class ManualComicIssueDetailsTests(TestCase):

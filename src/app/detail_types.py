@@ -73,8 +73,6 @@ PARTS = {
         "rating": "app/components/detail_episode_rating_chip.html",
     },
 }
-# Types with nothing for the information column, so the main column is full width.
-WITHOUT_SIDEBAR = frozenset({MediaTypes.EPISODE.value})
 TRACK_LABELS = {MediaTypes.COMIC_ISSUE.value: _comic_issue_track_label}
 
 

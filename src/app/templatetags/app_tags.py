@@ -848,14 +848,6 @@ def detail_type_part(media_type, name):
 
 
 @register.simple_tag
-def detail_without_sidebar(media_type):
-    """Say whether a type has no information column."""
-    from app import detail_types
-
-    return media_type in detail_types.WITHOUT_SIDEBAR
-
-
-@register.simple_tag
 def detail_track_label(media_type, instance):
     """Return a type's own wording for the main tracking button."""
     from app import detail_types

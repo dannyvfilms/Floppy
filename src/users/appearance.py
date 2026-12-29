@@ -141,9 +141,9 @@ DETAIL_LAYOUT_FAMILIES = {
     "episode": {
         "label": "Episodes",
         "zones": {
+            "sidebar": _zone("Information column", ("genres", "Genres")),
             "content": _zone(
                 "Content",
-                ("genres", "Genres"),
                 ("notes", "Notes"),
                 ("cast", "Cast"),
                 ("crew", "Crew"),
