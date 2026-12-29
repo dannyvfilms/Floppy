@@ -1,0 +1,173 @@
+"""TubeHaus watch history sync."""
+
+import base64
+import datetime
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from django_celery_beat.models import PeriodicTask
+
+from app.models import Status, Video, VideoPlay
+from integrations.imports import helpers, tubehaus
+from integrations.models import TubeHausAccount
+from integrations.tubehaus_api import TubeHausClient
+
+VIDEO_ID = "dQw4w9WgXcQ"
+WATCHED_AT = datetime.datetime(2026, 3, 4, 20, 30, tzinfo=datetime.UTC)
+
+
+class Response:
+    """A canned TubeHaus reply."""
+
+    def __init__(self, data, status_code=200):
+        """Keep the reply body and status."""
+        self.data = data
+        self.status_code = status_code
+
+    def json(self):
+        return self.data
+
+    def raise_for_status(self):
+        return None
+
+
+def library(*, position=30, at=WATCHED_AT, **entry):
+    at = int(at.timestamp())
+    return {
+        "format": "tubehaus-backup",
+        "hist": [
+            {
+                "id": VIDEO_ID,
+                "title": "Never Gonna Give You Up",
+                "author": "Rick Astley",
+                "len": 200,
+                "at": at,
+                **entry,
+            },
+        ],
+        "pos": {VIDEO_ID: [position, 200, at]},
+    }
+
+
+class TubeHausSyncTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="u", password="p")
+        self.account = TubeHausAccount.objects.create(
+            user=self.user,
+            base_url="http://tubehaus.test:8080",
+            username="sam",
+            password=helpers.encrypt("secret"),
+        )
+
+    def sync(self, data):
+        with patch(
+            "integrations.tubehaus_api.send_to_self_hosted_pinned",
+            return_value=Response(data),
+        ) as send:
+            result = tubehaus.importer(None, self.user, "new")
+        self.send = send
+        return result
+
+    def test_imports_play_with_time_position_and_channel(self):
+        counts, warnings = self.sync(library())
+
+        play = VideoPlay.objects.get(video__user=self.user)
+        self.assertEqual(play.end_date, WATCHED_AT)
+        self.assertEqual(play.progress, 30)
+        self.assertEqual(
+            play.external_id,
+            f"youtube:{VIDEO_ID}:{timezone.localtime(WATCHED_AT).date()}",
+        )
+        self.assertEqual(play.video.status, Status.IN_PROGRESS.value)
+        self.assertEqual(play.video.channel, "Rick Astley")
+        self.assertEqual(play.video.entry_source, "tubehaus")
+        self.assertEqual((counts["created"], warnings), (1, ""))
+        headers = self.send.call_args.kwargs["headers"]
+        self.assertEqual(
+            headers["Authorization"],
+            f"Basic {base64.b64encode(b'sam:secret').decode()}",
+        )
+
+    def test_repeating_a_sync_adds_nothing_and_progress_only_grows(self):
+        self.sync(library())
+        counts, _warnings = self.sync(library())
+        self.assertNotIn("created", counts)
+        self.assertNotIn("updated", counts)
+
+        counts, _warnings = self.sync(library(position=190))
+        play = VideoPlay.objects.get(video__user=self.user)
+        self.assertEqual((play.progress, counts["updated"]), (190, 1))
+        self.assertEqual(Video.objects.get(user=self.user).status, Status.COMPLETED.value)
+
+        self.sync(library(position=5))
+        self.assertEqual(VideoPlay.objects.get().progress, 190)
+
+    def test_a_rewatch_on_another_day_is_a_second_play(self):
+        self.sync(library())
+        self.sync(library(at=WATCHED_AT + datetime.timedelta(days=3)))
+        self.assertEqual(VideoPlay.objects.filter(video__user=self.user).count(), 2)
+
+    def test_a_deleted_play_stays_deleted(self):
+        self.sync(library())
+        VideoPlay.objects.get().delete()
+        self.sync(library(position=60))
+        self.assertFalse(VideoPlay.objects.exists())
+
+    def test_unreadable_entries_are_counted(self):
+        data = library()
+        data["hist"] += [{"id": "short", "at": 1}, {"id": VIDEO_ID}]
+        _counts, warnings = self.sync(data)
+        self.assertIn("2 history entries", warnings)
+        self.assertEqual(VideoPlay.objects.count(), 1)
+
+    def test_rejected_password_marks_the_connection_broken(self):
+        with (
+            patch(
+                "integrations.tubehaus_api.send_to_self_hosted_pinned",
+                return_value=Response({}, 401),
+            ),
+            self.assertRaises(helpers.ConnectionAuthError),
+        ):
+            tubehaus.importer(None, self.user, "new")
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.connection_broken)
+
+    def test_a_guest_answer_is_not_a_sign_in(self):
+        with (
+            patch(
+                "integrations.tubehaus_api.send_to_self_hosted_pinned",
+                return_value=Response({"accounts": True, "user": None}),
+            ),
+            self.assertRaises(helpers.ConnectionAuthError),
+        ):
+            TubeHausClient("http://tubehaus.test", "sam", "wrong").healthcheck()
+
+    def test_connect_stores_an_encrypted_password_and_schedules(self):
+        self.account.delete()
+        self.client.force_login(self.user)
+        answers = [Response({"accounts": True, "user": "sam"}), Response(library())]
+        with (
+            patch(
+                "integrations.tubehaus_api.send_to_self_hosted_pinned",
+                side_effect=answers,
+            ),
+            patch("integrations.tasks.import_tubehaus.apply_async"),
+        ):
+            self.client.post(
+                reverse("tubehaus_connect"),
+                {"base_url": "http://tubehaus.test", "username": "sam", "password": "pw"},
+            )
+        account = TubeHausAccount.objects.get(user=self.user)
+        self.assertEqual(helpers.decrypt(account.password), "pw")
+        self.assertTrue(
+            PeriodicTask.objects.filter(task="Import from TubeHaus (Recurring)").exists(),
+        )
+
+        self.client.post(reverse("tubehaus_disconnect"))
+        self.assertFalse(TubeHausAccount.objects.exists())
+        self.assertFalse(
+            PeriodicTask.objects.filter(task="Import from TubeHaus (Recurring)").exists(),
+        )

@@ -508,7 +508,7 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli", "tubehaus"}
     if slug == "listenbrainz" and context.get("listenbrainz_account"):
         fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
@@ -521,7 +521,7 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug in {"koito", "pocketcasts", "listenbrainz"}:
+        elif slug in {"koito", "pocketcasts", "listenbrainz", "tubehaus"}:
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
