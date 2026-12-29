@@ -1025,6 +1025,7 @@ Duo compared before and after; desktop comparison pending. iOS — runtime, Expo
 iPhone Duo compared before and after. Android — unverified; runtime comparison
 pending. These checks do not establish complete page parity.
 
+- Backloggd community score (experimental, off unless `BACKLOGGD_ENABLED`): game detail pages show one more score chip. Web adds it to the server template `detail_score_chips.html` (legacy, coexisting; retires when the web score row adopts the shared React one). Expo shows it through the existing shared `DetailScoreRow`, fed by the detail scores API, with an indigo accent in `surfaces/DetailFeatures.jsx`. Runtime: see the pull request; iOS and Android not run.
 - Shared components `DetailPageView`, `DetailEpisodePageView`, `DetailChipCard`, `DetailListCard`, `DetailIssueCards` and `DetailEpisodeCards` (`frontend/pages/DetailView.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/ui/DetailEpisode.jsx`) have no mounting screen: Expo `DetailScreen` renders `DetailView` from the structured detail endpoint. Status `Partial / coexisting`, native readiness `Primitives`. Browser, iOS and Android: not verified.
 
 - Purpose/usage: general and medium-specific detail pages.

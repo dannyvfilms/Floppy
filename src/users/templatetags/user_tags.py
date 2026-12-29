@@ -275,6 +275,10 @@ SOURCES_CONFIG = {
         "name": "IGDB",
         "logo": static("img/igdb-logo.png"),
     },
+    "backloggd": {
+        "name": "Backloggd",
+        "logo": static("img/backloggd-logo.svg"),
+    },
     "opencritic": {
         "name": "OpenCritic",
         "logo": static("img/opencritic-logo.svg"),

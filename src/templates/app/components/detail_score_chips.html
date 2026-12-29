@@ -6,7 +6,7 @@
 {% load static %}
 {% load ui_tags %}
 {# Score chips #}
-{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or rt_extras_url or rt_scores or observed_rating_chips or album_tracker and user.ratings_enabled or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
+{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or backloggd_score or rt_extras_url or rt_scores or observed_rating_chips or album_tracker and user.ratings_enabled or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
   <div class="detail-score-card-shell order-2 mt-0 mb-5 w-full sm:order-1 sm:mt-4"
        x-data="{ hasOverflow: false, atStart: true, atEnd: true, updateScroll() { const row = this.$refs.scoreRow; this.hasOverflow = row.scrollWidth > row.clientWidth + 2; this.atStart = row.scrollLeft < 2; this.atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2 } }"
        x-init="$nextTick(() => { updateScroll(); new ResizeObserver(() => updateScroll()).observe($refs.scoreRow) })"
@@ -188,6 +188,24 @@
         <span class="text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
         <span class="truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=mal_score.rating_count|intcomma count count=mal_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
       </{% if link_url %}a{% else %}div{% endif %}>{% endwith %}
+    {% endif %}
+
+    {% if backloggd_score %}
+      <a href="{{ backloggd_score.url }}"
+         target="_blank"
+         rel="noopener noreferrer"
+         class="detail-provider-score-card detail-provider-score-card--backloggd inline-flex h-[1.875rem] min-w-0 shrink-0 items-center gap-0.5 overflow-hidden rounded-full border border-indigo-400/18 bg-indigo-500/[0.07] pl-0 pr-1.5 text-[12px] text-white shadow-sm sm:h-8 sm:gap-2 sm:pr-3 sm:text-sm">
+        <span class="sr-only">{% translate "Backloggd score" %}</span>
+        <span class="-my-px -ml-px flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-indigo-400/28 bg-indigo-500/14 sm:h-8 sm:w-8">
+          <img src="{% static 'img/backloggd-logo.svg' %}"
+               alt=""
+               aria-hidden="true"
+               class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+        </span>
+        <span class="text-[12px] font-semibold text-[var(--color-text)] sm:text-sm">{{ backloggd_score.rating }}</span>
+        <span class="text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
+        <span class="truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=backloggd_score.rating_count|intcomma count count=backloggd_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
+      </a>
     {% endif %}
 
     {% if opencritic_score %}

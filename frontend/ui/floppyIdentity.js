@@ -19,11 +19,12 @@ export const METADATA_PROVIDERS = {
   trakt: 'Trakt',
   rottentomatoes: 'Rotten Tomatoes',
   opencritic: 'OpenCritic',
+  backloggd: 'Backloggd',
 };
 
 export const METADATA_CATALOGS = ['tmdb', 'tvdb', 'mal'];
 
-export const METADATA_RATING_PROVIDERS = ['tmdb', 'tvdb', 'imdb', 'mal', 'trakt', 'rottentomatoes', 'opencritic'];
+export const METADATA_RATING_PROVIDERS = ['tmdb', 'tvdb', 'imdb', 'mal', 'trakt', 'rottentomatoes', 'opencritic', 'backloggd'];
 
 export const METADATA_PROVIDER_ALIASES = {
   tmdb: 'tmdb',

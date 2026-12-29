@@ -27,6 +27,7 @@ from app.activity_builders import (
 from app.artwork_sizes import card_image_url
 from app.detail_builders import (
     _apply_cached_hltb_link,
+    _build_backloggd_context,
     _build_detail_person_rows,
     _build_game_lengths_context,
     _build_imdb_rating_context,
@@ -918,6 +919,7 @@ class DetailPageView(drf_views.APIView):
             ("trakt", "Trakt", _build_trakt_popularity_context(item, media_type)),
             ("imdb", "IMDb", _build_imdb_rating_context(item, media_type)),
             ("mal", "MyAnimeList", _build_mal_rating_context(item, media_type)),
+            ("backloggd", "Backloggd", _build_backloggd_context(item, media_type)),
             ("opencritic", "OpenCritic", _build_opencritic_context(item, media_type)),
         )
         for provider, label, legacy_score in score_builders:
@@ -2200,6 +2202,7 @@ _SCORE_LOGOS = {
     "trakt": "img/trakt-logo.svg",
     "imdb": "img/imdb-logo.png",
     "opencritic": "img/opencritic-logo.svg",
+    "backloggd": "img/backloggd-logo.svg",
     "tvdb": "img/tvdb-logo.png",
     "tomatometer": "img/rottentomatoes-logo.svg",
     "popcornmeter": "img/rottentomatoes-logo.svg",
@@ -2417,6 +2420,7 @@ class MediaScoresView(drf_views.APIView):
     def get(self, request, media_type, source, media_id, season_number=None):
         """Return the stored score chips, series graphs and game lengths of one title."""
         from app.detail_builders import (
+            _build_backloggd_context,
             _build_game_lengths_context,
             _build_imdb_rating_context,
             _build_mal_rating_context,
@@ -2463,6 +2467,14 @@ class MediaScoresView(drf_views.APIView):
             if mal and (source != "mal" or not has_primary):
                 chips.append({"key": "mal", "label": "MyAnimeList",
                               "rating": mal["rating"], "count": mal["rating_count"]})
+            backloggd_score = _build_backloggd_context(item, route_type)
+            if backloggd_score:
+                chips.append({
+                    "key": "backloggd", "label": "Backloggd",
+                    "rating": backloggd_score["rating"],
+                    "count": backloggd_score["rating_count"],
+                    "url": backloggd_score["url"],
+                })
             critic = _build_opencritic_context(item, route_type)
             if critic:
                 chips.append({
@@ -2516,7 +2528,7 @@ class MediaScoresView(drf_views.APIView):
             key: request.build_absolute_uri(static(path))
             for key, path in {
                 "provider": _SCORE_LOGOS.get(source),
-                **{key: _SCORE_LOGOS[key] for key in ("trakt", "imdb", "mal", "opencritic", "tmdb", "tvdb", "tomatometer", "popcornmeter")},
+                **{key: _SCORE_LOGOS[key] for key in ("trakt", "imdb", "mal", "opencritic", "backloggd", "tmdb", "tvdb", "tomatometer", "popcornmeter")},
             }.items()
             if path
         }

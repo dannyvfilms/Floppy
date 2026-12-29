@@ -42,6 +42,7 @@ from app.activity_builders import (
 from app.db_retry import run_retryable_db_operation
 from app.detail_builders import (
     _apply_cached_hltb_link,
+    _build_backloggd_context,
     _build_detail_person_rows,
     _build_episode_graph_from_season_cache,
     _build_game_lengths_context,
@@ -78,8 +79,8 @@ from app.models import (
 )
 from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
+from app.services import backloggd_scores, metadata_resolution, opencritic_scores
 from app.services import media_associations as association_service
-from app.services import metadata_resolution, opencritic_scores
 from app.services.metadata_fallback import (
     stored_metadata_fallback,
     with_stored_book_details,
@@ -1431,6 +1432,15 @@ def media_details(
     opencritic_score = visible_rating(
         rating_selection, "opencritic", _build_opencritic_context(detail_item, media_type),
     )
+    backloggd_score = visible_rating(
+        rating_selection, "backloggd", _build_backloggd_context(detail_item, media_type),
+    )
+    if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "backloggd", True):
+        _best_effort_detail_followup(
+            lambda: backloggd_scores.queue_refresh(detail_item),
+            operation_name="Backloggd refresh enqueue",
+            fallback=False,
+        )
     rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
     if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "opencritic", True):
         _best_effort_detail_followup(
@@ -2234,6 +2244,7 @@ def media_details(
         "imdb_score": imdb_score,
         "mal_score": mal_score,
         "opencritic_score": opencritic_score,
+        "backloggd_score": backloggd_score,
         "observed_rating_chips": observed_rating_chips(field_selection, exclude={
             display_provider if media_metadata.get("score_count") is not None else None,
             "trakt" if trakt_score else None, "imdb" if imdb_score else None,
