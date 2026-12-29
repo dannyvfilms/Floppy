@@ -183,6 +183,8 @@ def import_media(
     # A connected account's sync uses the choice saved for it. A WeTrakr file
     # shares its module name, so it is told apart by the function.
     if media_types is None and source in media_type_scope.CONNECTED_SOURCES and (
+        importer_func is not jellyfin_playback_reporting.importer
+    ) and (
         source != "wetrakr" or importer_func is wetrakr.account_importer
     ):
         media_types = media_type_scope.saved(user, source)
@@ -201,7 +203,11 @@ def import_media(
 
         # Credentials never participate in checkpoint storage. Public/OAuth
         # identity and mode must match the original immutable eligibility plan.
-        state["request_key"] = durable.digest([user_id, mode, oauth_username])
+        # A partial media type choice is part of the identity too. Everything
+        # keeps the old key, so earlier checkpoints still resume.
+        picked = media_type_scope.clean(source, media_types)
+        identity = [user_id, mode, oauth_username, *([picked] if picked else [])]
+        state["request_key"] = durable.digest(identity)
         import_run = ImportRun.objects.filter(
             user=user, source=source, cancel_requested=False,
             prepared_state__request_key=state["request_key"],
@@ -212,7 +218,7 @@ def import_media(
         if import_run is None and ImportRun.objects.filter(
             user=user, source=source, status__in=[ImportRun.Status.FAILED, ImportRun.Status.RUNNING],
         ).exclude(prepared_digest="").exclude(phase="complete").exists():
-            message = "An interrupted Trakt import must resume with its original identity and mode before starting another."
+            message = "An interrupted Trakt import must resume with its original identity, mode and media types before starting another."
             raise helpers.MediaImportError(message)
     if import_run is None:
         import_run = ImportRun.objects.create(user=user, source=source, task_id=task_id, prepared_state=state)

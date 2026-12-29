@@ -44,7 +44,9 @@ SOURCE_MEDIA_TYPES = {
     "bookorbit": (_BOOK, _COMIC),
     "yamtrack": tuple(
         value for value in MediaTypes.values
-        if value not in {MediaTypes.SEASON.value, MediaTypes.EPISODE.value}
+        if value not in {
+            MediaTypes.SEASON.value, MediaTypes.EPISODE.value, MediaTypes.COMIC_ISSUE.value,
+        }
     ),
 }
 

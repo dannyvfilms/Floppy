@@ -103,8 +103,8 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     importUpload: (slug, files, values) => send('POST', slugPath(slug, 'file-import/'), {
       files: files.map(({ field, name, content, contentBase64 }) => ({ field, name, ...(contentBase64 ? { contentBase64 } : { content }) })), values,
     }),
-    importFile: (slug, { name, content, contentBase64, mode, accountId }) => send('POST', slugPath(slug, 'file-import/'), {
-      name, mode, ...(accountId ? { accountId } : {}), ...(contentBase64 ? { contentBase64 } : { content }),
+    importFile: (slug, { name, content, contentBase64, mode, accountId, media_types }) => send('POST', slugPath(slug, 'file-import/'), {
+      name, mode, ...(media_types ? { media_types } : {}), ...(accountId ? { accountId } : {}), ...(contentBase64 ? { contentBase64 } : { content }),
     }),
     saveForm: (slug, key, values, tab) => send('POST', slugPath(slug, `forms/${encodeURIComponent(key)}/`), { tab, values }),
     test: (slug, instanceId) => send('POST', slugPath(slug, 'test/'), instanceId ? { instance_id: instanceId } : {}),

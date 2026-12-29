@@ -7,6 +7,7 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 
 import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -14,7 +15,8 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from app import backdrops, image_cache, local_archive
+from app import backdrops, carousel, image_cache, local_archive
+from app.artwork_sizes import card_image_url
 from app.models import (
     TV,
     ArchiveAsset,
@@ -28,10 +30,12 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers.services import ProviderAPIError
+from app.tasks_local_archive import reconcile_local_archive
 
 User = get_user_model()
-POSTER = "https://image.tmdb.org/t/p/original/poster.jpg"
-POSTER_2 = "https://image.tmdb.org/t/p/original/poster-2.jpg"
+POSTER = "https://image.tmdb.org/t/p/w500/poster.jpg"
+POSTER_2 = "https://image.tmdb.org/t/p/w500/poster-2.jpg"
 
 
 def _png_bytes():
@@ -261,6 +265,119 @@ class LocalArchiveTests(TestCase):
         self.assertTrue(image_cache.rewrite_image_url(asset.url).startswith("/local-archive/"))
         with override_settings(LOCAL_ARCHIVE=False):
             self.assertIsNone(backdrops.cached_backdrop(item))
+
+    def test_card_sized_cover_is_served_from_the_archive(self):
+        cases = {
+            "tmdb": "https://image.tmdb.org/t/p/original/still.jpg",
+            "igdb": "https://images.igdb.com/igdb/image/upload/t_original/co1.jpg",
+        }
+        for name, url in cases.items():
+            self._track(self._item(media_id=name, image=url))
+        with self._archive():
+            local_archive.reconcile()
+
+        for url in cases.values():
+            card_url = card_image_url(url)
+            self.assertNotEqual(card_url, url)
+            for shown in (url, card_url):
+                self.assertTrue(
+                    image_cache.rewrite_image_url(shown).startswith("/local-archive/"),
+                    shown,
+                )
+
+    def test_reconcile_downloads_a_backdrop_nobody_has_viewed(self):
+        item = self._item()
+        item.source = Sources.TMDB.value
+        item.save(update_fields=["source"])
+        self._track(item)
+        with (
+            self._archive(),
+            patch("app.tasks_metadata_cache._fetch_item_metadata", return_value={}),
+            patch(
+                "app.providers.services.api_request",
+                return_value={"backdrop_path": "/backdrop.jpg"},
+            ),
+        ):
+            local_archive.reconcile()
+
+        asset = ArchiveAsset.objects.get(role="detail_backdrop")
+        self.assertEqual(asset.status, ArchiveAsset.Status.READY)
+
+        # Offline, with the provider caches long expired.
+        cache.clear()
+        offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+        with patch("app.providers.services.api_request", side_effect=offline):
+            gallery = carousel.resolve_carousel_media(
+                MediaTypes.MOVIE.value,
+                Sources.TMDB.value,
+                item.media_id,
+            )
+        self.assertTrue(gallery["hero"]["url"].startswith("/local-archive/"))
+        self.assertEqual(gallery["photos"][0]["url"], gallery["hero"]["url"])
+
+    def test_offline_gallery_without_an_archived_backdrop_still_errors(self):
+        offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+        with (
+            patch("app.providers.services.api_request", side_effect=offline),
+            self.assertRaises(ProviderAPIError),
+        ):
+            carousel.resolve_carousel_media(
+                MediaTypes.MOVIE.value,
+                Sources.TMDB.value,
+                "never-archived",
+            )
+
+    def test_full_reconcile_continues_until_every_entry_is_checked(self):
+        for index in range(3):
+            self._track(self._item(media_id=f"full-{index}"))
+
+        with self._archive():
+            reconcile_local_archive.apply(kwargs={"batch_size": 1, "full": True})
+
+        self.assertEqual(
+            ArchiveEntry.objects.filter(last_processed_at__isnull=False).count(),
+            3,
+        )
+
+    def test_full_reconcile_moves_past_an_entry_that_crashes(self):
+        for index in range(2):
+            self._track(self._item(media_id=f"crash-{index}"))
+
+        with patch.object(
+            local_archive,
+            "_process_entry",
+            side_effect=ValueError("bad row"),
+        ) as process:
+            reconcile_local_archive.apply(kwargs={"batch_size": 1, "full": True})
+
+        self.assertEqual(process.call_count, 2)
+
+    def test_nightly_and_button_runs_check_the_whole_library(self):
+        nightly = settings.CELERY_BEAT_SCHEDULE["reconcile_local_archive"]
+        self.assertEqual(nightly["kwargs"], {"full": True})
+        with patch("app.tasks_local_archive.reconcile_local_archive.apply_async") as queued:
+            local_archive.request_reconcile(retry=True)
+        self.assertEqual(queued.call_args.kwargs["kwargs"], {"full": True})
+
+    def test_button_press_is_not_lost_behind_a_queued_single_batch(self):
+        with patch("app.tasks_local_archive.reconcile_local_archive.apply_async") as queued:
+            local_archive.request_reconcile()
+            self.assertTrue(local_archive.request_reconcile(retry=True))
+            self.assertFalse(local_archive.request_reconcile(retry=True))
+
+        self.assertEqual(
+            [call.kwargs["kwargs"] for call in queued.call_args_list],
+            [{}, {"full": True}],
+        )
+
+    def test_offline_detail_page_gets_an_empty_gallery_not_an_error(self):
+        self.client.force_login(self.user)
+        for media_id, path in (("550", "movie/550/x"), ("1421", "tv/1421/x/season/1")):
+            offline = ProviderAPIError(Sources.TMDB.value, requests.ConnectionError())
+            with patch("app.providers.services.api_request", side_effect=offline):
+                response = self.client.get(f"/details/tmdb/{path}?fragment=carousel")
+            self.assertEqual(response.status_code, 200, media_id)
+            self.assertNotContains(response, "data-detail-backdrop-root")
 
     def test_metadata_repair_preserves_populated_fields(self):
         item = self._item(image="")

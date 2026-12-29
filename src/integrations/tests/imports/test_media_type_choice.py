@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django_celery_beat.models import PeriodicTask
 
@@ -13,7 +13,8 @@ from app.models import Anime, Item, Manga, MediaTypes, Movie, Sources, Status
 from integrations import tasks
 from integrations.imports import helpers, komga, mal, media_types, netflix, yamtrack
 from integrations.imports.trakt_collection import importer as collection_importer
-from integrations.models import KomgaAccount, NetflixPendingRow
+from integrations.models import ImportRun, KomgaAccount, NetflixPendingRow
+from users import provider_forms
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 
@@ -186,3 +187,68 @@ class MediaTypeChoiceTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.user.refresh_from_db()
         self.assertEqual(self.user.import_media_types, {"komga": ["comic"]})
+
+    def test_backup_watch_receipts_follow_the_choice(self):
+        importer_ = yamtrack.YamtrackImporter(
+            SimpleUploadedFile("b.csv", b"row_type\n"), self.user, "new",
+        )
+        row = {"row_type": "manual_play", "manual_play_data": '{"model": "movieplay"}'}
+        with media_types.scope("yamtrack", ["book"]), patch(
+            "integrations.playback_portable.restore_manual",
+        ) as restore:
+            importer_._process_row(row)
+
+        restore.assert_not_called()
+
+    def test_choosing_all_clears_an_old_schedule_choice(self):
+        request = RequestFactory().post("/")
+        request.user = self.user
+        with patch("integrations.imports.helpers.messages"):
+            for extra in ({"media_types": ["tv"]}, {}):
+                helpers.create_import_schedule(
+                    "name", request, "new", "Daily", "01:00", "Trakt",
+                    extra_kwargs=extra, replace_existing=True,
+                )
+
+        self.assertNotIn("media_types", json.loads(PeriodicTask.objects.get().kwargs))
+
+    def test_an_interrupted_trakt_import_keeps_its_choice(self):
+        def fake(identifier, user, mode, **kwargs):
+            return {}, ""
+
+        fake.__module__ = "integrations.imports.trakt"
+        with patch("integrations.imports.trakt.importer", fake):
+            for chosen in (None, ["tv"]):
+                tasks.import_media(fake, None, self.user.id, "new", media_types=chosen)
+
+        keys = {run.prepared_state["request_key"] for run in ImportRun.objects.all()}
+        self.assertEqual(len(keys), 2)
+
+    def test_an_uploaded_file_ignores_the_saved_server_choice(self):
+        self.user.import_media_types = {"jellyfin_playback_reporting": ["movie"]}
+        self.user.save()
+        seen = []
+
+        def fake(identifier, user, mode):
+            seen.append(media_types.selected(MediaTypes.TV.value))
+            return {}, ""
+
+        fake.__module__ = "integrations.imports.jellyfin_playback_reporting"
+        with patch("integrations.imports.jellyfin_playback_reporting.importer", fake):
+            tasks.import_media(fake, None, self.user.id, "new")
+
+        self.assertEqual(seen, [True])
+
+    def test_app_forms_keep_the_media_type_field(self):
+        request = RequestFactory().get("/")
+        request.user = self.user
+        account = MagicMock(tautulli_user_id="1")
+        forms = provider_forms.tautulli_forms(request, "import", account)
+
+        for form in forms.values():
+            self.assertIn("media_types", [field["name"] for field in form["fields"]])
+
+    def test_comic_issues_follow_comics(self):
+        offered = media_types.SOURCE_MEDIA_TYPES["yamtrack"]
+
+        self.assertNotIn(MediaTypes.COMIC_ISSUE.value, offered)
