@@ -331,7 +331,7 @@ export default function CollectionScreen({ navigate, params }) {
       }
     }
     setManager(current => ({ ...current, saving: true, error: '' }));
-    transport.saveFields(manager.draft).then(payload => {
+    transport.saveFields(manager.draft, manager.baseline).then(payload => {
       const draft = managerGroupsFromPayload(payload);
       setManager(current => ({ ...current, draft, baseline: draft, dirty: false, saving: false }));
       setFieldGroups(customFieldGroupsFromPayload(payload));
