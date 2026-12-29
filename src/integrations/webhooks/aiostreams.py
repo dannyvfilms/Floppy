@@ -8,6 +8,8 @@ built by ``integrations.aiostreams_watch_state.parse_event``.
 See docs/integrations/aiostreams.md.
 """
 
+from django.core.cache import cache
+
 from app import live_playback
 from integrations import stremio_tracker
 
@@ -18,6 +20,19 @@ _PLAYBACK_EVENT_TYPES = {
     "pause": "media.pause",
     "stop": "media.stop",
 }
+
+# AIOStreams gives up on a failed delivery after about a day.
+_EVENT_ORDER_SECONDS = 7 * 24 * 60 * 60
+
+
+def _is_overtaken(user_id, video_id, at):
+    """Return whether a newer event for this video was already applied."""
+    key = f"aiostreams_latest:{user_id}:{video_id}"
+    latest = cache.get(key)
+    if latest is not None and at < latest:
+        return True
+    cache.set(key, at, timeout=_EVENT_ORDER_SECONDS)
+    return False
 
 
 class AIOStreamsWebhookProcessor(StremioWebhookProcessor):
@@ -32,6 +47,11 @@ class AIOStreamsWebhookProcessor(StremioWebhookProcessor):
         if not ids["imdb_id"]:
             return
         event = payload["event"]
+        overtaken = _is_overtaken(user.id, payload["id"], self._event_ts)
+        # A retried start or unwatch must not undo what happened after it. A
+        # late completion or watched mark is still history worth keeping.
+        if overtaken and event in {"start", "unplayed", "dismissed"}:
+            return
         if event == "dismissed":
             self._clear_resume_point(payload, user, ids["imdb_id"])
             return

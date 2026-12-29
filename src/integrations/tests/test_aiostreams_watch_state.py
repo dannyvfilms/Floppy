@@ -244,6 +244,25 @@ class MoviePushTests(AIOStreamsTestCase):
         )
         self.assertEqual(self.plays(), 1)
 
+    def test_late_start_does_not_reopen_a_finished_title(self, *_):
+        now = time.time()
+        self.push("stop", "1", at=now - 10, positionMs=1, played=True)
+
+        self.push("start", "2", at=now - 3000)
+
+        self.assertEqual(
+            list(Movie.objects.values_list("status", flat=True)),
+            [Status.COMPLETED.value],
+        )
+
+    def test_late_unwatch_does_not_remove_a_newer_play(self, *_):
+        now = time.time()
+        self.push("played", "1", at=now - 10)
+
+        self.push("unplayed", "2", at=now - 3000)
+
+        self.assertEqual(self.plays(), 1)
+
     def test_marking_watched_twice_is_one_play_and_unwatched_removes_it(self, *_):
         self.push("played", "1", at=time.time() - 86_400)
         self.push("played", "2")
@@ -311,6 +330,30 @@ class PullTests(AIOStreamsTestCase):
         [entry] = self.pull()["watched"]["nextUp"]
 
         self.assertEqual(entry["metaId"], "tt900")
+        self.assertEqual(entry["videoId"], "tt900:1:2")
+
+    def test_archived_history_newer_than_the_active_plays_is_ignored(self):
+        self.watch_episode()
+        season = Season.objects.get()
+        with disable_fetch_releases():
+            Episode.objects.create(
+                related_season=season,
+                status=Status.COMPLETED.value,
+                end_date="2026-06-01T00:00:00Z",
+                item=Item.objects.create(
+                    media_id="900",
+                    source=Sources.TMDB.value,
+                    media_type=MediaTypes.EPISODE.value,
+                    season_number=1,
+                    episode_number=2,
+                    title="Show",
+                    image="",
+                ),
+            )
+        Episode.all_objects.filter(item__episode_number=2).update(order_archived=True)
+
+        [entry] = self.pull()["watched"]["nextUp"]
+
         self.assertEqual(entry["videoId"], "tt900:1:2")
 
     def test_unchanged_version_leaves_history_out(self):

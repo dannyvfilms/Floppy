@@ -244,7 +244,18 @@ def _next_up(user):
     """
     shows = (
         TV.objects.filter(user=user, status=Status.IN_PROGRESS.value)
-        .annotate(last_watched=Max("seasons__episodes__end_date"))
+        # A join skips the default managers, so leave out archived history
+        # here as the prefetches below do.
+        .annotate(
+            last_watched=Max(
+                "seasons__episodes__end_date",
+                filter=Episode.watch_q("seasons__episodes__")
+                & Q(
+                    seasons__order_archived=False,
+                    seasons__episodes__order_archived=False,
+                ),
+            )
+        )
         .filter(last_watched__isnull=False)
         .select_related("item")
         .prefetch_related("seasons__item", "seasons__episodes__item")
@@ -280,7 +291,7 @@ def _after_last_watched(show):
             play
             for season in show.seasons.all()
             for play in season.episodes.all()
-            if play.end_date == show.last_watched
+            if Episode.is_watch(play) and play.end_date == show.last_watched
         ),
         key=lambda play: play.item.episode_number,
     )
