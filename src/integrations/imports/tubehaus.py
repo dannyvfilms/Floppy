@@ -110,7 +110,9 @@ def _record(account, user, library, *, replace=False):
         now = timezone.now()
         read = watched
         if "plays" in library:
-            watched, gains, sittings, broken = _sittings(account, library["plays"], watched)
+            watched, gains, sittings, broken = _sittings(
+                account, library["plays"], watched, whole=replace,
+            )
             unreadable += broken
         else:
             gains, sittings = _measure(account, watched, now), None
@@ -159,12 +161,18 @@ def _measure(account, watched, now):
     return gains
 
 
-def _sittings(account, records, watched):
+def _sittings(account, records, watched, *, whole):
     """Fold the server's sittings into the watched list, one entry per video and day.
 
-    Returns that list, the seconds not yet counted for each entry, what to
-    remember for the next reading, and how many records were unreadable.
+    A poll counts what is new since the last one. A whole library holds every
+    sitting again, so it gives each day's total instead.
+
+    Returns that list, the seconds for each entry, what to remember for the next
+    reading, and how many records were unreadable.
     """
+    # The first reading of sittings also replaces anything measured from
+    # positions, so it is a total too.
+    total_only = whole or account.sittings is None
     state = account.sittings or {"since": 0, "counted": {}}
     counted = dict(state["counted"])
     since = state["since"]
@@ -187,6 +195,9 @@ def _sittings(account, records, watched):
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
             unreadable += 1
             continue
+        # A poll that answers late can repeat a sitting already forgotten.
+        if not total_only and ended < state["since"] - SITTING_GAP_SECONDS:
+            continue
         watch = by_key.setdefault(
             f"youtube:{video_id}:{timezone.localtime(at).date()}",
             {
@@ -203,19 +214,18 @@ def _sittings(account, records, watched):
         watch["at"] = max(watch["at"], at)
         watch["position"] = max(watch["position"], min(position, length) if length else position)
         key = f"{video_id}:{started}"
-        gain = seconds - counted.get(key, [0])[0]
+        done, done_until = counted.get(key, (0, 0))
+        gain = seconds if total_only else seconds - done
         if gain > 0:
             total, first = gains.get(watch["key"], (0, began))
             gains[watch["key"]] = (total + gain, min(first, began))
-        counted[key] = [seconds, ended]
+        # Never backwards, or a late answer would count the same stretch again.
+        counted[key] = [max(seconds, done), max(ended, done_until)]
         since = max(since, ended)
     counted = {
         key: value for key, value in counted.items()
         if value[1] >= since - SITTING_GAP_SECONDS
     }
-    # The first reading of sittings replaces anything measured from positions,
-    # so it is a total rather than an addition.
-    total_only = account.sittings is None
     result = sorted(by_key.values(), key=lambda watch: watch["at"])
     for watch in result:
         watch["total_only"] = total_only
@@ -243,6 +253,11 @@ def _store(user, watched, gains):
             for watch in batch:
                 play = stored.get((watch["id"], watch["key"]))
                 gain = gains.get(watch["key"])
+                if (
+                    gain and play and watch.get("total_only")
+                    and gain[0] <= (play.observed_seconds or 0)
+                ):
+                    gain = None
                 if watch["key"] in deleted or (
                     not gain
                     and play

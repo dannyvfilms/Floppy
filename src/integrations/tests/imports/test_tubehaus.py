@@ -172,6 +172,36 @@ class TubeHausSyncTests(TestCase):
         play.refresh_from_db()
         self.assertEqual((play.observed_seconds, play.progress), (100, 100))
 
+    def test_repeat_and_late_readings_count_a_sitting_once(self):
+        start = int(WATCHED_AT.timestamp())
+
+        def sitting(watched, began):
+            return {
+                "id": VIDEO_ID, "started": began, "ended": began + watched,
+                "to": watched, "watched": watched, "len": 200,
+            }
+
+        # Two sittings of one day, more than the sitting gap apart.
+        both = [sitting(40, start - 7200), sitting(60, start)]
+        data = {**library(position=60), "plays": both}
+        self.sync(data)
+        counts, _warnings = self.sync(data)
+        self.assertEqual(VideoPlay.objects.get().observed_seconds, 100)
+        self.assertNotIn("updated", counts)
+
+        def poll(records):
+            TubeHausAccount.objects.update(last_sync_at=WATCHED_AT)
+            with patch(
+                "integrations.tubehaus_api.send_to_self_hosted_pinned",
+                return_value=Response({"items": records, "more": False}),
+            ):
+                tasks.import_tubehaus_recurring(self.user.id)
+
+        poll([sitting(100, start)])
+        poll([sitting(40, start - 7200), sitting(60, start)])  # answered late
+        poll([sitting(100, start)])
+        self.assertEqual(VideoPlay.objects.get().observed_seconds, 140)
+
     def test_a_rewatch_on_another_day_is_a_second_play(self):
         self.sync(library())
         self.sync(library(at=WATCHED_AT + datetime.timedelta(days=3)))
