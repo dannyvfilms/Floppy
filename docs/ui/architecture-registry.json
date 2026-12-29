@@ -4374,6 +4374,7 @@
     "frontend/ui/Modal.jsx": {
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"
@@ -9032,6 +9033,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"
@@ -9057,6 +9059,7 @@
       "kind": "presentation",
       "components": [
         "Modal",
+        "ModalPopover",
         "ModalCloseButton",
         "RailModalProvider",
         "RailModalHost"

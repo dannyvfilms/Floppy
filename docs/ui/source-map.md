@@ -787,6 +787,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 
 - `frontend/ui/SeasonPicker.jsx`, `frontend/ui/mountDetailSeasonPicker.js`, `src/templates/app/components/detail_season_picker.html` (shared season picker for native detail headers and web. The web adapter reads Django's season links, which remain the no-script fallback). Status: `Partial / coexisting`.
 - Phone detail header (2026-12-28, #1779): `DetailHeader` `stacked` centres the cover with the title under it; `DetailView` sets it on phones, `PeopleView` opts out, and `input.css` does the same for the server-rendered page.
+- Tooltip bubble (2026-12-28, #1779): `frontend/ui/controls/Tooltip.jsx` hugs its text, points at its trigger and has no close cross; all consumers change with it.
 - Detail page design (2026-12-23): `GroupedRows.jsx`, `DetailSecondary.jsx`, `ProgressCard.jsx`, `RatingChip.jsx` and `DetailComposition.jsx` (detail page design pass: full-size row icons, one-line fact labels, one type scale for the progress, score and rating cards, season picker in the date line; also `detail_title_block.html` on phone web). See the component register.
 - `src/templates/app/components/detail_action_buttons.html`
 - `src/templates/app/components/detail_link_menu.html` (details and episodes share player, request and download links from `integrations.arr_library.server_link_groups`; see INTEGRATION-PANELS)

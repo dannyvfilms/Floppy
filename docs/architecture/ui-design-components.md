@@ -493,8 +493,10 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
   Native: put the trigger inside the title's `Text`, after a no-break space.
 - The bubble opens from the trigger and stays inside the screen.
 - The bubble is closed until asked for, floats above the page without moving
-  anything, and closes on an outside tap, Escape or its close button. A panel
+  anything, and closes on an outside tap, Escape or a tap on the bubble. A panel
   that pushes content down reads as a permanent part of the page.
+- The bubble hugs its text (240 at most), has even padding, is centred on the
+  trigger where the screen allows and points at it. It has no close button.
 - Use the shared `Tooltip` (`inline` inside text). Do not hand-roll a trigger
   and panel.
 
