@@ -36,13 +36,14 @@ const fallbackPalette = themePalette([
  * Platform behaviour: `onRequestClose` covers Escape on web and the Android
  * back button on native. React Native Web's Modal already traps focus and
  * restores it to the element that opened the dialog on unmount; native focus
- * return is owned by the platform. Focusing the close button on open is the
- * same best-effort initial focus the legacy dialog requested with autoFocus.
+ * return is owned by the platform. A confirmation can request initial focus
+ * on its safe action. Other dialogs start on the close button.
  */
 export function Dialog({
   open,
   title,
   closeLabel = uiText('Close'),
+  initialFocusRef,
   onClose,
   busy = false,
   fullScreen = false,
@@ -62,8 +63,8 @@ export function Dialog({
   useEffect(() => {
     if (!open) return;
     // Optional call: native host refs are not focusable.
-    closeRef.current?.focus?.();
-  }, [open]);
+    (initialFocusRef?.current ?? closeRef.current)?.focus?.();
+  }, [open, initialFocusRef]);
 
   return <DialogHost open={open} busy={busy} onClose={onClose}>
     {close => fullScreen ? <View accessibilityViewIsModal role="dialog" accessibilityLabel={title} style={styles.fullScreen}>

@@ -15904,7 +15904,7 @@ msgstr "Библиотека и история не изменятся."
 
 #: inline_translation_extraction/frontend/ui/Sidebar.jsx.js:13
 msgid "Could not delete this view. Try again."
-msgstr "Не удалось удалить этот вид. Попробуйте ещё раз."
+msgstr "Не удалось удалить представление. Попробуйте ещё раз."
 
 #: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:7
 msgid "%(count)s day"

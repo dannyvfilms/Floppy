@@ -1,5 +1,5 @@
 import { uiMessage, uiText } from '../ui/uiText';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/controls/Dialog';
@@ -36,6 +36,7 @@ export function ConfirmDialog({
   children,
 }) {
   const colors = { ...defaultPalette, ...palette };
+  const cancelRef = useRef(null);
   const [phrase, setPhrase] = useState('');
 
   useEffect(() => {
@@ -51,10 +52,10 @@ export function ConfirmDialog({
   }, [system, visible]);
   if (system) return null;
 
-  return <Dialog open={visible} title={title} onClose={onCancel} busy={busy} maxWidth={440}
+  return <Dialog open={visible} initialFocusRef={cancelRef} title={title} onClose={onCancel} busy={busy} maxWidth={440}
     palette={{ ...colors, surfaceStrong: colors.surface }}
     actions={<>
-      <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} />
+      <Button buttonRef={cancelRef} label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} />
       <Button label={confirmLabel} tone={confirmTone} busy={busy} disabled={!ready} onPress={onConfirm} />
     </>}>
     {message ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{message}</Text> : null}
