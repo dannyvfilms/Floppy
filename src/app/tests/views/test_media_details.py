@@ -13107,6 +13107,15 @@ class EpisodeSharedPageTests(TestCase):
 
         self.assertNotContains(response, "detail-secondary-sidebar--episode")
 
+    def test_episode_keeps_genres_hidden_for_a_layout_saved_before_the_move(self):
+        user = get_user_model().objects.get(username="shared-episode")
+        user.detail_page_layouts = {"episode": {"content": ["notes", "cast", "crew"]}}
+        user.save(update_fields=["detail_page_layouts"])
+
+        response = self._episode_page(["Drama"])
+
+        self.assertNotContains(response, "detail-secondary-sidebar--episode")
+
     def _episode_page(self, genres):
         season = {
             "media_id": "4591",

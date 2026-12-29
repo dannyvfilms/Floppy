@@ -6,6 +6,7 @@
 {% load humanize %}
 {% load static %}
 {% detail_layout_family media_type music_detail_kind as detail_family %}
+{% detail_has_sidebar user media_type media.genres as has_sidebar %}
 {% detail_promoted_facts media_type media.details as detail_promotion %}
 
   <div id="detail-secondary-content" class="detail-secondary-content">
@@ -13,8 +14,8 @@
     <div class="detail-secondary-layout flex flex-col md:flex-row gap-6 md:gap-10">
     {# Details Column #}
 
-    {# An episode's column holds only its genres, so it is left out when there are none. #}
-    {% if media_type != MediaTypes.EPISODE.value or media.genres %}
+    {# An episode's column holds only its genres, so it is left out when none show. #}
+    {% if has_sidebar %}
     <div class="detail-secondary-sidebar{% if media_type == MediaTypes.EPISODE.value %} detail-secondary-sidebar--episode{% endif %} w-full md:w-1/4 md:max-w-[250px] mx-auto lg:mx-0 flex flex-col">
       {# Your History #}
       <div {% detail_section_attrs user detail_family "sidebar" "history" %}>
@@ -327,7 +328,7 @@
     {# Related Media #}
     {% if media_type != MediaTypes.PODCAST.value %}
       {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or cast_row.total or crew_row.total or media_type == MediaTypes.GAME.value or media.episodes %}
-        <div class="w-full{% if media_type != MediaTypes.EPISODE.value or media.genres %} md:w-3/4{% endif %}"
+        <div class="w-full{% if has_sidebar %} md:w-3/4{% endif %}"
              style="display: flex; flex-direction: column;">
          {# Rendered even with no notes yet: the empty section is the anchor the #}
          {# post-save OOB swap replaces, so it must pre-exist in the DOM. #}

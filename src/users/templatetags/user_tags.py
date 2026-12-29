@@ -8,6 +8,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext, gettext_noop, ngettext
 
+from app.models import MediaTypes
 from users import currency
 from users.appearance import (
     BASIC_THEME_KEYS,
@@ -406,6 +407,20 @@ def custom_theme_style(user):
     if not getattr(user, "is_authenticated", False) or user.theme != "custom":
         return ""
     return custom_theme_css(user.custom_theme)
+
+
+@register.simple_tag
+def detail_has_sidebar(user, media_type, genres):
+    """Say whether a detail page draws the information column.
+
+    An episode's column holds only Genres, so it is left out without any to show.
+    """
+    if media_type != MediaTypes.EPISODE.value:
+        return True
+    layouts = resolved_detail_layouts(
+        getattr(user, "detail_page_layouts", {}) if user.is_authenticated else {}
+    )
+    return bool(genres) and "genres" in layouts["episode"]["sidebar"]
 
 
 @register.simple_tag

@@ -25,7 +25,8 @@ title, picker line (`detail_episode_nav.html`), watch buttons
 (`detail_episode_actions.html`) and rating chip are entries in
 `detail_types.py`. Their information column holds the shared Genres card, with notes,
 cast and crew beside it. That card (web and app) lists one linked grouped row per
-genre with the viewer's library count.
+genre with the viewer's library count. In the app a genre opens the Library screen
+with that filter (`libraryParamsForDetailUrl`).
 
 ## Streaming rows
 
