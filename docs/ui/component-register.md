@@ -2277,6 +2277,20 @@ iOS and web use separate modal hosts and retain their existing ownership.
 
 - Komga library types (issues #2207 and #2208, 2026-12-29): no new component and no component change. The Komga Import tab gains a "Libraries" card: a `users/provider_forms.py` description (`komga_libraries`, one `select` per library) drawn by the shared `ProviderSettingsFormView` on web and Expo. It appears once a sync has listed the libraries. No platform carve-out. Web: Chromium, desktop and phone width. iOS and Android: not verified.
 
+## Title info button (#1779)
+
+2026-12-28: the info button for a title's other name follows the last word of the title (contract F-ICON.4). Native and Expo web: `AltTitle` in `frontend/ui/DetailComposition.jsx` now uses the shared `Tooltip` with its new `inline` form, replacing a hand-rolled panel that pushed the page down. `inlineTrigger` (`inlineTrigger.js` for iOS and Android, `inlineTrigger.web.js` for web) is the one platform difference: native text takes a small nudge, web needs `inline-flex`. Server-rendered web page: the shared `Tooltip` island (`detail_title_with_alternative.html`) for films, games and seasons; opens on tap or click, closes with Escape, its close button or an outside tap. Consumers: detail pages on web, iOS and Android, and the title header in `ListSearchView`. Status: partial/coexisting (web detail page stays server-owned; retire the template with it). Media cards keep their own control. Browser and iOS Simulator verified; Android not verified.
+
+## Phone detail header (#1779)
+
+2026-12-28: on a phone the cover is centred with the title under it, so long titles use the full width (A-DETAIL). `DetailHeader` in `frontend/ui/DetailComposition.jsx` takes `stacked`; `frontend/pages/DetailView.jsx` sets it under 768 wide, and `PeopleView` opts out so people keep the portrait beside the name. The server-rendered web page does the same in `input.css` (`.detail-carousel-grid`, `.detail-flat-top`). The backdrop header and wider screens are unchanged. Status: partial/coexisting. Android not verified.
+
+Year (and runtime) share the progress line under the title on phones, on web and in the app; the backdrop header is unchanged.
+
+## Tooltip bubble (#1779)
+
+2026-12-28: the shared `Tooltip` bubble hugs its text, sits centred under or over its trigger with a pointer, and closes on a tap on it, an outside tap or Escape; the close cross is gone. Its anchored modal is `ModalPopover` in the shared `Modal` files, beside `ModalSheet`. Every consumer gets it: detail titles, rail headings, Statistics comparisons, the setup guide, import settings and the server-rendered tooltip islands. Verified on web and the iOS Simulator for the detail title; other consumers and Android not looked at.
+
 - 2026-12-28 (#1636) `frontend/providers/MediaTypesRow.jsx` (new, fully React-owned): the "Media types" row and its switches, built from `ExpandableRow` and `GroupedSwitchRow`. Consumers: `ProviderFileImportView` (AniList, Kitsu, MyAnimeList, Trakt, SIMKL and the Floppy, IMDb and Trakt export uploads) and `ProviderSettingsFormView` (`media_types` field: Plex, MDBList, private MyAnimeList), both inside `ProviderDetailView` on web and in the Expo app. All types start on and the last one stays on. Browser and iOS Simulator checked; Android unverified.
 - 2026-12-28 (#1636) `frontend/ui/GroupedRows.jsx` `ExpandableRow`: a custom body is indented only when the row has an icon or logo, so it starts where the label does (C-ROW). Affects `MediaTypesRow.jsx` and `TrackerSyncView.jsx` sync-problem details; `IntegrationPanels.jsx` (logo) is unchanged. Verified: web and iPad simulator on the media types row; sync-problem details and Android not verified.
 - 2026-12-28 (#1636) `frontend/providers/ProviderImportPanel.jsx`: the Sync now card takes the shared `MediaTypesRow` when the account brings in more than one type (Audiobookshelf, Kavita, Komga, BookOrbit, Stremio), and the choice is saved for scheduled syncs. `ProviderFileImportView.jsx` and `ProviderSettingsFormView.jsx` start the row from the saved choice. Consumers: web `providers/mount.jsx` and `ProviderDetailScreen.jsx`. Android not verified.
