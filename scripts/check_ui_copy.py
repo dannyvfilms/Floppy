@@ -26,6 +26,7 @@ SCRIPT_ROOTS = ("frontend/", "expo/app/")
 SKIP = ("/tests/", "/migrations/", "/management/", ".test.")
 # Longer text needs the maintainer's approval; only they add lines here.
 APPROVED = Path("docs/ui/approved-long-copy.txt")
+SUFFIXES = (".py", ".js", ".jsx", ".mjs")
 # What a filled-in name or count is assumed to take.
 FILLED = 8
 
@@ -150,13 +151,14 @@ def main(argv):
     before, after = set(), []
     for row in changed:
         status, path = row.split("\t", 1)
+        source = Path(path)
+        if source.suffix not in SUFFIXES:
+            continue  # Images and other binaries cannot be read as text.
         if status != "A":
             before |= long_copy(path, _git("show", f"{start}:{path}")).keys()
         if status != "D":
-            source = Path(path)
-            if source.suffix in {".py", ".js", ".jsx", ".mjs"}:
-                found = long_copy(path, source.read_text(encoding="utf-8"))
-                after += [(path, text, *where) for text, where in found.items()]
+            found = long_copy(path, source.read_text(encoding="utf-8"))
+            after += [(path, text, *where) for text, where in found.items()]
     approved = set(APPROVED.read_text().splitlines()) if APPROVED.exists() else set()
     new = [row for row in after if row[1] not in before | approved]
     for path, text, key, line in sorted(new, key=lambda row: (row[0], row[3])):

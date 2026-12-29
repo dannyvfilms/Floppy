@@ -243,6 +243,24 @@ class RatingPullTests(RatingSyncTestCase):
         self.assertEqual(deliver_watched_state(delivery.pk), "delivered")
         self.assertTrue(callbacks)
 
+    def test_using_tmdbs_score_drops_the_queued_edit(self):
+        """A send still waiting must not put the rejected score back."""
+        self.set_local(Decimal(6))
+        self.tmdb.ratings = {"movie/550": 9.0}
+        self.run_sync("merge")
+        conflict = RatingSyncBaseline.objects.get(conflict=True)
+        with self.captureOnCommitCallbacks():
+            self.edit("7")
+        delivery = OutboundStateDelivery.objects.get()
+
+        self.client.post(
+            reverse("tmdb_resolve_conflicts"), {f"conflict_{conflict.pk}": "provider"}
+        )
+        deliver_watched_state(delivery.pk)
+
+        self.assertEqual(self.local(), Decimal(9))
+        self.assertEqual(self.tmdb.ratings["movie/550"], 9.0)
+
     def test_schedule_waits_for_a_first_import(self):
         """Turning import on does not pull history by itself."""
         self.tmdb.ratings = {"movie/550": 8.0}

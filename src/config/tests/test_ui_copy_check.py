@@ -1,6 +1,9 @@
 """The C-ROW text check finds long explanations in Python and JavaScript."""
 
 import importlib.util
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 from django.test import SimpleTestCase
@@ -57,3 +60,28 @@ class UICopyCheckTests(SimpleTestCase):
         self.assertEqual(
             self.found(f'x = {{"help": "{LONG}"}}', "src/users/tests/test_x.py"), []
         )
+
+    def test_a_changed_binary_file_is_skipped(self):
+        """An edited image must not be read as text."""
+        with tempfile.TemporaryDirectory() as repo:
+
+            def git(*args):
+                identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+                subprocess.run(  # noqa: S603
+                    ["git", *identity, "-c", "commit.gpgsign=false", *args],  # noqa: S607
+                    cwd=repo, check=True, capture_output=True,
+                )
+
+            image = Path(repo, "icon.png")
+            image.write_bytes(b"\x89PNG\x00\xff")
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            image.write_bytes(b"\x89PNG\x00\xfe")
+
+            result = subprocess.run(  # noqa: S603
+                [sys.executable, str(_PATH), "HEAD"],
+                cwd=repo, capture_output=True, text=True, check=False,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)

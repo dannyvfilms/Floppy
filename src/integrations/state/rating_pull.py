@@ -311,8 +311,16 @@ def resolve_conflict(binding, baseline_id, keep):
         return False
     item, remote = baseline.item, baseline.remote_score
     if keep == "provider":
+        sends = binding.deliveries.filter(item=item, operation="rating")
+        # A send already on the wire would land after this choice: wait for it.
+        if sends.filter(status=OutboundDeliveryStatus.IN_FLIGHT.value).exists():
+            return False
         if not can_pull(binding) or not _apply_local(user, item, remote):
             return False
+        # A queued edit still carries the score the user just turned down.
+        sends.filter(status=OutboundDeliveryStatus.PENDING.value).update(
+            status=OutboundDeliveryStatus.SUPERSEDED.value
+        )
         record_agreement(binding, item, remote)
         return True
     if keep != "floppy" or not can_push(binding):

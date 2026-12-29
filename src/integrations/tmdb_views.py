@@ -325,7 +325,7 @@ def tmdb_resolve_conflicts(request):
     if failed:
         messages.error(
             request,
-            f"{failed} could not be resolved. Turn on the matching direction first.",
+            f"{failed} could not be resolved. Check the switches and retry.",
         )
     if settled:
         messages.success(request, f"Resolved {settled} rating conflicts.")
