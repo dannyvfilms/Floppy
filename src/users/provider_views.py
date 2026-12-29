@@ -187,6 +187,8 @@ ACCOUNT_CONNECTIONS = {
     "koito": (gettext_noop("Connect Koito"), (("base_url", gettext_noop("Koito Server URL"), "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", gettext_noop("Koito API key"), True))),
     "lastfm": (gettext_noop("Connect Last.fm"), (("lastfm_username", gettext_noop("Last.fm Username"), "text", "Your Last.fm username", True),)),
+    "listenbrainz": (gettext_noop("Connect ListenBrainz"), (("username", gettext_noop("ListenBrainz username"), "text", gettext_noop("Your ListenBrainz username"), False),
+                                             ("token", gettext_noop("User token (needed for full history)"), "password", gettext_noop("User token"), False))),
     "psn": (gettext_noop("Connect PlayStation"), (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
     "storyteller": (gettext_noop("Connect Storyteller"), (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
@@ -330,7 +332,7 @@ def provider_detail(request, slug):
                     for row in rows] + (_playtime_fields(account) if slug == "psn" else []),
             summary={"url": getattr(account, "base_url", "") or getattr(account, "server_url", ""),
                      "lastSync": user_datetime_format(account.last_sync_at, request.user) if getattr(account, "last_sync_at", None) else "",
-                     "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,
+                     "error": provider_payload.account_error(slug, getattr(account, "last_error_message", ""))} if account else None,
             messages={"disconnected": _("Connect your account to enable imports."),
                       "connected": _("Your account is connected and imports run automatically."),
                       "attention": _("Reconnect to restore automatic imports."),
@@ -358,6 +360,13 @@ def provider_detail(request, slug):
                 "description": _("Choose how often to import on the Import tab."),
                 "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
             } if account else None
+        if slug == "listenbrainz":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Read your listens from listenbrainz.org. A user name is enough for new listens. Add your user token, found in your ListenBrainz settings, to import your full history. This is separate from scrobbling to Floppy."),
+                "connected": _("New listens are checked every 15 minutes."),
+                "attention": _("ListenBrainz rejected the token. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),

@@ -30,7 +30,7 @@ export function ProviderImportPanel({ model, preferences, onSync, onOpenConnecti
     }
   }
 
-  const title = t('Import options');
+  const title = model.cardTitle || t('Import options');
   const syncLabel = model.scheduleLabels && preferences?.frequency
     ? model.scheduleLabels[preferences.frequency === 'once' ? 'once' : 'recurring'] : model.syncLabel;
   if (model.connect) return <View testID="provider-import-panel" style={styles.stack}>

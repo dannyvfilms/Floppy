@@ -7,10 +7,11 @@ cannot offer something on one platform and not on the other. No saved secret is 
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, ngettext
+from django.utils.translation import gettext_lazy, ngettext, pgettext
 
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
+from integrations import listenbrainz_api
 from integrations.imports import media_types
 from users.templatetags.user_tags import translate_import_summary, user_datetime_format
 
@@ -23,7 +24,7 @@ INSTANCES = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "listenbrainz", "kavita", "komga", "bookorbit",
     "vestigo",
 })
 # Username-driven imports and schedules: provider slug -> web import route.
@@ -52,6 +53,7 @@ SYNC_COPY = {
     "gpodder": gettext_lazy("Sync your podcast history."),
     "lastfm": gettext_lazy("Import your latest Last.fm listens."),
     "koito": gettext_lazy("Import your latest Koito listens. Floppy never sends listens back."),
+    "listenbrainz": gettext_lazy("Import your latest listens from listenbrainz.org. Floppy never sends listens back."),
     "xbox": gettext_lazy("Sync played games and hours played. Not every title reports hours."),
     "psn": gettext_lazy("Sync played games and hours played."),
     "radarr": gettext_lazy("Sync owned movies from Radarr."),
@@ -165,6 +167,14 @@ def import_review(user):
     return {"label": label, "url": reverse("netflix_pending")}
 
 
+def account_error(slug, message):
+    """Format stored service errors in the viewer's language without saving them."""
+    message = redact_secrets(message or "")
+    if slug == "listenbrainz" and message:
+        return listenbrainz_api.translate_error(message)
+    return message
+
+
 def account_import(request, slug, context):
     """Describe a saved account's import: what it brings in, when it last ran and what failed."""
     if slug not in SYNC_NOW:
@@ -182,12 +192,14 @@ def account_import(request, slug, context):
         account = context.get(f"{slug}_account")
         if account:
             name = getattr(account, "gamertag", "") or getattr(account, "online_id", "") or getattr(account, "lastfm_username", "")
+            if slug == "listenbrainz":
+                name = account.username
             if name:
                 model["facts"].append({"label": _("Account"), "value": name})
             if getattr(account, "last_sync_at", None):
                 model["facts"].append({"label": _("Last sync"), "value": when(account.last_sync_at)})
-            model["error"] = redact_secrets(getattr(account, "last_error_message", "") or "")
-        if slug in {"lastfm", "koito"} and account:
+            model["error"] = account_error(slug, getattr(account, "last_error_message", ""))
+        if slug in {"lastfm", "koito", "listenbrainz"} and account:
             status = _(context.get(f"{slug}_history_status_label") or "")
             total = context.get(f"{slug}_history_total_pages")
             if total and context.get(f"{slug}_history_current_page"):
@@ -196,7 +208,7 @@ def account_import(request, slug, context):
             if account.history_import_completed_at:
                 model["facts"].append({"label": _("Finished"), "value": when(account.history_import_completed_at)})
             if account.history_import_status == "failed" and account.history_import_last_error_message:
-                model["error"] = redact_secrets(account.history_import_last_error_message)
+                model["error"] = account_error(slug, account.history_import_last_error_message)
         if slug == "psn":
             # Its form below starts the sync, because it also asks about playtime.
             model["syncLabel"] = ""
@@ -354,6 +366,12 @@ def build(request, slug, item, context, *, session, embedded=False):
     copy_values = context.get("guide_copy") or {}
     withheld = bool(copy_values) and slug in CREDENTIAL_GUIDES and not session
     forms = context.get("provider_forms") or {}
+    upload = import_card(request, slug, context)
+    account = account_import(request, slug, context) if tab == "import" else None
+    if upload and account:
+        # Translators can distinguish adjacent cards with the same English heading.
+        account["cardTitle"] = pgettext("account import", "Import options")
+        upload = {**upload, "cardTitle": pgettext("file import", "Import options")}
     # The page reads its activity from /imports/activity/; these short lists stay for API clients.
     data = {} if embedded else import_tasks(request.user, slug)
     web = {"web": {"csrf": page["csrf"], "next": page["next"], "preferencesUrl": reverse("save_import_settings")}} if embedded else {}
@@ -372,11 +390,11 @@ def build(request, slug, item, context, *, session, embedded=False):
         "forms": _short_hints(clean(forms)),
         "trackerSync": clean(context.get("tracker_sync")),
         "importPreferences": clean(context.get("import_preferences")),
-        "fileImport": _short_hints(clean(import_card(request, slug, context))),
+        "fileImport": _short_hints(clean(upload)),
         "fileImports": clean(context.get("jellyfin_file_imports") or []),
         "checkOnOpen": bool(slug == "plex" and tab == "import" and context.get("plex_account") and not request.user.is_demo),
         "importReview": import_review(request.user) if slug == "netflix" and tab == "import" else None,
-        "accountImport": clean(account_import(request, slug, context)) if tab == "import" else None,
+        "accountImport": clean(account),
         "statusGroups": clean(status_groups(request, slug, tab, context)),
         **({} if embedded else {"schedules": clean(schedule_rows(data)), "activity": clean(activity_rows(data))}),
         "readOnly": bool(request.user.is_demo),

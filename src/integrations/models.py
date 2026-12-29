@@ -1080,6 +1080,90 @@ class KoitoAccount(models.Model):
         self.history_import_last_error_message = ""
 
 
+
+class ListenBrainzAccount(models.Model):
+    """A hosted listenbrainz.org account Floppy reads listens from.
+
+    Receive-only. Unrelated to the ListenBrainz-compatible API Floppy serves for
+    scrobblers. The token is optional: recent listens are public by user name,
+    but the full-history export needs it.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="listenbrainz_account",
+    )
+    username = models.CharField(max_length=255, help_text="ListenBrainz user name")
+    token = models.TextField(
+        blank=True, default="", help_text="Encrypted ListenBrainz user token"
+    )
+    auto_sync = models.BooleanField(
+        default=True, help_text="Check for new listens on a schedule"
+    )
+    last_fetch_timestamp_uts = models.BigIntegerField(
+        null=True,
+        blank=True,
+        help_text="listened_at of the newest listen read so far",
+    )
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(
+        default=False, help_text="True when ListenBrainz rejected the token"
+    )
+    failure_count = models.IntegerField(default=0)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    history_import_status = models.CharField(
+        max_length=20,
+        choices=LastFMHistoryImportStatus.choices,
+        default=LastFMHistoryImportStatus.IDLE,
+    )
+    # Names the one task chain allowed to work on the import. Cancelling or
+    # restarting changes it, so an older chain stops at its next step.
+    history_import_token = models.CharField(max_length=32, blank=True, default="")
+    history_export_id = models.BigIntegerField(null=True, blank=True)
+    history_import_stage = models.CharField(max_length=20, blank=True, default="")
+    history_import_heartbeat_at = models.DateTimeField(null=True, blank=True)
+    history_import_completed_at = models.DateTimeField(null=True, blank=True)
+    history_import_last_error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    # An import that has not reported for this long died with its worker.
+    HISTORY_IMPORT_STALE_AFTER = timedelta(hours=5)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "ListenBrainz account"
+        verbose_name_plural = "ListenBrainz accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"ListenBrainzAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.username) and not self.connection_broken
+
+    @property
+    def history_import_is_active(self):
+        """Return True while a live task chain is importing the history."""
+        return (
+            self.history_import_status
+            in {LastFMHistoryImportStatus.QUEUED, LastFMHistoryImportStatus.RUNNING}
+            and self.history_import_heartbeat_at is not None
+            and timezone.now() - self.history_import_heartbeat_at
+            < self.HISTORY_IMPORT_STALE_AFTER
+        )
+
+    @property
+    def history_import_can_start(self):
+        """Return True when a full import can be requested."""
+        return bool(self.token) and self.is_connected and not self.history_import_is_active
+
+
 class RadarrInstance(models.Model):
     """Store connection settings and sync state for one Radarr instance.
 

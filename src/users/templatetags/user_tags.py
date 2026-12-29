@@ -101,6 +101,14 @@ def translate_import_summary(value):
     if value in exact:
         return exact[value]
 
+    if listens := re.fullmatch(r"Processed (\d+) new ListenBrainz listen\(s\)\.", str(value)):
+        count = int(listens[1])
+        return ngettext(
+            "Processed %(count)s new ListenBrainz listen.",
+            "Processed %(count)s new ListenBrainz listens.",
+            count,
+        ) % {"count": count}
+
     removed = re.fullmatch(r"Removed (\d+) of (\d+) pending row\(s\)\.", str(value))
     if removed:
         return gettext("Removed %(removed)s of %(total)s pending row(s).") % {

@@ -269,6 +269,23 @@ class RussianPresentationTests(SimpleTestCase):
             english = anime_seasons_page_model(query, [], 0, None)
         self.assertEqual(english["season"]["label"], "Spring 2024")
 
+    def test_listenbrainz_activity_localizes_stored_counts(self):
+        from users.templatetags.user_tags import translate_import_summary
+
+        with translation.override("ru"):
+            for count, label in (
+                (1, "новое прослушивание"),
+                (2, "новых прослушивания"),
+                (5, "новых прослушиваний"),
+                (11, "новых прослушиваний"),
+                (21, "новое прослушивание"),
+            ):
+                summary = f"Processed {count} new ListenBrainz listen(s)."
+                self.assertEqual(
+                    translate_import_summary(summary),
+                    f"Обработано {count} {label} из ListenBrainz.",
+                )
+
     def test_season_labels_follow_the_ui_language_and_keep_named_seasons(self):
         from app.templatetags.app_tags import season_card_title
 
@@ -491,6 +508,39 @@ class RussianPreferencesTests(TestCase):
         upload = detail["fileImport"]
         self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
         self.assertEqual(upload["fileField"], "netflix_csv")
+
+    def test_listenbrainz_connection_and_stored_errors_follow_the_current_language(self):
+        from integrations.models import ListenBrainzAccount
+
+        user = get_user_model().objects.create_user(username="ru-listener", ui_language="ru", music_enabled=True)
+        self.client.force_login(user)
+        url = reverse("provider_detail", args=["listenbrainz"])
+        response = self.client.get(url, {"tab": "connection"})
+        account = response.context["provider_detail"]["connection"]["account"]
+        self.assertEqual(account["submitLabel"], "Подключить ListenBrainz")
+        fields = {field["name"]: field for field in account["fields"]}
+        self.assertEqual(fields["username"]["label"], "Имя пользователя ListenBrainz")
+        self.assertEqual(fields["token"]["placeholder"], "Токен")
+        self.assertEqual(fields["token"]["type"], "password")
+
+        error = "ListenBrainz answered with HTTP 503."
+        saved = ListenBrainzAccount.objects.create(
+            user=user, username="SampleListener", history_import_status="failed",
+            history_import_last_error_message=error,
+        )
+        response = self.client.get(url, {"tab": "import"})
+        payload = response.context["provider_detail"]["accountImport"]
+        self.assertEqual(payload["cardTitle"], "Импорт из аккаунта")
+        self.assertEqual(response.context["provider_detail"]["fileImport"]["cardTitle"], "Импорт из файла")
+        self.assertEqual(payload["error"], "ListenBrainz вернул код HTTP 503.")
+        self.assertIn({"label": "Аккаунт", "value": "SampleListener"}, payload["facts"])
+        self.assertIn({"label": "Вся история", "value": "Ошибка"}, payload["facts"])
+        user.ui_language = "en"
+        user.save(update_fields=["ui_language"])
+        response = self.client.get(url, {"tab": "import"})
+        self.assertEqual(response.context["provider_detail"]["accountImport"]["error"], error)
+        saved.refresh_from_db()
+        self.assertEqual(saved.history_import_last_error_message, error)
 
     def test_card_collection_badge_labels_do_not_enable_a_server_sync(self):
         user = get_user_model().objects.create_user(username="ru-cards", ui_language="ru")
