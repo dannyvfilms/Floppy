@@ -2780,6 +2780,29 @@ def jellyfin_pull_now(request):
 
 
 @require_POST
+def jellyfin_library_import(request):
+    """Queue adding one connection's library to the collection."""
+    redirect_target = app_helpers.safe_return_url(
+        request,
+        request.POST.get("next"),
+        reverse("provider_detail", args=["jellyfin"]) + "?tab=import",
+    )
+    account = _jellyfin_account_from_post(request)
+    if not account or not account.is_connected or not account.jellyfin_user_id:
+        messages.error(request, "Connect Jellyfin before importing its library.")
+        return redirect(redirect_target)
+
+    if _queue_task_or_message(
+        request,
+        tasks.import_jellyfin_library,
+        user_id=request.user.id,
+        account_id=account.id,
+    ) is not False:
+        messages.info(request, "Jellyfin library import queued.")
+    return redirect(redirect_target)
+
+
+@require_POST
 def jellyfin_playback_reporting_import(request):
     """Queue a manual Playback Reporting TSV import for one connection."""
     redirect_target = app_helpers.safe_return_url(
