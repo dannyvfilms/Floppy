@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_noop, ngettext
+from django.utils.translation import gettext_noop, ngettext, pgettext
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
@@ -569,6 +569,13 @@ def account_connection(request, *, connected, saved, attention, fields, messages
     }
 
 
+def tab_label(key):
+    """Distinguish the Import tab from the action that starts an import."""
+    if key == "import":
+        return pgettext("provider tab", "Import")
+    return _(key.title())
+
+
 def directory_page(context, request):
     """Expose only directory presentation and filter state, never account data."""
     return {
@@ -758,7 +765,7 @@ def overview_cards(user, provider, overview=None):
                           "tone": "info" if status["active"] else "neutral", "badge": _("Active") if status["active"] else _("Inactive"),
                           "subtitle": status["summary"], "detail": "", "tooltip": ""})
         else:
-            cards.append({"key": tab, "title": _(tab.title()), "url": f"{base}?tab={tab}", "tone": "neutral", "badge": "",
+            cards.append({"key": tab, "title": tab_label(tab), "url": f"{base}?tab={tab}", "tone": "neutral", "badge": "",
                           "subtitle": _(provider["state"]["capabilities"].get(tab, "Available")), "detail": "", "tooltip": ""})
     tab_order = {tab: index for index, tab in enumerate(provider["tabs"])}
     cards.sort(key=lambda card: tab_order[card["key"]])
@@ -1125,7 +1132,7 @@ def provider_page(request, provider, tab, credential_context=None):
         "provider": {"label": provider["label"], "description": provider["description"],
                      "logo": SOURCES_CONFIG.get(provider.get("logo_slug") or provider["slug"], {}).get("logo"), "media": provider["media_labels"]},
         "tab": tab,
-        "tabs": [{"key": key, "label": _(key.title()), "url": f"{base}?tab={key}"} for key in provider["tabs"]],
+        "tabs": [{"key": key, "label": tab_label(key), "url": f"{base}?tab={key}"} for key in provider["tabs"]],
         "urls": {key: f"{base}?tab={key}" for key in provider["tabs"]},
         "csrf": get_token(request), "next": request.get_full_path(),
         "labels": _labels(),

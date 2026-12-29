@@ -260,7 +260,7 @@ def provider_detail(request, slug):
         "provider_tab": tab,
         "public_access": {"description": _(provider["public_access"]["description"])} if provider.get("public_access") else None,
         "capability_rows": [
-            {"key": key, "label": key.title(), "state": state}
+            {"key": key, "label": provider_ui.tab_label(key), "state": state}
             for key, state in provider["state"]["capabilities"].items()
         ],
     }

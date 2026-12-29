@@ -145,6 +145,8 @@ class JellyfinTemplateFieldsTests(TestCase):
             '"ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}'
             "{{else}}null{{/if_exist}},",
             '"IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}'
+            "{{else}}null{{/if_exist}},",
+            '"IndexNumberEnd": {{#if_exist EpisodeNumberEnd}}{{EpisodeNumberEnd}}'
             "{{else}}null{{/if_exist}}\n",
         ):
             self.assertIn(guarded, JELLYFIN_TEMPLATE)

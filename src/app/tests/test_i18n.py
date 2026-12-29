@@ -429,7 +429,10 @@ class RussianPreferencesTests(TestCase):
         self.client.force_login(user)
         response = self.client.get(reverse("provider_detail", args=["netflix"]), {"tab": "import"})
         self.assertEqual(response.status_code, 200)
-        upload = response.context["provider_detail"]["fileImport"]
+        detail = response.context["provider_detail"]
+        tabs = {tab["key"]: tab["label"] for tab in detail["page"]["tabs"]}
+        self.assertEqual(tabs["import"], "Импорт")
+        upload = detail["fileImport"]
         self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
         self.assertEqual(upload["fileField"], "netflix_csv")
 
