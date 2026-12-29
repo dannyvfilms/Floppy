@@ -443,7 +443,7 @@ def provider_detail(request, slug):
             connect_url=reverse("gpodder_connect"), disconnect_url=reverse("gpodder_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
-    if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
+    if tab in {"connection", "tracking"} and slug in {"emby", "gonic", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "tracking"} and slug == "stremio") or (
         slug == "simkl" and (tab == "connection" or (tab == "import" and not context.get("simkl_configured")))
@@ -516,10 +516,10 @@ def provider_detail(request, slug):
             request, connected=bool(account), saved=bool(account), attention=attention,
             fields=[], follow_up=None, connect_url=reverse("tmdb_connect"), disconnect_url=reverse("tmdb_disconnect"),
             messages={
-                "connected": _("Connected as %(name)s. Choose what Floppy sends on the Sync tab.") % {
+                "connected": _("Connected as %(name)s.") % {
                     "name": (account.username if account else "") or _("your TMDB account")},
                 "attention": _("TMDB rejected your login. Reconnect to continue."),
-                "disconnected": _("Link your TMDB account to send your ratings."),
+                "disconnected": _("Link your account to sync ratings."),
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message)} if account and account.last_error_message else None,
         )
