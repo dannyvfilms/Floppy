@@ -8,6 +8,7 @@
 # session authentication. Scoped integration tokens cannot pass NEVER routes.
 # URL wiring lives in fork_urls.py.
 import logging
+from functools import partial
 from http import HTTPStatus as HTTP  # noqa: N814
 from urllib.parse import urlsplit
 
@@ -198,7 +199,7 @@ class ProviderFormView(drf_views.APIView):
         denied = _demo_blocked(request, match.url_name)
         if denied:
             return denied
-        return _call(request, match.func, post=post)
+        return _call(request, partial(match.func, **match.kwargs), post=post)
 
 
 STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
@@ -374,7 +375,7 @@ def _page_upload(request, slug):
         **{key: value for key, value in values.items() if key in names}, **(chosen.get("hidden") or {}),
     }
     django_request._files = uploads
-    return _call(request, match.func, post=post)
+    return _call(request, partial(match.func, **match.kwargs), post=post)
 
 
 # /api/v1/providers/<slug>/file-import/
