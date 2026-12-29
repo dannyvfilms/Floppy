@@ -188,6 +188,16 @@ def _trakt_sources(request, preferences, context):
         selectLabel=_("Select Export File"), fileField="trakt_export", accept=".zip,.json,.csv",
         multiple=True, binary=True, autoSubmit=True, anyMode=True,
         postFields=[{"name": "mode", "key": "mode"}],
+        selectFields=[
+            {"name": "keep_plays", "label": _("Repeats"), "value": "", "options": [
+                {"value": "", "label": _("Combine")},
+                {"value": "1", "label": _("Keep all")},
+            ]},
+            {"name": "preview", "label": _("Action"), "value": "", "options": [
+                {"value": "", "label": _("Import")},
+                {"value": "1", "label": _("Preview")},
+            ]},
+        ],
         oneTime={"label": _("One-time"), "title": _("File uploads can't be scheduled. This file imports once, now.")},
     )
     del export["files"]
