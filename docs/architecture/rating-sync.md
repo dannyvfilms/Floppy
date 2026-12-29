@@ -3,7 +3,8 @@
 For which services can and cannot be synced to, see
 [Bidirectional sync: which services can do it](bidirectional-sync-services.md).
 
-TMDb is the first rating destination. Rating sync uses the watched-state
+TMDb was the first rating destination; the others share its parts (see
+"Rating services"). Rating sync uses the watched-state
 transactional outbox, worker, sweeper and backoff in
 `integrations.state.outbound`; it does not introduce a second delivery queue.
 
@@ -48,6 +49,38 @@ rating revisions. Newer revisions supersede pending old ratings, and an old
 in-flight failure cannot retry over a newer edit. Watched-only adapters retain
 their existing interface and task names. Rating-only approval does not enable
 the watched-state change log.
+
+## Rating services
+
+One engine serves every service. A service is one entry in
+`integrations/rating_services.py`, one adapter in `integrations/state/adapters/`,
+and, where Floppy has no other login for it, one flow in
+`integrations/rating_login_flows.py`. Pages, actions (`integrations/rating_views.py`),
+export, the scheduled check, conflicts and Activity rows are shared.
+`integrations.tests.test_rating_services` holds each entry to the same contract.
+
+| Service | Titles | Login | Scale on the wire | Limits |
+|---|---|---|---|---|
+| TMDb | movie, show, episode | its own connection | 0.5-10 | |
+| Trakt | movie, show, season, episode | device code with the Trakt app keys | 1-10 whole | endpoints not checked against Trakt's published docs |
+| MyAnimeList | anime, manga | the MyAnimeList connection | 1-10 whole | bring in only; the MyAnimeList sync sends |
+| Hardcover | book | the user's own token, never the instance's | 0.5-5 stars | only books already in the library |
+| MangaBaka | manga | the import's access token | 0-100 | only series already in the library |
+| MangaUpdates | manga | username and password | 1-10, one decimal | no rating list: each series is read |
+| MusicBrainz | track | OAuth with the user's own application | 0-100 | tracks only; no rating list; one request a second |
+| TVmaze | show, episode | username and API key | 1-10 whole | TVmaze Premium |
+
+A service with no rating list is read one title at a time, a window of
+`MAX_ITEM_READS` per run. A title outside the window is unknown, never unrated.
+Nothing is ever added to a remote library to hold a rating.
+
+None of the services other than TMDb has been run against a live account; their
+requests are tested against canned replies built from each service's published
+API description.
+
+**Display ratings** (Providers, Connection tab) hides a service's score where
+Floppy already has one. It does not fetch a second score for a title whose
+details come from another service.
 
 ## TMDb setup and behavior
 
