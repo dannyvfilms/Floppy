@@ -2243,7 +2243,10 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
-            "listenbrainz": ["Import from ListenBrainz"],
+            "listenbrainz": [
+                "Import from ListenBrainz",
+                "Import from ListenBrainz History",
+            ],
             "youtube": [
                 "Import from YouTube Takeout",
                 "Import from YouTube History",
@@ -2273,6 +2276,7 @@ class User(AbstractUser):
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "listenbrainz": ["Poll ListenBrainz for user"],
             "tautulli": ["Import from Tautulli (Recurring)"],
             "youtube": ["Import from YouTube History (Recurring)"],
         }

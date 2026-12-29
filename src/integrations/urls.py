@@ -237,6 +237,36 @@ urlpatterns = [
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
     path(
+        "import/listenbrainz/connect",
+        views.listenbrainz_connect,
+        name="listenbrainz_connect",
+    ),
+    path(
+        "import/listenbrainz/disconnect",
+        views.listenbrainz_disconnect,
+        name="listenbrainz_disconnect",
+    ),
+    path(
+        "import/listenbrainz/poll",
+        views.poll_listenbrainz_manual,
+        name="poll_listenbrainz_manual",
+    ),
+    path(
+        "import/listenbrainz/history",
+        views.import_listenbrainz_history_manual,
+        name="import_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/history/cancel",
+        views.cancel_listenbrainz_history,
+        name="cancel_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/auto-sync",
+        views.listenbrainz_auto_sync,
+        name="listenbrainz_auto_sync",
+    ),
+    path(
         "import/listenbrainz",
         views.import_listenbrainz,
         name="import_listenbrainz",
