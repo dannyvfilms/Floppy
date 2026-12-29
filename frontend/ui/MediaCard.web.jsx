@@ -568,6 +568,14 @@ function CardStatusChip({ chip }) {
       strokeLinejoin="round" className="w-full h-full">{statusIcons[chip.status]}</svg></div></div>;
 }
 
+// Where a collected title is held: an icon that names the places on hover.
+function CollectionChip({ chip }) {
+  return <div className={`${chipShell} media-collection-chip`}>
+    <Icon spec={chip.icon} className="w-4 h-4 shrink-0 text-emerald-300" />
+    <span className={`${chipLabel} media-collection-label`}>{chip.label}</span>
+  </div>;
+}
+
 const starPalette = {
   lit: '#facc15', unlit: '#4b5563', muted: 'var(--color-text-muted)',
   focusStyle: { outlineStyle: 'solid', outlineWidth: 1, outlineColor: 'var(--color-accent)' },
@@ -777,12 +785,16 @@ export const MediaCard = React.memo(function MediaCard({
         </DropdownMenu>
       </div>}
       {quickAvailable && quickError && <span id={quickErrorId} className="media-quick-status-error" role="alert">{quickError}</span>}
-      <div className={selecting ? 'media-card-status-selecting' : quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
+      <div className={selecting ? 'media-card-status-selecting' : quickAvailable ? 'media-quick-status-original' : undefined}>{model.statusChip?.kind === 'collection'
+        ? <CollectionChip chip={model.statusChip} />
+        : model.statusChip?.kind === 'status-native' ? <StatusChip chip={model.statusChip} />
         : model.statusChip?.kind === 'media-type' ? <MediaTypeChip chip={model.statusChip} />
-          : model.statusId && <div id={model.statusId} data-react-owned="">{(() => {
+          : model.statusId ? <div id={model.statusId} data-react-owned="">{(() => {
             const chip = liveChip(model.statusChip, live, copy);
             return chip && <CardStatusChip chip={chip} />;
-          })()}</div>}</div>
+          })()}</div>
+            // No slot in collection mode; an upcoming date still draws.
+            : model.statusChip && <CardStatusChip chip={model.statusChip} />}</div>
       {(model.cornerChips || []).map(chip => !selecting || (!chip.href && !chip.action)
         ? <CornerChip key={chip.kind} chip={chip} labels={copy} /> : null)}
       {bar && <div className={`media-card-progress-bar absolute bottom-0 left-0 right-0 h-1 bg-gray-900/60 z-20${bar.dormant ? ' media-card-progress-dormant' : ''}`}>

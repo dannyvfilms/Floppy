@@ -877,6 +877,10 @@ class User(AbstractUser):
         default=False,
         help_text="Hide hover overlay on touch devices",
     )
+    card_collection_badge = models.BooleanField(
+        default=False,
+        help_text="Show collection instead of status in the top-left of media cards",
+    )
     title_display_preference = models.CharField(
         max_length=20,
         default=TitleDisplayPreferenceChoices.LOCALIZED,

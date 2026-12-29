@@ -47,7 +47,7 @@ class MediaCardsSettingsTests(TestCase):
         form = soup.select_one("form[data-cards-settings-form]")
         self.assertEqual(
             {field["name"] for field in form.select("input")},
-            {"csrfmiddlewaretoken", "card_metadata", "clickable_media_cards"},
+            {"csrfmiddlewaretoken", "card_metadata", "clickable_media_cards", "card_collection_badge"},
         )
         props = self._props()
         self.assertEqual(props["active"], "tv")

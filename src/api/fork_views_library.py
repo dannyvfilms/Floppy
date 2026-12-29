@@ -55,6 +55,7 @@ from app.models.item import RATING_SORTS, rating_expression
 from app.services import video_game_associations
 from app.services.manual_access import openable_item_ids
 from app.services.youtube_game_watch import cached_watched_for_games
+from integrations.availability import filter_options
 from lists import views_list_actions
 from users.models import SavedView
 
@@ -91,6 +92,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     authors = serializers.ListField(child=serializers.DictField())
     providers = serializers.ListField(child=serializers.DictField())
     media_statuses = serializers.ListField(child=serializers.DictField())
+    servers = serializers.ListField(child=serializers.DictField())
     tags = serializers.ListField(child=serializers.DictField())
     show_languages = serializers.BooleanField()
     show_countries = serializers.BooleanField()
@@ -289,6 +291,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "providers": providers if has_providers else [],
             "media_statuses": data["media_statuses"],
             "tags": tags,
+            "servers": filter_options(user),
             "show_languages": media_type in TEXT_FILTER_TYPES,
             "show_countries": media_type in TEXT_FILTER_TYPES,
             "show_platforms": media_type == MediaTypes.GAME.value,

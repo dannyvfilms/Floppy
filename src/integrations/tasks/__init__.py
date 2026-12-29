@@ -37,6 +37,10 @@ _EXPORT_MODULES = {
         "integrations.tasks._jellyfin_collection",
     ),
     **dict.fromkeys(
+        ("AVAILABILITY_TASK_NAME", "queue_availability_sync", "sync_server_availability"),
+        "integrations.tasks._availability",
+    ),
+    **dict.fromkeys(
         (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
@@ -261,6 +265,7 @@ def scheduled_backup_export(
 
 
 __all__ = [
+    "AVAILABILITY_TASK_NAME",
     "COMPACT_CHANGE_LOG_TASK_NAME",
     "COMPACT_RECEIPTS_TASK_NAME",
     "ERROR_TITLE",
@@ -386,6 +391,7 @@ __all__ = [
     "pull_jellyfin_history",
     "push_jellyfin_watched",
     "queue_history_import",
+    "queue_availability_sync",
     "reconcile_watched_state",
     "refresh_plex_sections",
     "remove_tautulli_schedule",
@@ -397,6 +403,7 @@ __all__ = [
     "sync_mal_status",
     "sync_plex_mark_watched",
     "sync_plex_watchlist",
+    "sync_server_availability",
     "update_collection_metadata_from_plex",
     "update_collection_metadata_from_plex_webhook",
     "verify_stremio_playback",

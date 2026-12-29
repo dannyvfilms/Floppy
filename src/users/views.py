@@ -84,6 +84,7 @@ from integrations import (
     seerr_api,
     tasks,
 )
+from integrations import tasks as integration_tasks
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -1505,22 +1506,13 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
-        "touchActions": gettext("Actions on touch"),
-        "touchActionsHelp": gettext("Desktop keeps them on hover."),
-        "preferences": gettext("Title language and progress"),
-        "save": gettext("Save"),
-        "saving": gettext("Saving…"),
-        "savedTitle": gettext("All changes saved"),
-        "savedCopy": gettext("Your card layouts are up to date."),
-        "dirtyTitle": gettext("Unsaved changes"),
-        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
-        "savingTitle": gettext("Saving card layouts"),
-        "savingCopy": gettext("Applying your card layouts…"),
-        "errorTitle": gettext("Could not save card layouts"),
-        "saveError": gettext("Check your settings and try again."),
-        "validationError": gettext("Some card settings need attention."),
-        "lineError": gettext("Each line needs one to three properties."),
-        "progressError": gettext("Progress must be on its own line."),
+        "cornerBadge": gettext("Top-left badge"),
+        "cornerStatus": gettext("Status"),
+        "cornerCollection": gettext("Collection"),
+        "cornerBadgeHelp": gettext(
+            "Collection shows where a title is collected instead of its status. "
+            "Plex and Jellyfin libraries are then read and added to your Collection."
+        ),
     }
 
 
@@ -1548,7 +1540,15 @@ def cards(request, media_type=None):
                 request.POST.get("clickable_media_cards") == "on"
             )
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in request.POST:
+            chosen = request.POST.get("card_collection_badge") == "on"
+            listing_due = chosen and not request.user.card_collection_badge
+            request.user.card_collection_badge = chosen
+            fields.append("card_collection_badge")
         request.user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(request.user.id)
         messages.success(request, "Media cards updated")
         return _cards_redirect(media_type)
     if media_type is None:
@@ -1566,6 +1566,7 @@ def cards(request, media_type=None):
                 "catalog": _cards_catalog(),
                 "saved": saved,
                 "touchActions": request.user.clickable_media_cards,
+                "collectionBadge": request.user.card_collection_badge,
                 "active": media_type,
                 "previewUrl": reverse("api_settings_user_card_preview"),
                 "preferencesUrl": reverse("preferences") + "#display-layout",
