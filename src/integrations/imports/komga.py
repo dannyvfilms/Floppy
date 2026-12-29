@@ -8,6 +8,7 @@ from django.utils import timezone
 import app
 from app.models import MediaTypes
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     SELF_HOSTED_CHECK_TIMEOUT,
     SELF_HOSTED_SYNC_TIMEOUT,
@@ -110,6 +111,8 @@ class KomgaImporter(ReadingServerImporter):
         title = metadata.get("title") or book.get("name") or ""
         is_book = (book.get("media") or {}).get("mediaType") == EPUB_MEDIA_TYPE
         media_type = MediaTypes.BOOK if is_book else MediaTypes.COMIC_ISSUE
+        if not media_types.selected(media_type.value):
+            return
         book_id = str(book.get("id") or "")
 
         self.import_entry(

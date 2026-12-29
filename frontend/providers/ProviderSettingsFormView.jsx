@@ -25,7 +25,7 @@ const FOLLOWED = ['mode', 'frequency', 'time'];
 function initialValue(field) {
   if (field.type === 'toggle') return Boolean(field.value);
   if (field.type === 'choices') return [...(field.value || [])];
-  if (field.type === 'media_types') return (field.options || []).map(option => option.value);
+  if (field.type === 'media_types') return field.value || [];
   return field.value ?? '';
 }
 
