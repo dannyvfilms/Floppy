@@ -209,10 +209,11 @@ class CalibreImporter:
         """Return a stable identity for this catalog row within its library."""
         if row.get("uuid"):
             return row["uuid"][:200]
-        if row.get("id"):
-            return f"{row.get('library_name', '')}:{row['id']}"[:200]
+        # Calibre ids repeat between libraries, so one alone identifies nothing.
+        if row.get("id") and row.get("library_name"):
+            return f"{row['library_name']}:{row['id']}"[:200]
         key = "|".join(
-            (normalize_name(row["title"]), normalize_name(" ".join(authors)), isbn),
+            (row["title"].casefold(), normalize_name(" ".join(authors)), isbn),
         )
         return blake2s(key.encode()).hexdigest()
 
@@ -258,7 +259,9 @@ class CalibreImporter:
         """Match the library first, then the book providers."""
         if isbn in self.isbn_items:
             return self.isbn_items[isbn]
-        for item in self.title_items.get(normalize_name(row["title"]), []):
+        # A title of only punctuation has no key to compare.
+        key = normalize_name(row["title"])
+        for item in self.title_items.get(key, []) if key else []:
             if authors and classify_authors(authors, item.authors or []) == "match":
                 return item
         resolved = self.resolver.resolve(row["title"], authors, isbn)

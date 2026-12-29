@@ -4,7 +4,6 @@ import hashlib
 import logging
 import re
 import time
-import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
@@ -33,6 +32,7 @@ from app.models import (
 from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
+from integrations.imports import title_matching
 from integrations.imports.helpers import (
     SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionUnreachableError,
@@ -1671,41 +1671,8 @@ class AudiobookshelfImporter:
         return SequenceMatcher(None, normalized_left, normalized_right).ratio()
 
     def _normalize_name(self, value):
-        """Casefold and strip punctuation while keeping non-ASCII letters.
-
-        The old form was ``re.sub(r"[^a-z0-9]+", " ", value.lower())``, which
-        deleted every non-ASCII character: a Cyrillic or Japanese title
-        normalised to the empty string and so could never match a provider
-        result, and accented Latin titles were degraded below
-        TITLE_MATCH_THRESHOLD (see #861).
-
-        Accents are folded off Latin letters, so "Zeitbrüch" still matches
-        "Zeitbruch". They are *not* folded off other scripts, where a
-        combining mark changes the word rather than its spelling: stripping
-        them would collapse Japanese は/ば/ぱ and the Cyrillic ye/yo pair,
-        scoring different works as a perfect match and letting a provider
-        overwrite the item's metadata with another book's.
-        """
-        decomposed = unicodedata.normalize("NFKD", str(value or ""))
-        kept = []
-        base_is_ascii = False
-        for char in decomposed:
-            if unicodedata.combining(char):
-                # NFKD decomposes an accented Latin letter to an ASCII base
-                # plus its mark, so an ASCII base is exactly the case where
-                # dropping the mark is a spelling variant rather than a
-                # different character.
-                if not base_is_ascii:
-                    kept.append(char)
-                continue
-            base_is_ascii = char.isascii()
-            kept.append(char)
-        # Recompose so a mark kept above rejoins its base into a single
-        # alphanumeric character; left bare it would read as punctuation
-        # below and split the word in half.
-        recomposed = unicodedata.normalize("NFC", "".join(kept))
-        normalized = re.sub(r"[\W_]+", " ", recomposed.casefold())
-        return re.sub(r"\s+", " ", normalized).strip()
+        """Normalize a title or author for comparison."""
+        return title_matching.normalize_name(value)
 
     def _extract_provider_authors(self, provider_metadata: dict[str, Any] | None):
         if not isinstance(provider_metadata, dict):

@@ -150,6 +150,19 @@ class CalibreImportTests(TestCase):
         self.assertEqual(Item.objects.count(), 0)
         self.assertIn("Run the import again", warnings)
 
+    def test_non_latin_titles_stay_distinct(self):
+        self.run_import("title,authors\nОснование,Айзек Азимов\n")  # noqa: RUF001
+        self.run_import("title,authors\nНемезида,Айзек Азимов\n")  # noqa: RUF001
+
+        self.assertEqual(Item.objects.count(), 2)
+
+    def test_same_id_from_two_libraries_is_two_books(self):
+        self.run_import("title,authors,id\nFirst,A,1\n")
+        counts, _warnings = self.run_import("title,authors,id\nSecond,B,1\n")
+
+        self.assertEqual(counts["collection"], 1)
+        self.assertEqual(CollectionEntry.objects.count(), 2)
+
     def test_minimal_columns_and_missing_title(self):
         counts, _warnings = self.run_import('authors,title\n"A","Only Title"\n')
         self.assertEqual(counts["collection"], 1)

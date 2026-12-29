@@ -32,8 +32,8 @@ status and dates.
 
 ## Importing again
 
-Books already imported are skipped, identified by `uuid` (or library name and
-`id`). **Overwrite** refreshes their collected date, tags and rating instead. A
+Books already imported are skipped, identified by `uuid`, or by `library_name` and
+`id` together, or else by title, author and ISBN. **Overwrite** refreshes their collected date, tags and rating instead. A
 book removed from Calibre is not removed from Floppy.
 
 ## Not imported
