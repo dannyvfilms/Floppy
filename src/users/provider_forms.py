@@ -520,9 +520,7 @@ def account_import_forms(request, slug, tab, context):
              "value": row["kind"], "options": kinds}
             for row in account.libraries
         ], submit="Save")
-        libraries.update(tab="import", title=_("Libraries"), intro=_(
-            "Choose what each library holds. Automatic treats EPUB files as books and everything else as comic issues. "
-            "Manga and Comics also track each series."))
+        libraries.update(tab="import", title=_("Libraries"), intro=_("Choose what each library holds."))
         forms["komga_libraries"] = libraries
     if slug == "psn" and (account := context.get("psn_account")):
         sync = _form(request, "psn-sync", "import_psn", [
