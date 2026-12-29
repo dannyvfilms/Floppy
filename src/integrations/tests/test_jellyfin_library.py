@@ -1,4 +1,4 @@
-"""Sync library adds the movies a server already had, and never removes any."""
+"""Import library adds the movies a server already had, and never removes any."""
 
 from unittest.mock import patch
 
@@ -36,7 +36,7 @@ def movie(jellyfin_id="a1", tmdb="603", width=1920, **extra):
     }
 
 
-class JellyfinLibrarySyncTests(TestCase):
+class JellyfinLibraryImportTests(TestCase):
     """Run the task against a stubbed library listing."""
 
     def setUp(self):
@@ -60,9 +60,9 @@ class JellyfinLibrarySyncTests(TestCase):
             server_id="server",
         )
 
-    def _sync(self, listing, account=None):
+    def _import(self, listing, account=None):
         with patch(LIST, return_value=iter(listing)):
-            return _jellyfin_library.sync_jellyfin_library(
+            return _jellyfin_library.import_jellyfin_library(
                 self.user.id,
                 (account or self.account).id,
             )
@@ -71,7 +71,7 @@ class JellyfinLibrarySyncTests(TestCase):
         return list(CollectionEntry.objects.filter(user=self.user, item=self.item))
 
     def test_adds_ownership_page_and_media_info(self):
-        message = self._sync([movie()])
+        message = self._import([movie()])
 
         [copy] = self._copies()
         self.assertEqual(copy.media_type, "Digital")
@@ -86,28 +86,28 @@ class JellyfinLibrarySyncTests(TestCase):
         self.assertIn("1 new in your collection", message)
 
     def test_second_run_changes_nothing(self):
-        self._sync([movie()])
+        self._import([movie()])
         [before] = self._copies()
 
-        message = self._sync([movie()])
+        message = self._import([movie()])
 
         [after] = self._copies()
         self.assertEqual((after.pk, after.updated_at), (before.pk, before.updated_at))
         self.assertIn("0 new in your collection, 0 updated", message)
 
     def test_upgraded_file_updates_the_copy(self):
-        self._sync([movie(width=1920)])
+        self._import([movie(width=1920)])
 
-        message = self._sync([movie(width=3840)])
+        message = self._import([movie(width=3840)])
 
         [copy] = self._copies()
         self.assertEqual(copy.resolution, "4K")
         self.assertIn("1 updated", message)
 
     def test_missing_movie_is_not_removed(self):
-        self._sync([movie()])
+        self._import([movie()])
 
-        self._sync([])
+        self._import([])
 
         self.assertEqual(len(self._copies()), 1)
         self.assertTrue(CollectionSourceState.objects.filter(user=self.user).exists())
@@ -117,39 +117,39 @@ class JellyfinLibrarySyncTests(TestCase):
             user=self.user, item=self.item, media_type="Blu-ray"
         )
 
-        self._sync([movie()])
+        self._import([movie()])
 
         disc.refresh_from_db()
         self.assertEqual((disc.media_type, disc.resolution), ("Blu-ray", ""))
         self.assertEqual(len(self._copies()), 2)
 
     def test_movie_without_ids_is_counted_not_guessed(self):
-        message = self._sync([movie(tmdb=None)])
+        message = self._import([movie(tmdb=None)])
 
         self.assertEqual(self._copies(), [])
         self.assertIn("1 had no TMDB, IMDb or TVDB match", message)
 
     def test_virtual_movie_is_skipped(self):
-        self._sync([movie(LocationType="Virtual")])
+        self._import([movie(LocationType="Virtual")])
 
         self.assertEqual(self._copies(), [])
 
-    def test_failed_lookup_does_not_stop_the_sync(self):
+    def test_failed_lookup_does_not_stop_the_import(self):
         error = services.ProviderAPIError.__new__(services.ProviderAPIError)
         with patch(
             "integrations.webhooks.jellyfin.services.get_media_metadata",
             side_effect=error,
         ):
-            message = self._sync([movie("b2", tmdb="999"), movie()])
+            message = self._import([movie("b2", tmdb="999"), movie()])
 
         self.assertIn("1 could not be looked up", message)
         self.assertEqual(len(self._copies()), 1)
 
     def test_second_profile_on_one_server_adds_no_duplicate_copy(self):
         other = self._account("bob")
-        self._sync([movie()])
+        self._import([movie()])
 
-        self._sync([movie()], account=other)
+        self._import([movie()], account=other)
 
         self.assertEqual(len(self._copies()), 1)
 
@@ -162,18 +162,18 @@ class JellyfinLibrarySyncTests(TestCase):
             patch(LIST, return_value=listing()),
             self.assertRaises(MediaImportError),
         ):
-            _jellyfin_library.sync_jellyfin_library(self.user.id, self.account.id)
+            _jellyfin_library.import_jellyfin_library(self.user.id, self.account.id)
 
         self.assertEqual(len(self._copies()), 1)
         # The claim was released, so the next run is allowed.
-        self.assertIn("Checked 1 movies", self._sync([movie()]))
+        self.assertIn("Checked 1 movies", self._import([movie()]))
 
     def test_rejected_key_marks_the_connection_broken(self):
         with (
             patch(LIST, side_effect=JellyfinAuthError("401")),
             self.assertRaises(MediaImportError),
         ):
-            _jellyfin_library.sync_jellyfin_library(self.user.id, self.account.id)
+            _jellyfin_library.import_jellyfin_library(self.user.id, self.account.id)
 
         self.account.refresh_from_db()
         self.assertTrue(self.account.connection_broken)
@@ -182,10 +182,10 @@ class JellyfinLibrarySyncTests(TestCase):
         with (
             patch.object(_jellyfin_library, "RUN_BUDGET_SECONDS", -1),
             patch.object(
-                _jellyfin_library.sync_jellyfin_library, "apply_async"
+                _jellyfin_library.import_jellyfin_library, "apply_async"
             ) as queued,
         ):
-            self._sync([movie(), movie("b2")])
+            self._import([movie(), movie("b2")])
 
         kwargs = queued.call_args.kwargs["kwargs"]
         self.assertEqual(kwargs["start_index"], 1)
@@ -195,16 +195,16 @@ class JellyfinLibrarySyncTests(TestCase):
         stranger = get_user_model().objects.create_user("other", password="x")
         self.client.force_login(stranger)
         with patch.object(
-            _jellyfin_library.sync_jellyfin_library, "delay"
+            _jellyfin_library.import_jellyfin_library, "delay"
         ) as queued:
             self.client.post(
-                reverse("jellyfin_library_sync"), {"account_id": self.account.id}
+                reverse("jellyfin_library_import"), {"account_id": self.account.id}
             )
             queued.assert_not_called()
 
             self.client.force_login(self.user)
             self.client.post(
-                reverse("jellyfin_library_sync"), {"account_id": self.account.id}
+                reverse("jellyfin_library_import"), {"account_id": self.account.id}
             )
             queued.assert_called_once_with(
                 user_id=self.user.id, account_id=self.account.id

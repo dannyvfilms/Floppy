@@ -35,7 +35,7 @@ _EXPORT_MODULES = {
         "integrations.tasks._jellyfin_collection",
     ),
     **dict.fromkeys(
-        ("JELLYFIN_LIBRARY_TASK_NAME", "sync_jellyfin_library"),
+        ("JELLYFIN_LIBRARY_TASK_NAME", "import_jellyfin_library"),
         "integrations.tasks._jellyfin_library",
     ),
     **dict.fromkeys(
@@ -310,6 +310,7 @@ __all__ = [
     "import_hardcover_account",
     "import_hltb",
     "import_imdb",
+    "import_jellyfin_library",
     "import_jellyfin_playback_reporting",
     "import_kapowarr",
     "import_kapowarr_recurring",
@@ -378,7 +379,6 @@ __all__ = [
     "remove_youtube_history_schedule",
     "retry_failed_mal_status",
     "sweep_watched_state_deliveries",
-    "sync_jellyfin_library",
     "sync_mal_status",
     "sync_plex_mark_watched",
     "sync_plex_watchlist",

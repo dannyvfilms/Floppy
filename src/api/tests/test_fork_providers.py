@@ -238,7 +238,7 @@ class ProvidersTests(FloppyApiTestCase):
         server, library, upload = imports["fileImports"][0]["sources"]
         self.assertEqual(server["model"]["native"], {"type": "form", "key": f"jellyfin_pull_{first.id}"})
         self.assertEqual(library["model"]["native"], {"type": "form", "key": f"jellyfin_library_{first.id}"})
-        with patch("integrations.tasks.sync_jellyfin_library.delay") as queued:
+        with patch("integrations.tasks.import_jellyfin_library.delay") as queued:
             self.call_api(
                 "post", "api_provider_form", headers=self.auth_headers,
                 args=("jellyfin", f"jellyfin_library_{second.id}"),

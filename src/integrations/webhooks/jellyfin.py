@@ -187,7 +187,7 @@ def record_jellyfin_ownership(user, item, collection_instance_id):
     """Record that this connection has ``item``.
 
     Returns the id of the blank copy this call created, or None when the title
-    already had a copy. ``ItemAdded`` and the library sync both go through
+    already had a copy. ``ItemAdded`` and the library import both go through
     here, so they agree on what a new copy is.
     """
     had_copy = CollectionEntry.objects.filter(user=user, item=item).exists()

@@ -44,26 +44,26 @@ JELLYFIN_LIBRARY_TASK_NAME = "Import from Jellyfin Library"
 RUN_BUDGET_SECONDS = 600
 PROGRESS_LOG_EVERY = 250
 # Longer than one run, so a queued continuation keeps the connection claimed.
-SYNC_LOCK_SECONDS = 60 * 60
+IMPORT_LOCK_SECONDS = 60 * 60
 ERROR_FIELD = "last_pull_error_message"
 COUNT_KEYS = ("scanned", "added", "updated", "unmatched", "failed")
 
 
 @shared_task(bind=True, name=JELLYFIN_LIBRARY_TASK_NAME)
-def sync_jellyfin_library(self, user_id, account_id, start_index=0, counts=None):
+def import_jellyfin_library(self, user_id, account_id, start_index=0, counts=None):
     """Record every movie the connection's Jellyfin user can see."""
     user = get_user_model().objects.filter(id=user_id, is_active=True).first()
     account = _jellyfin_health.get_account(user, account_id) if user else None
     if not _jellyfin_health.has_credentials(account) or not account.jellyfin_user_id:
-        msg = "Connect Jellyfin before syncing its library."
+        msg = "Connect Jellyfin before importing its library."
         raise MediaImportError(msg)
 
-    lock_key = f"jellyfin_library_sync:{account.id}"
+    lock_key = f"jellyfin_library_import:{account.id}"
     owner = self.request.id or "direct"
     # A continuation carries the first run's counts, and takes over its claim.
-    if counts is None and not cache.add(lock_key, owner, SYNC_LOCK_SECONDS):
-        return "Skipped: a library sync is already running for this connection."
-    cache.set(lock_key, owner, SYNC_LOCK_SECONDS)
+    if counts is None and not cache.add(lock_key, owner, IMPORT_LOCK_SECONDS):
+        return "Skipped: a library import is already running for this connection."
+    cache.set(lock_key, owner, IMPORT_LOCK_SECONDS)
     counts = {key: (counts or {}).get(key, 0) for key in COUNT_KEYS}
 
     more = False
@@ -74,7 +74,7 @@ def sync_jellyfin_library(self, user_id, account_id, start_index=0, counts=None)
             cache.delete(lock_key)
 
     if more:
-        sync_jellyfin_library.apply_async(
+        import_jellyfin_library.apply_async(
             kwargs={
                 "user_id": user_id,
                 "account_id": account_id,
@@ -85,7 +85,7 @@ def sync_jellyfin_library(self, user_id, account_id, start_index=0, counts=None)
         return f"Checked {counts['scanned']} movies so far; continuing."
     if counts["added"]:
         events.tasks.reload_calendar.delay()
-    logger.info("Jellyfin library sync finished for account %s: %s", account_id, counts)
+    logger.info("Jellyfin library import finished for account %s: %s", account_id, counts)
     return _summary(counts)
 
 
@@ -106,7 +106,7 @@ def _run(task, user, account, start_index, counts):
             raise MediaImportError(msg)
 
         logger.info(
-            "Jellyfin library sync started for account %s at %s",
+            "Jellyfin library import started for account %s at %s",
             account.id,
             start_index,
         )
@@ -122,11 +122,11 @@ def _run(task, user, account, start_index, counts):
         )
         with disable_fetch_releases(), import_progress.tracking(task.request.id):
             for read, movie in enumerate(movies, start=1):
-                _sync_movie(user, account, movie, counts)
+                _import_movie(user, account, movie, counts)
                 import_progress.report(start_index + read, None, "Jellyfin library")
                 if read % PROGRESS_LOG_EVERY == 0:
                     logger.info(
-                        "Jellyfin library sync progress for account %s: %s",
+                        "Jellyfin library import progress for account %s: %s",
                         account.id,
                         counts,
                     )
@@ -139,13 +139,13 @@ def _run(task, user, account, start_index, counts):
     except JellyfinClientError as exc:
         msg = (
             f"Jellyfin stopped answering after {counts['scanned']} movies. "
-            "What was already added is kept; run the sync again."
+            "What was already added is kept; run the import again."
         )
         raise MediaImportError(msg) from exc
     return 0
 
 
-def _sync_movie(user, account, movie, counts):
+def _import_movie(user, account, movie, counts):
     """Record one listed movie, counting what happened to it."""
     from integrations.webhooks.jellyfin import (
         JellyfinWebhookProcessor,
@@ -165,7 +165,7 @@ def _sync_movie(user, account, movie, counts):
         counts["added"] += int(created_id is not None)
 
         lock_key = title_lock_key(user.id, item.id)
-        if not cache.add(lock_key, "library-sync", timeout=300):
+        if not cache.add(lock_key, "library-import", timeout=300):
             # An ItemAdded is writing this title: its task reads it again.
             _queue_media_info(user, account, item, movie["Id"], created_id)
             return
@@ -185,7 +185,7 @@ def _sync_movie(user, account, movie, counts):
             cache.delete(lock_key)
         counts["updated"] += int(bool(changed) and created_id is None)
     except services.ProviderAPIError as exc:
-        logger.warning("Jellyfin library sync could not look up a movie: %s", exc)
+        logger.warning("Jellyfin library import could not look up a movie: %s", exc)
         counts["failed"] += 1
 
 
@@ -247,5 +247,5 @@ def _summary(counts):
             "left out."
         )
     if counts["failed"]:
-        line += f" {counts['failed']} could not be looked up; run the sync again."
+        line += f" {counts['failed']} could not be looked up; run the import again."
     return line
