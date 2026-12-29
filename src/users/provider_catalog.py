@@ -339,6 +339,8 @@ SEND_WATCHED = {"plex": "plex_push"}
 
 def catalog():
     """Return declared capabilities without inferring them from credentials."""
+    from django.conf import settings
+
     from app.config import MEDIA_TYPE_CONFIG
     from app.models import Sources
 
@@ -417,6 +419,15 @@ def catalog():
         "metadata": True,
         "metadata_role": "supplemental",
     }
+    if settings.BACKLOGGD_ENABLED:
+        result["backloggd"] = {
+            "slug": "backloggd",
+            "label": "Backloggd",
+            "media_types": {"game"},
+            "description": "Community game ratings from Backloggd. No account needed.",
+            "metadata": True,
+            "metadata_role": "supplemental",
+        }
     result["nuvio"].update(
         tracking=False,
         available=False,
