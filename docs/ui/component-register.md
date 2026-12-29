@@ -1717,7 +1717,7 @@ templates are compatibility/composition sources, not equally active parallel pag
   toggle that re-submits server URL, API key and username, prefilled from non-secret fields; the API key is never
   serialized). Status: React-owned on browser (Connection tab), verified in the browser only; iOS and Android not
   verified. The KefinTweaks copy addition is covered by the server-render guide test; it changes no layout or styling.
-  The Gonic guide (#2003) is a new `provider_guides` entry for `SetupGuide.jsx`; no component changed. Its provider-list logo is cropped from Gonic's own artwork. Verified in the
+  The Gonic guide (#2003) is a new `provider_guides` entry for `SetupGuide.jsx`; no component changed. Its provider-list logo is cropped from Gonic's own artwork. Navidrome and Kodi logos come from their own repositories. Verified in the
   browser only; iOS and Android not run.
   Remaining legacy, with blockers: Jellyfin Import/Sync/Tracking cards and the Emby/Kodi Sync push forms
   (per-tab conditional flags share one POST that must preserve the other tab's flags, covered by

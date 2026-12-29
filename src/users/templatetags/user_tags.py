@@ -263,6 +263,14 @@ SOURCES_CONFIG = {
         "name": "Gonic",
         "logo": static("img/gonic-logo.png"),
     },
+    "navidrome": {
+        "name": "Navidrome",
+        "logo": static("img/navidrome-logo.png"),
+    },
+    "kodi": {
+        "name": "Kodi",
+        "logo": static("img/kodi-logo.png"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
