@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from http import HTTPStatus
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -22,6 +23,10 @@ UNMATCHED_RETRY_AGE = timedelta(days=30)
 QUEUE_LOCK_KEY = "backloggd_refresh:{item_id}"
 # Also the wait before retrying a game whose fetch failed.
 QUEUE_LOCK_SECONDS = 60 * 60
+# Set when Backloggd refuses a request: nothing more is asked for a day.
+BLOCKED_KEY = "backloggd_blocked"
+BLOCKED_SECONDS = 60 * 60 * 24
+_REFUSALS = (HTTPStatus.FORBIDDEN, HTTPStatus.TOO_MANY_REQUESTS)
 
 
 def needs_refresh(item, now=None):
@@ -46,12 +51,12 @@ def refresh_item(item):
     names the same IGDB game number as the item, so a remake or edition sharing
     an address never lends its score. Errors propagate and change nothing.
     """
-    if not backloggd.is_enabled() or not needs_refresh(item):
+    if not _may_ask(item):
         return "skipped"
 
     url = item.backloggd_url
     slug = url.rstrip("/").rsplit("/", 1)[-1] if url else _igdb_slug(item)
-    page = backloggd.fetch_game_page(slug) if slug else None
+    page = _fetch(slug) if slug else None
     matched = page is not None and page["game_id"] == str(item.media_id)
 
     item.backloggd_url = backloggd.game_url(slug) if matched else None
@@ -69,6 +74,26 @@ def refresh_item(item):
     return "updated" if matched else "unmatched"
 
 
+def _may_ask(item):
+    """Return whether a request for this game is wanted and welcome."""
+    return (
+        backloggd.is_enabled()
+        and needs_refresh(item)
+        and not cache.get(BLOCKED_KEY)
+    )
+
+
+def _fetch(slug):
+    """Fetch a game page, backing off for everyone if Backloggd refuses."""
+    try:
+        return backloggd.fetch_game_page(slug)
+    except services.ProviderAPIError as error:
+        if error.status_code in _REFUSALS:
+            cache.set(BLOCKED_KEY, True, timeout=BLOCKED_SECONDS)
+            logger.warning("backloggd_refused status=%s", error.status_code)
+        raise
+
+
 def _igdb_slug(item):
     """Return the slug IGDB gives this game."""
     metadata = services.get_media_metadata(
@@ -81,7 +106,7 @@ def _igdb_slug(item):
 
 def queue_refresh(item):
     """Queue a background refresh for a game page, at most once per window."""
-    if not backloggd.is_enabled() or not needs_refresh(item):
+    if not _may_ask(item):
         return False
     lock_key = QUEUE_LOCK_KEY.format(item_id=item.id)
     if not cache.add(lock_key, True, timeout=QUEUE_LOCK_SECONDS):

@@ -2,6 +2,7 @@ import json
 from datetime import timedelta
 from unittest.mock import patch
 
+import requests
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -10,7 +11,7 @@ from django.utils import timezone
 
 from app.detail_builders import _build_backloggd_context
 from app.models import Game, Item, MediaTypes, Sources
-from app.providers import backloggd
+from app.providers import backloggd, services
 from app.services import backloggd_scores
 
 FETCH = "app.providers.backloggd.services.api_request"
@@ -102,6 +103,20 @@ class RefreshTests(TestCase):
             backloggd_scores.refresh_item(self.item)
         self.item.refresh_from_db()
         self.assertEqual(self.item.backloggd_rating, 4.54)
+
+    def test_a_refusal_pauses_every_game(self, _metadata):
+        response = requests.Response()
+        response.status_code = 403
+        refusal = services.ProviderAPIError(
+            "backloggd",
+            requests.exceptions.HTTPError(response=response),
+        )
+        with patch(FETCH, side_effect=refusal) as fetch:
+            with self.assertRaises(services.ProviderAPIError):
+                backloggd_scores.refresh_item(self.item)
+            self.assertFalse(backloggd_scores.queue_refresh(self.item))
+            self.assertEqual(backloggd_scores.refresh_item(self.item), "skipped")
+        fetch.assert_called_once()
 
     def test_queued_once(self, _metadata):
         with patch(FETCH, side_effect=ValueError) as fetch:
