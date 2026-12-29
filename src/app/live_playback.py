@@ -99,7 +99,6 @@ def close_resume_point_without_play(user_id: int, item_id: int) -> None:
 
     complete_playback_progress(user_id, item_id, event_at=event_at)
 
-
 # Types a manual Check-in can put on the card. Media servers only report movies
 # and episodes; these have no runtime to play against, so the card shows elapsed
 # time instead of progress.
@@ -1113,7 +1112,9 @@ def get_user_playback_state(
     # when its stop is waiting in the queue.
     if include_saving and slot is None and _is_saving(user_id, state):
         saving = {**state, "status": PLAYBACK_STATUS_SAVING}
-        saving["estimated_progress_seconds"] = _estimate_progress_seconds(state, now_ts)
+        saving["estimated_progress_seconds"] = _estimate_progress_seconds(
+            state, now_ts
+        )
         return saving
     expires_at_ts = _coerce_int(state.get("expires_at_ts"), 0)
     if expires_at_ts and now_ts >= expires_at_ts:
@@ -1662,70 +1663,68 @@ def _tmdb_show_poster(show_id):
 def _resolve_landscape_image(state, state_item):
     """Resolve a landscape image for the playback card.
 
-    Episodes prefer the season backdrop shared by the whole season. TVDB uses
-    its resolved TMDB series cross-reference for that artwork and falls back
-    to show or parent artwork before episode stills. Movies use the TMDB
-    movie backdrop.
+    TMDB episodes prefer the episode still (the same image shown on the
+    media-details page) over the show backdrop. TVDB episodes use the season or
+    show backdrop from their TMDB cross-reference, then stored artwork.
+    Movies use the TMDB movie backdrop.
     """
     media_type = state.get("media_type")
     source = state.get("source") or Sources.TMDB.value
 
-    if media_type == MediaTypes.EPISODE.value and source in (
-        Sources.TMDB.value,
-        Sources.TVDB.value,
-    ):
-        show_id = (
-            _resolve_tvdb_show_id(state, state_item)
-            if source == Sources.TVDB.value
-            else _resolve_show_media_id(state, state_item, source)
-        )
-        has_stored_episode_image = bool(
+    if media_type == MediaTypes.EPISODE.value and source == Sources.TMDB.value:
+        show_id = _resolve_show_media_id(state, state_item, source)
+
+        # 1. Episode Item already in DB → use its stored still unless it is
+        # inherited show/season poster art.
+        if (
             state_item
             and helpers.has_real_image(state_item.image)
             and not _stored_episode_image_is_inherited(state_item)
-        )
+        ):
+            return state_item.image, "primary"
 
+        # 2. Fetch the episode still from TMDB episode API
         season = _coerce_int(state.get("season_number"))
         episode = _coerce_int(state.get("episode_number"))
+        if show_id and season is not None and episode is not None:
+            still, image_source = _fetch_episode_still(show_id, season, episode)
+            if still:
+                return still, image_source
+
+        # 3. Fall back to TV show backdrop
+        backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
+        if backdrop:
+            return backdrop, "fallback"
+        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+            return state_item.image, "fallback"
+        # A poster beats an empty card when there is no still or backdrop.
+        poster = _tmdb_show_poster(show_id)
+        if poster:
+            return poster, "fallback"
+        return settings.IMG_NONE, "none"
+
+    if media_type == MediaTypes.EPISODE.value and source == Sources.TVDB.value:
+        show_id = _resolve_tvdb_show_id(state, state_item)
+        season = _coerce_int(state.get("season_number"))
         if show_id and season is not None:
             backdrop, image_source = _fetch_tmdb_season_backdrop(show_id, season)
             if backdrop:
                 return backdrop, image_source
-
-        if source == Sources.TVDB.value:
-            backdrop = (
-                helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
-                if show_id
-                else None
-            )
-            if backdrop:
-                return backdrop, "fallback"
-            parent_image = _stored_episode_parent_image(state, state_item)
-            if parent_image:
-                return parent_image, "fallback"
-            if has_stored_episode_image:
-                return state_item.image, "primary"
-        else:
-            if has_stored_episode_image:
-                return state_item.image, "primary"
-
-            if show_id and season is not None and episode is not None:
-                still, image_source = _fetch_episode_still(show_id, season, episode)
-                if still:
-                    return still, image_source
-
+        if show_id:
             backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
             if backdrop:
                 return backdrop, "fallback"
-        if (
-            state.get("mapped_item_id")
-            and state_item
-            and helpers.has_real_image(state_item.image)
-        ):
-            return state_item.image, "fallback"
         parent_image = _stored_episode_parent_image(state, state_item)
         if parent_image:
             return parent_image, "fallback"
+        if (
+            state_item
+            and helpers.has_real_image(state_item.image)
+            and not _stored_episode_image_is_inherited(state_item)
+        ):
+            return state_item.image, "primary"
+        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+            return state_item.image, "fallback"
         poster = _tmdb_show_poster(show_id)
         if poster:
             return poster, "fallback"
@@ -1746,9 +1745,7 @@ def _resolve_landscape_image(state, state_item):
             return backdrop, "primary"
 
     if state_item and helpers.has_real_image(getattr(state_item, "image", None)):
-        return state_item.image, "fallback" if state.get(
-            "mapped_item_id"
-        ) else "primary"
+        return state_item.image, "fallback" if state.get("mapped_item_id") else "primary"
 
     if media_type == MediaTypes.EPISODE.value:
         parent_image = _stored_episode_parent_image(state, state_item)
@@ -1758,7 +1755,9 @@ def _resolve_landscape_image(state, state_item):
     return settings.IMG_NONE, "none"
 
 
-def active_slots(user_id: int, *, include_saving: bool = False) -> list[str | None]:
+def active_slots(
+    user_id: int, *, include_saving: bool = False
+) -> list[str | None]:
     """Return the cards showing now: the real playback first (``None``), then check-ins.
 
     Check-ins are ordered by when they started, oldest first.
@@ -1771,11 +1770,7 @@ def active_slots(user_id: int, *, include_saving: bool = False) -> list[str | No
         state = get_user_playback_state(user_id, slot=slot)
         if state:
             running.append(
-                (
-                    _coerce_int(state.get("started_at_ts"), 0),
-                    CHECKIN_SLOTS.index(slot),
-                    slot,
-                ),
+                (_coerce_int(state.get("started_at_ts"), 0), CHECKIN_SLOTS.index(slot), slot),
             )
     slots.extend(slot for *_, slot in sorted(running))
     return slots
@@ -1795,7 +1790,9 @@ def build_home_playback_card(
     user, slot: str | None = None, *, include_saving: bool = False
 ) -> dict | None:
     """Build template context for one home-page live playback card."""
-    state = get_user_playback_state(user.id, slot=slot, include_saving=include_saving)
+    state = get_user_playback_state(
+        user.id, slot=slot, include_saving=include_saving
+    )
     if not state:
         return None
 
@@ -1870,9 +1867,7 @@ def build_home_playback_card(
     identity = identity_for_item(state_item)
     return {
         "floppy_reference": (
-            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind}
-            if identity
-            else {}
+            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind} if identity else {}
         ),
         "checkin_control": control,
         "title": title,

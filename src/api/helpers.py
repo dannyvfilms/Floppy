@@ -98,34 +98,12 @@ def resolve_episode_coordinate_for_request(
         )
     return coordinate, None
 
-
 MEDIA_MODIFIABLE_FIELDS = {
     MediaTypes.MOVIE.value: {
-        "score",
-        "status",
-        "start_date",
-        "end_date",
-        "notes",
-        "entry_source",
-        "review_visibility",
-        "review_contains_spoilers",
+        "score", "status", "start_date", "end_date", "notes", "entry_source", "review_visibility", "review_contains_spoilers",
     },
-    MediaTypes.TV.value: {
-        "score",
-        "status",
-        "notes",
-        "entry_source",
-        "review_visibility",
-        "review_contains_spoilers",
-    },
-    MediaTypes.SEASON.value: {
-        "score",
-        "status",
-        "notes",
-        "entry_source",
-        "review_visibility",
-        "review_contains_spoilers",
-    },
+    MediaTypes.TV.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
+    MediaTypes.SEASON.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
     MediaTypes.EPISODE.value: {"end_date", "entry_source"},
     MediaTypes.ANIME.value: {
         "score",
@@ -308,8 +286,7 @@ def build_lists_by_item_id(user, objects):
     seen_item_ids = set()
     for obj in objects:
         item = (
-            obj
-            if isinstance(obj, Item)
+            obj if isinstance(obj, Item)
             else getattr(obj, "list_display_item", None) or getattr(obj, "item", None)
         )
         if item is None or item.id in seen_item_ids:
@@ -385,7 +362,8 @@ def get_media_type_availability(user, media_type):
     message = None
     if not enabled:
         message = (
-            f"{media_type.capitalize()} tracking is disabled in your account settings."
+            f"{media_type.capitalize()} tracking is disabled in your account "
+            "settings."
         )
         alt = _ALTERNATE_LIBRARY_TYPE.get(media_type)
         if alt and getattr(user, f"{alt}_enabled", True):
@@ -694,9 +672,7 @@ def paginate_list_items(request, user, user_list):
     linked = linked_item_groups(items, user)
     if linked:
         _attach_media_with_aggregation(
-            [item for item in items if item.pk in linked],
-            user,
-            linked_groups=linked,
+            [item for item in items if item.pk in linked], user, linked_groups=linked,
         )
     media_objects = []
     prefetch_groups = {}
@@ -1021,10 +997,7 @@ def validate_body(body, media_type):
             return filtered_body, error
 
     if "status" in filtered_body:
-        if media_type == MediaTypes.COMIC_ISSUE.value and filtered_body["status"] in (
-            None,
-            "",
-        ):
+        if media_type == MediaTypes.COMIC_ISSUE.value and filtered_body["status"] in (None, ""):
             # ComicissueForm permits an explicitly statusless issue.
             filtered_body["status"] = None
         else:

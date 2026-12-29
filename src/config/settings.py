@@ -64,7 +64,6 @@ def prefix_base_url(url, base):
         return f"{prefix}{url}"
     return urljoin(f"{prefix}/", url)
 
-
 if BASE_URL:
     FORCE_SCRIPT_NAME = BASE_URL
 
@@ -343,13 +342,9 @@ NOW_PLAYING_APNS_TEAM_ID = config("NOW_PLAYING_APNS_TEAM_ID", default="")
 NOW_PLAYING_APNS_KEY_ID = config("NOW_PLAYING_APNS_KEY_ID", default="")
 NOW_PLAYING_APNS_KEY_FILE = config("NOW_PLAYING_APNS_KEY_FILE", default="")
 NOW_PLAYING_APNS_BUNDLE_ID = config("NOW_PLAYING_APNS_BUNDLE_ID", default="")
-NOW_PLAYING_APNS_ENVIRONMENT = config(
-    "NOW_PLAYING_APNS_ENVIRONMENT", default="production"
-)
+NOW_PLAYING_APNS_ENVIRONMENT = config("NOW_PLAYING_APNS_ENVIRONMENT", default="production")
 NOW_PLAYING_FCM_PROJECT_ID = config("NOW_PLAYING_FCM_PROJECT_ID", default="")
-NOW_PLAYING_FCM_CREDENTIALS_FILE = config(
-    "NOW_PLAYING_FCM_CREDENTIALS_FILE", default=""
-)
+NOW_PLAYING_FCM_CREDENTIALS_FILE = config("NOW_PLAYING_FCM_CREDENTIALS_FILE", default="")
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
@@ -1300,9 +1295,7 @@ BACKGROUND_TASK_MAX_YIELD_SECONDS = config(
     "BACKGROUND_TASK_MAX_YIELD_SECONDS", default=30, cast=int
 )
 # Below this sequential read speed the warm logs a "slow_disk" warning.
-DB_SLOW_DISK_MIB_PER_SECOND = config(
-    "DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int
-)
+DB_SLOW_DISK_MIB_PER_SECOND = config("DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int)
 DB_OPTIMIZE_ANALYSIS_LIMIT = config(
     "DB_OPTIMIZE_ANALYSIS_LIMIT",
     default=1000,
@@ -2007,9 +2000,7 @@ CELERY_TASK_ROUTES = {
     # behind metadata backfills on the background worker.
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # The game detail is visible while the viewer waits for these lookups.
-    "Backfill opened game's YouTube history": {
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE
-    },
+    "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # A detail page does not wait on either of these, but the viewer is looking
     # at the page while they run: the collection card polls for the fetch, and
     # the genre counts appear on the next view once refreshed. Follow-up

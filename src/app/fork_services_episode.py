@@ -164,9 +164,7 @@ def create_episode_watch(
                     external_id=external_id,
                     **episode_fields,
                 )
-                episode.save(
-                    force_insert=True, project_after_commit=project_after_commit
-                )
+                episode.save(force_insert=True, project_after_commit=project_after_commit)
         except IntegrityError as error:
             if operation_id is None and external_id is None:
                 if is_stale_switch_address(error):

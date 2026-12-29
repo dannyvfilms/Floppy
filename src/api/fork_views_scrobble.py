@@ -494,19 +494,20 @@ def _scrobble_episode_address(data, user):
     direct_claims = []
     series_matches = {str(ids["tmdb"])} if ids.get("tmdb") else set()
 
-    priority_order = [k for k in ("tmdb", "tvdb", "imdb") if ids.get(k)]
-
-    for key in priority_order:
-        if key == "tmdb":
-            found = app.providers.tmdb.find(ids[key], "tmdb_id")
-        else:
-            found = app.providers.tmdb.find(ids[key], f"{key}_id")
+    for key in ("tvdb", "imdb"):
+        if not ids.get(key):
+            continue
+        found = app.providers.tmdb.find(ids[key], f"{key}_id")
 
         episodes = found.get("tv_episode_results") or []
         shows = found.get("tv_results") or []
 
+        # A lone TVDB ID sent with TVDB numbering names the series.
         series_coordinate = (
-            key == "tvdb" and len(priority_order) == 1 and source == "tvdb"
+            key == "tvdb"
+            and source == "tvdb"
+            and not ids.get("tmdb")
+            and not ids.get("imdb")
         )
         if series_coordinate:
             episodes = []
@@ -525,7 +526,7 @@ def _scrobble_episode_address(data, user):
         direct_claims.append((key, str(ids[key])))
 
         if not all(
-            isinstance(result.get(field), int)
+            type(result.get(field)) is int
             for field in ("show_id", "season_number", "episode_number", "id")
         ):
             raise fork_views_playback.AmbiguousEpisode
@@ -536,9 +537,6 @@ def _scrobble_episode_address(data, user):
             result["episode_number"],
             str(result["id"]),
         )
-
-        if episode_matches and current_match not in episode_matches:
-            raise fork_views_playback.AmbiguousEpisode
 
         episode_matches.add(current_match)
     if len(series_matches) > 1 or len(episode_matches) > 1:
@@ -562,14 +560,14 @@ def _scrobble_episode_address(data, user):
         peer_series = app.providers.tmdb.verified_tvdb_series_id(series)
         with read_only_provider_counts():
             origin = app.providers.tvdb.episode_by_id(ids["tvdb"])
-            if not origin or (
-                str(origin.get("episode_id")) != str(ids["tvdb"])
-                or (origin.get("season_number"), origin.get("episode_number"))
-                != (season, episode)
-                or str(origin.get("series_id")) != peer_series
-                or not app.providers.tvdb.series_accepts_tmdb_id(peer_series, series)
-            ):
-                raise fork_views_playback.AmbiguousEpisode
+        if not origin or (
+            str(origin.get("episode_id")) != str(ids["tvdb"])
+            or (origin.get("season_number"), origin.get("episode_number"))
+            != (season, episode)
+            or str(origin.get("series_id")) != peer_series
+            or not app.providers.tvdb.series_accepts_tmdb_id(peer_series, series)
+        ):
+            raise fork_views_playback.AmbiguousEpisode
     return fork_views_playback.EpisodeAddress(
         series,
         here_season,
@@ -817,12 +815,8 @@ class ScrobbleView(drf_views.APIView):
                 try:
                     address = _scrobble_episode_address(data, request.user)
                 except (fork_views_playback.AmbiguousEpisode, ProviderAPIError) as exc:
-                    if isinstance(exc, fork_views_playback.AmbiguousEpisode):
-                        if (
-                            action in ("start", "pause")
-                            and ids.get("anidb")
-                            and request.user.anime_enabled
-                        ):
+                    if action in ("start", "pause"):
+                        if ids.get("anidb") and request.user.anime_enabled:
                             self._update_live_playback(
                                 request.user,
                                 action,
@@ -831,9 +825,9 @@ class ScrobbleView(drf_views.APIView):
                                 data,
                                 require_anime=True,
                             )
-                        raise
-                    if action in ("start", "pause"):
                         return Response({"detail": "accepted"}, status=HTTP.OK)
+                    if isinstance(exc, fork_views_playback.AmbiguousEpisode):
+                        raise
                     if exc.status_code == HTTP.NOT_FOUND:
                         raise fork_views_playback.AmbiguousEpisode from exc
                     return Response(
@@ -1154,12 +1148,9 @@ class ScrobbleView(drf_views.APIView):
                     data.get("episode_number"),
                     create=False,
                 )
-            return (
-                item is None
-                or not PlaybackProgress.objects.filter(
-                    user=user, item=item, completed=True
-                ).exists()
-            )
+            return item is None or not PlaybackProgress.objects.filter(
+                user=user, item=item, completed=True
+            ).exists()
         except Exception:
             logger.warning("Scrobble pause pre-check failed", exc_info=True)
             return True

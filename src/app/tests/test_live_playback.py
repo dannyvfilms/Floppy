@@ -680,7 +680,7 @@ class TmdbSeasonBackdropTests(TestCase):
         cache.clear()
         super().tearDown()
 
-    def test_tmdb_episode_prefers_season_backdrop_over_stored_still(self):
+    def test_tmdb_episode_keeps_its_still_over_a_season_backdrop(self):
         episode_still = "https://image.tmdb.org/t/p/w500/episode-still.jpg"
         season_backdrop = "https://image.tmdb.org/t/p/w1280/season-backdrop.jpg"
         state_item = Item.objects.create(
@@ -712,35 +712,25 @@ class TmdbSeasonBackdropTests(TestCase):
                 state, state_item
             )
 
-        self.assertEqual(image, season_backdrop)
+        self.assertEqual(image, episode_still)
         self.assertEqual(image_source, "primary")
-        mock_season.assert_called_once_with("259140", 2)
+        mock_season.assert_not_called()
         mock_still.assert_not_called()
         mock_backdrop.assert_not_called()
 
     @patch("app.providers.tmdb.carousel_media")
-    def test_season_backdrop_is_shared_and_cached_across_episodes(self, mock_carousel):
+    def test_season_backdrop_is_fetched_once_and_cached(self, mock_carousel):
         mock_carousel.return_value = {
             "backdrop_path": None,
             "photos": [{"file_path": "/season-2-backdrop.jpg"}],
         }
-        states = [
-            {
-                "media_type": MediaTypes.EPISODE.value,
-                "media_id": "259140",
-                "source": Sources.TMDB.value,
-                "season_number": 2,
-                "episode_number": episode_number,
-            }
-            for episode_number in (1, 2)
-        ]
         expected = (
             "https://image.tmdb.org/t/p/w1280/season-2-backdrop.jpg",
             "primary",
         )
 
         results = [
-            live_playback._resolve_landscape_image(state, None) for state in states
+            live_playback._fetch_tmdb_season_backdrop("259140", 2) for _ in range(2)
         ]
 
         self.assertEqual(results, [expected, expected])
@@ -1178,9 +1168,7 @@ class MalCourCardTests(TestCase):
     def test_card_links_to_the_anime_details_page(self):
         self._seed()
         card = live_playback.build_home_playback_card(self.user)
-        self.assertIn(
-            f"/{Sources.MAL.value}/{MediaTypes.ANIME.value}/849/", card["details_url"]
-        )
+        self.assertIn(f"/{Sources.MAL.value}/{MediaTypes.ANIME.value}/849/", card["details_url"])
         self.assertEqual(card["image"], "https://example.com/haruhi.jpg")
         self.assertEqual(card["episode_code"], "E03")
 
@@ -1652,21 +1640,16 @@ class UnknownRuntimeCardTests(TestCase):
             image="https://example.com/cover.jpg",
             runtime_minutes=45,
         )
-        live_playback.set_user_playback_state(
-            self.user.pk,
-            {
-                "mapped_item_id": item.pk,
-                "media_type": "movie",
-                "image": item.image,
-            },
-        )
+        live_playback.set_user_playback_state(self.user.pk, {
+            "mapped_item_id": item.pk,
+            "media_type": "movie",
+            "image": item.image,
+        })
 
         card = live_playback.build_home_playback_card(self.user)
         payload = build_now_playing_payload(self.user)
 
-        self.assertEqual(
-            card["details_url"], f"/floppy/movie/{item.floppy_identity.pk}/"
-        )
+        self.assertEqual(card["details_url"], f"/floppy/movie/{item.floppy_identity.pk}/")
         self.assertEqual(card["duration_seconds"], 2700)
         self.assertEqual(payload["floppy_id"], str(item.floppy_identity.pk))
         self.assertEqual(payload["url"], card["details_url"])

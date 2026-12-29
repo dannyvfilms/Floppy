@@ -176,6 +176,10 @@ class UntrackedAnimeEpisodeBucketTests(TestCase):
             page_library_media_type=MediaTypes.ANIME.value,
         )
 
+        self.assertEqual(season.related_tv, tv)
+        tv.item.refresh_from_db()
+        self.assertEqual(tv.item.library_media_type, MediaTypes.TV.value)
+
 
 class ResolveOrCreateSeasonArchivedTests(TestCase):
     def setUp(self):
@@ -266,6 +270,3 @@ class ResolveOrCreateSeasonArchivedTests(TestCase):
         self.assertEqual(identity_lookups, 2)
         self.assertEqual(Season.all_objects.count(), 1)
         self.assertFalse(resolved.order_archived)
-        self.assertEqual(season.related_tv, tv)
-        tv.item.refresh_from_db()
-        self.assertEqual(tv.item.library_media_type, MediaTypes.TV.value)

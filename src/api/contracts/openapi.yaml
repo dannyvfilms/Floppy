@@ -5709,8 +5709,6 @@ paths:
                         type: string
                       tvdb:
                         type: string
-                      unknown:
-                        type: string
                   title:
                     type: string
                     nullable: true
@@ -5820,8 +5818,6 @@ paths:
                             imdb:
                               type: string
                             tvdb:
-                              type: string
-                            unknown:
                               type: string
                         title:
                           type: string
@@ -5979,8 +5975,6 @@ paths:
                       imdb:
                         type: string
                       tvdb:
-                        type: string
-                      unknown:
                         type: string
                   title:
                     type: string
@@ -6777,8 +6771,6 @@ paths:
                               type: string
                             tvdb:
                               type: string
-                            unknown:
-                              type: string
                   has_more:
                     type: boolean
                   next_cursor:
@@ -6966,8 +6958,6 @@ paths:
                             imdb:
                               type: string
                             tvdb:
-                              type: string
-                            unknown:
                               type: string
                   has_more:
                     type: boolean
@@ -7158,8 +7148,6 @@ paths:
                             imdb:
                               type: string
                             tvdb:
-                              type: string
-                            unknown:
                               type: string
                   has_more:
                     type: boolean
