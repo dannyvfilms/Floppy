@@ -272,14 +272,15 @@ def _tmdb_run_form(request, sync):
         options.append({"value": "export", "label": _("Send ratings TMDB is missing")})
     if pull and push:
         options.append({"value": "merge", "label": _("Fill the gaps on both sides")})
+    # The result sits under the field: a long intro is cut off behind "More".
     form = _form(request, "tmdb-run", "tmdb_sync_ratings", [
-        {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options},
+        {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options,
+         "help": _tmdb_report_line(sync.get("report") or {})},
     ], submit="Run")
     form["title"] = _("Existing ratings")
     form["intro"] = " ".join(filter(None, [
         _("Nothing already rated is overwritten; differences are listed as conflicts."),
         _("After a first import, TMDB changes are checked every few hours.") if pull else "",
-        _tmdb_report_line(sync.get("report") or {}),
     ]))
     return form
 
@@ -293,13 +294,16 @@ def _tmdb_conflict_form(request, sync):
         if item.media_type == "episode":
             name = f"{name} S{item.season_number}E{item.episode_number}"
         unrated = _("not rated")
+        mine, theirs = (unrated if score is None else f"{float(score):g}" for score in (local, row.remote_score))
         options = [{"value": "", "label": _("Decide later")}]
         if sync["enabled"]:
-            options.append({"value": "floppy", "label": _("Keep Floppy: %(score)s") % {"score": unrated if local is None else f"{float(local):g}"}})
+            options.append({"value": "floppy", "label": _("Keep Floppy: %(score)s") % {"score": mine}})
         if sync["import_enabled"]:
-            remote = row.remote_score
-            options.append({"value": "provider", "label": _("Use TMDB: %(score)s") % {"score": unrated if remote is None else f"{float(remote):g}"}})
-        fields.append({"name": f"conflict_{row.pk}", "type": "select", "label": name, "value": "", "options": options})
+            options.append({"value": "provider", "label": _("Use TMDB: %(score)s") % {"score": theirs}})
+        fields.append({
+            "name": f"conflict_{row.pk}", "type": "select", "label": name, "value": "", "options": options,
+            "help": _("Floppy: %(mine)s. TMDB: %(theirs)s.") % {"mine": mine, "theirs": theirs},
+        })
     form = _form(request, "tmdb-conflicts", "tmdb_resolve_conflicts", fields, submit="Resolve")
     form["title"] = _("Conflicts")
     form["intro"] = _("%(shown)d of %(total)d shown.") % {"shown": len(fields), "total": sync["conflict_count"]}
