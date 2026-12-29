@@ -24,7 +24,7 @@ export const METADATA_PROVIDERS = {
 
 export const METADATA_CATALOGS = ['tmdb', 'tvdb', 'mal'];
 
-export const METADATA_RATING_PROVIDERS = ['tmdb', 'tvdb', 'imdb', 'mal', 'trakt', 'rottentomatoes', 'opencritic', 'backloggd'];
+export const METADATA_RATING_PROVIDERS = ['tmdb', 'tvdb', 'imdb', 'mal', 'trakt', 'rottentomatoes', 'opencritic'];
 
 export const METADATA_PROVIDER_ALIASES = {
   tmdb: 'tmdb',

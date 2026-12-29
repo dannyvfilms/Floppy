@@ -38,7 +38,7 @@ FIELDS = (
     "release_date",
 )
 CATALOG_PROVIDERS = ("tmdb", "tvdb", "mal")
-RATING_PROVIDERS = ("tmdb", "tvdb", "imdb", "mal", "trakt", "rottentomatoes", "opencritic", "backloggd")
+RATING_PROVIDERS = ("tmdb", "tvdb", "imdb", "mal", "trakt", "rottentomatoes", "opencritic")
 ARTWORK_FIELDS = {"poster", "backdrop", "logo", "episode_thumbnail"}
 DETAIL_KEYS = {
     "title": "title",
