@@ -26,6 +26,8 @@ from app.models import (
 )
 from app.models.manager import TITLE_FILTER_LOOKUPS
 from app.templatetags.app_tags import media_url
+from integrations.availability import COLLECTION_FILTER_VALUES, filter_provider
+from integrations.models import CollectionSourceState
 from users.models import MediaSortChoices
 
 MEDIA_LIST_MEDIA_TYPES = tuple(
@@ -513,7 +515,7 @@ def parse_media_list_filters(request, *, strict: bool = True) -> MediaListFilter
         collection=_parse_choice(
             params,
             "collection",
-            {"all", "collected", "not_collected"},
+            COLLECTION_FILTER_VALUES,
             "all",
         ),
         progress=_parse_choice(
@@ -623,15 +625,19 @@ def _apply_rating_filter(entries, rating):
 def _apply_collection_filter(user, entries, collection):
     if collection == "all":
         return entries
-    collected_ids = set(
-        CollectionEntry.objects.filter(user=user).values_list("item_id", flat=True)
+    provider = filter_provider(collection)
+    rows = (
+        CollectionSourceState.objects.filter(user=user, source=provider)
+        if provider
+        else CollectionEntry.objects.filter(user=user)
     )
+    collected_ids = set(rows.values_list("item_id", flat=True))
     result = []
     for entry in entries:
         collected = entry.item.id in collected_ids or _show_has_episode_collection(
             user, entry.item, collected_ids
         )
-        if (collection == "collected") == collected:
+        if (collection != "not_collected") == collected:
             result.append(entry)
     return result
 

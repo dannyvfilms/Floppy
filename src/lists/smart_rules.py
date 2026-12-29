@@ -22,6 +22,7 @@ from app.providers import tmdb
 from app.services.video_format import FILTER_VALUES as VIDEO_FORMAT_FILTER_VALUES
 from app.services.video_format import FORMATS as VIDEO_FORMATS
 from app.services.video_format import LABELS as VIDEO_FORMAT_LABELS
+from integrations.availability import COLLECTION_FILTER_VALUES
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +131,7 @@ RELATIVE_DATE_UNIT_CHOICES = (
 )
 
 RATING_CHOICES = {"all", "rated", "not_rated"}
-COLLECTION_CHOICES = {"all", "collected", "not_collected"}
+COLLECTION_CHOICES = COLLECTION_FILTER_VALUES
 RELEASE_CHOICES = {"all", "released", "not_released"}
 SHOW_COLLECTION_MEDIA_TYPES = {
     MediaTypes.TV.value,
