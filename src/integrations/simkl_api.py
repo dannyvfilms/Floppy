@@ -7,8 +7,9 @@ changes the other.
 
 Facts from SIMKL's AUTH V2 documentation that the code relies on:
 
-- the device flow needs no client secret and works for any V2 app (a V1 app
-  gets ``401 invalid_client``);
+- the device flow works for any V2 app (a V1 app gets ``401 invalid_client``),
+  but a "Server apps & services" app must also send its client secret on every
+  token request, or it gets the same 401;
 - there is no "denied" signal while polling: a user who declines just keeps
   producing ``authorization_pending``, so the code's own expiry ends the wait;
 - an unrecognised scope is quietly downgraded to read-only, so the granted
@@ -72,8 +73,21 @@ def client_id_for(user):
         return credentials.get("simkl", "client_id")
 
 
-def _client_secret():
-    return credentials.get("simkl", "client_secret")
+def _client_auth(client_id, user=None):
+    """Return the token request fields that identify the app.
+
+    The secret is only sent with the Client ID it was configured beside. An app
+    type that has no secret sends the Client ID alone.
+    """
+    configured_id, secret = credentials.get_together(
+        "simkl",
+        ("client_id", "client_secret"),
+        user=user,
+    )
+    auth = {"client_id": client_id}
+    if secret and configured_id == client_id:
+        auth["client_secret"] = secret
+    return auth
 
 
 def _headers(client_id, access_token=""):
@@ -223,7 +237,7 @@ def poll_device_flow(client_id, device_code):
         client_id=client_id,
         data={
             "grant_type": DEVICE_GRANT,
-            "client_id": client_id,
+            **_client_auth(client_id),
             "device_code": device_code,
         },
     )
@@ -323,13 +337,10 @@ class SimklClient(DeviceLoginClient):
             raise SimklAuthError(message)
         form = {
             "grant_type": "refresh_token",
-            "client_id": self.account.client_id,
+            # A background refresh has no request user, so name the owner.
+            **_client_auth(self.account.client_id, self.account.user),
             "refresh_token": refresh,
         }
-        secret = _client_secret()
-        if secret:
-            # Apps registered as "Server apps & services" must also send this.
-            form["client_secret"] = secret
         response = _send(
             "POST",
             "/oauth2/token",

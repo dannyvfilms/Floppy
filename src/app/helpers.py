@@ -1516,12 +1516,20 @@ def progress_activity(media):
     planned entry with no progress recorded has none either (#1797): it was
     never played, and its progress time is its creation time, so counting it
     would push a just-added planned title above titles actually in progress.
-    Once progress is recorded, the progress time is a real last-played date
-    whatever the status.
+    A dropped entry with neither date has none (#2740): the person chose not
+    to say when, so the date they just cleared must not be replaced by the
+    logging time. Otherwise, once progress is recorded, the progress time is
+    a real last-played date.
     """
     status = getattr(media, "status", None)
     if status == Status.COMPLETED.value:
         return None
     if status == Status.PLANNING.value and not (getattr(media, "progress", 0) or 0):
+        return None
+    if (
+        status == Status.DROPPED.value
+        and getattr(media, "start_date", None) is None
+        and getattr(media, "end_date", None) is None
+    ):
         return None
     return getattr(media, "progressed_at", None)

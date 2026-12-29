@@ -519,6 +519,20 @@ session.mount(
     _build_host_limiter_adapter(per_second=2),
 )
 session.mount(
+    # MusicBrainz allows one request a second.
+    "https://musicbrainz.org",
+    _build_host_limiter_adapter(per_second=1),
+)
+session.mount(
+    "https://api.mangaupdates.com",
+    _build_host_limiter_adapter(per_second=2),
+)
+session.mount(
+    "https://api.trakt.tv/sync",
+    # Trakt allows one write a second.
+    _build_host_limiter_adapter(per_second=1),
+)
+session.mount(
     "https://www.rottentomatoes.com",
     _build_host_limiter_adapter(per_second=1),
 )
