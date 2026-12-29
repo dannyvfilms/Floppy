@@ -138,7 +138,8 @@ export function appearanceBody(values) {
 export function cardsFromPayload(payload) {
   return {
     catalog: payload?.catalog || [],
-    values: { saved: payload?.profiles || {}, touchActions: Boolean(payload?.clickable_media_cards) },
+    values: { saved: payload?.profiles || {}, touchActions: Boolean(payload?.clickable_media_cards),
+      collectionBadge: Boolean(payload?.card_collection_badge) },
   };
 }
 
@@ -146,6 +147,7 @@ export function cardsBody(values) {
   return {
     card_metadata: { types: values.saved || {} },
     clickable_media_cards: Boolean(values.touchActions),
+    card_collection_badge: Boolean(values.collectionBadge),
   };
 }
 

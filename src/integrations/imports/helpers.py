@@ -154,6 +154,19 @@ TRAKT_EXPORT_MODES = ("new", "overwrite")
 TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = (
     "The Trakt data export import supports only the 'new' and 'overwrite' modes."
 )
+# Opt-in choices of the export upload, both off by default.
+TRAKT_EXPORT_OPTIONS = ("keep_plays", "preview")
+TRAKT_EXPORT_CSV_PREVIEW_MESSAGE = (
+    "Preview works with the Trakt data export, not the older CSV file."
+)
+
+
+def trakt_export_options(data):
+    """Read the export upload choices from a form or JSON body."""
+    return {
+        name: str(data.get(name) or "").lower() in {"1", "true", "on"}
+        for name in TRAKT_EXPORT_OPTIONS
+    }
 
 # The Letterboxd export importer runs the same full stage loop over an archive,
 # so it accepts the same modes for the same reason.

@@ -88,6 +88,26 @@ test('browser card link actions keep a real anchor with the 36 px icon button ta
   }
 });
 
+test('browser card draws an upcoming-date chip when it has no live status slot', async () => {
+  const { outputFiles } = await build({
+    stdin: { contents: `import { createElement } from 'react';
+      import { renderToStaticMarkup } from 'react-dom/server.edge';
+      import { MediaCard } from './frontend/ui/MediaCard.web.jsx';
+      export default model => renderToStaticMarkup(createElement(MediaCard, { model }));`, resolveDir: root, loader: 'jsx' },
+    bundle: true, write: false, format: 'esm', jsx: 'automatic', platform: 'browser', logLevel: 'error',
+    alias: { 'react-native': 'react-native-web' },
+    resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs'],
+    define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis' },
+  });
+  globalThis.document = { createElement: () => ({ getContext: () => null }) };
+  const { default: render } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  delete globalThis.document;
+  // Collection mode sends no statusId, but keeps the upcoming date.
+  const html = render({ title: 'Title', href: '/t', image: {}, shape: 'poster', statusId: null,
+    statusChip: { kind: 'event', label: 'In 5 days' } });
+  assert.match(html, /In 5 days/);
+});
+
 test('browser buttons draw the sizes in buttonSize.js, and nothing else sets a height', async () => {
   const { buttonSize, TOUCH_TARGET } = await load(`import * as size from './frontend/ui/buttonSize'; export default size;`, 'web');
   assert.deepEqual([undefined, 'sm', 'md', 'lg'].map(size => buttonSize(size).height), [36, 32, 36, 44]);
