@@ -6,7 +6,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("users", "0168_rating_sorts"),
+        ("users", "0169_user_import_media_types"),
     ]
 
     operations = [
