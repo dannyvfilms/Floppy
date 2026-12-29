@@ -35,6 +35,7 @@ from integrations.jellyfin_client import JellyfinClientError
 from integrations.models import CollectionSourceState, JellyfinAccount, SourcePage
 from integrations.source_sync import upsert_collection_source_state
 from integrations.webhooks.jellyfin import (
+    JELLYFIN_EPISODE_END_MISSING_KEY,
     JELLYFIN_SERIES_ID_MISSING_KEY,
     JellyfinWebhookProcessor,
     jellyfin_template_outdated,
@@ -80,6 +81,7 @@ class JellyfinWebhookTests(TestCase):
         """Clear cached playback state created by webhook tests."""
         live_playback.clear_user_playback_state(self.user.id)
         cache.delete(JELLYFIN_SERIES_ID_MISSING_KEY.format(user_id=self.user.id))
+        cache.delete(JELLYFIN_EPISODE_END_MISSING_KEY.format(user_id=self.user.id))
 
     def test_invalid_token(self):
         """Test webhook with invalid token returns 401."""
