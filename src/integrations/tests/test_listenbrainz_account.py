@@ -372,6 +372,24 @@ class ViewTests(Base):
         self.assertNotIn("secret-token", account.token)
         history.assert_called_once()
 
+    def test_adding_a_token_later_queues_the_history_import(self):
+        self.account()
+        with (
+            patch.object(listenbrainz_api, "validate_token", return_value="someone"),
+            patch.object(tasks.prepare_listenbrainz_history, "delay") as history,
+        ):
+            self.connect(token="secret-token")
+
+        history.assert_called_once()
+
+    def test_reconnecting_with_other_casing_keeps_the_checkpoint(self):
+        self.account()
+        with patch.object(listenbrainz_api, "get_listens", return_value=[]):
+            self.connect(username="SomeOne")
+
+        account = ListenBrainzAccount.objects.get(user=self.user)
+        self.assertEqual(account.last_fetch_timestamp_uts, START - 1)
+
     def test_token_of_another_user_is_refused(self):
         with patch.object(listenbrainz_api, "validate_token", return_value="other"):
             self.connect(username="someone", token="secret-token")
