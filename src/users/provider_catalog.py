@@ -145,7 +145,7 @@ IMPORT_MEDIA = {
     "stremio": "movie tv",
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
-    "komga": "book comic",
+    "komga": "book comic manga",
     "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",

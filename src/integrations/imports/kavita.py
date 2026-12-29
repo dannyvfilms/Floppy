@@ -315,7 +315,7 @@ def _apply_provider_metadata(item, metadata):
     )
 
 
-def _provider_item(media_id, media_type, title, user, enrich):
+def provider_item(media_id, media_type, title, user, enrich):
     """Resolve a ComicVine identity and optionally persist its metadata."""
     identity = {
         "media_id": str(media_id),
@@ -380,7 +380,7 @@ _PROVIDER_RATE_LIMIT_STATUSES = frozenset(
 )
 
 
-def _provider_unavailable(error):
+def provider_unavailable(error):
     """Return whether a provider error is transient: no response, 420/429 or a 5xx."""
     if not isinstance(error, services.ProviderAPIError):
         return False
@@ -392,7 +392,7 @@ def _provider_unavailable(error):
     )
 
 
-def _provider_not_found(error):
+def provider_not_found(error):
     """Return whether a provider failure confirms an unknown identity."""
     return isinstance(error, services.ProviderAPIError) and (
         error.status_code == HTTPStatus.NOT_FOUND
@@ -496,7 +496,7 @@ class KavitaImporter(ReadingServerImporter):
             try:
                 volume_id = _search_volume_id(title, self.user)
             except services.ProviderAPIError as error:
-                if not _provider_unavailable(error):
+                if not provider_unavailable(error):
                     raise
                 provider_matching_failed = True
                 logger.warning("Comic Vine unavailable while matching series %s", title)
@@ -512,7 +512,7 @@ class KavitaImporter(ReadingServerImporter):
             provider_enrichment_failed = False
             if volume_id:
                 try:
-                    return _provider_item(
+                    return provider_item(
                         volume_id,
                         MediaTypes.COMIC,
                         title,
@@ -520,7 +520,7 @@ class KavitaImporter(ReadingServerImporter):
                         self.enable_provider_enrichment,
                     )
                 except services.ProviderAPIError as error:
-                    if _provider_unavailable(error):
+                    if provider_unavailable(error):
                         logger.warning(
                             "Comic Vine unavailable while enriching series %s",
                             title,
@@ -529,7 +529,7 @@ class KavitaImporter(ReadingServerImporter):
                             f"Comic Vine unavailable; skipped Kavita series {title}",
                         )
                         provider_enrichment_failed = True
-                    elif not _provider_not_found(error):
+                    elif not provider_not_found(error):
                         raise
             if provider_enrichment_failed:
                 return None
@@ -712,7 +712,7 @@ class KavitaImporter(ReadingServerImporter):
                             self.user,
                         )
                 except services.ProviderAPIError as error:
-                    if not _provider_unavailable(error):
+                    if not provider_unavailable(error):
                         raise
                     logger.warning(
                         "Comic Vine unavailable while matching issue %s",
@@ -727,7 +727,7 @@ class KavitaImporter(ReadingServerImporter):
             provider_enrichment_failed = False
             if issue_id:
                 try:
-                    item = _provider_item(
+                    item = provider_item(
                         issue_id,
                         MediaTypes.COMIC_ISSUE,
                         label,
@@ -735,7 +735,7 @@ class KavitaImporter(ReadingServerImporter):
                         self.enable_provider_enrichment,
                     )
                 except services.ProviderAPIError as error:
-                    if _provider_unavailable(error):
+                    if provider_unavailable(error):
                         logger.warning(
                             "Comic Vine unavailable while enriching issue %s",
                             label,
@@ -744,7 +744,7 @@ class KavitaImporter(ReadingServerImporter):
                             f"Comic Vine unavailable; skipped Kavita issue {label}",
                         )
                         provider_enrichment_failed = True
-                    elif not _provider_not_found(error):
+                    elif not provider_not_found(error):
                         raise
             if provider_enrichment_failed:
                 return manual_existing

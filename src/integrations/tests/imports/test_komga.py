@@ -1,6 +1,10 @@
 """Tests for the Komga reading progress sync."""
 
+import tempfile
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -11,8 +15,18 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
+from PIL import Image
 
-from app.models import Book, ComicIssue, Item, MediaTypes, Sources, Status
+from app.models import (
+    Book,
+    Comic,
+    ComicIssue,
+    Item,
+    Manga,
+    MediaTypes,
+    Sources,
+    Status,
+)
 from integrations.imports import helpers, komga
 from integrations.models import KomgaAccount, KomgaBookLink
 
@@ -57,6 +71,50 @@ def _page(books, *, last=True):
     return _response({"content": books, "last": last})
 
 
+@contextmanager
+def _fake_komga(pages=(), libraries=(), series=None, series_books=None, covers=None):
+    """Answer the Komga endpoints the sync uses.
+
+    ``pages`` answers the recently-read search, ``series_books`` the search for
+    one series' books and ``covers`` maps a resource id to image bytes.
+    """
+    pages = list(pages)
+    series = series or {}
+    series_books = series_books or {}
+    covers = covers or {}
+
+    def get(url, **_kwargs):
+        if url.endswith("/api/v1/libraries"):
+            return _response(list(libraries))
+        return _response(series[url.rsplit("/", 1)[1]])
+
+    def post(_url, **kwargs):
+        condition = kwargs["json"]["condition"]
+        if "seriesId" in condition:
+            return _page(series_books[condition["seriesId"]["value"]])
+        return pages.pop(0)
+
+    def cover(_method, url, **_kwargs):
+        resource_id = url.rsplit("/", 2)[1]
+        response = MagicMock()
+        response.status_code = 200 if resource_id in covers else 404
+        response.content = covers.get(resource_id, b"")
+        return response
+
+    with (
+        patch(
+            "integrations.imports.reading_server.requests.get", side_effect=get
+        ) as mock_get,
+        patch(
+            "integrations.imports.reading_server.requests.post", side_effect=post
+        ) as mock_post,
+        patch(
+            "integrations.imports.komga.send_to_self_hosted_pinned", side_effect=cover
+        ) as mock_cover,
+    ):
+        yield SimpleNamespace(get=mock_get, post=mock_post, cover=mock_cover)
+
+
 class KomgaImporterTests(TestCase):
     """Cover what the sync writes and how it treats failures."""
 
@@ -68,13 +126,10 @@ class KomgaImporterTests(TestCase):
             api_key=helpers.encrypt("komga-key"),
         )
 
-    def _sync(self, *pages):
-        with patch(
-            "integrations.imports.reading_server.requests.get",
-            side_effect=list(pages),
-        ) as mock_get:
+    def _sync(self, *pages, **server):
+        with _fake_komga(pages=list(pages), **server) as fake:
             result = komga.importer(None, self.user, "new")
-        self.mock_get = mock_get
+        self.server = fake
         return result
 
     def test_comic_with_comicvine_link_tracks_the_issue(self):
@@ -104,7 +159,7 @@ class KomgaImporterTests(TestCase):
         self.assertEqual(counts[MediaTypes.COMIC_ISSUE.value], 1)
         self.assertEqual(warnings, "")
         self.assertEqual(
-            self.mock_get.call_args.kwargs["headers"],
+            self.server.post.call_args.kwargs["headers"],
             {"X-API-Key": "komga-key"},
         )
 
@@ -254,7 +309,7 @@ class KomgaImporterTests(TestCase):
         self._sync(_page([first], last=False), _page([second]))
 
         self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 2)
-        self.assertEqual(self.mock_get.call_args.kwargs["params"]["page"], 1)
+        self.assertEqual(self.server.post.call_args.kwargs["params"]["page"], 1)
 
     def test_rejected_key_marks_connection_broken(self):
         with (
@@ -296,6 +351,237 @@ class KomgaImporterTests(TestCase):
         self.account.refresh_from_db()
         self.assertFalse(self.account.connection_broken)
         self.assertNotIn("komga-key", self.account.last_error_message)
+
+
+def _volume(book_id, name, *, completed=True, page=30, number="1"):
+    """Return a book of series s1 as Komga reports it."""
+    book = _book(
+        book_id,
+        read_date="2026-09-20T12:00:00Z",
+        page=page,
+        completed=completed,
+        seriesId="s1",
+        libraryId="lib",
+        name=name,
+    )
+    book["metadata"] = {"title": name, "number": number, "links": [], "authors": []}
+    return book
+
+
+def _series(title="Berserk", *, status="ONGOING", total=None, links=()):
+    return {
+        "id": "s1",
+        "name": title,
+        "metadata": {
+            "title": title,
+            "status": status,
+            "totalBookCount": total,
+            "links": [{"url": url} for url in links],
+            "alternateTitles": [],
+        },
+    }
+
+
+def _png():
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), "red").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+class KomgaLibraryTests(TestCase):
+    """Cover library types, series progress and covers."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="komga-shelves")
+        self.account = KomgaAccount.objects.create(
+            user=self.user,
+            base_url="https://komga.local:25600",
+            api_key=helpers.encrypt("komga-key"),
+        )
+
+    def _set_kind(self, kind):
+        self.account.refresh_from_db()
+        self.account.libraries = [{"id": "lib", "name": "Shelf", "kind": kind}]
+        self.account.last_sync_at = None
+        self.account.save()
+
+    def _sync(self, books, series=None, **server):
+        with _fake_komga(
+            pages=[_page(books)],
+            libraries=[{"id": "lib", "name": "Shelf"}],
+            series={"s1": series or _series()},
+            series_books={"s1": books},
+            **server,
+        ) as fake:
+            result = komga.importer(None, self.user, "new")
+        self.server = fake
+        return result
+
+    def test_new_library_is_listed_and_behaves_as_before(self):
+        self._sync([_volume("b1", "Berserk v01")])
+
+        self.account.refresh_from_db()
+        self.assertEqual(
+            self.account.libraries,
+            [{"id": "lib", "name": "Shelf", "kind": "auto"}],
+        )
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
+        self.assertFalse(Manga.objects.exists())
+        self.assertFalse(Comic.objects.exists())
+
+    def test_excluded_library_is_not_synced(self):
+        self._set_kind("excluded")
+
+        self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertFalse(ComicIssue.objects.exists())
+
+    def test_manga_library_tracks_the_series_by_chapter_and_volume(self):
+        self._set_kind("manga")
+
+        counts, warnings = self._sync(
+            [
+                _volume("b1", "Berserk v03", number="1"),
+                _volume("b2", "Berserk - c042", number="2"),
+                _volume("b3", "Berserk - c043", completed=False, page=4, number="3"),
+            ],
+            _series(links=["https://myanimelist.net/manga/2/Berserk"]),
+        )
+
+        entry = Manga.objects.get(user=self.user)
+        self.assertEqual(entry.item.source, Sources.MAL.value)
+        self.assertEqual(entry.item.media_id, "2")
+        self.assertEqual(entry.progress, 42)
+        self.assertEqual(entry.progress_volumes, 3)
+        self.assertEqual(entry.status, Status.IN_PROGRESS.value)
+        self.assertFalse(ComicIssue.objects.exists())
+        self.assertEqual(counts[MediaTypes.MANGA.value], 1)
+        self.assertEqual(warnings, "")
+
+    def test_file_number_without_a_marker_is_not_counted_as_a_chapter(self):
+        self._set_kind("manga")
+
+        _counts, warnings = self._sync([_volume("b1", "Berserk 007", number="7")])
+
+        entry = Manga.objects.get(user=self.user)
+        self.assertEqual(entry.progress, 0)
+        self.assertIsNone(entry.progress_volumes)
+        self.assertIn("Could not tell chapters from volumes", warnings)
+
+    def test_comic_library_tracks_issues_and_the_series_once(self):
+        self._set_kind("comics")
+        books = [
+            _volume("b1", "Saga 1", number="1"),
+            _volume("b2", "Saga 1 copy", number="1"),
+            _volume("b3", "Saga 2", completed=False, page=4, number="2"),
+        ]
+
+        self._sync(books, _series("Saga", status="ENDED", total=2))
+        self._set_kind("comics")
+        self._sync(books, _series("Saga", status="ENDED", total=2))
+
+        entry = Comic.objects.get(user=self.user)
+        self.assertEqual(entry.progress, 1)
+        self.assertEqual(entry.status, Status.IN_PROGRESS.value)
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 3)
+
+    def test_finished_ended_series_is_completed(self):
+        self._set_kind("comics")
+
+        self._sync(
+            [_volume("b1", "Saga 1")],
+            _series("Saga", status="ENDED", total=1),
+        )
+
+        self.assertEqual(
+            Comic.objects.get(user=self.user).status, Status.COMPLETED.value
+        )
+
+    def test_changing_to_manga_replaces_untouched_issue_entries(self):
+        self._sync([_volume("b1", "Berserk v01")])
+        self._set_kind("manga")
+
+        self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertFalse(ComicIssue.objects.exists())
+        self.assertEqual(Manga.objects.get(user=self.user).progress_volumes, 1)
+        self.assertFalse(
+            KomgaBookLink.objects.filter(user=self.user, komga_book_id="b1").exists()
+        )
+
+    def test_changing_the_type_keeps_an_entry_the_user_rated(self):
+        self._sync([_volume("b1", "Berserk v01")])
+        ComicIssue.objects.filter(user=self.user).update(score=8)
+        self._set_kind("books")
+
+        _counts, warnings = self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertEqual(ComicIssue.objects.get(user=self.user).score, 8)
+        self.assertFalse(Book.objects.exists())
+        self.assertIn("Kept your edited entry", warnings)
+
+    def test_older_server_is_read_with_the_get_endpoint(self):
+        book = _volume("b1", "Berserk v01")
+
+        def get(url, **_kwargs):
+            if url.endswith("/api/v1/libraries"):
+                return _response([])
+            return _page([book])
+
+        with _fake_komga() as fake:
+            fake.get.side_effect = get
+            fake.post.side_effect = None
+            fake.post.return_value = _response({}, 404)
+            komga.importer(None, self.user, "new")
+
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
+
+    def test_manual_items_get_the_cover_once_without_the_key_in_the_url(self):
+        with self.settings(FLOPPY_DATA_DIR=self.data_dir()):
+            self._sync([_volume("b1", "Berserk v01")], covers={"b1": _png()})
+            item = ComicIssue.objects.get(user=self.user).item
+            first_calls = self.server.cover.call_count
+            self._set_kind("auto")
+            self._sync([_volume("b1", "Berserk v01")], covers={"b1": _png()})
+
+        self.assertTrue(item.image.startswith("/covers/"))
+        self.assertNotIn("komga-key", item.image)
+        self.assertEqual(first_calls, 1)
+        self.assertEqual(self.server.cover.call_count, 0)
+
+    def test_a_cover_that_cannot_be_fetched_does_not_fail_the_sync(self):
+        with patch.object(
+            komga.KomgaClient,
+            "thumbnail",
+            side_effect=helpers.MediaImportError("no cover"),
+        ):
+            counts, warnings = self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertEqual(counts["created"], 1)
+        self.assertIn("covers could not be fetched", warnings)
+
+    def data_dir(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return directory.name
+
+    def test_choosing_library_types_saves_and_queues_a_full_sync(self):
+        self._set_kind("auto")
+        self.account.last_sync_at = timezone.now()
+        self.account.save()
+        self.client.force_login(self.user)
+
+        page = self.client.get(
+            reverse("provider_detail", args=["komga"]) + "?tab=import"
+        )
+        with patch("integrations.views.tasks.import_komga.delay") as delay:
+            self.client.post(reverse("komga_libraries"), {"library_kind:lib": "manga"})
+
+        self.assertContains(page, "library_kind:lib")
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.libraries[0]["kind"], "manga")
+        self.assertIsNone(self.account.last_sync_at)
+        delay.assert_called_once_with(user_id=self.user.id, mode="new")
 
 
 class KomgaViewTests(TestCase):
