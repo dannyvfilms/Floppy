@@ -11,6 +11,7 @@ from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
 from app.models import Status, Video, VideoPlay
+from integrations import tasks
 from integrations.imports import helpers, tubehaus
 from integrations.models import TubeHausAccount
 from integrations.tubehaus_api import TubeHausClient
@@ -104,6 +105,44 @@ class TubeHausSyncTests(TestCase):
 
         self.sync(library(position=5))
         self.assertEqual(VideoPlay.objects.get().progress, 190)
+
+    def poll(self, data):
+        """Run the minute poll against the light history and position replies."""
+        replies = [
+            Response({"items": data["hist"], "total": len(data["hist"])}),
+            Response({key: value[:2] for key, value in data["pos"].items()}),
+        ]
+        with patch(
+            "integrations.tubehaus_api.send_to_self_hosted_pinned",
+            side_effect=replies,
+        ):
+            return tasks.import_tubehaus_recurring(self.user.id)
+
+    def test_polls_measure_time_watched_and_ignore_skips(self):
+        self.sync(library(position=30))
+        self.assertIsNone(VideoPlay.objects.get().observed_seconds)
+        runs = self.user.import_runs.count()
+        minute = datetime.timedelta(minutes=1)
+
+        self.poll(library(position=90, at=WATCHED_AT + minute))
+        self.poll(library(position=90, at=WATCHED_AT + minute))
+        play = VideoPlay.objects.get()
+        self.assertEqual(play.observed_seconds, 60)
+        self.assertEqual(play.observed_started_at, WATCHED_AT)
+
+        self.poll(library(position=190, at=WATCHED_AT + minute * 1.1))
+        self.poll(library(position=20, at=WATCHED_AT + minute * 2))
+        self.poll(library(position=50, at=WATCHED_AT + minute * 2.5))
+        play.refresh_from_db()
+        self.assertEqual((play.observed_seconds, play.progress), (90, 190))
+        self.assertEqual(self.user.import_runs.count(), runs)
+
+    def test_a_video_started_between_polls_is_measured(self):
+        data = library()
+        data["hist"], data["pos"] = [], {}
+        self.sync(data)
+        self.poll(library(position=40))
+        self.assertEqual(VideoPlay.objects.get().observed_seconds, 40)
 
     def test_a_rewatch_on_another_day_is_a_second_play(self):
         self.sync(library())

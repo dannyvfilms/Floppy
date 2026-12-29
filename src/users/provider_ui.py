@@ -521,8 +521,10 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug in {"koito", "pocketcasts", "listenbrainz", "tubehaus"}:
+        elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
+        elif slug == "tubehaus":
+            frequency = _("Every minute")
         elif slug == "tautulli":
             frequency = _("Every hour")
         elif slug == "youtube":

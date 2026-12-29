@@ -3153,6 +3153,9 @@ def tubehaus_connect(request):
         TubeHausAccount.objects.update_or_create(
             user=request.user,
             defaults={
+                # A new sign-in starts over with a full read.
+                "seen": {},
+                "last_sync_at": None,
                 "base_url": base_url,
                 "username": username,
                 "password": helpers.encrypt(password) if username else "",
@@ -3161,7 +3164,7 @@ def tubehaus_connect(request):
                 "failure_count": 0,
             },
         )
-        _ensure_recurring_import_schedule(request.user, "TubeHaus", 15)
+        _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
 
     _run_with_lock_retry("connect TubeHaus", _connect)
     if _queue_task_or_message(
@@ -3187,7 +3190,7 @@ def import_tubehaus(request):
         request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
     ) is not False:
         messages.info(request, "TubeHaus sync queued.")
-    _ensure_recurring_import_schedule(request.user, "TubeHaus", 15)
+    _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
     return redirect("import_data")
 
 

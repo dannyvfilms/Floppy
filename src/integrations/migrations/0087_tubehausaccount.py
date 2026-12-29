@@ -44,7 +44,8 @@ class Migration(migrations.Migration):
                 ("last_error_message", models.TextField(blank=True, default="")),
                 ("failure_count", models.PositiveIntegerField(default=0)),
                 ("last_failed_at", models.DateTimeField(blank=True, null=True)),
-                ("last_sync_at", models.DateTimeField(blank=True, null=True)),
+                ("seen", models.JSONField(blank=True, default=dict)),
+("last_sync_at", models.DateTimeField(blank=True, null=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 (

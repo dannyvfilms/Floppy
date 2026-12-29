@@ -5,6 +5,7 @@ with HTTP Basic on every request, so Floppy does the same.
 """
 
 import base64
+import re
 from http import HTTPStatus
 
 import requests
@@ -14,6 +15,9 @@ from integrations.safe_fetch import send_to_self_hosted_pinned
 
 EXPORT_FORMAT = "tubehaus-backup"
 NOT_A_LIBRARY = "The server's answer is not a TubeHaus library."
+VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
+# The most the positions endpoint answers at once.
+PAGE_SIZE = 200
 
 
 class TubeHausClient:
@@ -44,6 +48,40 @@ class TubeHausClient:
         ):
             raise helpers.MediaImportError(NOT_A_LIBRARY)
         return library
+
+    def recent(self, since):
+        """Return the history watched at or after `since` and its resume points.
+
+        Much smaller than the export, so it can be read every minute.
+        """
+        history = []
+        offset = 0
+        while True:
+            page = self._get(f"/api/p/yt/hist?n={PAGE_SIZE}&o={offset}").get("items")
+            if not isinstance(page, list):
+                raise helpers.MediaImportError(NOT_A_LIBRARY)
+            fresh = [
+                entry for entry in page
+                if isinstance(entry, dict)
+                and isinstance(entry.get("at"), int)
+                and entry["at"] >= since
+            ]
+            history += fresh
+            # Newest first, so the first older entry ends the search.
+            if len(fresh) < len(page) or len(page) < PAGE_SIZE:
+                break
+            offset += PAGE_SIZE
+
+        positions = {}
+        ids = [str(entry.get("id")) for entry in history]
+        ids = [video_id for video_id in ids if VIDEO_ID.fullmatch(video_id)]
+        for start in range(0, len(ids), PAGE_SIZE):
+            positions.update(
+                self._get(
+                    f"/api/p/yt/pos?ids={','.join(ids[start : start + PAGE_SIZE])}",
+                ),
+            )
+        return {"hist": history, "pos": positions}
 
     def _get(self, path):
         headers = {"Accept": "application/json"}

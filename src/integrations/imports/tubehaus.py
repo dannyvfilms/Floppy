@@ -1,5 +1,9 @@
 """Sync a TubeHaus account's watch history into video plays.
 
+The first and manual syncs read the whole library. Every minute after that,
+`poll` reads what changed, and the movement of each resume point between two
+readings is the time watched.
+
 Plays follow the rule shared with the plays API, the YouTube history sync and
 Takeout: one per video and day, keyed ``youtube:<id>:<day>``. TubeHaus keeps
 only the last time each video was watched, with its resume position.
@@ -9,27 +13,32 @@ See docs/integrations/tubehaus.md.
 
 import datetime
 import logging
-import re
 
+from django.db import transaction
 from django.utils import timezone
 
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
 from app.models.video import DeletedYouTubePlay
 from app.services import video_format as video_format_service
+from app.services.watch_state import importing_watch_state
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress
 from integrations.imports import helpers
 from integrations.models import TubeHausAccount
-from integrations.tubehaus_api import TubeHausClient
+from integrations.tubehaus_api import VIDEO_ID, TubeHausClient
 
 logger = logging.getLogger(__name__)
 
-VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
 MAX_TEXT = 255
 MAX_SECONDS = 2_147_483_647
 BATCH_SIZE = 200
+# A position that moves further than this between two readings was skipped, not
+# watched. It covers one missed poll at up to double speed.
+MAX_STEP_SECONDS = 150
+# TubeHaus stamps whole seconds and its player saves about every ten.
+STEP_SLACK_SECONDS = 5
 
 
 def client_for(account):
@@ -39,27 +48,93 @@ def client_for(account):
 
 
 def importer(identifier, user, mode):
-    """Run one sync for the user's connected server."""
+    """Read the whole library from the user's connected server."""
+    account = _account(user)
+    library = _read(account, lambda client: client.export())
+    return _record(account, user, library, replace=True)
+
+
+def poll(user):
+    """Read what was watched since the last reading."""
+    account = _account(user)
+    since = max((at for _position, at in account.seen.values()), default=0)
+    library = _read(account, lambda client: client.recent(since))
+    with importing_watch_state():
+        return _record(account, user, library)
+
+
+def _account(user):
     account = TubeHausAccount.objects.filter(user=user).first()
     if account is None:
         msg = "Connect a TubeHaus server first."
         raise helpers.MediaImportError(msg)
+    return account
+
+
+def _read(account, request):
     try:
-        library = client_for(account).export()
+        return request(client_for(account))
     except helpers.MediaImportError as error:
         connection_health.record_failure(
             account, error, auth=isinstance(error, helpers.ConnectionAuthError),
         )
         raise
-    result = _store(user, library)
-    account.last_sync_at = timezone.now()
-    connection_health.record_success(account, extra_fields=["last_sync_at"])
-    return result
 
 
-def _store(user, library):
-    """Write the library's history and report what changed."""
+def _record(account, user, library, *, replace=False):
+    """Store a reading and remember its positions for the next one."""
     watched, unreadable = _watched(library)
+    # One transaction with the account locked, so two syncs can't both count the
+    # same stretch, and a failed one counts it again from the same start.
+    with transaction.atomic():
+        account = TubeHausAccount.objects.select_for_update().get(pk=account.pk)
+        now = timezone.now()
+        gains = _measure(account, watched, now)
+        counts = _store(user, watched, gains)
+        seen = {} if replace else account.seen
+        for watch in watched:
+            previous = account.seen.get(watch["id"])
+            stamp = int(watch["at"].timestamp())
+            # A reading that arrives late must not wind a position back.
+            seen[watch["id"]] = (
+                previous
+                if previous and previous[1] > stamp
+                else [watch["position"], stamp]
+            )
+        account.seen = seen
+        account.last_sync_at = now
+        connection_health.record_success(
+            account, extra_fields=["seen", "last_sync_at"],
+        )
+    warnings = f"{unreadable} history entries couldn't be read." if unreadable else ""
+    return counts, warnings
+
+
+def _measure(account, watched, now):
+    """Return the seconds watched of each video since the last reading."""
+    polled_recently = bool(
+        account.last_sync_at
+        and (now - account.last_sync_at).total_seconds() <= MAX_STEP_SECONDS
+    )
+    gains = {}
+    for watch in watched:
+        previous = account.seen.get(watch["id"])
+        if previous:
+            moved = watch["position"] - previous[0]
+            elapsed = int(watch["at"].timestamp()) - previous[1]
+            limit = min(2 * elapsed, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS
+        else:
+            # A video first seen between two polls was started between them.
+            moved = watch["position"]
+            elapsed = 1 if polled_recently else 0
+            limit = MAX_STEP_SECONDS + STEP_SLACK_SECONDS
+        if elapsed > 0 and 0 < moved <= limit:
+            gains[watch["id"]] = moved
+    return gains
+
+
+def _store(user, watched, gains):
+    """Write the watched videos and report what changed."""
     deleted = set(
         DeletedYouTubePlay.objects.filter(user=user).values_list("external_id", flat=True),
     )
@@ -78,13 +153,15 @@ def _store(user, library):
         with batch_video_play_changes():
             for watch in batch:
                 play = stored.get((watch["id"], watch["key"]))
+                gain = gains.get(watch["id"])
                 if watch["key"] in deleted or (
-                    play
+                    not gain
+                    and play
                     and play.progress >= watch["position"]
                     and play.end_date >= watch["at"]
                 ):
                     continue
-                if _store_watch(user, watch):
+                if _store_watch(user, watch, play, gain):
                     created += 1
                 elif play:
                     updated += 1
@@ -93,8 +170,7 @@ def _store(user, library):
         counts["created"] = created
     if updated:
         counts["updated"] = updated
-    warnings = f"{unreadable} history entries couldn't be read." if unreadable else ""
-    return counts, warnings
+    return counts
 
 
 def _watched(library):
@@ -134,7 +210,7 @@ def _seconds(value):
     return min(max(int(value or 0), 0), MAX_SECONDS)
 
 
-def _store_watch(user, watch):
+def _store_watch(user, watch, play, gain):
     """Create or raise one video's play; return whether the play is new."""
     item, _ = Item.objects.get_or_create(
         media_id=watch["id"],
@@ -167,5 +243,15 @@ def _store_watch(user, watch):
     video.channel = video.channel or watch["channel"]
     video.watch_url = video.watch_url or f"https://www.youtube.com/watch?v={watch['id']}"
     video.length_seconds = video.length_seconds or watch["length"]
-    _play, created = video.upsert_play(watch["key"], watch["position"], watch["at"])
+    observed = started = None
+    if gain:
+        observed = gain + ((play.observed_seconds or 0) if play else 0)
+        started = watch["at"] - datetime.timedelta(seconds=gain)
+    _play, created = video.upsert_play(
+        watch["key"],
+        watch["position"],
+        watch["at"],
+        observed_seconds=observed,
+        observed_started_at=started,
+    )
     return created

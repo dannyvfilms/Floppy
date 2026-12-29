@@ -1377,7 +1377,18 @@ def import_tubehaus_recurring(user_id):
         return "No TubeHaus server is connected."
     if not connection_health.due_for_probe(account):
         return "Waiting for TubeHaus to be reconnected."
-    return import_media(tubehaus.importer, None, user_id, "new")
+    # The first reading is a normal import. Later polls run every minute, so
+    # they skip the import history to keep it readable.
+    if not account.last_sync_at:
+        return import_media(tubehaus.importer, None, user_id, "new")
+    user = get_user_model().objects.get(id=user_id)
+    if not user.is_active:
+        return "Import skipped: the account is deactivated."
+    try:
+        counts, _warnings = tubehaus.poll(user)
+    except MediaImportError as error:
+        return f"TubeHaus sync failed: {error}"
+    return counts
 
 
 @shared_task(name="Import from Vestigo")
