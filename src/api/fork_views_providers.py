@@ -28,7 +28,11 @@ from users import provider_payload
 logger = logging.getLogger(__name__)
 
 # Providers whose web "Sync now" posts to a route not named ``import_<slug>``.
-SYNC_ROUTES = {"lastfm": "poll_lastfm_manual", "koito": "poll_koito_manual"}
+SYNC_ROUTES = {
+    "lastfm": "poll_lastfm_manual",
+    "koito": "poll_koito_manual",
+    "listenbrainz": "poll_listenbrainz_manual",
+}
 
 
 def _call(request, view, *args, post=None, method="POST"):

@@ -1451,7 +1451,12 @@ def get_media_metadata(
             if source == Sources.GCD.value
             else comicvine.comic_issue(media_id, user=user)
         ),
-        MediaTypes.BOARDGAME.value: lambda: bgg.boardgame(media_id),
+        MediaTypes.BOARDGAME.value: lambda: bgg.boardgame(
+            media_id,
+            language
+            or getattr(user, "metadata_language", "")
+            or settings.TMDB_LANG,
+        ),
         MediaTypes.MUSIC.value: lambda: musicbrainz.recording(media_id),
         MediaTypes.PODCAST.value: lambda: _resolve_podcast_metadata(
             media_id,

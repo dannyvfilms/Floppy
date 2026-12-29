@@ -77,6 +77,8 @@ FILE_ONLY_IMPORTS = frozenset({
     "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
+# These take a file and can also sync a connected account.
+FILE_AND_ACCOUNT_IMPORTS = frozenset({"youtube", "listenbrainz"})
 
 
 # Persisted setup is distinct from file input and from an enabled operation.
@@ -99,6 +101,7 @@ ACCOUNT_IMPORTS = frozenset(
         "gpodder",
         "lastfm",
         "koito",
+        "listenbrainz",
         "mdblist",
         "tautulli",
         "mal",
@@ -210,7 +213,7 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
-    "listenbrainz": "Import listening history from a ListenBrainz export.",
+    "listenbrainz": "Sync your listens from listenbrainz.org, or import a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
     "tautulli": "Import your Plex watch history from Tautulli.",
     "mdblist": "Import watch history and ratings from MDBList.",
@@ -286,7 +289,7 @@ CARD_DESCRIPTIONS = {
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
-    "listenbrainz": "Import listening history from a file.",
+    "listenbrainz": "Sync and import your listens.",
     "komga": "Import your reading progress.",
     "bookorbit": "Import your reading progress.",
     "vestigo": "Import your games and played hours.",
@@ -489,6 +492,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "gpodder",
         "lastfm",
         "koito",
+        "listenbrainz",
         "mdblist",
         "mal",
         "mangabaka",

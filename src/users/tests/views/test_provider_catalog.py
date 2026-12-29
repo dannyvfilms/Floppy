@@ -185,7 +185,6 @@ class ProviderSettingsTests(TestCase):
             "yamtrack_native",
             "storygraph",
             "tvtime",
-            "listenbrainz",
         ):
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
