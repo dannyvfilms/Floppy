@@ -50,7 +50,7 @@ from app.services.manual_access import can_open_manual_title, title_items
 from app.signals import importer_replacing_rows
 from app.templatetags import app_tags
 from integrations import import_progress, playback_portable
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from lists.models import CustomList, CustomListItem
 
@@ -785,13 +785,21 @@ class YamtrackImporter:
         if self.lists_only:
             return
         if row_type == "manual_play":
+            payload = _parse_json_dict(row.get("manual_play_data"))
+            model = (payload or {}).get("model")
+            if not media_types.selected("movie" if model == "movieplay" else model):
+                return
             if not playback_portable.restore_manual(
-                self.user, row.get("portable_tracker_id"), _parse_json_dict(row.get("manual_play_data"))
+                self.user, row.get("portable_tracker_id"), payload
             ):
                 self.warnings.append("Skipped a malformed manual watch receipt.")
             return
         if row_type == "source_playback_event":
-            if not playback_portable.restore_source(self.user, _parse_json_dict(row.get("source_playback_data"))):
+            payload = _parse_json_dict(row.get("source_playback_data"))
+            record = (payload or {}).get("record")
+            if isinstance(record, dict) and not media_types.selected(record.get("media_type")):
+                return
+            if not playback_portable.restore_source(self.user, payload):
                 self.warnings.append("Skipped a malformed playback source observation.")
             return
         if row_type == "episode_evidence":
@@ -814,6 +822,9 @@ class YamtrackImporter:
 
     def _process_media_row(self, row):
         """Process a single media row from the CSV file."""
+        chosen_type = (row.get("media_type") or "").strip().lower()
+        if not media_types.selected("music" if chosen_type.startswith("music_") else chosen_type):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if media_type == "music_artist":
             media_key = (
@@ -1677,6 +1688,8 @@ class YamtrackImporter:
 
     def _process_collection_row(self, row):
         """Process a collection (owned media) row from the CSV file."""
+        if not media_types.selected((row.get("media_type") or "").strip().lower()):
+            return
         media_type = (row.get("media_type") or "").strip().lower()
         if not media_type:
             self.warnings.append("Skipping collection row without media_type.")

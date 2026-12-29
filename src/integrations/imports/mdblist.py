@@ -25,7 +25,7 @@ import app
 from app.models import MediaTypes, Sources, Status
 from app.providers import services, tmdb
 from integrations import import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import ConnectionAuthError, MediaImportError
 from integrations.imports.trakt import TraktMetadataResolverMixin
 
@@ -1177,6 +1177,8 @@ class MDBListImporter(TraktMetadataResolverMixin):
             ("movies", MediaTypes.MOVIE.value),
             ("shows", MediaTypes.TV.value),
         ):
+            if not media_types.selected(media_type):
+                continue
             data_key = "movie" if media_type == MediaTypes.MOVIE.value else "show"
             for entry in data.get(group, []):
                 current += 1
