@@ -293,6 +293,7 @@ SOURCES_CONFIG = {
     },
     "calibre": {
         "name": "Calibre",
+        "logo": static("img/calibre-logo.svg"),
     },
     "storygraph": {
         "name": "StoryGraph",
