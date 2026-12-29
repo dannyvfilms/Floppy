@@ -20,6 +20,7 @@
     "ui:catalog": "python3 scripts/expo_dashboard.py --worktree --catalog",
     "ui:plan": "node scripts/ui_patterns.mjs --plan",
     "ui:review": "node scripts/ui_review.mjs",
+    "check:ui-copy": "python3 scripts/check_ui_copy.py",
     "ui:audit": "node scripts/ui_patterns.mjs --audit",
     "ui:find": "node scripts/ui_patterns.mjs",
     "check:ui-architecture": "node scripts/check_ui_architecture.mjs",

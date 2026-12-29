@@ -228,6 +228,25 @@ def _delivery_rows(status):
     return rows, recent
 
 
+def _rating_run_rows(report):
+    """Return the last incoming-rating run as one short fact per row."""
+    if report.get("error"):
+        return [{"label": _("Result"), "value": _("Failed"), "tone": "warning",
+                 "detail": _("Reconnect, or try again later.")}]
+    if "imported" not in report:
+        return []
+    compared = report.get("mode") == "compare"
+    labels = (
+        ("imported", _("To bring in") if compared else _("Brought in")),
+        ("cleared", _("To clear") if compared else _("Cleared")),
+        ("exported", _("To send") if compared else _("Queued to send")),
+        ("conflicts", _("Conflicts")),
+        ("unmatched", _("Not in your library")),
+        ("skipped", _("No TMDB match")),
+    )
+    return [{"label": label, "value": str(report.get(key, 0))} for key, label in labels]
+
+
 def _match_row(reference, *, saved):
     item = (reference.corrected_item or reference.matched_item) if saved else reference.matched_item
     row = {
@@ -272,6 +291,11 @@ def status_groups(request, slug, tab, context):
         groups.append({"title": _("Sent from Floppy"), "rows": rows})
         if recent:
             groups.append({"title": _("Recent results"), "rows": recent})
+    if slug == "tmdb" and status and (
+        rows := _rating_run_rows(status.get("report") or {})
+    ):
+        title = _("Last comparison") if status["report"].get("mode") == "compare" else _("Last rating run")
+        groups.append({"title": title, "rows": rows})
     review = context.get("match_review_references") or []
     if review:
         groups.append({"title": _("Needs a match"), "note": _("These titles were not safe to match automatically."),
