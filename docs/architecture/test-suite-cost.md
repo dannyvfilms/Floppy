@@ -20,6 +20,27 @@ browser failure was reported only at the end of the longest job.
 | `test (browser, 3.12)` | every required Playwright test of every app | yes, the only shard that installs it |
 | `test (unit-1 … unit-6, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/6` | no |
 
+```mermaid
+flowchart TD
+    P[Push to a pull request] --> Q["Quick checks: Ruff, code map, UI register"]
+    P --> DB[Migrated test database, built once]
+    P --> MC["Migration, MCP and script checks"]
+    Q --> B["test (browser): every required Playwright test"]
+    Q --> U["test (unit-1 to unit-6): every other test, split by module"]
+    Q --> PG[PostgreSQL]
+    Q --> R["Migration replays, only when the PR changes what an upgrade does"]
+    DB --> B
+    DB --> U
+    DB --> R
+    B --> T["test (3.12): passes only if every required test ran exactly once"]
+    U --> T
+    PG --> T
+    R --> T
+    MC --> T
+    Q --> T
+    T --> OK[The check a merge requires]
+```
+
 What must run, per mode (`pr`, `release`, `full`), and how the shards cover it,
 are side by side in `scripts/ci_tests.sh`. A pull request now discovers the
 same non-network tests as a manual full run, and its blocking browser shard

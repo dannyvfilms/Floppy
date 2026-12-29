@@ -48,6 +48,15 @@ button read the model with `app.tests.card_props.card_model`, not the markup.
 legacy body, or a template draws `media-card` markup that is neither the tag nor
 listed in its `DOCUMENTED_EXCEPTIONS`.
 
+```mermaid
+flowchart LR
+    M["Card model, built by app/media_card_model.py"] --> T["Server sends the .media-card wrapper, a props script, and a first-paint poster and title"]
+    T --> W["MediaCard.web.jsx replaces the first paint on mount"]
+    W --> BS[Every browser surface]
+    M --> N["MediaCard.jsx, the React Native card"]
+    N --> NS[Native app and shared React Native surfaces]
+```
+
 ## Native card
 
 `frontend/ui/MediaCard.jsx` is the shared React Native card for native and the
