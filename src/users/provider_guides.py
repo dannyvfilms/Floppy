@@ -163,7 +163,7 @@ def setup_guide(request, slug):
         url = absolute(reverse("kodi_webhook", args=[request.user.token]))
         return _guide(_("Kodi Integration"), _("Connect Kodi to automatically track your watching progress."), [
             [_t("You will need TMDB and/or TVDB metadata sources enabled in Kodi so that external IDs are included in webhook payloads.")],
-            [_t("Download and install the"), _a("HTTP Scrobbler add-on", "https://github.com/sboddy/KodiAddon-HttpScrobbler"), _t(".")],
+            [_t("Download and install the"), _a("HTTP Scrobbler add-on", "https://github.com/Programie/KodiAddon-HttpScrobbler"), _t(".")],
             [_t("In Kodi, go to"), _b("Settings > Services > Control"), _t("and enable"), _b("Allow remote control via HTTP"), _t(".")],
             [_t("In the HTTP Scrobbler add-on settings, set the webhook URL to:"), _copy("webhook")],
             [_em("Tip: open the Kodi web interface at"), ("code", "http://<kodi-ip>:8080"), _em("to configure the add-on, which is easier than using the remote.")],
