@@ -199,7 +199,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onUpload, onPo
       if (source.native) {
         report('', true, { busy: true });
         result = source.native.type === 'form' ? await onSaveForm?.(source.native.key, values)
-          : await onImport?.({ username: values.user, mode: values.mode, frequency: values.frequency, time: values.time });
+          : await onImport?.({ username: values.user, mode: values.mode, frequency: values.frequency, time: values.time, media_types: values.media_types });
       } else {
         const fields = (source.files || [{ field: source.fileField }]).map(file => file.field).filter(Boolean);
         const picked = fields.flatMap(field => [].concat(values?.[field] || []).map(file => ({ field, ...file })));

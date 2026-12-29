@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from app.log_safety import redact_secrets
 from app.services.metadata_fields import RATING_PROVIDERS
+from integrations.imports import media_types
 from integrations.models import RatingAccount
 from integrations.rating_login_flows import FLOWS
 from integrations.rating_services import SERVICES
@@ -168,7 +169,7 @@ SCROBBLE_SERVERS = frozenset({"plex", "jellyfin", "emby", "kodi", "stremio"})
 IMPORT_FREQUENCIES = (("once", "One Time Import"), ("daily", "Every Day"), ("2days", "Every 2 Days"))
 
 
-def _account_import_form(request, form_id, action, hidden=None):
+def _account_import_form(request, form_id, action, hidden=None, source=None):
     """Rebuild a connected-account import for the native client's Source card."""
     user = request.user
     return _form(request, form_id, action, [
@@ -176,6 +177,7 @@ def _account_import_form(request, form_id, action, hidden=None):
          "options": [{"value": value, "label": _(label)} for value, label in IMPORT_FREQUENCIES]},
         {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
          "showWhen": {"name": "frequency", "not": "once"}},
+        *filter(None, [media_types.field(source)]),
     ], {"mode": user.import_mode, **(hidden or {})}, submit="Import")
 
 
@@ -200,7 +202,7 @@ def mal_forms(request, tab, context):
         return {}
     if tab == "import":
         return {"mal_private_import": _account_import_form(
-            request, "mal-private-import", "import_mal", {"private": "on"})}
+            request, "mal-private-import", "import_mal", {"private": "on"}, source="mal")}
     if tab != "sync":
         return {}
     settings = _form(request, "mal-sync-settings", "mal_toggle", [
@@ -481,6 +483,7 @@ def plex_import_forms(request, account):
             })
     if options:
         fields.append({**_library_field("library", options, []), "help": _("Leave everything off to import all libraries.")})
+    fields.append(media_types.field("plex"))
     form = _form(request, "plex-import", "import_plex", [*fields, *music], _preferred(request.user), submit="Import")
     form.update(tab="import", title=_("Import options"), followPreferences=True, anyMode=True,
                 intro=_("Import what you watched and listened to on your Plex server.") if options else _(
@@ -561,6 +564,7 @@ def account_import_forms(request, slug, tab, context):
         fields = [] if connected else [
             {"name": "api_key", "type": "password", "label": _("API key"), "required": True, "autoComplete": "off",
              "help": _("Find it in your MDBList preferences.")}]
+        fields.append(media_types.field("mdblist"))
         form = _form(request, "mdblist-import", "import_mdblist", fields, _preferred(user), submit="Import" if connected else "Connect & Import")
         form.update(tab=tab, title=_("MDBList account"), followPreferences=True, blockedLabel=_("This import mode is not supported by this provider."),
                     intro=_("Watched history, watchlist, ratings, dropped shows and collection. Lists sync from the Lists page."))

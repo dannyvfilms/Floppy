@@ -64,11 +64,12 @@ export function detailFromPayload(payload, serverUrl = '') {
   };
 }
 
-export function importBody({ username, mode, frequency, time }) {
+export function importBody({ username, mode, frequency, time, media_types }) {
   const body = { user: String(username || '').trim() };
   if (mode) body.mode = mode;
   body.frequency = frequency || 'once';
   if (time) body.time = time;
+  if (media_types?.length) body.media_types = media_types;
   return body;
 }
 
