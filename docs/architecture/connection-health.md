@@ -36,6 +36,15 @@ of these:
 The UI still tells a person to reconnect while the flag is set. Reconnecting
 remains the fix for a key that really was revoked.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Connected
+    Connected --> Broken: credentials rejected or unreadable
+    Connected --> Connected: timeout, 5xx or rate limit, error recorded only
+    Broken --> Connected: a run or a probe succeeds
+    Broken --> Broken: any failure
+```
+
 ## Why
 
 **#1267.** One Jellyfin library page timed out. The push set

@@ -636,6 +636,8 @@ class DemoAccountGuardMiddleware:
             "socialaccount_connections",
             "notifications",
             "update_tmdb_proxy",
+            "tmdb_sync_ratings",
+            "tmdb_resolve_conflicts",
             "plex_connect",
             "plex_push_send",
             "jellyfin_connect",

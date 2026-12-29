@@ -8,7 +8,6 @@ import secrets
 import sqlite3
 import time
 from collections import OrderedDict, defaultdict
-from functools import partial
 from uuid import uuid4
 
 import requests
@@ -2552,11 +2551,11 @@ class TraktImporter(TraktMetadataResolverMixin):
                 item__episode_number=episode_number,
             )
             if episodes.exists():
+                scored_at = timezone.now()
                 self._write_stored_rows(
-                    partial(
-                        episodes.exclude(score=scaled_score).update,
+                    lambda: episodes.exclude(score=scaled_score).update(
                         score=scaled_score,
-                        scored_at=timezone.now(),
+                        scored_at=scored_at,
                     ),
                 )
                 return

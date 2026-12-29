@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import json
 import logging
+import re
 import time
 from collections import defaultdict
 from contextlib import contextmanager
@@ -44,6 +45,9 @@ logger = logging.getLogger(__name__)
 # planned entries (see ``bulk_create_media``).
 SINGLE_PURPOSE_MODES = frozenset({"watchlist", "update_collection"})
 watchlist_only = ContextVar("import_watchlist_only", default=False)
+
+# Two servers round the same file's length differently, never by this much.
+AUDIO_LENGTH_TOLERANCE = 0.03
 
 
 @contextmanager
@@ -250,6 +254,46 @@ def save_tracked_entry(model, user, item, existing, defaults, create_defaults=No
         defaults=defaults,
         create_defaults=create_defaults,
     )[0]
+
+
+def same_audio_length(left_minutes, right_minutes):
+    """Return False only when two known running times are clearly different."""
+    if not left_minutes or not right_minutes:
+        return True
+    longest = max(left_minutes, right_minutes)
+    return abs(left_minutes - right_minutes) <= longest * AUDIO_LENGTH_TOLERANCE
+
+
+def _plain_name(value):
+    """Lower-case a title or name and drop punctuation, keeping every script."""
+    return " ".join(re.sub(r"[\W_]+", " ", str(value or "").casefold()).split())
+
+
+def _author_names(authors):
+    """Return comparable author names, reading "Last, First" as "First Last"."""
+    names = set()
+    for author in authors or []:
+        parts = str(author).split(",")
+        ordered = " ".join(reversed(parts)) if len(parts) == 2 else author  # noqa: PLR2004
+        names.add(_plain_name(ordered))
+    return names - {""}
+
+
+def is_same_audiobook(left, right):
+    """Return whether two Items are certainly one audiobook.
+
+    Stricter than library matching because the caller merges them: the title
+    must be equal (not just a prefix, so a sequel never matches), an author
+    must be shared and both running times must be known and close.
+    """
+    return bool(
+        _plain_name(left.title)
+        and _plain_name(left.title) == _plain_name(right.title)
+        and _author_names(left.authors) & _author_names(right.authors)
+        and left.runtime_minutes
+        and right.runtime_minutes
+        and same_audio_length(left.runtime_minutes, right.runtime_minutes)
+    )
 
 
 def retry_on_lock(func, max_retries=5, base_delay=0.1, backoff=2.0):

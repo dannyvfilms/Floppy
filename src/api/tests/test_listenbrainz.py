@@ -865,3 +865,76 @@ class NavidromeConformanceTests(ListenBrainzTestCase):
             with self.subTest(endpoint=endpoint):
                 joined = posixpath.join(base_path, endpoint)
                 self.assertEqual(resolve(joined).url_name, view_name)
+
+
+class GonicConformanceTests(ListenBrainzTestCase):
+    """Replays the requests Gonic makes when pointed at Floppy.
+
+    Mirrors listenbrainz/listenbrainz.go and model.go in sentriz/gonic: the
+    saved "server addr" is concatenated with `/1/submit-listens`, the track
+    length is `duration` in whole seconds and `playing_now` has no timestamp.
+    """
+
+    def setUp(self):
+        """Issue a scrobble-scoped integration token, as the setup guide says."""
+        super().setUp()
+        _, raw = IntegrationToken.generate(
+            user=self.user,
+            name="Gonic",
+            scopes=["scrobble:write"],
+        )
+        self.gonic_auth = f"Token {raw}"
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("provider_detail", args=["gonic"]) + "?tab=connection").content.decode()
+        match = re.search(r'data-provider-copy="webhook"[^>]*value="([^"]+)"', page)
+        self.assertIsNotNone(match)
+        self.server_addr = urlsplit(match.group(1)).path
+        self.client.logout()
+
+    def gonic_submit(self, listen_type, listened_at=None, auth=None):
+        """Send one submission shaped like Gonic's, without optional MBIDs."""
+        listen = {
+            "track_metadata": {
+                "additional_info": {
+                    "tracknumber": 7,
+                    "duration": 142,
+                    "submission_client": "gonic",
+                },
+                "artist_name": "Boards of Canada",
+                "track_name": "Roygbiv",
+                "release_name": "Music Has the Right to Children",
+            },
+        }
+        if listened_at is not None:
+            listen["listened_at"] = listened_at
+        return self.client.post(
+            f"{self.server_addr}/1/submit-listens",
+            data=json.dumps({"listen_type": listen_type, "payload": [listen]}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=auth or self.gonic_auth,
+        )
+
+    def test_play_is_recorded_once_from_the_copied_address(self):
+        """A now-playing notice plus a repeated completed listen is one play."""
+        responses = [
+            self.gonic_submit("playing_now"),
+            self.gonic_submit("single", listened_at=1700000000),
+            self.gonic_submit("single", listened_at=1700000000),
+        ]
+
+        self.assertEqual([r.status_code for r in responses], [HTTP.OK] * 3)
+        music = Music.objects.get(user=self.user)
+        self.assertEqual(music.track.title, "Roygbiv")
+        self.assertEqual(music.album.title, "Music Has the Right to Children")
+        self.assertEqual(music.artist.name, "Boards of Canada")
+        self.assertEqual(music.track.duration_ms, 142000)
+        self.assertEqual(music.history.count(), 1)
+
+    def test_bad_secret_is_unauthorized(self):
+        """Gonic reports 401 to its user as an authorization failure."""
+        response = self.gonic_submit(
+            "single", listened_at=1700000000, auth="Token wrong"
+        )
+
+        self.assertEqual(response.status_code, HTTP.UNAUTHORIZED)
+        self.assertEqual(Music.objects.filter(user=self.user).count(), 0)
