@@ -19,7 +19,6 @@ from django.core.cache import cache
 
 import events
 from app.mixins import disable_fetch_releases
-from app.models import CollectionEntrySource
 from app.providers import services
 from integrations import import_progress
 from integrations.connection_health import record_failure
@@ -32,10 +31,9 @@ from integrations.jellyfin_client import (
 from integrations.jellyfin_collection import (
     apply_jellyfin_item,
     connection_key,
-    link_record_id,
+    sibling_keys,
     title_lock_key,
 )
-from integrations.source_sync import JELLYFIN_COPY_SOURCES
 from integrations.tasks import _jellyfin_health
 
 logger = logging.getLogger(__name__)
@@ -178,8 +176,9 @@ def _import_movie(user, account, movie, counts):
                 user=user,
                 item=item,
                 key=connection_key(collection_instance_id),
-                jellyfin_item=_without_sibling_versions(user, account, movie),
+                jellyfin_item=movie,
                 placeholder_id=created_id,
+                siblings=sibling_keys(user, account),
             )
         finally:
             cache.delete(lock_key)
@@ -202,38 +201,6 @@ def _queue_media_info(user, account, item, jellyfin_item_id, placeholder_id):
         },
         countdown=60,
     )
-
-
-def _without_sibling_versions(user, account, movie):
-    """Drop versions another connection to the same server already copied.
-
-    Two Jellyfin users on one server see the same files; each file keeps one
-    copy.
-    """
-    from integrations.webhooks.jellyfin import source_instance_ids
-
-    if not account.server_id:
-        return movie
-    prefixes = [
-        connection_key(source_instance_ids(user, sibling)[0])
-        for sibling in user.jellyfin_accounts.filter(
-            server_id=account.server_id,
-        ).exclude(pk=account.pk)
-    ]
-    if not prefixes:
-        return movie
-    sources = [
-        source
-        for source in movie.get("MediaSources") or []
-        if not CollectionEntrySource.objects.filter(
-            user=user,
-            source__in=JELLYFIN_COPY_SOURCES,
-            source_record_id__in=[
-                link_record_id(prefix, source.get("Id")) for prefix in prefixes
-            ],
-        ).exists()
-    ]
-    return {**movie, "MediaSources": sources}
 
 
 def _summary(counts):

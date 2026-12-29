@@ -11,8 +11,10 @@ from app.models import CollectionEntry, Item, MediaTypes, Sources
 from app.providers import services
 from integrations.imports.helpers import MediaImportError, encrypt
 from integrations.jellyfin_client import JellyfinAuthError, JellyfinClientError
+from integrations.jellyfin_collection import title_lock_key
 from integrations.models import CollectionSourceState, JellyfinAccount, SourcePage
 from integrations.tasks import _jellyfin_library
+from integrations.tasks._jellyfin_collection import store_jellyfin_media_info
 
 LIST = "integrations.jellyfin_client.JellyfinClient.iter_library_items"
 
@@ -150,6 +152,33 @@ class JellyfinLibraryImportTests(TestCase):
         self._import([movie()])
 
         self._import([movie()], account=other)
+
+        self.assertEqual(len(self._copies()), 1)
+
+    def test_second_profile_refreshes_the_shared_copy(self):
+        other = self._account("bob")
+        self._import([movie(width=1920)])
+
+        message = self._import([movie(width=3840)], account=other)
+
+        [copy] = self._copies()
+        self.assertEqual(copy.resolution, "4K")
+        self.assertIn("1 updated", message)
+
+    def test_busy_title_adds_no_duplicate_for_a_second_profile(self):
+        other = self._account("bob")
+        self._import([movie()])
+        lock = title_lock_key(self.user.id, self.item.id)
+        cache.add(lock, "webhook")
+
+        with patch.object(store_jellyfin_media_info, "apply_async") as queued:
+            self._import([movie()], account=other)
+        cache.delete(lock)
+        with patch(
+            "integrations.jellyfin_client.JellyfinClient.get_item",
+            return_value=movie(),
+        ):
+            store_jellyfin_media_info(**queued.call_args.kwargs["kwargs"])
 
         self.assertEqual(len(self._copies()), 1)
 
