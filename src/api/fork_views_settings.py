@@ -19,11 +19,14 @@ from django.http import HttpResponseRedirect, JsonResponse, QueryDict
 from django.http.request import HttpHeaders
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.response import Response
+
+from integrations import tasks as integration_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +201,7 @@ class UserCardsView(drf_views.APIView):
                 for media_type in PROFILE_TYPES
             },
             "clickable_media_cards": user.clickable_media_cards,
+            "card_collection_badge": user.card_collection_badge,
         }
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
@@ -222,13 +226,25 @@ class UserCardsView(drf_views.APIView):
         if "clickable_media_cards" in body:
             if not isinstance(body["clickable_media_cards"], bool):
                 return Response(
-                    {"detail": "clickable_media_cards must be a boolean."},
+                    {"detail": gettext("clickable_media_cards must be a boolean.")},
                     status=HTTP.BAD_REQUEST,
                 )
             user.clickable_media_cards = body["clickable_media_cards"]
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in body:
+            if not isinstance(body["card_collection_badge"], bool):
+                return Response(
+                    {"detail": gettext("card_collection_badge must be a boolean.")},
+                    status=HTTP.BAD_REQUEST,
+                )
+            listing_due = body["card_collection_badge"] and not user.card_collection_badge
+            user.card_collection_badge = body["card_collection_badge"]
+            fields.append("card_collection_badge")
         if fields:
             user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(user.id)
         return Response(self._payload(user), status=HTTP.OK)
 
 
@@ -1457,8 +1473,6 @@ class UserRssView(drf_views.APIView):
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         """Return media types, their rows and the feed URL template."""
-        from django.utils.translation import gettext
-
         from app.discover.feeds import get_external_row_definitions
         from app.discover.registry import DISCOVER_MEDIA_TYPES
         from app.models import MediaTypes

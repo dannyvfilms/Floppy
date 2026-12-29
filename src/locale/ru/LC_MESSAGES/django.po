@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Floppy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 12:31+0300\n"
-"PO-Revision-Date: 2026-12-29 12:31+0300\n"
+"POT-Creation-Date: 2026-12-29 12:56+0300\n"
+"PO-Revision-Date: 2026-12-29 12:56+0300\n"
 "Last-Translator: Floppy contributors\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -52,11 +52,11 @@ msgstr "Показать альтернативное название"
 msgid "Jump to next episode"
 msgstr "Перейти к следующей серии"
 
-#: app/card_surfaces.py:219 app/home_presentation.py:154 app/media_card_model.py:489 templates/app/components/detail_carousel_fragment.html:135 templates/app/components/detail_carousel_fragment.html:271 templates/users/onboarding/services.html:41 users/provider_ui.py:1331 users/templatetags/ui_tags.py:1090
+#: app/card_surfaces.py:219 app/home_presentation.py:154 app/media_card_model.py:490 templates/app/components/detail_carousel_fragment.html:135 templates/app/components/detail_carousel_fragment.html:271 templates/users/onboarding/services.html:41 users/provider_ui.py:1331 users/templatetags/ui_tags.py:1090
 msgid "Next"
 msgstr "Далее"
 
-#: app/card_surfaces.py:220 app/discover_presentation.py:29 app/forms.py:705 app/home_presentation.py:155 app/media_card_model.py:173 app/search_filters.py:120 app/search_views.py:1963 app/templatetags/app_tags.py:933 app/track_modal_views.py:580 templates/app/components/cells/media_status_cell.html:5 templates/app/components/fill_track.html:347 templates/app/components/media_card_status_chip.html:17 users/templatetags/ui_tags.py:1019
+#: app/card_surfaces.py:220 app/discover_presentation.py:29 app/forms.py:705 app/home_presentation.py:155 app/media_card_model.py:174 app/search_filters.py:120 app/search_views.py:1963 app/templatetags/app_tags.py:933 app/track_modal_views.py:580 templates/app/components/cells/media_status_cell.html:5 templates/app/components/fill_track.html:347 templates/app/components/media_card_status_chip.html:17 users/templatetags/ui_tags.py:1019
 msgid "No Status"
 msgstr "Без статуса"
 
@@ -131,15 +131,15 @@ msgstr "Укажите номера сезона и серии"
 msgid "Edit all episodes in this season"
 msgstr "Изменить все серии этого сезона"
 
-#: app/anime_seasons.py:360 app/columns.py:132 app/filter_bar.py:219 app/game_group_views.py:209 app/search_filters.py:481 app/services/reviews.py:416 integrations/netflix_labels.py:47 templates/app/components/collection_table_rows.html:11 users/home_screen.py:470 users/home_screen.py:481 users/home_screen.py:488 users/models.py:96 users/models.py:106 users/models.py:218 users/views.py:1486
+#: app/anime_seasons.py:360 app/columns.py:132 app/filter_bar.py:228 app/game_group_views.py:209 app/search_filters.py:481 app/services/reviews.py:416 integrations/netflix_labels.py:47 templates/app/components/collection_table_rows.html:11 users/home_screen.py:470 users/home_screen.py:481 users/home_screen.py:488 users/models.py:96 users/models.py:106 users/models.py:218 users/views.py:1487
 msgid "Title"
 msgstr "Название"
 
-#: app/columns.py:142 app/filter_bar.py:224 app/media_details_views.py:201 app/media_list_views.py:149 templates/app/components/filter_menu.html:285 templates/app/components/filter_menu.html:1451 users/home_screen.py:505 users/models.py:107
+#: app/columns.py:142 app/filter_bar.py:233 app/media_details_views.py:201 app/media_list_views.py:149 templates/app/components/filter_menu.html:285 templates/app/components/filter_menu.html:1451 users/home_screen.py:505 users/models.py:107
 msgid "Author"
 msgstr "Автор"
 
-#: app/columns.py:152 app/filter_bar.py:224 templates/app/components/filter_menu.html:285 templates/app/components/filter_menu.html:1451 users/models.py:158
+#: app/columns.py:152 app/filter_bar.py:233 templates/app/components/filter_menu.html:285 templates/app/components/filter_menu.html:1451 users/models.py:158
 msgid "Channel"
 msgstr "Канал"
 
@@ -155,7 +155,7 @@ msgstr "Оценка"
 msgid "Critic Rating"
 msgstr "Рейтинг критиков"
 
-#: app/columns.py:200 app/filter_bar.py:141 app/sidebar_model.py:107 templates/app/components/filter_menu.html:143 templates/app/components/filter_menu.html:785 users/home_screen.py:489 users/models.py:109 users/models.py:223
+#: app/columns.py:200 app/filter_bar.py:150 app/sidebar_model.py:107 templates/app/components/filter_menu.html:143 templates/app/components/filter_menu.html:785 users/home_screen.py:489 users/models.py:109 users/models.py:223
 msgid "Progress"
 msgstr "Прогресс"
 
@@ -183,11 +183,11 @@ msgstr "Время просмотра"
 msgid "Popularity"
 msgstr "Популярность"
 
-#: app/columns.py:270 app/filter_bar.py:426
+#: app/columns.py:270 app/filter_bar.py:435
 msgid "User Rating"
 msgstr "Рейтинг пользователей"
 
-#: app/columns.py:280 app/filter_bar.py:196 templates/app/components/filter_menu.html:241 templates/app/components/filter_menu.html:1223 templates/app/components/filter_menu.html:1276 users/models.py:112 users/models.py:228
+#: app/columns.py:280 app/filter_bar.py:205 templates/app/components/filter_menu.html:241 templates/app/components/filter_menu.html:1223 templates/app/components/filter_menu.html:1276 users/models.py:112 users/models.py:228
 msgid "Platform"
 msgstr "Платформа"
 
@@ -199,11 +199,11 @@ msgstr "Последний просмотр"
 msgid "Genres"
 msgstr "Жанры"
 
-#: app/columns.py:309 app/filter_bar.py:246 app/sidebar_model.py:110 app/statistics_rankings.py:41 app/tag_views.py:184 app/tag_views.py:417 app/track_modal_views.py:536 app/track_modal_views.py:621 templates/app/components/fill_tags.html:78 templates/app/components/fill_track.html:46 templates/app/components/sidebar_navigation_items.html:148 templates/app/tag_index.html:15 templates/app/tag_people.html:10 users/home_screen.py:1252 users/templatetags/ui_tags.py:1070 users/templatetags/ui_tags.py:1371
+#: app/columns.py:309 app/filter_bar.py:255 app/sidebar_model.py:110 app/statistics_rankings.py:41 app/tag_views.py:184 app/tag_views.py:417 app/track_modal_views.py:536 app/track_modal_views.py:621 templates/app/components/fill_tags.html:78 templates/app/components/fill_track.html:46 templates/app/components/sidebar_navigation_items.html:148 templates/app/tag_index.html:15 templates/app/tag_people.html:10 users/home_screen.py:1252 users/templatetags/ui_tags.py:1070 users/templatetags/ui_tags.py:1371
 msgid "Tags"
 msgstr "Метки"
 
-#: app/anime_seasons.py:427 app/anime_seasons.py:428 app/columns.py:318 app/columns.py:429 app/columns.py:513 app/filter_bar.py:415 app/filter_bar.py:427 app/history_views.py:1343 app/media_list_views.py:147 app/search_filters.py:487 app/search_filters.py:488 app/track_modal_views.py:590 events/views.py:472 events/views.py:593 lists/editor.py:239 templates/app/components/discover_tab_content.html:23 templates/app/components/filter_toolbar.html:23 templates/lists/components/smart_rules_builder.html:73 templates/lists/list_detail.html:64 users/models.py:224 users/provider_ui.py:1105 users/templatetags/ui_tags.py:904 users/views.py:3068
+#: app/anime_seasons.py:427 app/anime_seasons.py:428 app/columns.py:318 app/columns.py:429 app/columns.py:513 app/filter_bar.py:424 app/filter_bar.py:436 app/history_views.py:1343 app/media_list_views.py:147 app/search_filters.py:487 app/search_filters.py:488 app/track_modal_views.py:590 events/views.py:472 events/views.py:593 lists/editor.py:239 templates/app/components/discover_tab_content.html:23 templates/app/components/filter_toolbar.html:23 templates/lists/components/smart_rules_builder.html:73 templates/lists/list_detail.html:64 users/models.py:224 users/provider_ui.py:1105 users/templatetags/ui_tags.py:904 users/views.py:1509 users/views.py:3069
 msgid "Status"
 msgstr "Статус"
 
@@ -223,7 +223,7 @@ msgstr "Дата начала"
 msgid "End Date"
 msgstr "Дата окончания"
 
-#: app/columns.py:373 app/filter_bar.py:169 app/forms.py:682 app/forms.py:1026 templates/app/components/filter_menu.html:197 templates/app/components/filter_menu.html:1040 templates/app/components/person_hero.html:126 templates/app/game_group_detail.html:44 templates/app/studio_detail.html:34 templates/app/studio_detail.html:111 users/provider_ui.py:136 users/provider_ui.py:1288 users/templatetags/ui_tags.py:1076
+#: app/columns.py:373 app/filter_bar.py:178 app/forms.py:682 app/forms.py:1026 templates/app/components/filter_menu.html:197 templates/app/components/filter_menu.html:1040 templates/app/components/person_hero.html:126 templates/app/game_group_detail.html:44 templates/app/studio_detail.html:34 templates/app/studio_detail.html:111 users/provider_ui.py:136 users/provider_ui.py:1288 users/templatetags/ui_tags.py:1076
 msgid "Source"
 msgstr "Источник"
 
@@ -251,7 +251,7 @@ msgstr "смотреть"
 msgid "watched"
 msgstr "смотрели"
 
-#: app/config.py:96 app/config.py:137 app/media_card_model.py:1209 app/models/choices.py:38 app/services/reviews.py:69 users/templatetags/ui_tags.py:899 users/templatetags/user_tags.py:28
+#: app/config.py:96 app/config.py:137 app/media_card_model.py:1248 app/models/choices.py:38 app/services/reviews.py:69 users/templatetags/ui_tags.py:899 users/templatetags/user_tags.py:28
 msgid "Episode"
 msgid_plural "Episodes"
 msgstr[0] "Серия"
@@ -360,7 +360,7 @@ msgstr "ДЛИТЕЛЬНОСТЬ"
 msgid "Anime"
 msgstr "Аниме"
 
-#: app/anime_seasons.py:332 app/detail_secondary_props.py:197 app/filter_bar.py:210 app/filter_bar.py:214 app/media_details_views.py:203 app/templatetags/app_tags.py:91 app/templatetags/app_tags.py:97 app/templatetags/app_tags.py:112 lists/editor.py:240 templates/app/collection_list.html:161 templates/app/collection_list.html:256 templates/app/components/collection_table_rows.html:13 templates/app/components/detail_secondary_content.html:216 templates/app/components/filter_menu.html:263 templates/app/components/filter_menu.html:274 templates/app/components/filter_menu.html:1367 templates/app/components/filter_menu.html:1412
+#: app/anime_seasons.py:332 app/detail_secondary_props.py:197 app/filter_bar.py:219 app/filter_bar.py:223 app/media_details_views.py:203 app/templatetags/app_tags.py:91 app/templatetags/app_tags.py:97 app/templatetags/app_tags.py:112 lists/editor.py:240 templates/app/collection_list.html:161 templates/app/collection_list.html:256 templates/app/components/collection_table_rows.html:13 templates/app/components/detail_secondary_content.html:216 templates/app/components/filter_menu.html:263 templates/app/components/filter_menu.html:274 templates/app/components/filter_menu.html:1367 templates/app/components/filter_menu.html:1412
 msgid "Format"
 msgstr "Формат"
 
@@ -423,11 +423,11 @@ msgstr "Студия неизвестна"
 msgid "Studios"
 msgstr "Студии"
 
-#: app/discover_presentation.py:30 app/history_views.py:1344 app/media_card_model.py:1192 app/media_card_model.py:1513 app/search_views.py:1353 app/search_views.py:1958 app/templatetags/app_tags.py:3189 app/templatetags/app_tags.py:3240 templates/app/components/detail_score_chip.html:67 templates/app/components/detail_score_chip.html:68 templates/app/components/media_card_rate_button.html:48 templates/app/components/media_card_rate_button.html:49 users/templatetags/ui_tags.py:160 users/templatetags/ui_tags.py:324 users/templatetags/ui_tags.py:1020 users/templatetags/ui_tags.py:1756
+#: app/discover_presentation.py:30 app/history_views.py:1344 app/media_card_model.py:1231 app/media_card_model.py:1552 app/search_views.py:1353 app/search_views.py:1958 app/templatetags/app_tags.py:3189 app/templatetags/app_tags.py:3240 templates/app/components/detail_score_chip.html:67 templates/app/components/detail_score_chip.html:68 templates/app/components/media_card_rate_button.html:48 templates/app/components/media_card_rate_button.html:49 users/templatetags/ui_tags.py:160 users/templatetags/ui_tags.py:324 users/templatetags/ui_tags.py:1020 users/templatetags/ui_tags.py:1756
 msgid "Rate"
 msgstr "Оценить"
 
-#: app/discover_presentation.py:31 app/filter_bar.py:437 app/game_group_views.py:240 app/history_views.py:1346 app/media_card_model.py:787 app/podcast_views.py:536 app/search_views.py:1959 app/templatetags/app_tags.py:2630 app/templatetags/app_tags.py:3190 app/templatetags/app_tags.py:3241 app/templatetags/progress_tags.py:81 app/track_modal_views.py:482 events/views.py:596 integrations/netflix_labels.py:19 lists/editor.py:35 lists/editor.py:99 lists/editor.py:250 templates/app/components/album_track_modal.html:10 templates/app/components/album_track_modal.html:11 templates/app/components/artist_track_modal.html:10 templates/app/components/artist_track_modal.html:11 templates/app/components/detail_action_buttons.html:88 templates/app/components/detail_carousel_fragment.html:260 templates/app/components/detail_progress_card_slot.html:114 templates/app/components/detail_season_picker.html:8 templates/app/components/fill_track.html:25 templates/app/components/fill_track.html:26 templates/app/components/music_track_notes.html:9 templates/app/components/podcast_show_track_modal.html:10 templates/app/components/podcast_show_track_modal.html:11 templates/lists/components/list_information.html:32 templates/users/components/integration_tokens.html:32 templates/users/providers/access_tokens.html:23 users/provider_ui.py:1249 users/templatetags/ui_tags.py:132 users/templatetags/ui_tags.py:327 users/templatetags/ui_tags.py:1021 users/templatetags/ui_tags.py:1091 users/templatetags/ui_tags.py:1757 users/views.py:3121
+#: app/discover_presentation.py:31 app/filter_bar.py:446 app/game_group_views.py:240 app/history_views.py:1346 app/media_card_model.py:826 app/podcast_views.py:536 app/search_views.py:1959 app/templatetags/app_tags.py:2630 app/templatetags/app_tags.py:3190 app/templatetags/app_tags.py:3241 app/templatetags/progress_tags.py:81 app/track_modal_views.py:482 events/views.py:596 integrations/netflix_labels.py:19 lists/editor.py:35 lists/editor.py:99 lists/editor.py:250 templates/app/components/album_track_modal.html:10 templates/app/components/album_track_modal.html:11 templates/app/components/artist_track_modal.html:10 templates/app/components/artist_track_modal.html:11 templates/app/components/detail_action_buttons.html:88 templates/app/components/detail_carousel_fragment.html:260 templates/app/components/detail_progress_card_slot.html:114 templates/app/components/detail_season_picker.html:8 templates/app/components/fill_track.html:25 templates/app/components/fill_track.html:26 templates/app/components/music_track_notes.html:9 templates/app/components/podcast_show_track_modal.html:10 templates/app/components/podcast_show_track_modal.html:11 templates/lists/components/list_information.html:32 templates/users/components/integration_tokens.html:32 templates/users/providers/access_tokens.html:23 users/provider_ui.py:1249 users/templatetags/ui_tags.py:132 users/templatetags/ui_tags.py:327 users/templatetags/ui_tags.py:1021 users/templatetags/ui_tags.py:1091 users/templatetags/ui_tags.py:1757 users/views.py:3122
 msgid "Close"
 msgstr "Закрыть"
 
@@ -435,7 +435,7 @@ msgstr "Закрыть"
 msgid "Open"
 msgstr "Открыть"
 
-#: app/discover_presentation.py:39 app/filter_bar.py:417 app/history_views.py:1312 templates/app/discover.html:20 templates/app/history.html:637 users/views.py:1467
+#: app/discover_presentation.py:39 app/filter_bar.py:426 app/history_views.py:1312 templates/app/discover.html:20 templates/app/history.html:637 users/views.py:1468
 msgid "Media type"
 msgstr "Тип медиа"
 
@@ -676,7 +676,7 @@ msgstr "Поиск по номеру, названию или дате выхо�
 msgid "Apply episode ordering"
 msgstr "Применить нумерацию серий"
 
-#: app/episode_order_views.py:222 app/history_views.py:1370 app/media_card_model.py:807 app/metadata_sync_views.py:460 app/podcast_views.py:535 app/review_views.py:122 app/sidebar_model.py:156 integrations/netflix_labels.py:20 integrations/views.py:768 lists/editor.py:36 lists/editor.py:98 lists/editor.py:249 templates/app/components/collection_entry_summary.html:196 templates/app/components/image_picker.html:131 templates/app/episode_ordering.html:272 templates/app/podcast_episodes_manage.html:47 templates/app/tv_provider_switch.html:49 templates/integrations/match_fix.html:230 templates/integrations/trakt_device_code.html:48 templates/lists/custom_lists.html:325 templates/lists/custom_lists.html:418 templates/lists/custom_lists.html:573 templates/lists/custom_lists.html:633 templates/users/advanced.html:255 templates/users/advanced.html:281 templates/users/advanced.html:310 templates/users/advanced.html:338 templates/users/advanced.html:375 templates/users/components/integration_tokens.html:94 templates/users/components/library_danger_zone.html:120 users/provider_ui.py:1071 users/provider_ui.py:1222 users/provider_views.py:415 users/templatetags/ui_tags.py:406 users/views.py:3109
+#: app/episode_order_views.py:222 app/history_views.py:1370 app/media_card_model.py:846 app/metadata_sync_views.py:460 app/podcast_views.py:535 app/review_views.py:122 app/sidebar_model.py:156 integrations/netflix_labels.py:20 integrations/views.py:768 lists/editor.py:36 lists/editor.py:98 lists/editor.py:249 templates/app/components/collection_entry_summary.html:196 templates/app/components/image_picker.html:131 templates/app/episode_ordering.html:272 templates/app/podcast_episodes_manage.html:47 templates/app/tv_provider_switch.html:49 templates/integrations/match_fix.html:230 templates/integrations/trakt_device_code.html:48 templates/lists/custom_lists.html:325 templates/lists/custom_lists.html:418 templates/lists/custom_lists.html:573 templates/lists/custom_lists.html:633 templates/users/advanced.html:255 templates/users/advanced.html:281 templates/users/advanced.html:310 templates/users/advanced.html:338 templates/users/advanced.html:375 templates/users/components/integration_tokens.html:94 templates/users/components/library_danger_zone.html:120 users/provider_ui.py:1071 users/provider_ui.py:1222 users/provider_views.py:415 users/templatetags/ui_tags.py:406 users/views.py:3110
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -792,275 +792,275 @@ msgstr "Используете обратный прокси?"
 msgid "If you're accessing Floppy through a reverse proxy, you need to set the URLS environment variable to your application URL. For example, https://floppy.mydomain.com."
 msgstr "Если вы открываете Floppy через обратный прокси, укажите адрес приложения в переменной окружения URLS. Например, https://floppy.mydomain.com."
 
-#: app/filter_bar.py:13
+#: app/filter_bar.py:15
 msgid "Days"
 msgstr "Дни"
 
-#: app/filter_bar.py:14
+#: app/filter_bar.py:16
 msgid "Weeks"
 msgstr "Недели"
 
-#: app/filter_bar.py:15
+#: app/filter_bar.py:17
 msgid "Months"
 msgstr "Месяцы"
 
-#: app/filter_bar.py:16
+#: app/filter_bar.py:18
 msgid "Years"
 msgstr "Годы"
 
-#: app/filter_bar.py:22
+#: app/filter_bar.py:24
 msgid "Contains"
 msgstr "Содержит"
 
-#: app/filter_bar.py:23
+#: app/filter_bar.py:25
 msgid "Does not contain"
 msgstr "Не содержит"
 
-#: app/filter_bar.py:24
+#: app/filter_bar.py:26
 msgid "Is"
 msgstr "Совпадает с"
 
-#: app/filter_bar.py:25
+#: app/filter_bar.py:27
 msgid "Is not"
 msgstr "Не совпадает с"
 
-#: app/filter_bar.py:26
+#: app/filter_bar.py:28
 msgid "Starts with"
 msgstr "Начинается с"
 
-#: app/filter_bar.py:27
+#: app/filter_bar.py:29
 msgid "Ends with"
 msgstr "Заканчивается на"
 
-#: app/filter_bar.py:429 templates/app/components/filter_menu.html:63 templates/app/components/filter_menu.html:334
+#: app/filter_bar.py:438 templates/app/components/filter_menu.html:63 templates/app/components/filter_menu.html:334
 msgid "Group By"
 msgstr "Группировать по"
 
-#: app/filter_bar.py:118 events/views.py:605 templates/app/components/filter_menu.html:95 templates/app/components/filter_menu.html:688 users/models.py:200
+#: app/filter_bar.py:126 events/views.py:605 templates/app/components/filter_menu.html:95 templates/app/components/filter_menu.html:688 users/models.py:200
 msgid "List"
 msgstr "Список"
 
-#: app/filter_bar.py:125 app/filter_bar.py:132 app/filter_bar.py:190 app/filter_bar.py:249 app/filter_bar.py:439 app/game_group_views.py:231 app/templatetags/alphabet_tags.py:27 app/templatetags/app_tags.py:909 app/templatetags/app_tags.py:1458 events/views.py:590 integrations/imports/media_types.py:100 templates/app/collection_list.html:144 templates/app/components/filter_menu.html:53 templates/app/components/filter_toolbar.html:49 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/components/smart_rules_builder.html:99 templates/lists/list_detail.html:269 templates/lists/smart_list_detail.html:27 templates/users/components/media_tag_filter.html:14 templates/users/components/media_tag_filter.html:29 templates/users/metadata.html:26 users/home_screen.py:1237 users/models.py:166 users/provider_forms.py:695 users/templatetags/ui_tags.py:1023
+#: app/filter_bar.py:133 app/filter_bar.py:140 app/filter_bar.py:199 app/filter_bar.py:258 app/filter_bar.py:448 app/game_group_views.py:231 app/templatetags/alphabet_tags.py:27 app/templatetags/app_tags.py:909 app/templatetags/app_tags.py:1458 events/views.py:590 integrations/imports/media_types.py:100 templates/app/collection_list.html:144 templates/app/components/filter_menu.html:53 templates/app/components/filter_toolbar.html:49 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/components/smart_rules_builder.html:99 templates/lists/list_detail.html:269 templates/lists/smart_list_detail.html:27 templates/users/components/media_tag_filter.html:14 templates/users/components/media_tag_filter.html:29 templates/users/metadata.html:26 users/home_screen.py:1237 users/models.py:166 users/provider_forms.py:695 users/templatetags/ui_tags.py:1023
 msgid "All"
 msgstr "Все"
 
-#: app/filter_bar.py:125 templates/app/collection_list.html:12 templates/app/collection_list.html:438 templates/app/components/filter_menu.html:515 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
+#: app/filter_bar.py:133 templates/app/collection_list.html:12 templates/app/collection_list.html:438 templates/app/components/filter_menu.html:515 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
 msgid "Rated"
 msgstr "С оценкой"
 
-#: app/filter_bar.py:125 templates/app/collection_list.html:12 templates/app/collection_list.html:448 templates/app/components/filter_menu.html:528 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
+#: app/filter_bar.py:133 templates/app/collection_list.html:12 templates/app/collection_list.html:448 templates/app/components/filter_menu.html:528 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
 msgid "Not Rated"
 msgstr "Без оценки"
 
-#: app/filter_bar.py:128 app/filter_bar.py:259 app/filter_bar.py:425 app/services/reviews.py:415 templates/app/collection_list.html:205 templates/app/collection_list.html:418 templates/app/components/filter_menu.html:124 templates/app/components/filter_menu.html:491 users/home_screen.py:471 users/home_screen.py:482 users/home_screen.py:487 users/models.py:103 users/models.py:220 users/views.py:1500
+#: app/filter_bar.py:136 app/filter_bar.py:268 app/filter_bar.py:434 app/services/reviews.py:415 templates/app/collection_list.html:205 templates/app/collection_list.html:418 templates/app/components/filter_menu.html:124 templates/app/components/filter_menu.html:491 users/home_screen.py:471 users/home_screen.py:482 users/home_screen.py:487 users/models.py:103 users/models.py:220 users/views.py:1501
 msgid "Rating"
 msgstr "Оценка"
 
-#: app/filter_bar.py:131 app/sidebar_model.py:100 app/track_modal_views.py:565 app/track_modal_views.py:644 integrations/imports/trakt_export_report.py:16 templates/api/docs.html:343 templates/app/collection_list.html:77 templates/app/components/detail_music_artist.html:262 templates/app/components/detail_secondary_content.html:325 templates/app/components/fill_track.html:64 templates/app/components/filter_menu.html:132 templates/app/components/filter_menu.html:734 templates/app/components/sidebar_navigation_items.html:34 templates/users/components/export_controls.html:174 users/templatetags/ui_tags.py:1760
+#: app/filter_bar.py:139 app/sidebar_model.py:100 app/track_modal_views.py:565 app/track_modal_views.py:644 integrations/imports/trakt_export_report.py:16 templates/api/docs.html:343 templates/app/collection_list.html:77 templates/app/components/detail_music_artist.html:262 templates/app/components/detail_secondary_content.html:325 templates/app/components/fill_track.html:64 templates/app/components/filter_menu.html:132 templates/app/components/filter_menu.html:734 templates/app/components/sidebar_navigation_items.html:34 templates/users/components/export_controls.html:174 users/templatetags/ui_tags.py:1760 users/views.py:1510
 msgid "Collection"
 msgstr "Коллекция"
 
-#: app/filter_bar.py:133 templates/app/components/collection_entry_summary.html:18 templates/app/components/collection_entry_summary.html:29 templates/app/components/collection_table_rows.html:15 templates/app/components/detail_episode_history_line.html:34 templates/app/components/detail_episode_history_line.html:39 templates/app/components/episode_row.html:162 templates/app/components/filter_menu.html:758 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27 users/templatetags/ui_tags.py:1744
+#: app/filter_bar.py:141 app/media_card_model.py:528 templates/app/components/collection_entry_summary.html:18 templates/app/components/collection_entry_summary.html:29 templates/app/components/collection_table_rows.html:15 templates/app/components/detail_episode_history_line.html:34 templates/app/components/detail_episode_history_line.html:39 templates/app/components/episode_row.html:162 templates/app/components/filter_menu.html:758 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27 users/templatetags/ui_tags.py:1744
 msgid "Collected"
 msgstr "В коллекции"
 
-#: app/filter_bar.py:134 templates/app/components/filter_menu.html:771 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
+#: app/filter_bar.py:142 templates/app/components/filter_menu.html:771 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
 msgid "Not Collected"
 msgstr "Нет в коллекции"
 
-#: app/filter_bar.py:96 app/filter_bar.py:142 app/filter_bar.py:162 app/filter_bar.py:189 app/filter_bar.py:248 app/filter_bar.py:438 app/game_group_views.py:239 templates/app/collection_list.html:12 templates/app/collection_list.html:162 templates/app/collection_list.html:171 templates/app/collection_list.html:180 templates/app/collection_list.html:198 templates/app/collection_list.html:395 templates/app/collection_list.html:469 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27 users/home_screen.py:1239
+#: app/filter_bar.py:98 app/filter_bar.py:151 app/filter_bar.py:171 app/filter_bar.py:198 app/filter_bar.py:257 app/filter_bar.py:447 app/game_group_views.py:239 templates/app/collection_list.html:12 templates/app/collection_list.html:162 templates/app/collection_list.html:171 templates/app/collection_list.html:180 templates/app/collection_list.html:198 templates/app/collection_list.html:395 templates/app/collection_list.html:469 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27 users/home_screen.py:1239
 msgid "Any"
 msgstr "Любой"
 
-#: app/filter_bar.py:143 templates/app/components/filter_menu.html:809 templates/app/media_list.html:18 templates/app/person_detail.html:24
+#: app/filter_bar.py:152 templates/app/components/filter_menu.html:809 templates/app/media_list.html:18 templates/app/person_detail.html:24
 msgid "Not Caught Up"
 msgstr "Есть непросмотренные серии"
 
-#: app/filter_bar.py:144 app/progress_views.py:49 app/templatetags/progress_tags.py:75 templates/app/components/detail_progress_card_slot.html:32 templates/app/components/filter_menu.html:822 templates/app/media_list.html:18 templates/app/person_detail.html:24
+#: app/filter_bar.py:153 app/progress_views.py:49 app/templatetags/progress_tags.py:75 templates/app/components/detail_progress_card_slot.html:32 templates/app/components/filter_menu.html:822 templates/app/media_list.html:18 templates/app/person_detail.html:24
 msgid "Caught Up"
 msgstr "Все вышедшие серии просмотрены"
 
-#: app/filter_bar.py:149 app/media_list_views.py:146 app/search_filters.py:439 templates/app/components/filter_menu.html:155 templates/app/components/filter_menu.html:401 templates/app/history.html:712
+#: app/filter_bar.py:158 app/media_list_views.py:146 app/search_filters.py:439 templates/app/components/filter_menu.html:155 templates/app/components/filter_menu.html:401 templates/app/history.html:712
 msgid "Genre"
 msgstr "Жанр"
 
-#: app/filter_bar.py:153 templates/app/components/filter_menu.html:165 templates/app/components/filter_menu.html:446 templates/app/history.html:762
+#: app/filter_bar.py:162 templates/app/components/filter_menu.html:165 templates/app/components/filter_menu.html:446 templates/app/history.html:762
 msgid "Implied Genre"
 msgstr "Предполагаемый жанр"
 
-#: app/filter_bar.py:158 app/history_views.py:1095 app/statistics_trends.py:3345 templates/app/components/calendar.html:83 templates/app/components/filter_menu.html:893 users/templatetags/ui_tags.py:806 users/templatetags/ui_tags.py:890
+#: app/filter_bar.py:167 app/history_views.py:1095 app/statistics_trends.py:3345 templates/app/components/calendar.html:83 templates/app/components/filter_menu.html:893 users/templatetags/ui_tags.py:806 users/templatetags/ui_tags.py:890
 msgid "Year"
 msgstr "Год"
 
-#: app/filter_bar.py:161 app/filter_bar.py:163 app/history_views.py:1742 app/media_card_model.py:588 templates/app/components/filter_menu.html:186 templates/app/components/filter_menu.html:990 templates/app/components/filter_menu.html:1014 templates/app/components/history_card.html:204 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
+#: app/filter_bar.py:170 app/filter_bar.py:172 app/history_views.py:1742 app/media_card_model.py:627 templates/app/components/filter_menu.html:186 templates/app/components/filter_menu.html:990 templates/app/components/filter_menu.html:1014 templates/app/components/history_card.html:204 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
 msgid "Released"
 msgstr "Вышло"
 
-#: app/filter_bar.py:164 templates/app/components/filter_menu.html:1027 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
+#: app/filter_bar.py:173 templates/app/components/filter_menu.html:1027 templates/app/media_list.html:18 templates/app/person_detail.html:24 templates/lists/smart_list_detail.html:27
 msgid "Not Released"
 msgstr "Ещё не вышло"
 
-#: app/filter_bar.py:173 templates/app/components/filter_menu.html:208 templates/app/components/filter_menu.html:1086
+#: app/filter_bar.py:182 templates/app/components/filter_menu.html:208 templates/app/components/filter_menu.html:1086
 msgid "Availability"
 msgstr "Доступность"
 
-#: app/filter_bar.py:178 app/metadata_panel.py:173 templates/app/components/filter_menu.html:219 templates/app/components/filter_menu.html:1132
+#: app/filter_bar.py:187 app/metadata_panel.py:173 templates/app/components/filter_menu.html:219 templates/app/components/filter_menu.html:1132
 msgid "Language"
 msgstr "Язык"
 
-#: app/filter_bar.py:182 app/media_details_views.py:204 templates/app/components/filter_menu.html:230 templates/app/components/filter_menu.html:1177
+#: app/filter_bar.py:191 app/media_details_views.py:204 templates/app/components/filter_menu.html:230 templates/app/components/filter_menu.html:1177
 msgid "Country"
 msgstr "Страна"
 
-#: app/filter_bar.py:191 app/filter_bar.py:250
+#: app/filter_bar.py:200 app/filter_bar.py:259
 msgid "Not"
 msgstr "Исключить"
 
-#: app/filter_bar.py:206 templates/app/components/filter_menu.html:252 templates/app/components/filter_menu.html:1322
+#: app/filter_bar.py:215 templates/app/components/filter_menu.html:252 templates/app/components/filter_menu.html:1322
 msgid "Origin"
 msgstr "Происхождение"
 
-#: app/filter_bar.py:237 app/metadata_panel.py:105 templates/integrations/match_fix.html:35
+#: app/filter_bar.py:246 app/metadata_panel.py:105 templates/integrations/match_fix.html:35
 msgid "Provider"
 msgstr "Сервис"
 
-#: app/filter_bar.py:241 templates/app/components/filter_menu.html:308 templates/app/components/filter_menu.html:1590
+#: app/filter_bar.py:250 templates/app/components/filter_menu.html:308 templates/app/components/filter_menu.html:1590
 msgid "Department"
 msgstr "Специализация"
 
-#: app/filter_bar.py:261 app/filter_bar.py:421 app/game_group_views.py:208 app/search_filters.py:480 app/templatetags/app_tags.py:98 app/templatetags/app_tags.py:110 app/track_modal_views.py:509
+#: app/filter_bar.py:270 app/filter_bar.py:430 app/game_group_views.py:208 app/search_filters.py:480 app/templatetags/app_tags.py:98 app/templatetags/app_tags.py:110 app/track_modal_views.py:509
 msgid "Release date"
 msgstr "Дата выхода"
 
-#: app/filter_bar.py:263
+#: app/filter_bar.py:272
 msgid "Date added"
 msgstr "Дата добавления"
 
-#: app/filter_bar.py:265 app/filter_bar.py:420
+#: app/filter_bar.py:274 app/filter_bar.py:429
 msgid "Completed date"
 msgstr "Дата завершения"
 
-#: app/anime_seasons.py:426 app/filter_bar.py:414 app/game_group_views.py:230 app/search_filters.py:485 app/search_filters.py:486 events/views.py:589 templates/app/collection_list.html:119
+#: app/anime_seasons.py:426 app/filter_bar.py:423 app/game_group_views.py:230 app/search_filters.py:485 app/search_filters.py:486 events/views.py:589 templates/app/collection_list.html:119
 msgid "Filters"
 msgstr "Фильтры"
 
-#: app/filter_bar.py:416 app/search_filters.py:489
+#: app/filter_bar.py:425 app/search_filters.py:489
 msgid "Statuses"
 msgstr "Статусы"
 
-#: app/filter_bar.py:418 app/history_views.py:1366 app/services/reviews.py:414 integrations/netflix_labels.py:56 templates/app/components/date_time_picker_legacy.html:3 templates/app/components/date_time_picker_legacy.html:131 templates/app/components/filter_menu.html:176 templates/app/components/filter_menu.html:836 users/templatetags/ui_tags.py:726
+#: app/filter_bar.py:427 app/history_views.py:1366 app/services/reviews.py:414 integrations/netflix_labels.py:56 templates/app/components/date_time_picker_legacy.html:3 templates/app/components/date_time_picker_legacy.html:131 templates/app/components/filter_menu.html:176 templates/app/components/filter_menu.html:836 users/templatetags/ui_tags.py:726
 msgid "Date"
 msgstr "Дата"
 
-#: app/filter_bar.py:419
+#: app/filter_bar.py:428
 msgid "Added date"
 msgstr "Дата добавления"
 
-#: app/filter_bar.py:422 app/templatetags/app_tags.py:99
+#: app/filter_bar.py:431 app/templatetags/app_tags.py:99
 msgid "Release status"
 msgstr "Статус выхода"
 
-#: app/filter_bar.py:423 app/track_modal_views.py:176 templates/app/components/fill_track_episode_bulk.html:153 templates/app/components/fill_track_episode_bulk.html:154
+#: app/filter_bar.py:432 app/track_modal_views.py:176 templates/app/components/fill_track_episode_bulk.html:153 templates/app/components/fill_track_episode_bulk.html:154
 msgid "Start date"
 msgstr "Дата начала"
 
-#: app/filter_bar.py:424
+#: app/filter_bar.py:433
 msgid "Air date"
 msgstr "Дата эфира"
 
-#: app/anime_seasons.py:429 app/filter_bar.py:428 app/game_group_views.py:233 app/services/reviews.py:412 templates/app/components/detail_secondary_content.html:478 templates/app/components/detail_secondary_content.html:688 users/home_screen.py:1235
+#: app/anime_seasons.py:429 app/filter_bar.py:437 app/game_group_views.py:233 app/services/reviews.py:412 templates/app/components/detail_secondary_content.html:478 templates/app/components/detail_secondary_content.html:688 users/home_screen.py:1235
 msgid "Sort"
 msgstr "Сортировка"
 
-#: app/filter_bar.py:431 users/templatetags/ui_tags.py:132
+#: app/filter_bar.py:440 users/templatetags/ui_tags.py:132
 msgid "View"
 msgstr "Вид"
 
-#: app/filter_bar.py:432 app/statistics_export.py:464
+#: app/filter_bar.py:441 app/statistics_export.py:464
 msgid "Range"
 msgstr "Диапазон"
 
-#: app/filter_bar.py:433
+#: app/filter_bar.py:442
 msgid "Saved views"
 msgstr "Сохранённые представления"
 
-#: app/anime_seasons.py:430 app/filter_bar.py:434 app/game_group_views.py:237 templates/app/components/filter_range_panel.html:78 users/advanced_props.py:114
+#: app/anime_seasons.py:430 app/filter_bar.py:443 app/game_group_views.py:237 templates/app/components/filter_range_panel.html:78 users/advanced_props.py:114
 msgid "Clear"
 msgstr "Очистить"
 
-#: app/anime_seasons.py:431 app/filter_bar.py:435 app/game_group_views.py:238 events/views.py:595
+#: app/anime_seasons.py:431 app/filter_bar.py:444 app/game_group_views.py:238 events/views.py:595
 msgid "Clear all filters"
 msgstr "Сбросить все фильтры"
 
-#: app/filter_bar.py:436 app/history_views.py:1310 templates/app/components/detail_secondary_content.html:491 templates/app/components/detail_secondary_content.html:701 templates/app/components/filter_range_panel.html:70 templates/app/history.html:824
+#: app/filter_bar.py:445 app/history_views.py:1310 templates/app/components/detail_secondary_content.html:491 templates/app/components/detail_secondary_content.html:701 templates/app/components/filter_range_panel.html:70 templates/app/history.html:824
 msgid "Apply"
 msgstr "Применить"
 
-#: app/filter_bar.py:440
+#: app/filter_bar.py:449
 msgid "Search options"
 msgstr "Поиск по вариантам"
 
-#: app/filter_bar.py:441
+#: app/filter_bar.py:450
 msgid "No options found"
 msgstr "Вариантов не найдено"
 
-#: app/filter_bar.py:442 app/history_views.py:1320 templates/app/components/filter_range_panel.html:46 templates/app/history.html:621 templates/lists/list_recommendations.html:30
+#: app/filter_bar.py:451 app/history_views.py:1320 templates/app/components/filter_range_panel.html:46 templates/app/history.html:621 templates/lists/list_recommendations.html:30
 msgid "From"
 msgstr "От"
 
-#: app/filter_bar.py:443 app/history_views.py:1321 templates/app/components/filter_range_panel.html:54 templates/app/history.html:627
+#: app/filter_bar.py:452 app/history_views.py:1321 templates/app/components/filter_range_panel.html:54 templates/app/history.html:627
 msgid "To"
 msgstr "До"
 
-#: app/filter_bar.py:444 templates/app/components/filter_range_panel.html:20
+#: app/filter_bar.py:453 templates/app/components/filter_range_panel.html:20
 msgid "In the last"
 msgstr "За последние"
 
-#: app/filter_bar.py:445 app/game_group_views.py:234 templates/app/components/detail_secondary_content.html:486 templates/app/components/detail_secondary_content.html:696 users/provider_forms.py:577
+#: app/filter_bar.py:454 app/game_group_views.py:234 templates/app/components/detail_secondary_content.html:486 templates/app/components/detail_secondary_content.html:696 users/provider_forms.py:577
 msgid "Direction"
 msgstr "Направление"
 
-#: app/anime_seasons.py:433 app/filter_bar.py:446 app/game_group_views.py:235 templates/lists/components/smart_rules_builder.html:201 templates/lists/list_detail.html:375
+#: app/anime_seasons.py:433 app/filter_bar.py:455 app/game_group_views.py:235 templates/lists/components/smart_rules_builder.html:201 templates/lists/list_detail.html:375
 msgid "ascending"
 msgstr "по возрастанию"
 
-#: app/anime_seasons.py:434 app/filter_bar.py:447 app/game_group_views.py:236 templates/lists/components/smart_rules_builder.html:201 templates/lists/list_detail.html:375
+#: app/anime_seasons.py:434 app/filter_bar.py:456 app/game_group_views.py:236 templates/lists/components/smart_rules_builder.html:201 templates/lists/list_detail.html:375
 msgid "descending"
 msgstr "по убыванию"
 
-#: app/filter_bar.py:448 templates/lists/components/smart_rules_builder.html:188 templates/lists/list_detail.html:362
+#: app/filter_bar.py:457 templates/lists/components/smart_rules_builder.html:188 templates/lists/list_detail.html:362
 msgid "Edit Item Order"
 msgstr "Изменить порядок записей"
 
-#: app/filter_bar.py:449 templates/lists/components/smart_rules_builder.html:127 templates/lists/list_detail.html:301
+#: app/filter_bar.py:458 templates/lists/components/smart_rules_builder.html:127 templates/lists/list_detail.html:301
 msgid "Done Editing Order"
 msgstr "Готово"
 
-#: app/filter_bar.py:450 templates/lists/components/smart_rules_builder.html:194 templates/lists/components/smart_rules_builder.html:200 templates/lists/list_detail.html:368 templates/lists/list_detail.html:374
+#: app/filter_bar.py:459 templates/lists/components/smart_rules_builder.html:194 templates/lists/components/smart_rules_builder.html:200 templates/lists/list_detail.html:368 templates/lists/list_detail.html:374
 msgid "Save as default"
 msgstr "Сохранить по умолчанию"
 
-#: app/filter_bar.py:451 templates/lists/components/smart_rules_builder.html:205 templates/lists/list_detail.html:379
+#: app/filter_bar.py:460 templates/lists/components/smart_rules_builder.html:205 templates/lists/list_detail.html:379
 msgid "For this list"
 msgstr "Для этого списка"
 
-#: app/filter_bar.py:452 templates/lists/components/smart_rules_builder.html:211 templates/lists/list_detail.html:385
+#: app/filter_bar.py:461 templates/lists/components/smart_rules_builder.html:211 templates/lists/list_detail.html:385
 msgid "For all lists"
 msgstr "Для всех списков"
 
-#: app/filter_bar.py:453 templates/lists/components/smart_rules_builder.html:218 templates/lists/list_detail.html:392
+#: app/filter_bar.py:462 templates/lists/components/smart_rules_builder.html:218 templates/lists/list_detail.html:392
 msgid "Use global default"
 msgstr "Использовать общую настройку"
 
-#: app/filter_bar.py:454 templates/lists/list_detail.html:83 templates/lists/smart_list_detail.html:59
+#: app/filter_bar.py:463 templates/lists/list_detail.html:83 templates/lists/smart_list_detail.html:59
 msgid "Saved for this list"
 msgstr "Сохранено для этого списка"
 
-#: app/filter_bar.py:455 templates/lists/list_detail.html:85 templates/lists/smart_list_detail.html:61
+#: app/filter_bar.py:464 templates/lists/list_detail.html:85 templates/lists/smart_list_detail.html:61
 msgid "Using your global default"
 msgstr "Применяется ваша общая настройка"
 
-#: app/filter_bar.py:456 templates/lists/list_detail.html:84 templates/lists/smart_list_detail.html:60
+#: app/filter_bar.py:465 templates/lists/list_detail.html:84 templates/lists/smart_list_detail.html:60
 msgid "Own list order"
 msgstr "Порядок из самого списка"
 
@@ -1579,7 +1579,7 @@ msgstr "Скрыть уведомление об обновлении"
 msgid "History could not be refreshed. Showing saved activity."
 msgstr "Не удалось обновить историю. Показаны сохранённые данные об активности."
 
-#: app/anime_seasons.py:424 app/discover_presentation.py:65 app/history_views.py:1328 app/history_views.py:1337 app/home_presentation.py:162 app/media_card_model.py:790 app/podcast_views.py:540 app/search_views.py:1955 app/templatetags/app_tags.py:3019 app/track_modal_views.py:485 app/views.py:1608 integrations/netflix_labels.py:15 lists/editor.py:115 templates/lists/components/search_result_cards.html:9 templates/users/components/integration_tokens.html:31 templates/users/providers/access_tokens.html:22 users/provider_ui.py:1079 users/provider_ui.py:1117 users/templatetags/ui_tags.py:408 users/templatetags/ui_tags.py:502
+#: app/anime_seasons.py:424 app/discover_presentation.py:65 app/history_views.py:1328 app/history_views.py:1337 app/home_presentation.py:162 app/media_card_model.py:829 app/podcast_views.py:540 app/search_views.py:1955 app/templatetags/app_tags.py:3019 app/track_modal_views.py:485 app/views.py:1608 integrations/netflix_labels.py:15 lists/editor.py:115 templates/lists/components/search_result_cards.html:9 templates/users/components/integration_tokens.html:31 templates/users/providers/access_tokens.html:22 users/provider_ui.py:1079 users/provider_ui.py:1117 users/templatetags/ui_tags.py:408 users/templatetags/ui_tags.py:502
 msgid "Try again"
 msgstr "Попробовать снова"
 
@@ -1623,7 +1623,7 @@ msgstr "Загружаем историю…"
 msgid "Edit"
 msgstr "Изменить"
 
-#: app/history_views.py:1340 app/podcast_views.py:533 app/sidebar_model.py:155 app/templatetags/track_tags.py:144 app/templatetags/track_tags.py:204 app/track_modal_views.py:493 app/track_modal_views.py:826 lists/editor.py:90 templates/app/components/album_track_modal.html:77 templates/app/components/artist_track_modal.html:77 templates/app/components/fill_history.html:30 templates/app/components/fill_track.html:254 templates/app/components/fill_track.html:259 templates/app/components/fill_track_episode.html:73 templates/app/components/fill_track_song.html:118 templates/app/components/fill_track_song.html:143 templates/app/components/fill_track_song.html:173 templates/app/components/podcast_show_track_modal.html:77 templates/app/components/sidebar_saved_views.html:70 templates/app/podcast_episodes_manage.html:84 users/views.py:3103
+#: app/history_views.py:1340 app/podcast_views.py:533 app/sidebar_model.py:155 app/templatetags/track_tags.py:144 app/templatetags/track_tags.py:204 app/track_modal_views.py:493 app/track_modal_views.py:826 lists/editor.py:90 templates/app/components/album_track_modal.html:77 templates/app/components/artist_track_modal.html:77 templates/app/components/fill_history.html:30 templates/app/components/fill_track.html:254 templates/app/components/fill_track.html:259 templates/app/components/fill_track_episode.html:73 templates/app/components/fill_track_song.html:118 templates/app/components/fill_track_song.html:143 templates/app/components/fill_track_song.html:173 templates/app/components/podcast_show_track_modal.html:77 templates/app/components/sidebar_saved_views.html:70 templates/app/podcast_episodes_manage.html:84 users/views.py:3104
 msgid "Delete"
 msgstr "Удалить"
 
@@ -1711,7 +1711,7 @@ msgstr "Удалить запись из истории"
 msgid "Delete this entry from your history? This cannot be undone."
 msgstr "Удалить эту запись из истории? Отменить удаление будет невозможно."
 
-#: app/history_views.py:1369 app/podcast_views.py:534 app/track_modal_views.py:486 app/track_modal_views.py:595 lists/editor.py:89 lists/editor.py:97 templates/app/components/collection_entry_summary.html:198 templates/app/components/discover_tab_content.html:78 templates/app/podcast_episodes_manage.html:43 templates/lists/components/tier_board.html:167 templates/users/advanced.html:119 templates/users/components/media_type_provider_modal.html:138 templates/users/components/provider_instance_credentials.html:44 users/advanced_props.py:62 users/provider_ui.py:1254 users/views.py:1510
+#: app/history_views.py:1369 app/podcast_views.py:534 app/track_modal_views.py:486 app/track_modal_views.py:595 lists/editor.py:89 lists/editor.py:97 templates/app/components/collection_entry_summary.html:198 templates/app/components/discover_tab_content.html:78 templates/app/podcast_episodes_manage.html:43 templates/lists/components/tier_board.html:167 templates/users/advanced.html:119 templates/users/components/media_type_provider_modal.html:138 templates/users/components/provider_instance_credentials.html:44 users/advanced_props.py:62 users/provider_ui.py:1254
 msgid "Save"
 msgstr "Сохранить"
 
@@ -1719,7 +1719,7 @@ msgstr "Сохранить"
 msgid "Show all days"
 msgstr "Показать все дни"
 
-#: app/history_views.py:1596 app/media_card_model.py:877 app/progress_views.py:53 app/progress_views.py:67 integrations/views.py:5118 templates/app/components/detail_episode_hero_track_button.html:18 templates/app/components/detail_episode_history_line.html:38 templates/app/components/progress_breakdown.html:145 templates/app/episode_details.html:72 templates/app/episode_details.html:93 users/provider_forms.py:550 users/templatetags/ui_tags.py:1740
+#: app/history_views.py:1596 app/media_card_model.py:916 app/progress_views.py:53 app/progress_views.py:67 integrations/views.py:5118 templates/app/components/detail_episode_hero_track_button.html:18 templates/app/components/detail_episode_history_line.html:38 templates/app/components/progress_breakdown.html:145 templates/app/episode_details.html:72 templates/app/episode_details.html:93 users/provider_forms.py:550 users/templatetags/ui_tags.py:1740
 msgid "Watched"
 msgstr "Просмотрено"
 
@@ -1819,11 +1819,11 @@ msgstr "Ссылка не ведёт на изображение или веб-�
 msgid "That page does not name a cover image."
 msgstr "На этой странице не указано изображение обложки."
 
-#: app/media_card_model.py:133 templates/app/components/media_card_status_chip.html:31 templates/app/components/media_card_status_chip.html:76 templates/app/components/media_card_status_chip.html:89 templates/lists/smart_list_detail.html:27
+#: app/media_card_model.py:134 templates/app/components/media_card_status_chip.html:31 templates/app/components/media_card_status_chip.html:76 templates/app/components/media_card_status_chip.html:89 templates/lists/smart_list_detail.html:27
 msgid "Release"
 msgstr "Релиз"
 
-#: app/media_card_model.py:222
+#: app/media_card_model.py:223
 #, python-format
 msgid "• %(count)d play"
 msgid_plural "• %(count)d plays"
@@ -1831,18 +1831,18 @@ msgstr[0] "• %(count)d просмотр"
 msgstr[1] "• %(count)d просмотра"
 msgstr[2] "• %(count)d просмотров"
 
-#: app/media_card_model.py:249
+#: app/media_card_model.py:250
 msgid "pages"
 msgstr "стр."
 
-#: app/media_card_model.py:251
+#: app/media_card_model.py:252
 msgid "page"
 msgid_plural "pages"
 msgstr[0] "страница"
 msgstr[1] "страницы"
 msgstr[2] "страниц"
 
-#: app/media_card_model.py:266
+#: app/media_card_model.py:267
 #, python-format
 msgid "%(done)s / %(total)s episode"
 msgid_plural "%(done)s / %(total)s episodes"
@@ -1850,28 +1850,28 @@ msgstr[0] "%(done)s / %(total)s серия"
 msgstr[1] "%(done)s / %(total)s серии"
 msgstr[2] "%(done)s / %(total)s серий"
 
-#: app/media_card_model.py:274 users/templatetags/ui_tags.py:321
+#: app/media_card_model.py:275 users/templatetags/ui_tags.py:321
 msgid "episode"
 msgid_plural "episodes"
 msgstr[0] "серия"
 msgstr[1] "серии"
 msgstr[2] "серий"
 
-#: app/media_card_model.py:356 app/media_card_model.py:760 templates/app/components/media_card_list.html:106
+#: app/media_card_model.py:357 app/media_card_model.py:799 templates/app/components/media_card_list.html:106
 #, python-format
 msgid "Matched on %(value_1)s"
 msgstr "Совпадение по названию «%(value_1)s»"
 
-#: app/media_card_model.py:357 app/media_card_model.py:759 templates/app/components/media_card_list.html:107
+#: app/media_card_model.py:358 app/media_card_model.py:798 templates/app/components/media_card_list.html:107
 #, python-format
 msgid "Matched: %(value_1)s"
 msgstr "Найдено по названию «%(value_1)s»"
 
-#: app/media_card_model.py:389
+#: app/media_card_model.py:390
 msgid "match"
 msgstr "совпадения"
 
-#: app/media_card_model.py:398
+#: app/media_card_model.py:399
 #, python-format
 msgid "%(c)d play"
 msgid_plural "%(c)d plays"
@@ -1879,40 +1879,40 @@ msgstr[0] "%(c)d прослушивание"
 msgstr[1] "%(c)d прослушивания"
 msgstr[2] "%(c)d прослушиваний"
 
-#: app/media_card_model.py:431
+#: app/media_card_model.py:432
 #, python-format
 msgid "· Book %(value_1)s"
 msgstr "· Книга %(value_1)s"
 
-#: app/media_card_model.py:440
+#: app/media_card_model.py:441
 #, python-format
 msgid "Planned · Book %(value_1)s"
 msgstr "В планах · Книга %(value_1)s"
 
-#: app/media_card_model.py:462
+#: app/media_card_model.py:463
 msgid "Local only"
 msgstr "Только локально"
 
-#: app/media_card_model.py:467
+#: app/media_card_model.py:468
 #, python-format
 msgid "%(value_1)s/%(value_2)s collected"
 msgstr "В коллекции — %(value_1)s/%(value_2)s"
 
-#: app/media_card_model.py:468 templates/app/components/collection_table_rows.html:40
+#: app/media_card_model.py:469 templates/app/components/collection_table_rows.html:40
 #, python-format
 msgid "%(value_1)s of %(value_2)s episodes collected"
 msgstr "Серий в коллекции — %(value_1)s из %(value_2)s"
 
-#: app/media_card_model.py:488
+#: app/media_card_model.py:489
 msgid "Next ep"
 msgstr "След. серия"
 
-#: app/media_card_model.py:497
+#: app/media_card_model.py:498
 #, python-format
 msgid "Next episode: %(code)s"
 msgstr "Следующая серия: %(code)s"
 
-#: app/media_card_model.py:579 templates/app/components/history_card.html:211 templates/app/components/history_card.html:214 templates/app/components/history_card.html:220 templates/app/components/session_history_row.html:37
+#: app/media_card_model.py:618 templates/app/components/history_card.html:211 templates/app/components/history_card.html:214 templates/app/components/history_card.html:220 templates/app/components/session_history_row.html:37
 #, python-format
 msgid "%(value_1)s play"
 msgid_plural "%(value_1)s plays"
@@ -1920,148 +1920,148 @@ msgstr[0] "%(value_1)s воспроизведение"
 msgstr[1] "%(value_1)s воспроизведения"
 msgstr[2] "%(value_1)s воспроизведений"
 
-#: app/media_card_model.py:669 app/media_card_model.py:1435 templates/app/components/detail_secondary_content.html:78 templates/app/components/history_card.html:36
+#: app/media_card_model.py:708 app/media_card_model.py:1474 templates/app/components/detail_secondary_content.html:78 templates/app/components/history_card.html:36
 #, python-format
 msgid "Status: %(value_1)s"
 msgstr "Статус: %(value_1)s"
 
-#: app/media_card_model.py:781 templates/app/comic_issue_details.html:113 templates/app/components/detail_action_buttons.html:167 templates/app/components/detail_music_track_actions.html:13 templates/app/components/detail_row_actions.html:73 templates/app/components/history_card.html:87 templates/app/components/media_card_list.html:136 templates/app/components/podcast_episode_list.html:53 templates/app/episode_details.html:300 templates/app/music_album_detail.html:335
+#: app/media_card_model.py:820 templates/app/comic_issue_details.html:113 templates/app/components/detail_action_buttons.html:167 templates/app/components/detail_music_track_actions.html:13 templates/app/components/detail_row_actions.html:73 templates/app/components/history_card.html:87 templates/app/components/media_card_list.html:136 templates/app/components/podcast_episode_list.html:53 templates/app/episode_details.html:300 templates/app/music_album_detail.html:335
 msgid "Add to custom lists"
 msgstr "Добавить в свои списки"
 
-#: app/media_card_model.py:786 app/sidebar_model.py:104 templates/api/docs.html:333 templates/app/components/sidebar_navigation_items.html:86 templates/lists/components/fill_lists.html:6 templates/lists/custom_lists.html:29 users/templatetags/ui_tags.py:1759
+#: app/media_card_model.py:825 app/sidebar_model.py:104 templates/api/docs.html:333 templates/app/components/sidebar_navigation_items.html:86 templates/lists/components/fill_lists.html:6 templates/lists/custom_lists.html:29 users/templatetags/ui_tags.py:1759
 msgid "Lists"
 msgstr "Списки"
 
-#: app/media_card_model.py:788 app/track_modal_views.py:483 integrations/netflix_labels.py:13
+#: app/media_card_model.py:827 app/track_modal_views.py:483 integrations/netflix_labels.py:13
 msgid "Loading"
 msgstr "Загрузка"
 
-#: app/media_card_model.py:789
+#: app/media_card_model.py:828
 msgid "Couldn't load your lists."
 msgstr "Не удалось загрузить ваши списки."
 
-#: app/media_card_model.py:791 templates/lists/components/fill_lists.html:15
+#: app/media_card_model.py:830 templates/lists/components/fill_lists.html:15
 msgid "Filter by tag"
 msgstr "Фильтр по метке"
 
-#: app/media_card_model.py:792 templates/lists/components/fill_lists.html:41 templates/lists/components/fill_lists.html:48
+#: app/media_card_model.py:831 templates/lists/components/fill_lists.html:41 templates/lists/components/fill_lists.html:48
 msgid "All lists"
 msgstr "Все списки"
 
-#: app/media_card_model.py:793
+#: app/media_card_model.py:832
 #, python-format
 msgid "On %s list"
 msgstr "В %s списке"
 
-#: app/media_card_model.py:794
+#: app/media_card_model.py:833
 #, python-format
 msgid "On %s lists"
 msgstr "В %s списках"
 
-#: app/media_card_model.py:795 app/track_modal_views.py:539 app/track_modal_views.py:540 app/track_modal_views.py:824 integrations/netflix_labels.py:25 lists/editor.py:76 templates/app/components/album_track_modal.html:71 templates/app/components/artist_track_modal.html:71 templates/app/components/fill_tags.html:61 templates/app/components/fill_tags.html:130 templates/app/components/fill_track.html:299 templates/app/components/podcast_show_track_modal.html:71 templates/app/components/tag_item_button.html:23 templates/lists/components/list_item_button.html:23
+#: app/media_card_model.py:834 app/track_modal_views.py:539 app/track_modal_views.py:540 app/track_modal_views.py:824 integrations/netflix_labels.py:25 lists/editor.py:76 templates/app/components/album_track_modal.html:71 templates/app/components/artist_track_modal.html:71 templates/app/components/fill_tags.html:61 templates/app/components/fill_tags.html:130 templates/app/components/fill_track.html:299 templates/app/components/podcast_show_track_modal.html:71 templates/app/components/tag_item_button.html:23 templates/lists/components/list_item_button.html:23
 msgid "Add"
 msgstr "Добавить"
 
-#: app/media_card_model.py:796 app/track_modal_views.py:541 lists/editor.py:71 templates/app/components/tag_item_button.html:12 templates/lists/components/list_item_button.html:12 templates/users/preferences.html:1167 templates/users/providers/integration_activity.html:33 users/provider_payload.py:256 users/views.py:1483
+#: app/media_card_model.py:835 app/track_modal_views.py:541 lists/editor.py:71 templates/app/components/tag_item_button.html:12 templates/lists/components/list_item_button.html:12 templates/users/preferences.html:1167 templates/users/providers/integration_activity.html:33 users/provider_payload.py:256 users/views.py:1484
 msgid "Remove"
 msgstr "Убрать"
 
-#: app/media_card_model.py:797
+#: app/media_card_model.py:836
 #, python-format
 msgid "Add item to %s"
 msgstr "Добавить запись в список «%s»"
 
-#: app/media_card_model.py:798
+#: app/media_card_model.py:837
 #, python-format
 msgid "Remove item from %s"
 msgstr "Убрать запись из списка «%s»"
 
-#: app/media_card_model.py:799
+#: app/media_card_model.py:838
 msgid "No lists with this tag."
 msgstr "Нет списков с этой меткой."
 
-#: app/media_card_model.py:800 templates/lists/components/fill_lists.html:76
+#: app/media_card_model.py:839 templates/lists/components/fill_lists.html:76
 msgid "You haven't created any lists yet."
 msgstr "Вы пока не создали ни одного списка."
 
-#: app/media_card_model.py:801
+#: app/media_card_model.py:840
 msgid "Couldn't update this list. Please try again."
 msgstr "Не удалось обновить список. Повторите попытку."
 
-#: app/media_card_model.py:802
+#: app/media_card_model.py:841
 msgid "Create list"
 msgstr "Создать список"
 
-#: app/media_card_model.py:803 app/tag_views.py:422 lists/editor.py:37 templates/app/tag_index.html:21 templates/lists/components/tier_board.html:122 templates/users/components/integration_tokens.html:124 templates/users/components/integration_tokens.html:125 users/models.py:208
+#: app/media_card_model.py:842 app/tag_views.py:422 lists/editor.py:37 templates/app/tag_index.html:21 templates/lists/components/tier_board.html:122 templates/users/components/integration_tokens.html:124 templates/users/components/integration_tokens.html:125 users/models.py:208
 msgid "Name"
 msgstr "Название"
 
-#: app/media_card_model.py:804
+#: app/media_card_model.py:843
 msgid "Movie night"
 msgstr "Киновечер"
 
-#: app/media_card_model.py:805
+#: app/media_card_model.py:844
 msgid "Create"
 msgstr "Создать"
 
-#: app/media_card_model.py:806
+#: app/media_card_model.py:845
 msgid "Couldn't create this list. Please try again."
 msgstr "Не удалось создать список. Повторите попытку."
 
-#: app/media_card_model.py:929 app/media_card_model.py:1138 templates/app/comic_issue_details.html:121 templates/app/components/detail_music_track_actions.html:23 templates/app/components/detail_row_actions.html:85 templates/app/components/detail_row_actions.html:96 templates/app/components/history_card.html:94 templates/app/components/media_card_list.html:141 templates/app/components/podcast_episode_list.html:65 templates/app/episode_details.html:310 templates/app/music_album_detail.html:344
+#: app/media_card_model.py:968 app/media_card_model.py:1177 templates/app/comic_issue_details.html:121 templates/app/components/detail_music_track_actions.html:23 templates/app/components/detail_row_actions.html:85 templates/app/components/detail_row_actions.html:96 templates/app/components/history_card.html:94 templates/app/components/media_card_list.html:141 templates/app/components/podcast_episode_list.html:65 templates/app/episode_details.html:310 templates/app/music_album_detail.html:344
 msgid "View your activity history"
 msgstr "Посмотреть историю активности"
 
-#: app/media_card_model.py:955
+#: app/media_card_model.py:994
 msgid "Add to Planning"
 msgstr "Присвоить статус «В планах»"
 
-#: app/media_card_model.py:956 app/track_modal_views.py:598
+#: app/media_card_model.py:995 app/track_modal_views.py:598
 msgid "Hide from Discover"
 msgstr "Скрыть в подборках"
 
-#: app/media_card_model.py:877 users/provider_ui.py:1070
+#: app/media_card_model.py:916 users/provider_ui.py:1070
 msgid "Mark watched"
 msgstr "Отметить как просмотренное"
 
-#: app/media_card_model.py:994 app/media_card_model.py:1003 app/media_card_model.py:1012 app/media_card_model.py:1115 app/media_card_model.py:1449 app/search_views.py:1365 templates/app/components/history_card.html:76
+#: app/media_card_model.py:1033 app/media_card_model.py:1042 app/media_card_model.py:1051 app/media_card_model.py:1154 app/media_card_model.py:1488 app/search_views.py:1365 templates/app/components/history_card.html:76
 msgid "Edit tracking"
 msgstr "Настроить отслеживание"
 
-#: app/media_card_model.py:1024 templates/app/components/detail_track_action.html:74 templates/app/components/media_card_list.html:127
+#: app/media_card_model.py:1063 templates/app/components/detail_track_action.html:74 templates/app/components/media_card_list.html:127
 msgid "Add to tracker"
 msgstr "Начать отслеживать"
 
-#: app/media_card_model.py:1045
+#: app/media_card_model.py:1084
 msgid "Move to first"
 msgstr "Переместить в начало"
 
-#: app/media_card_model.py:1046
+#: app/media_card_model.py:1085
 msgid "Move back"
 msgstr "На позицию назад"
 
-#: app/media_card_model.py:1047
+#: app/media_card_model.py:1086
 msgid "Move next"
 msgstr "На позицию вперёд"
 
-#: app/media_card_model.py:1048
+#: app/media_card_model.py:1087
 msgid "Move to last"
 msgstr "Переместить в конец"
 
-#: app/media_card_model.py:1049 templates/app/components/table_column_menu.html:57 templates/app/components/table_items.html:29
+#: app/media_card_model.py:1088 templates/app/components/table_column_menu.html:57 templates/app/components/table_items.html:29
 msgid "Drag to reorder"
 msgstr "Перетащите, чтобы изменить порядок"
 
-#: app/media_card_model.py:1229
+#: app/media_card_model.py:1268
 msgid "Decrease progress"
 msgstr "Уменьшить прогресс"
 
-#: app/media_card_model.py:1230
+#: app/media_card_model.py:1269
 msgid "Increase progress"
 msgstr "Увеличить прогресс"
 
-#: app/media_card_model.py:1263 templates/app/components/discover_rows.html:12 templates/app/tag_index.html:38 templates/lists/components/list_information.html:58 templates/lists/components/list_information.html:65 templates/lists/components/list_information.html:126 templates/lists/components/list_information.html:133 templates/lists/components/list_information.html:163 templates/lists/list_detail.html:31 templates/lists/smart_list_detail.html:208
+#: app/media_card_model.py:1302 templates/app/components/discover_rows.html:12 templates/app/tag_index.html:38 templates/lists/components/list_information.html:58 templates/lists/components/list_information.html:65 templates/lists/components/list_information.html:126 templates/lists/components/list_information.html:133 templates/lists/components/list_information.html:163 templates/lists/list_detail.html:31 templates/lists/smart_list_detail.html:208
 #, python-format
 msgid "%(value_1)s item"
 msgid_plural "%(value_1)s items"
@@ -2069,44 +2069,44 @@ msgstr[0] "%(value_1)s запись"
 msgstr[1] "%(value_1)s записи"
 msgstr[2] "%(value_1)s записей"
 
-#: app/media_card_model.py:1266
+#: app/media_card_model.py:1305
 #, python-format
 msgid "· %(value_1)s%% completed"
 msgstr "· Завершено на %(value_1)s%%"
 
-#: app/media_card_model.py:1272 templates/lists/components/list_visibility_chips.html:60
+#: app/media_card_model.py:1311 templates/lists/components/list_visibility_chips.html:60
 msgid "Shared with you · view only"
 msgstr "Вам открыт доступ · Только просмотр"
 
-#: app/media_card_model.py:1274
+#: app/media_card_model.py:1313
 msgid "Shared with you · can edit"
 msgstr "Вам открыт доступ · Можно редактировать"
 
-#: app/media_card_model.py:1282 lists/editor.py:54 lists/forms.py:81 templates/lists/smart_list_detail.html:223
+#: app/media_card_model.py:1321 lists/editor.py:54 lists/forms.py:81 templates/lists/smart_list_detail.html:223
 msgid "Smart List"
 msgstr "Умный список"
 
-#: app/media_card_model.py:1292 app/sidebar_model.py:151 templates/app/components/sidebar_pin_menu.html:17
+#: app/media_card_model.py:1331 app/sidebar_model.py:151 templates/app/components/sidebar_pin_menu.html:17
 msgid "Pin to sidebar"
 msgstr "Закрепить на боковой панели"
 
-#: app/media_card_model.py:1293 app/sidebar_model.py:152 templates/app/components/sidebar_navigation_items.html:110 templates/app/components/sidebar_pin_menu.html:18
+#: app/media_card_model.py:1332 app/sidebar_model.py:152 templates/app/components/sidebar_navigation_items.html:110 templates/app/components/sidebar_pin_menu.html:18
 msgid "Unpin from sidebar"
 msgstr "Открепить от боковой панели"
 
-#: app/media_card_model.py:1309 app/sidebar_model.py:128 templates/base.html:384 templates/users/base.html:14 users/settings_nav.py:150
+#: app/media_card_model.py:1348 app/sidebar_model.py:128 templates/base.html:384 templates/users/base.html:14 users/settings_nav.py:150
 msgid "Settings"
 msgstr "Настройки"
 
-#: app/media_card_model.py:1458 app/search_views.py:1429
+#: app/media_card_model.py:1497 app/search_views.py:1429
 msgid "View artist"
 msgstr "Перейти к исполнителю"
 
-#: app/media_card_model.py:1458 app/search_views.py:1472
+#: app/media_card_model.py:1497 app/search_views.py:1472
 msgid "View album"
 msgstr "Открыть альбом"
 
-#: app/media_card_model.py:1465 app/search_views.py:1381
+#: app/media_card_model.py:1504 app/search_views.py:1381
 msgid "View listening history"
 msgstr "Посмотреть историю прослушиваний"
 
@@ -2730,7 +2730,7 @@ msgstr "Отменить изменения"
 msgid "Keep Editing"
 msgstr "Продолжить редактирование"
 
-#: app/podcast_views.py:531 app/track_modal_views.py:513 templates/app/components/date_time_picker_legacy.html:62 templates/users/components/provider_instance_credentials.html:35 users/provider_payload.py:330 users/provider_ui.py:1121 users/provider_ui.py:1253 users/templatetags/ui_tags.py:792 users/views.py:1802
+#: app/podcast_views.py:531 app/track_modal_views.py:513 templates/app/components/date_time_picker_legacy.html:62 templates/users/components/provider_instance_credentials.html:35 users/provider_payload.py:330 users/provider_ui.py:1121 users/provider_ui.py:1253 users/templatetags/ui_tags.py:792 users/views.py:1803
 msgid "Not set"
 msgstr "Не задано"
 
@@ -3209,7 +3209,7 @@ msgstr "Напишите заметку, чтобы поделиться ею."
 msgid "Contains spoilers"
 msgstr "Содержит спойлеры"
 
-#: app/services/reviews.py:411 app/tests/test_i18n.py:420 templates/app/collection_list.html:152 templates/app/collection_list.html:224 templates/app/components/collection_table_rows.html:12
+#: app/services/reviews.py:411 app/tests/test_i18n.py:439 templates/app/collection_list.html:152 templates/app/collection_list.html:224 templates/app/components/collection_table_rows.html:12
 msgid "Type"
 msgstr "Тип"
 
@@ -3463,7 +3463,7 @@ msgstr[2] "дней"
 msgid "year"
 msgstr "год"
 
-#: app/media_card_model.py:603 app/statistics_trends.py:3352
+#: app/media_card_model.py:642 app/statistics_trends.py:3352
 #, python-format
 msgid "%(count)s session"
 msgid_plural "%(count)s sessions"
@@ -4309,7 +4309,7 @@ msgstr "Лидеры по ролям"
 msgid "The actors, directors and writers you return to most."
 msgstr "Актёры, режиссёры и сценаристы, к чьим работам вы чаще всего возвращаетесь."
 
-#: app/statistics_views.py:1017 app/track_modal_views.py:570 app/track_modal_views.py:648 templates/app/components/role_leaders.html:13 templates/app/components/role_leaders.html:270 templates/app/components/role_leaders.html:273 templates/users/preferences.html:485 users/home_screen.py:512 users/models.py:113 users/models.py:435 users/models.py:444 users/views.py:3026
+#: app/statistics_views.py:1017 app/track_modal_views.py:570 app/track_modal_views.py:648 templates/app/components/role_leaders.html:13 templates/app/components/role_leaders.html:270 templates/app/components/role_leaders.html:273 templates/users/preferences.html:485 users/home_screen.py:512 users/models.py:113 users/models.py:435 users/models.py:444 users/views.py:3027
 msgid "Plays"
 msgstr "Просмотры"
 
@@ -4812,7 +4812,7 @@ msgctxt "date picker shortcut"
 msgid "Release Date"
 msgstr "Дата выхода"
 
-#: app/templatetags/track_tags.py:98 app/tests/test_i18n.py:418 templates/app/components/fill_track_song.html:26 templates/app/components/podcast_episode_list.html:36
+#: app/templatetags/track_tags.py:98 app/tests/test_i18n.py:437 templates/app/components/fill_track_song.html:26 templates/app/components/podcast_episode_list.html:36
 msgctxt "podcast"
 msgid "Track Episode"
 msgstr "Отметить выпуск"
@@ -4837,7 +4837,7 @@ msgstr "Дата прослушивания"
 msgid "Add listen"
 msgstr "Добавить прослушивание"
 
-#: app/templatetags/app_tags.py:779 app/templatetags/app_tags.py:786 app/templatetags/app_tags.py:790 app/templatetags/track_tags.py:184 app/tests/test_i18n.py:417 templates/app/components/fill_track_episode.html:18
+#: app/templatetags/app_tags.py:779 app/templatetags/app_tags.py:786 app/templatetags/app_tags.py:790 app/templatetags/track_tags.py:184 app/tests/test_i18n.py:436 templates/app/components/fill_track_episode.html:18
 msgid "Track Episode"
 msgstr "Отметить серию"
 
@@ -4853,7 +4853,7 @@ msgstr "Добавить просмотр"
 msgid "Drop"
 msgstr "Бросить"
 
-#: app/tests/test_i18n.py:419 templates/users/components/library_danger_zone.html:110
+#: app/tests/test_i18n.py:438 templates/users/components/library_danger_zone.html:110
 msgctxt "confirmation instruction"
 msgid "Type"
 msgstr "Введите"
@@ -5296,7 +5296,7 @@ msgstr "Время неизвестно"
 msgid "The task to refresh upcoming releases has been queued."
 msgstr "Обновление списка предстоящих релизов добавлено в очередь."
 
-#: integrations/imports/helpers.py:1428 integrations/views.py:3649 users/views.py:4288
+#: integrations/imports/helpers.py:1428 integrations/views.py:3649 users/views.py:4289
 msgid "Invalid import time."
 msgstr "Неверное время импорта."
 
@@ -6407,7 +6407,7 @@ msgstr "Last.fm подключён. Синхронизация будет вып
 msgid "Failed to save Last.fm connection: %(value_1)s"
 msgstr "Не удалось сохранить настройки подключения к Last.fm — %(value_1)s"
 
-#: integrations/views.py:4347 users/views.py:4219
+#: integrations/views.py:4347 users/views.py:4220
 msgid "Disconnected Last.fm."
 msgstr "Last.fm отключён."
 
@@ -7334,7 +7334,7 @@ msgstr "Поиск по коллекции"
 msgid "Search your collection..."
 msgstr "Поиск по коллекции…"
 
-#: templates/app/collection_list.html:145 templates/app/components/filter_menu.html:55 users/home_screen.py:1238 users/provider_forms.py:562 users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:846 users/provider_ui.py:1230 users/views.py:3070 users/views.py:3094
+#: templates/app/collection_list.html:145 templates/app/components/filter_menu.html:55 users/home_screen.py:1238 users/provider_forms.py:562 users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:846 users/provider_ui.py:1230 users/views.py:3071 users/views.py:3095
 msgid "Active"
 msgstr "Выбрано"
 
@@ -7529,11 +7529,11 @@ msgstr "Добавить поле"
 msgid "Add group"
 msgstr "Добавить группу"
 
-#: templates/app/components/collection_custom_fields.html:172 users/views.py:1514
+#: templates/app/components/collection_custom_fields.html:172
 msgid "Unsaved changes"
 msgstr "Есть несохранённые изменения"
 
-#: lists/editor.py:80 lists/editor.py:102 templates/app/components/collection_custom_fields.html:185 users/provider_ui.py:1282 users/views.py:1511
+#: lists/editor.py:80 lists/editor.py:102 templates/app/components/collection_custom_fields.html:185 users/provider_ui.py:1282
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -8863,7 +8863,7 @@ msgstr "Поддерживается Markdown"
 msgid "Write"
 msgstr "Написать"
 
-#: templates/app/components/markdown_notes.html:22 templates/users/about.html:418 templates/users/about.html:446 templates/users/about.html:474 templates/users/about.html:502 users/advanced_props.py:533 users/provider_ui.py:198 users/views.py:1470
+#: templates/app/components/markdown_notes.html:22 templates/users/about.html:418 templates/users/about.html:446 templates/users/about.html:474 templates/users/about.html:502 users/advanced_props.py:533 users/provider_ui.py:198 users/views.py:1471
 msgid "Preview"
 msgstr "Предпросмотр"
 
@@ -9869,7 +9869,7 @@ msgstr "Расхождения в данных"
 msgid "You already track the destination. Choose which value to keep."
 msgstr "Вы уже отслеживаете выбранную запись. Укажите, какое значение оставить."
 
-#: integrations/netflix_labels.py:58 templates/integrations/match_fix.html:206 users/provider_ui.py:1188 users/views.py:1469
+#: integrations/netflix_labels.py:58 templates/integrations/match_fix.html:206 users/provider_ui.py:1188 users/views.py:1470
 msgid "Choose"
 msgstr "Выбрать"
 
@@ -11398,7 +11398,7 @@ msgstr "Аккаунт — Floppy"
 msgid "Profile Information"
 msgstr "Данные профиля"
 
-#: lists/editor.py:75 templates/users/account.html:41 templates/users/password_recover.html:29 users/forms.py:248 users/provider_forms.py:660 users/provider_ui.py:210 users/provider_ui.py:1309 users/provider_views.py:399 users/provider_views.py:436 users/views.py:3081
+#: lists/editor.py:75 templates/users/account.html:41 templates/users/password_recover.html:29 users/forms.py:248 users/provider_forms.py:660 users/provider_ui.py:210 users/provider_ui.py:1309 users/provider_views.py:399 users/provider_views.py:436 users/views.py:3082
 msgid "Username"
 msgstr "Имя пользователя"
 
@@ -11613,7 +11613,7 @@ msgstr "Изменить эту настройку или очистить ке�
 msgid "Enabled"
 msgstr "Включено"
 
-#: templates/users/advanced.html:133 users/advanced_props.py:60 users/models.py:352 users/models.py:489 users/views.py:1803
+#: templates/users/advanced.html:133 users/advanced_props.py:60 users/models.py:352 users/models.py:489 users/views.py:1804
 msgid "Disabled"
 msgstr "Выключено"
 
@@ -11837,7 +11837,7 @@ msgstr "Уведомления"
 msgid "Display"
 msgstr "Отображение"
 
-#: templates/users/base.html:78 templates/users/cards.html:4 users/settings_nav.py:43 users/views.py:1485
+#: templates/users/base.html:78 templates/users/cards.html:4 users/settings_nav.py:43 users/views.py:1486
 msgid "Media Cards"
 msgstr "Карточки медиа"
 
@@ -11869,31 +11869,31 @@ msgstr "Система"
 msgid "Users"
 msgstr "Пользователи"
 
-#: users/views.py:1504
+#: users/views.py:1505
 msgid "Use defaults"
 msgstr "Применить настройки по умолчанию"
 
-#: users/views.py:1501
+#: users/views.py:1502
 msgid "Show rating"
 msgstr "Показывать оценку"
 
-#: users/views.py:1502
+#: users/views.py:1503
 msgid "Show zero ratings"
 msgstr "Показывать нулевые оценки"
 
-#: users/views.py:1492
+#: users/views.py:1493
 msgid "1 line"
 msgstr "1 строка"
 
-#: users/views.py:1493
+#: users/views.py:1494
 msgid "2 lines"
 msgstr "2 строки"
 
-#: users/views.py:1494
+#: users/views.py:1495
 msgid "3 lines"
 msgstr "3 строки"
 
-#: users/views.py:1495
+#: users/views.py:1496
 msgid "All lines"
 msgstr "Все строки"
 
@@ -11961,7 +11961,7 @@ msgstr "Экспорт данных"
 msgid "Export your media, ratings, and lists as CSV, or create a recurring export schedule and download the initial CSV immediately. This is a data export, not a database backup. It does not restore your account, integrations, or preferences, and it cannot replace a damaged database file."
 msgstr "Экспортируйте записи, оценки и списки в CSV. Можно настроить регулярный экспорт и сразу скачать первый файл. Для резервного копирования базы данных нужен отдельный снимок. Файл CSV не восстановит аккаунт, интеграции и предпочтения и не заменит повреждённый файл базы данных."
 
-#: templates/users/components/export_controls.html:18 users/views.py:2871
+#: templates/users/components/export_controls.html:18 users/views.py:2872
 msgid "Scheduled exports save to:"
 msgstr "Каталог экспорта по расписанию:"
 
@@ -12001,7 +12001,7 @@ msgstr "Снимки отключены. Укажите"
 msgid "to turn it back on."
 msgstr "для возобновления их создания."
 
-#: templates/users/components/export_controls.html:43 users/views.py:2881
+#: templates/users/components/export_controls.html:43 users/views.py:2882
 msgid "PostgreSQL database backups are not managed by Floppy. Configure and test pg_dump/pg_restore separately."
 msgstr "Floppy не управляет резервными копиями PostgreSQL. Отдельно настройте и проверьте работу pg_dump и pg_restore."
 
@@ -12098,7 +12098,7 @@ msgstr "нет"
 msgid "Last dispatched:"
 msgstr "Последний запуск:"
 
-#: templates/users/components/export_controls.html:280 templates/users/manage_users.html:30 users/provider_forms.py:241 users/templatetags/ui_tags.py:631 users/views.py:3091
+#: templates/users/components/export_controls.html:280 templates/users/manage_users.html:30 users/provider_forms.py:241 users/templatetags/ui_tags.py:631 users/views.py:3092
 msgid "Never"
 msgstr "Никогда"
 
@@ -12151,7 +12151,7 @@ msgstr "За последние 7 дней экспорта не было"
 msgid "Set up a schedule to see the history here"
 msgstr "Настройте расписание, и здесь появится история экспорта"
 
-#: templates/users/components/form_save_bar.html:14 users/views.py:1512
+#: templates/users/components/form_save_bar.html:14
 msgid "All changes saved"
 msgstr "Все изменения сохранены"
 
@@ -12990,7 +12990,7 @@ msgstr "Ключ API Komga"
 msgid "Connect Storyteller"
 msgstr "Подключить Storyteller"
 
-#: users/provider_forms.py:662 users/views.py:3083
+#: users/provider_forms.py:662 users/views.py:3084
 msgid "Password"
 msgstr "Пароль"
 
@@ -13018,7 +13018,7 @@ msgstr "Сохранить настройки"
 msgid "Connect & Import"
 msgstr "Подключить и импортировать"
 
-#: templates/users/notifications.html:51 users/views.py:3082
+#: templates/users/notifications.html:51 users/views.py:3083
 msgid "Email"
 msgstr "Электронная почта"
 
@@ -13246,7 +13246,7 @@ msgstr "Настройки метаданных"
 msgid "Metadata sources"
 msgstr "Источники метаданных"
 
-#: users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:1173 users/provider_ui.py:1231 users/views.py:3071 users/views.py:3095
+#: users/provider_ui.py:727 users/provider_ui.py:762 users/provider_ui.py:775 users/provider_ui.py:1173 users/provider_ui.py:1231 users/views.py:3072 users/views.py:3096
 msgid "Inactive"
 msgstr "Неактивен"
 
@@ -13638,7 +13638,7 @@ msgstr "Seerr"
 msgid "Users - Floppy"
 msgstr "Пользователи — Floppy"
 
-#: templates/users/manage_users.html:15 users/views.py:3062
+#: templates/users/manage_users.html:15 users/views.py:3063
 msgid "User accounts"
 msgstr "Учётные записи пользователей"
 
@@ -13646,15 +13646,15 @@ msgstr "Учётные записи пользователей"
 msgid "Manage the accounts on this Floppy instance."
 msgstr "Управляйте учётными записями на этом сервере Floppy."
 
-#: templates/users/manage_users.html:24 users/views.py:3092
+#: templates/users/manage_users.html:24 users/views.py:3093
 msgid "Joined"
 msgstr "Дата регистрации"
 
-#: templates/users/manage_users.html:26 users/views.py:3093
+#: templates/users/manage_users.html:26 users/views.py:3094
 msgid "Last login"
 msgstr "Последний вход"
 
-#: templates/users/manage_users.html:36 users/views.py:3090
+#: templates/users/manage_users.html:36 users/views.py:3091
 msgid "No users have been created yet."
 msgstr "Пользователей пока нет."
 
@@ -14388,7 +14388,7 @@ msgstr "Автоматически приостанавливать записи
 msgid "No auto-pause rules yet. Add one to get started."
 msgstr "Правил автоматической приостановки пока нет. Добавьте первое правило."
 
-#: templates/users/preferences.html:1140 users/views.py:1785
+#: templates/users/preferences.html:1140 users/views.py:1786
 msgid "All Libraries"
 msgstr "Все библиотеки"
 
@@ -15700,7 +15700,7 @@ msgstr "Книги и комиксы"
 msgid "Backups"
 msgstr "Резервные копии"
 
-#: api/fork_views_media_associations.py:23 api/fork_views_providers.py:355 users/metadata_views.py:333 users/views.py:1114 users/views.py:1161 users/views.py:1360 users/views.py:1385 users/views.py:1539 users/views.py:1821 users/views.py:4311
+#: api/fork_views_media_associations.py:23 api/fork_views_providers.py:355 users/metadata_views.py:333 users/views.py:1115 users/views.py:1162 users/views.py:1361 users/views.py:1386 users/views.py:1531 users/views.py:1822 users/views.py:4312
 msgid "This section is view-only for demo accounts."
 msgstr "В демонстрационной учётной записи этот раздел доступен только для просмотра."
 
@@ -15764,7 +15764,7 @@ msgstr "Количество записей"
 msgid "Newest First"
 msgstr "Сначала новые"
 
-#: users/models.py:217 users/views.py:1476
+#: users/models.py:217 users/views.py:1477
 msgid "Custom"
 msgstr "Свой порядок"
 
@@ -16052,7 +16052,7 @@ msgstr "1 неделя"
 msgid "2 weeks"
 msgstr "2 недели"
 
-#: users/models.py:1346
+#: users/models.py:1350
 msgid "Auto (browser region)"
 msgstr "Автоматически (регион браузера)"
 
@@ -16100,7 +16100,7 @@ msgstr "Jellyfin → Floppy"
 msgid "Choose a user"
 msgstr "Выберите пользователя"
 
-#: users/provider_forms.py:137 users/provider_ui.py:1044 users/views.py:3075
+#: users/provider_forms.py:137 users/provider_ui.py:1044 users/views.py:3076
 msgid "User"
 msgstr "Пользователь"
 
@@ -17158,43 +17158,43 @@ msgstr[0] "Импортировано %(items)s."
 msgstr[1] "Импортировано %(items)s."
 msgstr[2] "Импортировано %(items)s."
 
-#: users/views.py:858
+#: users/views.py:859
 msgid "Password updated. Sign in with your new password."
 msgstr "Пароль изменён. Войдите с новым паролем."
 
-#: users/views.py:886
+#: users/views.py:887
 msgid "Notification settings updated successfully!"
 msgstr "Настройки уведомлений обновлены."
 
-#: users/views.py:1036
+#: users/views.py:1037
 msgid "No notification URLs configured."
 msgstr "Не настроено ни одного URL для уведомлений."
 
-#: users/views.py:1054
+#: users/views.py:1055
 msgid "Test notification sent successfully!"
 msgstr "Тестовое уведомление отправлено."
 
-#: users/views.py:1056
+#: users/views.py:1057
 msgid "Failed to send test notification."
 msgstr "Не удалось отправить тестовое уведомление."
 
-#: users/views.py:1135 users/views.py:2131
+#: users/views.py:1136 users/views.py:2132
 msgid "Settings updated successfully."
 msgstr "Настройки сохранены."
 
-#: users/views.py:1137
+#: users/views.py:1138
 msgid "No changes to save."
 msgstr "Нет изменений для сохранения."
 
-#: users/views.py:1208
+#: users/views.py:1209
 msgid "Home screen updated successfully."
 msgstr "Главный экран обновлён."
 
-#: users/views.py:1390
+#: users/views.py:1391
 msgid "Unsupported theme."
 msgstr "Эта тема не поддерживается."
 
-#: users/views.py:1413
+#: users/views.py:1414
 msgid "Appearance updated"
 msgstr "Настройки внешнего вида сохранены."
 
@@ -17202,464 +17202,464 @@ msgstr "Настройки внешнего вида сохранены."
 msgid "Media cards updated"
 msgstr "Карточки медиа обновлены"
 
-#: users/views.py:1812
+#: users/views.py:1813
 #, python-format
 msgid "Server Default (%(language)s)"
 msgstr "Как на сервере (%(language)s)"
 
-#: users/views.py:2133
+#: users/views.py:2134
 msgid "Preferences updated successfully."
 msgstr "Предпочтения сохранены."
 
-#: users/views.py:2164
+#: users/views.py:2165
 msgid "Converting your existing anime. This runs in the background; titles that cannot be converted safely are left as they are."
 msgstr "Записи аниме в вашей библиотеке преобразуются в фоновом режиме. Если преобразование небезопасно, запись останется без изменений."
 
-#: users/views.py:2182
+#: users/views.py:2183
 msgid "Moving your tracked TV shows. This runs in the background; shows that cannot be moved safely are left as they are."
 msgstr "Отслеживаемые сериалы переносятся в фоновом режиме. Сериалы, которые нельзя перенести без риска потери данных, останутся без изменений."
 
-#: users/views.py:2200
+#: users/views.py:2201
 msgid "Repairing duplicated anime libraries. This runs in the background; shows that cannot be merged safely are left untouched."
 msgstr "Floppy устраняет дубликаты в библиотеках аниме в фоновом режиме. Сериалы, которые нельзя объединить без риска потери данных, останутся без изменений."
 
-#: users/views.py:2519
+#: users/views.py:2520
 msgid "Steam ID help"
 msgstr "Где найти Steam ID"
 
-#: users/views.py:2521
+#: users/views.py:2522
 msgid "Find your Steam ID on your account details page. Your profile must be public if the API key is not linked to that Steam ID."
 msgstr "Откройте страницу аккаунта Steam, чтобы узнать свой Steam ID. Если ключ API не связан с этим идентификатором, ваш профиль должен быть открытым."
 
-#: users/views.py:2829
+#: users/views.py:2830
 #, python-format
 msgid "Last successful backup: %(name)s, %(age)s ago."
 msgstr "Последняя успешная копия — %(name)s, %(age)s назад."
 
-#: users/views.py:2838
+#: users/views.py:2839
 msgid "No successful backup recorded yet."
 msgstr "Успешных резервных копий пока нет."
 
-#: users/views.py:2844
+#: users/views.py:2845
 #, python-format
 msgid "Last failure: %(age)s ago. %(error)s"
 msgstr "Последняя ошибка произошла %(age)s назад. %(error)s"
 
-#: users/views.py:2853
+#: users/views.py:2854
 msgid "The backup folder is not writable."
 msgstr "В папку резервных копий нельзя записывать файлы."
 
-#: users/views.py:2859
+#: users/views.py:2860
 #, python-format
 msgid "%(free)s free in the backup folder."
 msgstr "В папке резервных копий свободно %(free)s."
 
-#: users/views.py:2896
+#: users/views.py:2897
 msgid "Disabled: set DB_SNAPSHOT_ENABLED=true to enable."
 msgstr "Копирование отключено. Чтобы включить его, задайте DB_SNAPSHOT_ENABLED=true."
 
-#: users/views.py:2905
+#: users/views.py:2906
 msgid "Database snapshot (same-host recovery point) saved to:"
 msgstr "Снимок базы данных для восстановления на этом устройстве сохранён в папке"
 
-#: app/sidebar_model.py:108 integrations/imports/trakt_export_report.py:13 users/provider_forms.py:329 users/views.py:3004
+#: app/sidebar_model.py:108 integrations/imports/trakt_export_report.py:13 users/provider_forms.py:329 users/views.py:3005
 msgid "Ratings"
 msgstr "Оценки"
 
-#: users/views.py:3015
+#: users/views.py:3016
 msgid "Plays, statuses and ratings"
 msgstr "История, статусы и оценки"
 
-#: users/views.py:3061
+#: users/views.py:3062
 msgid "Accounts"
 msgstr "Аккаунты"
 
-#: users/views.py:3064
+#: users/views.py:3065
 msgid "Manage the accounts on this Floppy instance. Only superusers can see this page."
 msgstr "Управляйте аккаунтами этого сервера Floppy. Страница доступна только суперпользователям."
 
-#: users/views.py:3067
+#: users/views.py:3068
 msgid "Search users"
 msgstr "Найти пользователя"
 
-#: users/views.py:3069
+#: users/views.py:3070
 msgid "All statuses"
 msgstr "Все статусы"
 
-#: lists/editor.py:70 users/views.py:3072
+#: lists/editor.py:70 users/views.py:3073
 msgid "Role"
 msgstr "Роль"
 
-#: users/views.py:3073
+#: users/views.py:3074
 msgid "All roles"
 msgstr "Все роли"
 
-#: users/views.py:3074 users/views.py:3096
+#: users/views.py:3075 users/views.py:3097
 msgid "Superuser"
 msgstr "Суперпользователь"
 
-#: users/views.py:3076
+#: users/views.py:3077
 msgid "Add a user"
 msgstr "Добавить пользователя"
 
-#: users/views.py:3078
+#: users/views.py:3079
 msgid "Create an account for someone else on this instance. Leave the password blank to create the account without one."
 msgstr "Создайте аккаунт для другого человека на этом сервере. Чтобы создать аккаунт без пароля, оставьте поле пустым."
 
-#: users/views.py:3085
+#: users/views.py:3086
 msgid "Optional. The person can set their own password later."
 msgstr "Необязательно. Пользователь сможет задать пароль позже."
 
-#: users/views.py:3087
+#: users/views.py:3088
 msgid "Create user"
 msgstr "Создать пользователя"
 
-#: users/views.py:3088
+#: users/views.py:3089
 msgid "User created."
 msgstr "Пользователь создан."
 
-#: users/views.py:3089
+#: users/views.py:3090
 msgid "No users match these filters."
 msgstr "По выбранным условиям пользователи не найдены."
 
-#: users/views.py:3097
+#: users/views.py:3098
 msgid "This is you"
 msgstr "Это вы"
 
-#: users/views.py:3098
+#: users/views.py:3099
 msgid "Activate"
 msgstr "Активировать"
 
-#: users/views.py:3099
+#: users/views.py:3100
 msgid "Deactivate"
 msgstr "Деактивировать"
 
-#: users/views.py:3100
+#: users/views.py:3101
 msgid "Make superuser"
 msgstr "Дать права суперпользователя"
 
-#: users/views.py:3101
+#: users/views.py:3102
 msgid "Remove superuser"
 msgstr "Отозвать права суперпользователя"
 
-#: users/views.py:3102
+#: users/views.py:3103
 msgid "Set password"
 msgstr "Задать пароль"
 
-#: users/views.py:3104
+#: users/views.py:3105
 msgid "Delete user?"
 msgstr "Удалить пользователя?"
 
-#: users/views.py:3106
+#: users/views.py:3107
 #, python-brace-format
 msgid "This permanently deletes {username} and all of their tracked media, history, ratings, lists and settings. This cannot be undone."
 msgstr "Аккаунт {username}, все его записи, история, оценки, списки и настройки будут удалены безвозвратно. Это действие нельзя отменить."
 
-#: users/views.py:3110
+#: users/views.py:3111
 msgid "Delete user"
 msgstr "Удалить пользователя"
 
-#: users/views.py:3111
+#: users/views.py:3112
 msgid "User deleted."
 msgstr "Пользователь удалён."
 
-#: users/views.py:3112
+#: users/views.py:3113
 msgid "Set a new password"
 msgstr "Задать новый пароль"
 
-#: users/views.py:3114
+#: users/views.py:3115
 #, python-brace-format
 msgid "Set a new password for {username}. Share it with them securely; they should change it after signing in."
 msgstr "Задайте новый пароль для {username}. Передайте его безопасным способом и попросите сменить после входа."
 
-#: users/views.py:3117
+#: users/views.py:3118
 msgid "New password"
 msgstr "Новый пароль"
 
-#: users/views.py:3118
+#: users/views.py:3119
 msgid "Save password"
 msgstr "Сохранить пароль"
 
-#: users/views.py:3119 users/views.py:3334
+#: users/views.py:3120 users/views.py:3335
 msgid "Password updated."
 msgstr "Пароль изменён."
 
-#: integrations/netflix_labels.py:14 users/provider_ui.py:1080 users/provider_ui.py:1132 users/views.py:3120
+#: integrations/netflix_labels.py:14 users/provider_ui.py:1080 users/provider_ui.py:1132 users/views.py:3121
 msgid "Something went wrong. Try again."
 msgstr "Произошла ошибка. Попробуйте ещё раз."
 
-#: users/views.py:3187
+#: users/views.py:3188
 msgid "Only superusers can manage users."
 msgstr "Управлять пользователями могут только суперпользователи."
 
-#: users/views.py:3200 users/views.py:3255 users/views.py:3316
+#: users/views.py:3201 users/views.py:3256 users/views.py:3317
 msgid "Invalid request."
 msgstr "Некорректный запрос."
 
-#: users/views.py:3207
+#: users/views.py:3208
 msgid "Enter a username."
 msgstr "Введите имя пользователя."
 
-#: users/views.py:3209
+#: users/views.py:3210
 msgid "That username is too long."
 msgstr "Слишком длинное имя пользователя."
 
-#: users/views.py:3215
+#: users/views.py:3216
 msgid "Usernames can only contain letters, numbers and @/./+/-/_ characters."
 msgstr "В имени пользователя допускаются только буквы, цифры и символы @ . + - _."
 
-#: users/views.py:3221
+#: users/views.py:3222
 msgid "An account with that username already exists."
 msgstr "Аккаунт с таким именем уже существует."
 
-#: users/views.py:3227
+#: users/views.py:3228
 msgid "Enter a valid email address."
 msgstr "Введите корректный адрес электронной почты."
 
-#: users/views.py:3267
+#: users/views.py:3268
 msgid "Nothing to update."
 msgstr "Нет изменений для сохранения."
 
-#: users/views.py:3272
+#: users/views.py:3273
 msgid "You cannot deactivate your own account."
 msgstr "Нельзя деактивировать свой аккаунт."
 
-#: users/views.py:3276
+#: users/views.py:3277
 msgid "You cannot remove your own superuser access."
 msgstr "Нельзя отозвать у себя права суперпользователя."
 
-#: users/views.py:3288
+#: users/views.py:3289
 msgid "Promote another account before changing the last superuser."
 msgstr "Сначала назначьте другого суперпользователя, затем измените права последнего."
 
-#: users/views.py:3320
+#: users/views.py:3321
 msgid "Enter a new password."
 msgstr "Введите новый пароль."
 
-#: users/views.py:3346
+#: users/views.py:3347
 msgid "You cannot delete your own account."
 msgstr "Нельзя удалить свой аккаунт."
 
-#: users/views.py:3350
+#: users/views.py:3351
 msgid "Promote another account before deleting the last superuser."
 msgstr "Перед удалением последнего суперпользователя назначьте нового."
 
-#: users/views.py:3626 users/views.py:3781
+#: users/views.py:3627 users/views.py:3782
 msgid "Unknown media type."
 msgstr "Неизвестный тип медиа."
 
-#: users/views.py:3634
+#: users/views.py:3635
 msgid "Unknown import source."
 msgstr "Неизвестный источник импорта."
 
-#: users/views.py:3651
+#: users/views.py:3652
 msgid "Cancel the running import from this source before deleting it."
 msgstr "Перед удалением данных из этого источника отмените текущий импорт."
 
-#: users/views.py:3686
+#: users/views.py:3687
 #, python-format
 msgid "Permanently deleted %(value_1)s item(s)."
 msgstr "Безвозвратно удалено записей — %(value_1)s."
 
-#: users/views.py:3688
+#: users/views.py:3689
 msgid "Nothing to delete."
 msgstr "Нет данных для удаления."
 
-#: users/views.py:3841
+#: users/views.py:3842
 msgid "Nothing to delete for that media type."
 msgstr "Нет записей этого типа для удаления."
 
-#: users/views.py:3998
+#: users/views.py:3999
 msgid "This import is not running."
 msgstr "Этот импорт сейчас не выполняется."
 
-#: users/views.py:4014 users/views.py:4114
+#: users/views.py:4015 users/views.py:4115
 msgid "Import cancelled."
 msgstr "Импорт отменён."
 
-#: users/views.py:4093
+#: users/views.py:4094
 msgid "This import is no longer queued. A running import can be cancelled from Recent Import Runs."
 msgstr "Этого импорта уже нет в очереди. Если он запущен, отмените его в разделе «Последние запуски импорта»."
 
-#: users/views.py:4128
+#: users/views.py:4129
 msgid "Cancel the import before rolling it back."
 msgstr "Прежде чем отменить изменения, остановите импорт."
 
-#: users/views.py:4163
+#: users/views.py:4164
 #, python-format
 msgid "removed %(total)s item(s)"
 msgstr "удалено записей — %(total)s"
 
-#: users/views.py:4165
+#: users/views.py:4166
 #, python-format
 msgid "reverted %(total)s play(s)"
 msgstr "отменено воспроизведений — %(total)s"
 
-#: users/views.py:4172
+#: users/views.py:4173
 #, python-format
 msgid "Undo complete: %(value_1)s."
 msgstr "Откат завершён (%(value_1)s)."
 
-#: users/views.py:4172
+#: users/views.py:4173
 msgid " and "
 msgstr " и "
 
-#: users/views.py:4174
+#: users/views.py:4175
 msgid "Nothing to remove for this import."
 msgstr "После этого импорта не осталось записей, которые можно удалить."
 
-#: users/views.py:4210 users/views.py:4223 users/views.py:4252 users/views.py:4260
+#: users/views.py:4211 users/views.py:4224 users/views.py:4253 users/views.py:4261
 msgid "Import schedule not found."
 msgstr "Расписание импорта не найдено."
 
-#: users/views.py:4235
+#: users/views.py:4236
 msgid "Import schedule deleted."
 msgstr "Расписание импорта удалено."
 
-#: users/views.py:4266
+#: users/views.py:4267
 msgid "Invalid import frequency."
 msgstr "Некорректная частота импорта."
 
-#: users/views.py:4299
+#: users/views.py:4300
 msgid "Import schedule updated."
 msgstr "Расписание импорта обновлено."
 
-#: users/views.py:4325
+#: users/views.py:4326
 msgid "Select at least one media type, Custom Lists, or Collection to export."
 msgstr "Для экспорта выберите хотя бы один тип медиа, «Пользовательские списки» или «Коллекция»."
 
-#: users/views.py:4351
+#: users/views.py:4352
 msgid "Invalid export time."
 msgstr "Некорректное время экспорта."
 
-#: users/views.py:4361
+#: users/views.py:4362
 msgid "Invalid export frequency."
 msgstr "Некорректная частота экспорта."
 
-#: users/views.py:4396
+#: users/views.py:4397
 msgid "An identical backup schedule already exists."
 msgstr "Такое расписание резервного копирования уже существует."
 
-#: users/views.py:4431
+#: users/views.py:4432
 msgid "Backup schedule deleted."
 msgstr "Расписание резервного копирования удалено."
 
-#: users/views.py:4433
+#: users/views.py:4434
 msgid "Backup schedule not found."
 msgstr "Расписание резервного копирования не найдено."
 
-#: users/views.py:4470
+#: users/views.py:4471
 msgid "Give the install a name so you can recognise it."
 msgstr "Дайте ключу установки дополнения понятное название."
 
-#: users/views.py:4481
+#: users/views.py:4482
 #, python-format
 msgid "Created add-on install '%(value_1)s'."
 msgstr "Создан ключ установки дополнения «%(value_1)s»."
 
-#: users/views.py:4496
+#: users/views.py:4497
 #, python-format
 msgid "Revoked add-on install '%(value_1)s'."
 msgstr "Ключ установки дополнения «%(value_1)s» отозван."
 
-#: users/views.py:4505
+#: users/views.py:4506
 msgid "Give the token a name so you can recognise it later."
 msgstr "Дайте токену название, по которому сможете узнать его позже."
 
-#: users/views.py:4511
+#: users/views.py:4512
 msgid "Select at least one permission for the token."
 msgstr "Выберите для токена хотя бы одно разрешение."
 
-#: users/views.py:4520
+#: users/views.py:4521
 msgid "Expiry must be a number of days."
 msgstr "Укажите срок действия в днях."
 
-#: users/views.py:4523
+#: users/views.py:4524
 msgid "Expiry must be at least one day."
 msgstr "Срок действия должен быть не меньше одного дня."
 
-#: users/views.py:4538
+#: users/views.py:4539
 #, python-format
 msgid "Created token '%(value_1)s'."
 msgstr "Создан токен «%(value_1)s»."
 
-#: users/views.py:4553
+#: users/views.py:4554
 #, python-format
 msgid "Revoked token '%(value_1)s'."
 msgstr "Токен «%(value_1)s» отозван."
 
-#: users/views.py:4563
+#: users/views.py:4564
 msgid "Token regenerated successfully."
 msgstr "Создан новый токен."
 
-#: users/views.py:4593
+#: users/views.py:4594
 msgid "Plex usernames updated successfully"
 msgstr "Имена пользователей Plex обновлены"
 
-#: users/views.py:4608
+#: users/views.py:4609
 msgid "Connect Plex before changing this setting."
 msgstr "Чтобы изменить эту настройку, сначала подключите Plex."
 
-#: users/views.py:4615
+#: users/views.py:4616
 msgid "Plex watched settings updated successfully"
 msgstr "Настройки отметок о просмотре в Plex обновлены"
 
-#: users/views.py:4639
+#: users/views.py:4640
 msgid "Jellyfin webhook settings updated successfully"
 msgstr "Настройки вебхука Jellyfin обновлены"
 
-#: users/views.py:4679
+#: users/views.py:4680
 msgid "Connect Plex before sharing its webhook."
 msgstr "Чтобы поделиться вебхуком, сначала подключите Plex."
 
-#: users/views.py:4699
+#: users/views.py:4700
 msgid "You cannot share a Plex webhook with yourself."
 msgstr "Нельзя открыть доступ к вебхуку Plex самому себе."
 
-#: users/views.py:4717
+#: users/views.py:4718
 msgid "Enter one or more Plex usernames for this share."
 msgstr "Введите имена одного или нескольких пользователей Plex, которым хотите открыть доступ."
 
-#: users/views.py:4737
+#: users/views.py:4738
 msgid "One or more Plex usernames are already assigned to another shared profile."
 msgstr "Одно или несколько имён пользователей Plex уже связаны с другим профилем, которому открыт доступ."
 
-#: users/views.py:4752
+#: users/views.py:4753
 msgid "One or more selected Plex libraries are invalid."
 msgstr "Одна или несколько выбранных библиотек Plex недействительны."
 
-#: users/views.py:4764
+#: users/views.py:4765
 #, python-format
 msgid "Plex webhook shared with %(value_1)s. They must enable it from Integrations."
 msgstr "Пользователю %(value_1)s открыт доступ к вебхуку Plex. Теперь ему нужно включить вебхук в разделе «Интеграции»."
 
-#: users/views.py:4786
+#: users/views.py:4787
 msgid "The Plex owner is not currently connected."
 msgstr "Владелец сервера сейчас не подключён к Plex."
 
-#: users/views.py:4813
+#: users/views.py:4814
 #, python-format
 msgid "Plex webhook access revoked for %(value_1)s."
 msgstr "Доступ пользователя %(value_1)s к вебхуку Plex отозван."
 
-#: users/views.py:4853
+#: users/views.py:4854
 msgid "Plex webhook libraries updated successfully"
 msgstr "Список библиотек для вебхука Plex обновлён"
 
-#: users/views.py:4942
+#: users/views.py:4943
 msgid "Seerr URL must be an http(s) address."
 msgstr "Укажите URL Seerr с протоколом HTTP или HTTPS."
 
-#: users/views.py:4962
+#: users/views.py:4963
 msgid "A Seerr username is required to request from Seerr."
 msgstr "Для отправки заявок в Seerr нужно указать имя пользователя Seerr."
 
-#: users/views.py:4971
+#: users/views.py:4972
 #, python-format
 msgid "Seerr settings not saved: %(value_1)s"
 msgstr "Не удалось сохранить настройки Seerr — %(value_1)s"
 
-#: users/views.py:5000
+#: users/views.py:5001
 msgid "Seerr settings saved."
 msgstr "Настройки Seerr сохранены."
 
@@ -19931,7 +19931,7 @@ msgstr "Последнее обновление"
 msgid "Latest Chapter Translated"
 msgstr "Последняя переведённая глава"
 
-#: users/views.py:1491
+#: users/views.py:1492
 msgid "Length"
 msgstr "Длительность"
 
@@ -21422,7 +21422,7 @@ msgstr "Последняя активность"
 msgid "Track number"
 msgstr "Номер трека"
 
-#: users/views.py:1478
+#: users/views.py:1479
 msgid "Show"
 msgstr "Сериал"
 
@@ -23183,15 +23183,15 @@ msgstr "Серии"
 msgid "Nothing in this category for this title."
 msgstr "Для этого произведения в выбранной категории ничего нет."
 
-#: users/views.py:3423
+#: users/views.py:3424
 msgid "Local archive is off. Set LOCAL_ARCHIVE=true and restart Floppy."
 msgstr "Локальный архив отключён. Задайте LOCAL_ARCHIVE=true и перезапустите Floppy."
 
-#: users/views.py:3430
+#: users/views.py:3431
 msgid "Archive reconciliation queued."
 msgstr "Сверка архива добавлена в очередь."
 
-#: users/views.py:3432
+#: users/views.py:3433
 msgid "Archive reconciliation is already queued; retry points were reset."
 msgstr "Сверка архива уже в очереди. Время следующей попытки сброшено."
 
@@ -23308,6 +23308,14 @@ msgstr "Для kind допустимы значения tv, season, artist и al
 #: api/fork_views_search.py:453
 msgid "artist_id must be a number."
 msgstr "Значение artist_id должно быть числом."
+
+#: api/fork_views_settings.py:229
+msgid "clickable_media_cards must be a boolean."
+msgstr "Параметр clickable_media_cards должен иметь значение true или false."
+
+#: api/fork_views_settings.py:238
+msgid "card_collection_badge must be a boolean."
+msgstr "Параметр card_collection_badge должен иметь значение true или false."
 
 #: api/fork_views_statistics.py:496
 msgid "kind is required."
@@ -23466,7 +23474,7 @@ msgstr "Год смерти — %(year)s"
 msgid "Died at %(age)s"
 msgstr "Возраст на момент смерти — %(age)s"
 
-#: app/credit_ages.py:51 users/views.py:1620
+#: app/credit_ages.py:51 users/views.py:1621
 #, python-format
 msgid "Age %(age)s"
 msgstr "Возраст — %(age)s"
@@ -23515,19 +23523,19 @@ msgstr "Не получилось. Попробуйте ещё раз."
 msgid "What to try next, based on what you track and what's popular"
 msgstr "Популярное и рекомендации по вашей библиотеке"
 
-#: app/filter_bar.py:95
+#: app/filter_bar.py:97
 msgid "Adult titles"
 msgstr "Контент для взрослых"
 
-#: app/filter_bar.py:97
+#: app/filter_bar.py:99
 msgid "Hide"
 msgstr "Скрыть"
 
-#: app/filter_bar.py:98
+#: app/filter_bar.py:100
 msgid "Only"
 msgstr "Только для взрослых"
 
-#: app/filter_bar.py:430
+#: app/filter_bar.py:439
 msgid "Show as"
 msgstr "Вид"
 
@@ -23984,6 +23992,11 @@ msgstr "Такая музыкальная запись уже есть в баз
 #: app/views.py:1607
 msgid "Loading..."
 msgstr "Загрузка…"
+
+#: integrations/availability.py:97
+#, python-format
+msgid "On %(server)s"
+msgstr "На сервере %(server)s"
 
 #: integrations/imports/bookorbit.py:277
 msgid "Some BookOrbit covers or details could not be fetched"
@@ -26021,185 +26034,145 @@ msgstr "Исправьте ошибку и повторите импорт эт�
 msgid "The import stopped during %s. %s"
 msgstr "Импорт остановлен на этапе «%s». %s"
 
-#: users/views.py:361 users/views.py:2704
+#: users/views.py:362 users/views.py:2705
 msgid "Plex token expired or revoked. Please reconnect."
 msgstr "Срок действия токена Plex истёк или токен отозван. Подключите аккаунт заново."
 
-#: users/views.py:364
+#: users/views.py:365
 msgid "Could not refresh Plex libraries."
 msgstr "Не удалось обновить библиотеки Plex."
 
-#: users/views.py:1468
+#: users/views.py:1469
 msgid "Copy from"
 msgstr "Скопировать из"
 
-#: users/views.py:1471
+#: users/views.py:1472
 msgid "Lines"
 msgstr "Строки"
 
-#: users/views.py:1472
+#: users/views.py:1473
 msgid "Preview unavailable"
 msgstr "Предпросмотр недоступен"
 
-#: users/views.py:1473
+#: users/views.py:1474
 msgid "Tap the line to edit it."
 msgstr "Нажмите на строку, чтобы изменить её."
 
-#: users/views.py:1474
+#: users/views.py:1475
 msgid "Tap a line to edit it. Drag to reorder."
 msgstr "Нажмите для правки, тяните для перемещения."
 
-#: users/views.py:1475
+#: users/views.py:1476
 msgid "Show lines"
 msgstr "Показывать строки"
 
-#: users/views.py:1477
+#: users/views.py:1478
 msgid "No lines"
 msgstr "Нет строк"
 
-#: users/views.py:1479
+#: users/views.py:1480
 msgid "Always"
 msgstr "Всегда"
 
-#: users/views.py:1480 users/views.py:1496
+#: users/views.py:1481 users/views.py:1497
 msgid "On hover"
 msgstr "При наведении"
 
-#: users/views.py:1481
+#: users/views.py:1482
 msgid "Add line"
 msgstr "Добавить строку"
 
-#: users/views.py:1482
+#: users/views.py:1483
 msgid "Add property"
 msgstr "Добавить свойство"
 
-#: users/views.py:1484
+#: users/views.py:1485
 msgid "Not on this type"
 msgstr "Недоступно для этого типа"
 
-#: users/views.py:1487
+#: users/views.py:1488
 msgid "Overflow"
 msgstr "Длинные заголовки"
 
-#: users/views.py:1488
+#: users/views.py:1489
 msgid "Shorten"
 msgstr "Сократить"
 
-#: users/views.py:1489
+#: users/views.py:1490
 msgid "Wrap"
 msgstr "Перенести"
 
-#: users/views.py:1490
+#: users/views.py:1491
 msgid "Clip"
 msgstr "Обрезать"
 
-#: users/views.py:1497
+#: users/views.py:1498
 msgid "Expand"
 msgstr "Развернуть"
 
-#: users/views.py:1498
+#: users/views.py:1499
 msgid "Stay the same"
 msgstr "Оставить как есть"
 
-#: users/views.py:1499
+#: users/views.py:1500
 msgid "Hover length"
 msgstr "Длина при наведении"
 
-#: users/views.py:1503
+#: users/views.py:1504
 msgid "Reset"
 msgstr "Сбросить"
 
-#: users/views.py:1505
+#: users/views.py:1506
 msgid "Remove all lines"
 msgstr "Удалить все строки"
 
-#: users/views.py:1506
+#: users/views.py:1507
 msgid "All media types"
 msgstr "Все типы медиа"
 
-#: users/views.py:1507
-msgid "Actions on touch"
-msgstr "Действия по касанию"
-
 #: users/views.py:1508
-msgid "Desktop keeps them on hover."
-msgstr "На компьютере — при наведении."
+msgid "Top-left badge"
+msgstr "Значок в левом верхнем углу"
 
-#: users/views.py:1509
-msgid "Title language and progress"
-msgstr "Язык названия и прогресс"
+#: users/views.py:1512
+msgid "Collection shows where a title is collected instead of its status. Plex and Jellyfin libraries are then read and added to your Collection."
+msgstr "Выберите «Коллекция», чтобы вместо статуса видеть, где хранится произведение. Floppy проверит медиатеки Plex и Jellyfin и добавит найденные произведения в коллекцию."
 
-#: users/views.py:1513
-msgid "Your card layouts are up to date."
-msgstr "Все изменения карточек сохранены."
-
-#: users/views.py:1515
-msgid "Save your card layouts to keep your changes."
-msgstr "Сохраните макеты карточек, чтобы не потерять изменения."
-
-#: users/views.py:1516
-msgid "Saving card layouts"
-msgstr "Сохранение макетов карточек"
-
-#: users/views.py:1517
-msgid "Applying your card layouts…"
-msgstr "Применяем макеты карточек…"
-
-#: users/views.py:1518
-msgid "Could not save card layouts"
-msgstr "Не удалось сохранить макеты карточек"
-
-#: users/views.py:1519
-msgid "Check your settings and try again."
-msgstr "Проверьте настройки и попробуйте ещё раз."
-
-#: users/views.py:1520
-msgid "Some card settings need attention."
-msgstr "Проверьте настройки карточек."
-
-#: users/views.py:1521
-msgid "Each line needs one to three properties."
-msgstr "В каждой строке должно быть от одного до трёх свойств."
-
-#: users/views.py:1522
-msgid "Progress must be on its own line."
-msgstr "Прогресс должен быть в отдельной строке."
-
-#: users/views.py:1676
+#: users/views.py:1677
 msgid "Age at release"
 msgstr "Возраст на момент выхода"
 
-#: users/views.py:2434 users/views.py:2471
+#: users/views.py:2435 users/views.py:2472
 msgid "Not started"
 msgstr "Не запускалось"
 
-#: users/views.py:2436 users/views.py:2475
+#: users/views.py:2437 users/views.py:2476
 msgid "Import full history"
 msgstr "Импортировать всю историю"
 
-#: users/views.py:2444 users/views.py:2501
+#: users/views.py:2445 users/views.py:2502
 msgid "Reimport full history"
 msgstr "Импортировать всю историю заново"
 
-#: users/views.py:2707
+#: users/views.py:2708
 msgid "Could not verify the Plex account."
 msgstr "Не удалось проверить аккаунт Plex."
 
-#: users/views.py:4139
+#: users/views.py:4140
 msgid "Removing this import in the background. This can take several minutes."
 msgstr "Отменяем импорт в фоновом режиме. Это может занять несколько минут."
 
-#: users/views.py:4167
+#: users/views.py:4168
 #, python-format
 msgid "removed %(total)s play(s)"
 msgstr "удалено воспроизведений — %(total)s"
 
-#: users/views.py:4169
+#: users/views.py:4170
 #, python-format
 msgid "removed %(total)s episode play(s)"
 msgstr "удалено просмотров серий — %(total)s"
 
-#: users/views.py:4171
+#: users/views.py:4172
 #, python-format
 msgid "removed %(total)s pending row(s)"
 msgstr "удалено записей из очереди на проверку — %(total)s"

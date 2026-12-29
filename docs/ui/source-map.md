@@ -1329,6 +1329,7 @@ Status: `Web Migrated`
 - `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
 - `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
 - `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
+- `src/integrations/availability.py`: the server names on the card's collection chip (`src/app/media_card_model.py`) and the "On <server>" choices of the Collection filter (`src/app/filter_bar.py`, `filter_menu.html`, the filter-options API); the "Top-left badge" dropdown that turns the chip on is in `frontend/settings/CardsEditor.jsx`; `MediaCard.web.jsx` draws the collection and slotless date chips
 
 ## SET-HOME
 

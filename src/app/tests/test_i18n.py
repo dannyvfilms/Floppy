@@ -455,6 +455,15 @@ class RussianPreferencesTests(TestCase):
         self.assertEqual(upload["selectLabel"], "Выбрать CSV-файл")
         self.assertEqual(upload["fileField"], "netflix_csv")
 
+    def test_card_collection_badge_labels_do_not_enable_a_server_sync(self):
+        user = get_user_model().objects.create_user(username="ru-cards", ui_language="ru")
+        self.client.force_login(user)
+        response = self.client.get(reverse("cards_type", kwargs={"media_type": "tv"}))
+        props = response.context["cards_props"]
+        self.assertEqual(props["labels"]["cornerBadge"], "Значок в левом верхнем углу")
+        self.assertEqual(props["labels"]["cornerCollection"], "Коллекция")
+        self.assertFalse(props["collectionBadge"])
+
     def test_trakt_preview_translates_the_choice_and_preserves_submit_values(self):
         user = get_user_model().objects.create_user(username="ru-trakt", ui_language="ru")
         self.client.force_login(user)

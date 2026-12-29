@@ -153,6 +153,10 @@ Django apps live under `src/`. Paths below are repository-relative.
   and, after a removal, checks which of a title's other versions are gone.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
+- **Which server holds a title.** `src/integrations/availability.py` (provider
+  registry, card collection lookup, filter choices, `record_inventory`) and
+  `src/integrations/inventory.py` (full Plex and Jellyfin listings, run by
+  `src/integrations/tasks/_availability.py`). See `docs/architecture/availability.md`.
 - **Personal media associations.** `src/app/models/media_association.py` stores
   viewer owned links to titles and people. `src/app/services/media_associations.py`
   owns reads and writes; `src/api/fork_views_media_associations.py` adapts

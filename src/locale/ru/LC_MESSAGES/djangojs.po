@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Floppy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 12:31+0300\n"
-"PO-Revision-Date: 2026-12-29 12:31+0300\n"
+"POT-Creation-Date: 2026-12-29 12:56+0300\n"
+"PO-Revision-Date: 2026-12-29 12:56+0300\n"
 "Last-Translator: Floppy contributors\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -47,7 +47,7 @@ msgstr "Скрыть всё"
 msgid "Show all"
 msgstr "Показать всё"
 
-#: inline_translation_extraction/frontend/pages/ManualEntryView.jsx.js:26 inline_translation_extraction/frontend/pages/ProgressPageView.jsx.js:9 inline_translation_extraction/frontend/pages/RatingsPageView.jsx.js:18 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:1 inline_translation_extraction/frontend/ui/CalendarLinks.jsx.js:7 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:5 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:49 inline_translation_extraction/frontend/ui/ListResults.jsx.js:30 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:30 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:5 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:4 inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:40 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:8 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:5 inline_translation_extraction/templates/app/components/filter_menu.html.js:10
+#: inline_translation_extraction/frontend/pages/ManualEntryView.jsx.js:26 inline_translation_extraction/frontend/pages/ProgressPageView.jsx.js:9 inline_translation_extraction/frontend/pages/RatingsPageView.jsx.js:18 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:41 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:1 inline_translation_extraction/frontend/ui/CalendarLinks.jsx.js:7 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:5 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:49 inline_translation_extraction/frontend/ui/ListResults.jsx.js:30 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:30 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:5 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:4 inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:40 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:8 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:5 inline_translation_extraction/templates/app/components/filter_menu.html.js:10
 msgid "Status"
 msgstr "Статус"
 
@@ -192,11 +192,11 @@ msgstr "Скрыть подробности"
 msgid "Show details"
 msgstr "Показать подробности"
 
-#: inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:16 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:46 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:18 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:5 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:5 inline_translation_extraction/templates/users/components/form_save_bar.html.js:2
+#: inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:16 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:50 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:18 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:5 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:5 inline_translation_extraction/templates/users/components/form_save_bar.html.js:2
 msgid "Unsaved changes"
 msgstr "Есть несохранённые изменения"
 
-#: inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:14 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:44 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:3 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:3 inline_translation_extraction/templates/users/components/form_save_bar.html.js:3
+#: inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:14 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:48 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:3 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:3 inline_translation_extraction/templates/users/components/form_save_bar.html.js:3
 msgid "All changes saved"
 msgstr "Все изменения сохранены"
 
@@ -1244,12 +1244,12 @@ msgid "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save
 msgstr "Направлять запросы к TMDB через прокси-сервер HTTP или SOCKS5. Чтобы отключить прокси, очистите поле и сохраните настройки."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:15 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:6 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:10 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:45 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:42 inline_translation_extraction/frontend/ui/ArtworkPicker.jsx.js:24 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:7 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:68 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:41 inline_translation_extraction/frontend/ui/PodcastEpisodeManager.jsx.js:6 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:15 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:19 inline_translation_extraction/frontend/ui/TierBoard.jsx.js:17 inline_translation_extraction/frontend/ui/TrackForm.jsx.js:11 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:5
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:15 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:6 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:10 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:45 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:46 inline_translation_extraction/frontend/ui/ArtworkPicker.jsx.js:24 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:7 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:68 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:41 inline_translation_extraction/frontend/ui/PodcastEpisodeManager.jsx.js:6 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:15 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:19 inline_translation_extraction/frontend/ui/TierBoard.jsx.js:17 inline_translation_extraction/frontend/ui/TrackForm.jsx.js:11 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:5
 msgid "Save"
 msgstr "Сохранить"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:4 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:9 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:2 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:20 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:11 inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:13 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:43 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:66 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:51 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:35 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:16 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:11 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:42 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:2 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:16 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:33 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:18
+#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:4 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:9 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:2 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:20 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:11 inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:13 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:47 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:66 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:51 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:35 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:16 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:11 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:42 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:2 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:16 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:33 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:18
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -1823,7 +1823,7 @@ msgid "Genres"
 msgstr "Жанры"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/CollectionView.jsx.js:1 inline_translation_extraction/frontend/pages/DetailView.jsx.js:12 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:30 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:28 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:3 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:8 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:5 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:26 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:18 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:6 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:6 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:21
+#: inline_translation_extraction/frontend/pages/CollectionView.jsx.js:1 inline_translation_extraction/frontend/pages/DetailView.jsx.js:12 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:30 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:28 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:3 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:42 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:8 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:5 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:26 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:18 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:6 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:6 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:21
 msgid "Collection"
 msgstr "Коллекция"
 
@@ -5732,42 +5732,42 @@ msgid "Remove"
 msgstr "Убрать"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:45
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:49
 msgid "Your card layouts are up to date."
 msgstr "Настройки карточек применены."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:47
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:51
 msgid "Save your card layouts to keep your changes."
 msgstr "Сохраните настройки карточек, чтобы не потерять изменения."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:48
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:52
 msgid "Saving card layouts"
 msgstr "Сохранение настроек карточек"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:49
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:53
 msgid "Applying your card layouts…"
 msgstr "Применяем настройки карточек…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:50
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:54
 msgid "Could not save card layouts"
 msgstr "Не удалось сохранить настройки карточек"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:52
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:56
 msgid "Some card settings need attention."
 msgstr "Некоторые настройки карточек требуют внимания."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:53
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:57
 msgid "Each line needs one to three properties."
 msgstr "В каждой строке должно быть от одного до трёх свойств."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:54
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:58
 msgid "Progress must be on its own line."
 msgstr "Для прогресса нужна отдельная строка."
 
@@ -15261,14 +15261,22 @@ msgid "Actions on touch"
 msgstr "Действия по касанию"
 
 #: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:40
+msgid "Top-left badge"
+msgstr "Значок в левом верхнем углу"
+
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:43
+msgid "Collection shows where a title is collected instead of its status. Plex and Jellyfin libraries are then read and added to your Collection."
+msgstr "Выберите «Коллекция», чтобы вместо статуса видеть, где хранится произведение. Floppy проверит медиатеки Plex и Jellyfin и добавит найденные произведения в коллекцию."
+
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:44
 msgid "Desktop keeps them on hover."
 msgstr "На компьютере — при наведении."
 
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:41
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:45
 msgid "Title language and progress"
 msgstr "Язык названия и прогресс"
 
-#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:51
+#: inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:55
 msgid "Check your settings and try again."
 msgstr "Проверьте настройки и попробуйте ещё раз."
 
@@ -16599,6 +16607,10 @@ msgstr "Без контента для взрослых"
 #: inline_translation_extraction/templates/app/person_detail.html.js:3
 msgid "Only Adult"
 msgstr "Только для взрослых"
+
+#: inline_translation_extraction/templates/lists/components/smart_rules_summary.html.js:2 static/js/libraryFilterState.js:212
+msgid "On a server"
+msgstr "На сервере"
 
 #: static/js/mediaStatusDateHandler.js:415
 msgid "Connection to the server lost. Check your connection and try again."

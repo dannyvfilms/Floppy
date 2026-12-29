@@ -1752,3 +1752,7 @@ msgstr "de títulos"
 #: templates/users/home_screen.html
 msgid "Up Next"
 msgstr "A continuación"
+
+#: static/js/libraryFilterState.js
+msgid "On a server"
+msgstr "En un servidor"

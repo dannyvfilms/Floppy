@@ -18,6 +18,7 @@ from api.helpers import (
 )
 from app.services.metadata_fields import CATALOG_PROVIDERS, FIELDS, RATING_PROVIDERS
 from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
+from integrations.availability import COLLECTION_FILTER_VALUES
 
 FLOPPY_ADDRESS_PROPERTIES = {
     "floppy_id": {"type": "string", "format": "uuid"},
@@ -263,7 +264,7 @@ MEDIA_LIST_FILTER_PARAMS = [
         name="collection",
         type=str,
         location=OpenApiParameter.QUERY,
-        enum=["all", "collected", "not_collected"],
+        enum=sorted(COLLECTION_FILTER_VALUES),
     ),
     OpenApiParameter(
         name="progress",

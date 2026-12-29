@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '0169_user_import_media_types'),
+        ('users', '0170_user_card_collection_badge'),
     ]
 
     operations = [

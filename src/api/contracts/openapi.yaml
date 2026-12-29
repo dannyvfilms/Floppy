@@ -2110,6 +2110,12 @@ paths:
           - all
           - collected
           - not_collected
+          - on_jellyfin
+          - on_kapowarr
+          - on_mylar
+          - on_plex
+          - on_radarr
+          - on_sonarr
       - in: query
         name: completed_date_from
         schema:
@@ -2510,6 +2516,12 @@ paths:
           - all
           - collected
           - not_collected
+          - on_jellyfin
+          - on_kapowarr
+          - on_mylar
+          - on_plex
+          - on_radarr
+          - on_sonarr
       - in: query
         name: completed_date_from
         schema:
