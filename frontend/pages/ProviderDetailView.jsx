@@ -199,7 +199,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onUpload, onPo
       if (source.native) {
         report('', true, { busy: true });
         result = source.native.type === 'form' ? await onSaveForm?.(source.native.key, values)
-          : await onImport?.({ username: values.user, mode: values.mode, frequency: values.frequency, time: values.time });
+          : await onImport?.({ username: values.user, mode: values.mode, frequency: values.frequency, time: values.time, media_types: values.media_types });
       } else {
         const fields = (source.files || [{ field: source.fileField }]).map(file => file.field).filter(Boolean);
         const picked = fields.flatMap(field => [].concat(values?.[field] || []).map(file => ({ field, ...file })));
@@ -209,7 +209,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onUpload, onPo
         report(`${copy.uploading} ${file.name}${size ? ` (${size})` : ''}…`, true, { busy: true });
         // A provider that holds several connections says which one its single file belongs to.
         const accountId = source.hidden?.account_id;
-        result = accountId ? await onImportFile?.({ name: file.name, content: file.text, contentBase64: file.base64, mode: values.mode, accountId })
+        result = accountId ? await onImportFile?.({ name: file.name, content: file.text, contentBase64: file.base64, mode: values.mode, accountId, media_types: values.media_types })
           : await onUpload?.(picked.map(({ field, name, text, base64 }) => ({ field, name, content: text, contentBase64: base64 })),
             Object.fromEntries(Object.entries(values).filter(([name]) => !fields.includes(name))));
       }

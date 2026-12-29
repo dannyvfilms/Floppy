@@ -1521,6 +1521,10 @@ YOUTUBE_API_KEY = config(
     default=secret("YOUTUBE_API_KEY_FILE", ""),
 )
 
+# Backloggd community game scores, read from its public pages. Unofficial and
+# experimental, so off unless the operator turns it on.
+BACKLOGGD_ENABLED = config("BACKLOGGD_ENABLED", default=False, cast=bool)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(

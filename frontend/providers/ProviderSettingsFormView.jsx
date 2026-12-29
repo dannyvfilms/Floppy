@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Form, useForm } from '../ui/controls/Form';
 import { GroupNote, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { themePalette } from '../ui/themePalette';
+import { MediaTypesRow } from './MediaTypesRow';
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
@@ -24,6 +25,7 @@ const FOLLOWED = ['mode', 'frequency', 'time'];
 function initialValue(field) {
   if (field.type === 'toggle') return Boolean(field.value);
   if (field.type === 'choices') return [...(field.value || [])];
+  if (field.type === 'media_types') return field.value || [];
   return field.value ?? '';
 }
 
@@ -76,6 +78,10 @@ function fieldRow({ field, formId, values, setValue, colors }) {
     return <GroupedSwitchRow key={field.name} id={id} label={field.label} help={field.help} tone={field.tone === 'danger' ? 'danger' : undefined}
       value={Boolean(values[field.name])} disabled={Boolean(field.disabled)} palette={colors}
       onValueChange={next => setValue(field.name, next)} />;
+  }
+  if (field.type === 'media_types') {
+    return <MediaTypesRow key={field.name} id={id} field={field} value={values[field.name]} palette={colors}
+      onChange={next => setValue(field.name, next)} />;
   }
   if (field.type === 'select') {
     return <GroupedSelectRow key={field.name} id={id} name={field.name} label={field.label}

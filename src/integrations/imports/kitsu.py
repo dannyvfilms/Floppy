@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_datetime
 import app
 from app.models import MediaTypes, Sources, Status
 from integrations import import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 
 logger = logging.getLogger(__name__)
@@ -72,8 +72,9 @@ class KitsuImporter:
 
         logger.info("Starting Kitsu import for user id %s", self.kitsu_id)
 
-        self._process_media_type(MediaTypes.ANIME.value)
-        self._process_media_type(MediaTypes.MANGA.value)
+        for media_type in (MediaTypes.ANIME.value, MediaTypes.MANGA.value):
+            if media_types.selected(media_type):
+                self._process_media_type(media_type)
 
         helpers.cleanup_existing_media(self.to_delete, self.user)
         helpers.bulk_create_media(self.bulk_media, self.user)
