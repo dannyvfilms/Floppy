@@ -21,6 +21,7 @@ from app.providers import credentials
 from app.services import metadata_resolution
 from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
+from integrations.imports import media_types
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
@@ -34,6 +35,18 @@ from users.templatetags.user_tags import (
     translate_import_summary,
     user_datetime_format,
 )
+
+# Which importer each page action runs, for the Media types control.
+IMPORT_ACTION_SOURCES = {
+    "import_yamtrack": "yamtrack", "import_imdb": "imdb", "import_trakt_export_file": "trakt_export",
+    "import_anilist_public": "anilist", "import_anilist_oauth": "anilist", "import_mal": "mal",
+    "import_kitsu": "kitsu", "import_trakt_public": "trakt", "trakt_oauth": "trakt", "simkl_oauth": "simkl",
+    "import_netflix": "netflix", "import_wetrakr": "wetrakr", "import_wetrakr_account": "wetrakr",
+    "import_tautulli": "tautulli", "jellyfin_pull_now": "jellyfin_playback_reporting",
+    "jellyfin_playback_reporting_import": "jellyfin_playback_reporting",
+}
+
+FILE_ACTIONS = frozenset({"import_netflix", "import_wetrakr"})
 
 ACTIVITY_PAGE_SIZE = 50
 MAX_ACTIVITY_PAGES = 1000
@@ -80,6 +93,7 @@ def file_import(request, slug, preferences, context=None):
         "fileField": field, "accept": accept, "mediaTypes": [],
         "postFields": [{"name": name, "key": name} for name in options.get("fields", ("frequency", "time", "mode"))],
         "multiple": options.get("multiple", False), "autoSubmit": options.get("auto", True),
+        "mediaChoice": media_types.field(IMPORT_ACTION_SOURCES.get(action)),
         "submitLabel": _(options.get("submit", "Import")),
         "textFields": [{"name": name, "label": _(label), "type": kind, "placeholder": _(hint), "required": required}
                       for name, label, kind, hint, required in options.get("text_fields", ())],
@@ -94,6 +108,14 @@ def file_import(request, slug, preferences, context=None):
     return model
 
 
+def _media_choice(request, action):
+    """Return the Media types control, starting from a connected account's saved choice."""
+    source = IMPORT_ACTION_SOURCES.get(action)
+    # A file upload is its own import, so it never starts from a saved sync choice.
+    saved = media_types.saved(request.user, source) if action not in FILE_ACTIONS else None
+    return media_types.field(source, saved)
+
+
 def _import_source(request, preferences, *, description, submit="Import", action="", **extra):
     """One import control: a button (and any fields) posting the saved preferences."""
     return {
@@ -101,6 +123,7 @@ def _import_source(request, preferences, *, description, submit="Import", action
         "values": preferences["values"], "description": description, "submitLabel": submit,
         "postFields": [{"name": name, "key": name} for name in ("frequency", "time", "mode")],
         "files": [], "textFields": [], "mediaTypes": [], "autoSubmit": False, "note": "",
+        "mediaChoice": _media_choice(request, action),
         "blockedLabel": _("This import mode is not supported by this provider."),
         **extra,
     }
@@ -424,6 +447,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "next": request.get_full_path(), "hidden": hidden,
             "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
             "description": _("Upload a Playback Reporting TSV if your key can't reach the plugin."),
+            "mediaChoice": media_types.field("jellyfin_playback_reporting"),
             "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
             "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
             "note": "", "blockedLabel": "", "anyMode": True,
@@ -774,6 +798,7 @@ def metadata_contributions(provider, status, sources=()):
         "steam": {"logos", "backgrounds"},
         "libretro": {"logos", "backgrounds"},
         "opencritic": {"scores"},
+        "backloggd": {"ratings"},
         "trakt": {"ratings", "popularity"},
         "lastfm": {"biographies"},
     }.get(provider["slug"], {"search", "details", "covers"} if provider.get("metadata_role") == "primary" else {"additional"})

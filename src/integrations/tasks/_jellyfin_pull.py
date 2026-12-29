@@ -18,6 +18,7 @@ from django.utils import timezone
 
 import events
 from app.mixins import disable_fetch_releases
+from integrations.imports import media_types
 from integrations.imports.helpers import MediaImportError, decrypt_or_raise
 from integrations.imports.jellyfin_playback_reporting import (
     JellyfinPlaybackReportingImporter,
@@ -137,7 +138,10 @@ def retry_jellyfin_source_events(user_id, account_id):
         .first()
     )
     if account and account.is_connected and not account.connection_broken:
-        with disable_fetch_releases():
+        with disable_fetch_releases(), media_types.scope(
+            "jellyfin_playback_reporting",
+            media_types.saved(account.user, "jellyfin_playback_reporting"),
+        ):
             counts, _warnings, _cursor = JellyfinPlaybackReportingImporter(
                 account.user, account
             ).import_activity_rows([])
@@ -186,7 +190,10 @@ def pull_jellyfin_history(self, user_id, account_id=None):
         # in one run; each one would otherwise trigger its own per-item
         # Item.fetch_releases()/reload_calendar task. Suppress those (same
         # as import_media()) and do a single bounded catch-up afterward.
-        with disable_fetch_releases():
+        with disable_fetch_releases(), media_types.scope(
+            "jellyfin_playback_reporting",
+            media_types.saved(user, "jellyfin_playback_reporting"),
+        ):
             result = _run_playback_activity_pull(user, account, client)
             if result is None:
                 account.playback_reporting_available = False

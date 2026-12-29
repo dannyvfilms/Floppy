@@ -278,7 +278,10 @@ def _jellyfin_playback_reporting_upload(request):
         stage_uploaded_file,
         staging_failure_message,
     )
-    from integrations.views import JELLYFIN_PLAYBACK_REPORTING_MAX_UPLOAD_BYTES
+    from integrations.views import (
+        JELLYFIN_PLAYBACK_REPORTING_MAX_UPLOAD_BYTES,
+        _picked_types,
+    )
 
     if request.user.is_demo:
         return Response({"detail": "This section is view-only for demo accounts."}, status=HTTP.FORBIDDEN)
@@ -306,6 +309,7 @@ def _jellyfin_playback_reporting_upload(request):
         task = enqueue_staged_task(
             tasks.import_jellyfin_playback_reporting, user_id=request.user.id, file=staged,
             mode="new", account_id=account.id, staged_paths=(staged,),
+            **_picked_types("jellyfin_playback_reporting", body.get("media_types")),
         )
     except Exception as error:
         logger.exception("Could not queue Jellyfin Playback Reporting upload")
@@ -359,7 +363,7 @@ def _page_upload(request, slug):
         uploads.appendlist(row["field"], SimpleUploadedFile(name, data))
     values = body.get("values") if isinstance(body.get("values"), dict) else {}
     names = {row["name"] for key in ("postFields", "textFields") for row in chosen.get(key) or []}
-    names |= {chosen.get("mediaField"), "frequency", "time", "mode"} - {None}
+    names |= {chosen.get("mediaField"), (chosen.get("mediaChoice") or {}).get("name"), "frequency", "time", "mode"} - {None}
     post = {
         "mode": request.user.import_mode, "frequency": "once", "time": str(request.user.import_time)[:5],
         **{key: value for key, value in values.items() if key in names}, **(chosen.get("hidden") or {}),
@@ -747,6 +751,8 @@ class ProviderImportView(drf_views.APIView):
         }
         if slug == "mal" and private:
             post["private"] = "on"
+        if isinstance(body.get("media_types"), list):
+            post["media_types"] = body["media_types"]
         return _call(request, view, post=post)
 
 

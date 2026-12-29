@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy, ngettext
 
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
+from integrations.imports import media_types
 from users.templatetags.user_tags import user_datetime_format
 
 # Providers whose account is linked through a browser or device-code hand-off.
@@ -170,7 +171,8 @@ def account_import(request, slug, context):
     if slug not in SYNC_NOW:
         return None
     when = lambda value: user_datetime_format(value, request.user)  # noqa: E731
-    model = {"description": str(SYNC_COPY[slug]), "syncLabel": _("Sync now"), "facts": [], "error": "", "instances": [], "connect": None}
+    model = {"description": str(SYNC_COPY[slug]), "syncLabel": _("Sync now"), "facts": [], "error": "", "instances": [], "connect": None,
+             "mediaChoice": media_types.field(slug, media_types.saved(request.user, slug))}
     if slug in INSTANCES:
         rows = context.get(f"{slug}_instances") or []
         model["instances"] = [{
