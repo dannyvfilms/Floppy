@@ -434,8 +434,12 @@ class KomgaLibraryTests(TestCase):
         self._set_kind("manga")
 
         with media_types.scope("komga", ["book"]):
-            self._sync([_volume("b1", "Berserk v01")])
+            _counts, warnings = self._sync(
+                [_volume("b1", "Berserk v01"), _volume("b2", "Berserk v02")],
+            )
 
+        self.assertEqual(warnings.count("Skipped library"), 1)
+        self.assertIn("Manga turned off in Media types", warnings)
         self.assertFalse(Manga.objects.exists())
         self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
 

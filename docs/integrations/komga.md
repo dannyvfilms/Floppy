@@ -17,6 +17,9 @@ After the first sync, the **Import** tab lists your libraries. Choose what each 
 | Manga | The series only, with chapters and volumes read |
 | Do not import | Nothing. What was already imported stays |
 
+If **Media types** turns off what a library holds, its reading is skipped and the
+import results say so. Turning the type on again picks up new reading only.
+
 Saving a change reads your whole history again. An entry this sync made under the
 old type is replaced, unless you have changed it (score, notes, Paused or Dropped,
 a second read, or a different source). Then it is kept and the sync says so.

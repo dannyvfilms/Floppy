@@ -22,6 +22,7 @@ from app import cache_utils, local_covers
 from app.models import USER_HELD_STATUSES, Item, MediaTypes, Sources, Status
 from app.providers import services
 from app.services import manual_access
+from app.templatetags.app_tags import media_type_readable_plural
 from integrations import import_progress
 from integrations.imports import kavita, media_types
 from integrations.imports.helpers import (
@@ -233,6 +234,7 @@ class KomgaImporter(ReadingServerImporter):
             kind = self._kinds.get(book.get("libraryId"), AUTO)
             if kind == EXCLUDED:
                 continue
+            self._warn_type_off(book.get("libraryId"), kind)
             series_id = book.get("seriesId")
             if series_id and kind in (COMICS, MANGA):
                 series_kinds[series_id] = kind
@@ -247,6 +249,24 @@ class KomgaImporter(ReadingServerImporter):
         for series_id, kind in series_kinds.items():
             self._import_series(series_id, kind, links, counts)
         self._fill_covers()
+
+    def _warn_type_off(self, library_id, kind):
+        """Say when Media types leaves out what a library was set to hold."""
+        media_type = {
+            BOOKS: MediaTypes.BOOK,
+            COMICS: MediaTypes.COMIC,
+            MANGA: MediaTypes.MANGA,
+        }.get(kind)
+        if media_type is None or media_types.selected(media_type.value):
+            return
+        name = next(
+            row["name"] for row in self.account.libraries if row["id"] == library_id
+        )
+        # Repeats of one line are dropped when the run's warnings are joined.
+        self.warnings.append(
+            f"Skipped library {name}: {media_type_readable_plural(media_type.value)} "
+            "turned off in Media types",
+        )
 
     def save_sync_position(self, started_at):
         """Read everything again if the library types changed during this run."""
