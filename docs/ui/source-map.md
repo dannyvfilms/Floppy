@@ -1446,7 +1446,7 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 - `frontend/providers/ProviderFileImportView.jsx`
 - `frontend/providers/ProviderSettingsFormView.jsx`
 - `frontend/providers/MediaTypesRow.jsx`
-- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
+- `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning and, for #2016, the `IndexNumberEnd` template field and its warning copy)
 - `src/users/provider_forms.py`
 - `src/templates/users/components/file_import_fallback.html`
 - `src/templates/users/import_data.html`
