@@ -443,7 +443,7 @@ def provider_detail(request, slug):
             connect_url=reverse("gpodder_connect"), disconnect_url=reverse("gpodder_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
-    if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
+    if tab in {"connection", "tracking"} and slug in {"emby", "gonic", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "tracking"} and slug == "stremio") or (
         slug == "simkl" and (tab == "connection" or (tab == "import" and not context.get("simkl_configured")))

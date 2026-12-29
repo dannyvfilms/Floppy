@@ -2286,6 +2286,7 @@ CELERY_BEAT_SCHEDULE = {
     "reconcile_local_archive": {
         "task": "Reconcile local archive",
         "schedule": crontab(hour=2, minute=45),
+        "kwargs": {"full": True},
     },
     "purge_expired_discover_caches": {
         "task": "Purge expired Discover caches",
