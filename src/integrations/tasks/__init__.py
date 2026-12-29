@@ -6,6 +6,8 @@ from django.contrib.auth import get_user_model
 
 _EXPORT_MODULES = {
     "export_tmdb_ratings": "integrations.tasks._ratings",
+    "schedule_incoming_rating_sync": "integrations.tasks._ratings",
+    "sync_incoming_ratings": "integrations.tasks._ratings",
     "export_wetrakr_library": "integrations.tasks._wetrakr_export",
     "export_simkl_library": "integrations.tasks._simkl_export",
     **dict.fromkeys(
@@ -374,7 +376,9 @@ __all__ = [
     "remove_tautulli_schedule",
     "remove_youtube_history_schedule",
     "retry_failed_mal_status",
+    "schedule_incoming_rating_sync",
     "sweep_watched_state_deliveries",
+    "sync_incoming_ratings",
     "sync_mal_status",
     "sync_plex_mark_watched",
     "sync_plex_watchlist",

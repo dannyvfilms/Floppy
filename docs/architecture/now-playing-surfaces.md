@@ -15,6 +15,19 @@ Meaningful changes and seeks are sent immediately. Routine progress is limited
 to one delivery per 15 seconds. The server serializes delivery per device and
 uses increasing revisions for Android and timestamps for ActivityKit.
 
+```mermaid
+sequenceDiagram
+    participant W as Playback state writer
+    participant S as Server
+    participant D as Phone, Lock Screen or Live Update
+    W->>S: queue a refresh after commit
+    S->>S: project the playback cache and the actions on offer
+    S->>D: deliver the new state, routine progress at most every 15 s
+    D->>S: system action such as Pause or Done, with its reference
+    S->>S: check the session and the action again, then write
+    Note over S,D: Each minute a task retries missed deliveries and removes expired surfaces.
+```
+
 The signed-in app registers at `/api/v1/playback/surfaces/devices/`. It stores
 the returned device credential in the platform keychain or Android Keystore
 and reports token rotations to the device endpoint. Provider tokens are

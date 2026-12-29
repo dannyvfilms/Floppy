@@ -142,6 +142,17 @@ A query runs on the SQL path when its sort has a SQL form and no active filter
 needs Python. A sort's SQL form is either `sql` (one value) or `sql_order`
 (composite keys over annotations). No list of "SQL-safe" filters is kept.
 
+```mermaid
+flowchart TD
+    Q[LibraryQuery] --> D{"Sort has a SQL form, and no active filter needs Python?"}
+    D -->|yes| S["SQL path: filter, order, count and page in the database"]
+    D -->|no| N["Scan path: SQL conditions narrow the candidates first"]
+    N --> B[Read the rest in batches, keep a compact rank row per match]
+    B --> O[Rank in Python]
+    S --> P[One page of results]
+    O --> P
+```
+
 - **SQL path:** filtering, ordering, `COUNT` and `LIMIT`/`OFFSET` all run in
   the database.
 - **Scan path:** every SQL condition narrows the candidates first. The rest
