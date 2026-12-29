@@ -1700,7 +1700,7 @@ templates are compatibility/composition sources, not equally active parallel pag
   `AccountConnection.jsx` via `provider_views.ACCOUNT_CONNECTIONS` / `INSTANCE_CONNECTIONS` (Kapowarr,
   Mylar, Radarr, Sonarr, GPodder, Pocket Casts, Koito, Last.fm, PSN, Storyteller, Kavita, Komga, Xbox,
   Stremio sign-in, MAL authorize). Webhook setup instructions use `SetupGuide.jsx`
-  (`provider_guides.py`: Emby, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
+  (`provider_guides.py`: Emby, Gonic, Kodi, Navidrome, Nuvio, both Jellyfin guides, the Seerr and global Seerr
   guides, the Stremio addon steps; token-bearing URLs and links are read from the server fallback, never
   serialized). Small integration settings forms use `SettingsForm.jsx` (`provider_forms.py`:
   Plex usernames and mark-watched, Jellyfin webhook events, Seerr automation and connection, KOReader
@@ -1719,9 +1719,11 @@ templates are compatibility/composition sources, not equally active parallel pag
   toggle that re-submits server URL, API key and username, prefilled from non-secret fields; the API key is never
   serialized). Status: React-owned on browser (Connection tab), verified in the browser only; iOS and Android not
   verified. The KefinTweaks copy addition is covered by the server-render guide test; it changes no layout or styling.
+  The Gonic guide (#2003) is a new `provider_guides` entry for `SetupGuide.jsx`; no component changed. Its provider-list logo is cropped from Gonic's own artwork. Navidrome and Kodi logos come from their own repositories. Verified in the
+  browser only; iOS and Android not run.
   Remaining legacy, with blockers: Jellyfin Import/Sync/Tracking cards and the Emby/Kodi Sync push forms
   (per-tab conditional flags share one POST that must preserve the other tab's flags, covered by
-  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Kodi, Navidrome and Nuvio
+  `test_provider_integration_sections`; reopen when those flags move to `provider_forms`); Gonic, Kodi, Navidrome and Nuvio
   guides stay expanded (their URL sits mid-step, not a plain "set the URL" step; reopen when the step copy is split). Remaining legacy, each with a
   concrete blocker: Plex libraries picker and webhook sharing (Tracking/Import tabs; live library fetch,
   per-share Alpine state); Jellyfin account/push controls (conditional per-tab
@@ -2268,3 +2270,4 @@ iOS and web use separate modal hosts and retain their existing ownership.
 2026-12-28: Search people row. The server sends each person's lines as `parts`, the shape `personCardModel` reads; the older flat shape crashed the whole Search page when a name matched. `useStreamedRows` (`frontend/ui/searchRows.js`, web and Expo) now builds person cards before it stores a row, so a row it cannot read is listed as unavailable and the other rows still show. Consumers: `SearchResults.web.jsx` and `SearchResultsSlot.jsx`. React-owned; no legacy consumer. Checked by `scripts/searchFilters.test.mjs` and `app.tests.test_search_filters`.
 
 2026-12-28: covers and metadata on a self-made title. The cover picker partial (`cover_change_section.html`, legacy template, unchanged look) now shows the viewer's own cover when they have one, and the Metadata editor (`metadata_panel.py`, `TrackTabsGrouped`) lists only the fields the server offers that viewer. `MusicScreen` shows Manage episodes only when the server says the viewer added the show (`can_manage_episodes`). No component changed; web, iOS and Android read the same server replies. Rule: `docs/architecture/manual-title-access.md`. Personal names and covers now apply to every media type and show on cards: `media_card_model.py` and `ItemSerializer` send them, and the server-rendered table and list rows (`media_image_cell.html`, `media_title_cell.html`, `media_card_list.html`, `collection_table_rows.html`; legacy templates, unchanged look) read them through `item_cover` and `own_title`.
+- 2026-12-29 (#2189) TMDB provider page forms (`users/provider_forms.py` `tmdb_forms`): Display ratings on Connection; incoming ratings switch, run action with its result, and conflict list on Sync. Drawn by the existing `ProviderSettingsFormView` on web and Expo; no component changed. Status: React-owned. Web: Chromium at phone and desktop widths. iOS and Android: not run (same form payload through `POST /api/v1/providers/tmdb/forms/<key>/`, covered by `integrations.tests.test_rating_pull`).

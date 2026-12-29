@@ -2508,6 +2508,7 @@ CAPABILITY_WATCHED_PUSH_PLAYED = "watched.push_played"
 CAPABILITY_WATCHED_PUSH_UNPLAYED = "watched.push_unplayed"
 CAPABILITY_LISTEN_READ = "listen.read"
 CAPABILITY_RATING_PUSH = "rating.push"
+CAPABILITY_RATING_PULL = "rating.pull"
 CAPABILITY_PLAY_PUSH = "play.push"
 CAPABILITY_STATUS_PUSH = "status.push"
 CAPABILITY_PLAY_REMOVE = "play.remove"
@@ -2567,6 +2568,8 @@ class SyncBinding(models.Model):
     )
     last_flushed_at = models.DateTimeField(null=True, blank=True)
     last_reconciled_at = models.DateTimeField(null=True, blank=True)
+    # Outcome of the last incoming-rating run, shown on the provider's Sync tab.
+    rating_report = models.JSONField(default=dict, blank=True)
     last_error_message = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -3180,6 +3183,41 @@ class RatingSyncEdit(models.Model):
     def __str__(self):
         """Identify the edit without loading its related rows."""
         return f"RatingSyncEdit(user={self.user_id}, item={self.item_id})"
+
+
+class RatingSyncBaseline(models.Model):
+    """The rating a provider and Floppy last agreed on for one item.
+
+    Comparing each side with this says which one changed. Without it a
+    difference cannot be told from a disagreement, so it is left to the user.
+    """
+
+    binding = models.ForeignKey(
+        SyncBinding, on_delete=models.CASCADE, related_name="rating_baselines"
+    )
+    item = models.ForeignKey("app.Item", on_delete=models.CASCADE)
+    # Agreed score in the provider's scale; null means both sides were unrated.
+    score = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    # False while the two sides have only ever disagreed.
+    synced = models.BooleanField(default=False)
+    conflict = models.BooleanField(default=False)
+    remote_score = models.DecimalField(
+        max_digits=3, decimal_places=1, null=True, blank=True
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One baseline per connected profile and item."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["binding", "item"], name="unique_rating_sync_baseline"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the baseline without loading its related rows."""
+        return f"RatingSyncBaseline(binding={self.binding_id}, item={self.item_id})"
 
 
 class TMDbAccount(models.Model):

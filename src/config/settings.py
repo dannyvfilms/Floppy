@@ -2229,6 +2229,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60,
         "options": {"expire_seconds": 60},
     },
+    # Only profiles that turned incoming ratings on and ran a first import.
+    "sync_incoming_ratings": {
+        "task": "Schedule incoming rating sync",
+        "schedule": crontab(minute="41", hour="*/6"),
+    },
     "cleanup_task_results": {
         "task": "Cleanup task results",
         "schedule": 60 * 15,

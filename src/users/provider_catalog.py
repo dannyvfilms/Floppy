@@ -66,6 +66,7 @@ TRACKING = {
     "seerr": ("Seerr", "screen"),
     "nuvio": ("Nuvio", "screen"),
     "navidrome": ("Navidrome", "music"),
+    "gonic": ("Gonic", "music"),
 }
 
 
@@ -192,6 +193,7 @@ TRACKING_MEDIA = {
     "seerr": "movie tv",
     "nuvio": "movie tv",
     "navidrome": "music",
+    "gonic": "music",
 }
 IMPORT_DESCRIPTIONS = {
     "plex": "Import watch and listen history from Plex.",
@@ -251,6 +253,7 @@ DESCRIPTIONS = {
     "seerr": "Receive request and approval events, with optional server request actions.",
     "nuvio": "Connect Nuvio playback tracking to Floppy's API.",
     "navidrome": "Receive listening scrobbles through the ListenBrainz-compatible API.",
+    "gonic": "Receive listening scrobbles through the ListenBrainz-compatible API.",
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
@@ -265,6 +268,7 @@ CARD_DESCRIPTIONS = {
     "clz": "Import CLZ collection files.",
     "comicvine": "Find metadata for comics and issues.",
     "emby": "Track playback from your media server.",
+    "gonic": "Track your music listening.",
     "goodreads": "Import reading history from a file.",
     "googlebooks": "Find book metadata and cover art.",
     "gpodder": "Import podcast listening history.",
