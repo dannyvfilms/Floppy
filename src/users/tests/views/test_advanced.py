@@ -176,19 +176,15 @@ class CacheClearButtonsTests(TestCase):
         # (statistics rebuilds async, unlike the others) needs to be called out.
         self.assertContains(response, "background task")
 
-    def test_advanced_page_renders_media_type_delete_confirmation(self):
-        """The Danger Zone should expose a typed confirmation for media deletion."""
-        response = self.client.get(reverse("data_management"))
+    def test_advanced_page_carries_library_maintenance(self):
+        """Advanced mounts the deletion controls, which never offer episodes."""
+        response = self.client.get(reverse("advanced"))
+        self.assertContains(response, 'data-settings-app="maintenance"')
 
-        self.assertContains(response, "Danger Zone")
-        self.assertContains(response, "Delete Selected Type")
-        self.assertContains(response, "Type <strong>DELETE</strong> to confirm.")
-        self.assertContains(response, "bulk_delete_by_media_type")
-        self.assertContains(response, 'x-for="option in options"')
-        self.assertContains(response, "bg-[var(--color-panel)]")
-        self.assertContains(response, "selectedMediaType = option.value")
-        self.assertContains(response, "label: 'Movies'")
-        self.assertNotContains(response, "label: 'Episode'")
+        offered = self.client.get("/api/v1/user/library-maintenance/").json()
+        values = [row["value"] for row in offered["media_types"]]
+        self.assertIn("movie", values)
+        self.assertNotIn("episode", values)
 
     def test_delete_media_type_only_deletes_current_users_rows_and_clears_caches(self):
         """Deleting a type removes all of this user's rows and leaves others alone."""

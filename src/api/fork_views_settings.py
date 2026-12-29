@@ -1156,6 +1156,8 @@ def _schedule_row(entry):
         "last_run": _iso(entry["last_run"]),
         "next_run": _iso(entry["next_run"]),
         "media_types": entry["media_types"] or [],
+        # None means every type; [] means only lists and the collection.
+        "all_media_types": entry["media_types"] is None,
         "include_lists": entry["include_lists"],
         "include_collection": entry["include_collection"],
     }
@@ -1570,7 +1572,13 @@ class LibraryMaintenanceView(drf_views.APIView):
         """Return the media types a library delete may target."""
         from app.tasks_anime_library_repair import duplicate_pair_count
         from app.templatetags import app_tags
-        from users.views import DELETABLE_MEDIA_TYPES
+        from users.templatetags.user_tags import SOURCES_CONFIG
+        from users.views import DELETABLE_MEDIA_TYPES, _import_source_media_summary
+
+        def source_label(row):
+            info = SOURCES_CONFIG.get(row["source"])
+            source = info["name"] if info else row["source"]
+            return f"{source} · {app_tags.media_type_readable(row['media_type'])}"
 
         return Response(
             {
@@ -1585,13 +1593,17 @@ class LibraryMaintenanceView(drf_views.APIView):
                     }
                     for media_type in DELETABLE_MEDIA_TYPES
                 ],
+                "import_sources": [
+                    {**row, "label": str(source_label(row))}
+                    for row in _import_source_media_summary(request.user)
+                ],
             },
             status=HTTP.OK,
         )
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request):
-        """Run `convert_tv_library`, `repair_anime_libraries` or `delete_media_type`."""
+        """Run a repair, or delete a media type or one import source."""
         from users import views
 
         denied = _demo_denied(request.user)
@@ -1603,6 +1615,14 @@ class LibraryMaintenanceView(drf_views.APIView):
             return _delegate(request, views.convert_tv_library, post={})
         if action == "repair_anime_libraries":
             return _delegate(request, views.repair_duplicate_anime_libraries, post={})
+        if action == "delete_import_source":
+            return _delegate(
+                request,
+                views.bulk_delete_by_import_source,
+                str(body.get("media_type")),
+                str(body.get("source")),
+                post={},
+            )
         if action == "delete_media_type":
             return _delegate(
                 request,

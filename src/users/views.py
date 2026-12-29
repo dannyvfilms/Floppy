@@ -40,7 +40,6 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
-from api import scopes as api_scopes
 from app import (
     backup_status,
     cache_utils,
@@ -90,12 +89,10 @@ from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
 from integrations.imports.helpers import periodic_task_user_kwargs
 from integrations.models import (
-    DEFAULT_INTEGRATION_SCOPES,
     CatalogGrant,
     ExternalReference,
     ExternalReferenceReviewStatus,
     ImportRun,
-    IntegrationToken,
     LastFMAccount,
     PlexAccount,
     PlexWebhookShare,
@@ -160,7 +157,6 @@ logger = logging.getLogger(__name__)
 # cannot mint a second token. The session backend is ``cached_db``, so the secret
 # does sit in the cache and session table for that one request cycle; it is
 # popped on the next render and the database only ever holds the digest.
-NEW_TOKEN_SESSION_KEY = "new_integration_token"  # noqa: S105 - session key, not a secret
 MAX_TOKEN_NAME_LENGTH = 255
 
 
@@ -2212,7 +2208,7 @@ def repair_duplicate_anime_libraries(request):
 
 
 def integrations_context(
-    request, slug=None, *, include_tokens=False, refresh_plex=True
+    request, slug=None, *, refresh_plex=True
 ):
     """Build existing integration controls, scoped to a provider when requested."""
     from integrations.state import settings_view
@@ -2329,13 +2325,8 @@ def integrations_context(
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
-        # Popped, not read: the secret is shown once and never again.
-        "new_integration_token": request.session.pop(NEW_TOKEN_SESSION_KEY, None)
-        if include_tokens
-        else None,
-        **(integration_token_context(user) if include_tokens else {}),
     }
-    if slug == "stremio" and not include_tokens:
+    if slug == "stremio":
         context["catalog_grants"] = list(
             CatalogGrant.objects.filter(
                 user=user,
@@ -2966,12 +2957,6 @@ def export_data_context(request):
         "db_snapshot_status": db_snapshot_status,
         "backup_panel": backup_panel_props(backup, db_snapshot_status),
     }
-
-
-@require_GET
-def export_data(request):
-    """Render the export data settings page."""
-    return render(request, "users/export_data.html", export_data_context(request))
 
 
 def _outbound_state(account):
@@ -4479,34 +4464,6 @@ def delete_export_schedule(request):
     return redirect("export_data")
 
 
-def integration_token_context(user):
-    """Return the named-token context for the integrations page."""
-    return {
-        "integration_tokens": list(
-            IntegrationToken.objects.filter(
-                user=user, client_identifier="", revoked_at__isnull=True
-            ).order_by("-created_at"),
-        ),
-        "integration_scope_choices": [
-            {
-                "value": scope,
-                "description": description,
-                "default": scope in DEFAULT_INTEGRATION_SCOPES,
-            }
-            for scope, description in sorted(api_scopes.SCOPE_DESCRIPTIONS.items())
-        ],
-        "integration_tracking_preset_json": json.dumps(
-            list(DEFAULT_INTEGRATION_SCOPES),
-        ),
-        "catalog_grants": list(
-            CatalogGrant.objects.filter(
-                user=user,
-                revoked_at__isnull=True,
-            ).order_by("-created_at"),
-        ),
-    }
-
-
 @require_POST
 def create_catalog_grant(request):
     """Mint a revocable add-on install credential."""
@@ -4540,63 +4497,6 @@ def revoke_catalog_grant(request, grant_id):
     grant.save(update_fields=["revoked_at"])
     messages.success(request, f"Revoked add-on install '{grant.name}'.")
     return redirect(reverse("provider_detail", args=["stremio"]) + "?tab=connection")
-
-
-@require_POST
-def create_integration_token(request):
-    """Mint a named, scoped API token and show its secret once."""
-    name = (request.POST.get("name") or "").strip()[:MAX_TOKEN_NAME_LENGTH]
-    if not name:
-        messages.error(request, "Give the token a name so you can recognise it later.")
-        return redirect("access_tokens")
-
-    requested = request.POST.getlist("scopes")
-    scopes = [scope for scope in requested if scope in api_scopes.ALL_SCOPES]
-    if not scopes:
-        messages.error(request, "Select at least one permission for the token.")
-        return redirect("access_tokens")
-
-    expires_at = None
-    raw_expiry = (request.POST.get("expires_in_days") or "").strip()
-    if raw_expiry:
-        try:
-            days = int(raw_expiry)
-        except ValueError:
-            messages.error(request, "Expiry must be a number of days.")
-            return redirect("access_tokens")
-        if days < 1:
-            messages.error(request, "Expiry must be at least one day.")
-            return redirect("access_tokens")
-        expires_at = timezone.now() + timedelta(days=days)
-
-    token, raw_token = IntegrationToken.generate(
-        user=request.user,
-        name=name,
-        scopes=scopes,
-        expires_at=expires_at,
-    )
-    # Never logged and never stored: the session is the one delivery channel.
-    request.session[NEW_TOKEN_SESSION_KEY] = {
-        "name": token.name,
-        "secret": raw_token,
-    }
-    messages.success(request, f"Created token '{token.name}'.")
-    return redirect("access_tokens")
-
-
-@require_POST
-def revoke_integration_token(request, token_id):
-    """Revoke one of the user's named tokens."""
-    token = get_object_or_404(
-        IntegrationToken,
-        pk=token_id,
-        user=request.user,
-        revoked_at__isnull=True,
-    )
-    token.revoked_at = timezone.now()
-    token.save(update_fields=["revoked_at"])
-    messages.success(request, f"Revoked token '{token.name}'.")
-    return redirect("access_tokens")
 
 
 @require_POST
@@ -4693,7 +4593,7 @@ def update_group_scrobbled_anime(request):
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("provider_activity")
+            request, request.POST.get("next"), reverse("providers")
         )
     )
 

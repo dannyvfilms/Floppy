@@ -280,7 +280,7 @@ Status: `Legacy`
 - `src/static/js/copy-item.js`
 - `src/static/js/serviceworker.js`
 
-Page consumers load `copy-item.js` from their own `js` block. On `src/templates/users/access_tokens.html` it is only the fallback: the account-token and one-time app-token controls mount shared `CopyField` (inline variant) via `frontend/ui/mountCopyField.jsx` (`credential: true`, label-only props, server input moved into `valueSlot`). `copy-item.js` copies through one delegated document listener, so restored fallback clones and boosted swaps work. Status: Partial / coexisting. Both inline hosts pass translated recovery text to the shared field, which disables copy while a write is pending and announces success in a polite live region. The credential migration passed Chromium browser tests (`src/users/tests/test_access_copy_browser.py`) and before/after screenshot comparisons at 1280px and 390px. The translation and inline accessibility follow-up has no new browser runtime evidence. iOS runtime is unverified. Android runtime is unverified. Native Access copies through `AccessSettingsSlot`; the inline credential adapter is web-only.
+Page consumers load `copy-item.js` from their own `js` block. The Access page copies through shared React components and does not need it.
 
 ## ERRORS-DOCS
 
@@ -1467,11 +1467,8 @@ Floppy/Yamtrack backup import advertises `.csv.gz`/`.gz` in the same shared mode
 Status: `Partial / coexisting`
 
 - `src/templates/users/components/import_activity.html`
-- `src/templates/users/components/import_activity_loader.html`
 - `src/templates/users/components/import_source_cleanup.html` (Delete all returns to the provider Activity tab and shows a pending state, #1968)
 - `src/templates/users/components/outbound_service_activity.html`
-- `src/templates/users/provider_activity.html`
-- `src/templates/users/providers/integration_activity.html`
 - `frontend/pages/SettingsActivityView.jsx`, `expo/app/surfaces/ActivitySettingsSlot.jsx` (native central Activity: real MAL mapping tabs/dialog and outbound counts/results; opt-in page-card frames/icons/typography plus accessible panel/headings. Final Django/Expo populated receipt framing matched; all four empty tabs and Undo/Delete confirmation cancellation exercised. Disposable receipt/history/provenance cleaned after verification. Connected flows not exercised, iOS/Android unverified)
 - `frontend/providers/ProviderActivityView.jsx` (shared by AniList WEB Activity and native central Activity; opt-in source identities/pageCards, rounded run/date/count layout, text actions, exact cleanup plural labels and the schedule-frequency edit dialog posting `edit_import_schedule`. Existing web defaults/details/copy/pagination remain; Django central/non-AniList consumers retire only after full browser port/acceptance.)
 - `expo/app/data/activityTransportCore.test.mjs` (authenticated paging/action transport regression)
@@ -1494,28 +1491,22 @@ Status: `Partial / coexisting`
 
 - `src/templates/users/components/outbound_service_status.html`
 - `src/templates/users/components/tmdb_rating_sync.html`
-- `src/templates/users/components/tracker_sync_island.html`
 - `src/templates/users/providers/sync_forms.html`
 - `src/templates/users/components/wetrakr_sync.html`
 - `src/templates/users/components/push_destination/simkl_intro.html`
 - `src/templates/users/components/push_destination/wetrakr_intro.html`
 - `src/templates/users/components/push_destination_sync.html`
 - `src/templates/users/components/simkl_sync.html`
-- `src/templates/users/providers/outbound_sync.html`
 
 ## SET-DATA
 
 Shared RssFeedCard accepts a session-required model from DataSettingsSlot. Bearer clients show password sign-in guidance instead of a credential-bearing RSS URL; other Data cards and browser/session defaults remain. Existing ownership and retirement conditions remain; transport checks cover denial handling, while browser appearance and actual iOS/Android runtime for this state are not verified.
 
-`DataSettingsSlot` adapts the shared export, scheduled-export, history and library-maintenance cards, with optional title icons from `actionIcons` and the `SettingsCard` page variant. API duplicate counts determine repair visibility. Shared presentation is React-owned; web Data templates remain coexisting until lower controls reach parity. The portable export card (`src/templates/users/components/portable_export_card.html`, included by the Data page) uses the shared `settings_card` shell with a server-owned body linking to the read-only ZIP; native Data does not expose it yet, because the app has no binary ZIP save flow (carve-out). Browser Data compared at 375x812, still partial. iOS: Not verified. Android: Not verified. Native readiness: `Primitives`.
+The web Exports page and native `DataSettingsSlot` share `ExportsController` and the `DataSettings.jsx` cards. Portable ZIP is web only (carve-out: the app has no binary ZIP save flow). iOS and Android evidence is reported in the PR.
 
 Status: `Partial / coexisting`
 
-- `src/templates/users/components/export_controls.html` (backup status region mounts `frontend/settings/BackupStatus.jsx`; fallback kept)
-- `src/templates/users/components/portable_export_card.html` (shared `settings_card` shell with a server-owned link to the portable ZIP; included by the Data page)
-- `src/templates/users/components/library_danger_zone.html`
 - `src/templates/users/data_management.html`
-- `src/templates/users/export_data.html`
 - `src/templates/users/rss.html`
 - `frontend/settings/BackupStatus.jsx`
 
@@ -1526,13 +1517,11 @@ Shared AccessTokenCard, AppTokensCard and CatalogGrantsCard receive a session-re
 Status: `Partial / coexisting`
 
 
-Native `AccessSettingsSlot` consumes shared `AccessSettings.jsx` / `SettingsAccessView`: Access frame, collapsed token form, checkbox scopes, adapter credential slots and Authorized applications navigation. Name/expiry/scope validation browser-verified; creation awaits action-time approval. Install-placement/application geometry incomplete. Browser Access templates remain; `DeviceApproval` owns the approval island with server fallback. iOS/Android not verified, Primitives.
+The web Access page and native `AccessSettingsSlot` share `AccessController`, `AccessSettings.jsx` and `SettingsAccessView`. `DeviceApproval` owns the approval island with a server fallback. Primitives.
 
 - `src/templates/integrations/oauth_applications.html`
 - `src/templates/integrations/oauth_device.html`
 - `src/templates/users/access_tokens.html` (loads `js/copy-item.js` as the copy fallback)
-- `src/templates/users/components/integration_tokens.html` (one-time secret copy mounts shared `CopyField` inline variant via `frontend/ui/mountCopyField.jsx`, credential mode; legacy control is the fallback)
-- `src/templates/users/providers/access_tokens.html` (account-token copy mounts shared `CopyField` inline variant via `frontend/ui/mountCopyField.jsx`, credential mode; legacy control is the fallback)
 
 ## AUTH
 
@@ -1754,6 +1743,12 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/settings/AppearanceEditor.jsx`
 - `frontend/settings/Chip.web.jsx`
 - `frontend/settings/ConfirmDialog.jsx`
+- `frontend/settings/AccessController.jsx`
+- `frontend/settings/settingsTransportCore.js`
+- `frontend/settings/ExportsController.jsx`
+- `frontend/settings/MaintenanceController.jsx`
+- `frontend/settings/useCardStatus.js`
+- `frontend/settings/webSettingsPages.web.jsx`
 - `frontend/settings/DataSettings.jsx`
 - `frontend/settings/NotificationSettings.jsx`
 - `frontend/settings/island-reveal.css` (the sidebar root is excluded from the hide rule; see the Shell navigation entry in the component register)

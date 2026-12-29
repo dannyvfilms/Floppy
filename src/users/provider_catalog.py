@@ -34,6 +34,10 @@ IMPORTS = {
     "anilist": ("AniList", "anime_manga"),
     "kitsu": ("Kitsu", "anime_manga"),
     "mangabaka": ("MangaBaka", "anime_manga"),
+    "yamtrack": (
+        "Floppy backup",
+        "screen anime_manga reading games podcasts music",
+    ),
     "yamtrack_native": (
         "Yamtrack CSV",
         "screen anime_manga reading games podcasts music",
@@ -74,7 +78,7 @@ TRACKING = {
 
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
-    "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
+    "clz", "yamtrack", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
     "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
     "calibre",
 })
@@ -188,6 +192,7 @@ IMPORT_MEDIA = {
     "storygraph": "book",
     "calibre": "book",
     "youtube": "video",
+    "yamtrack": "movie tv anime manga game boardgame book comic music podcast video",
     "yamtrack_native": "movie tv anime manga game boardgame book comic music podcast video",
 }
 TRACKING_MEDIA = {
@@ -334,6 +339,7 @@ CARD_DESCRIPTIONS = {
     "tvtime": "Import your watch history from a file.",
     "wetrakr": "Import and sync your activity.",
     "xbox": "Import your games and played hours.",
+    "yamtrack": "Restore a backup.",
     "yamtrack_native": "Import a library from CSV.",
     "youtube": "Sync and import watch history.",
 }

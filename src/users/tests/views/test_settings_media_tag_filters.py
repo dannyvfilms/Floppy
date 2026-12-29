@@ -79,7 +79,7 @@ class SettingsPageTests(TestCase):
 
     def test_navigation_uses_consolidated_destinations(self):
         response = self.client.get(reverse("appearance"))
-        for route in ("providers", "provider_activity", "data_management", "access_tokens"):
+        for route in ("providers", "data_management", "access_tokens"):
             self.assertContains(response, reverse(route))
         self.assertNotContains(response, ">Connected Applications</span>")
 

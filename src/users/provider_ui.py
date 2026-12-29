@@ -106,6 +106,8 @@ def file_import(request, slug, preferences, context=None):
     }
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
+    if slug == "yamtrack":
+        model["template"] = {"url": reverse("import_template_csv"), "label": _("Download import template")}
     return model
 
 

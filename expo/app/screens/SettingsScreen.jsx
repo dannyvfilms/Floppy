@@ -4,7 +4,6 @@ import { Icon } from '../../../frontend/ui/Icon';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
 import { Screen } from '../components/Screen';
 import AboutSettingsSlot from '../surfaces/AboutSettingsSlot';
-import ActivitySettingsSlot from '../surfaces/ActivitySettingsSlot';
 import AdvancedSettingsSlot from '../surfaces/AdvancedSettingsSlot';
 import AppearanceSettingsSlot from '../surfaces/AppearanceSettingsSlot';
 import CardsSettingsSlot from '../surfaces/CardsSettingsSlot';
@@ -30,7 +29,6 @@ const INLINE_PAGES = {
   settingsAppearance: AppearanceSettingsSlot,
   settingsCards: CardsSettingsSlot,
   settingsSidebar: SidebarSettingsSlot,
-  providerActivity: ActivitySettingsSlot,
   settingsHome: HomeSettingsSlot,
   settingsUsers: UsersSlot,
   settingsData: DataAccessNotificationsSlot,

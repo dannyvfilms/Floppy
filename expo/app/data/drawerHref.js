@@ -21,7 +21,6 @@ const settingsPaths = {
   settingsAccess: pages.settingsAccess.webRoute,
   settingsAdvanced: pages.settingsAdvanced.webRoute,
   settingsAbout: pages.settingsAbout.webRoute,
-  providerActivity: '/settings/activity',
   settingsRss: '/settings/rss',
   settingsApplications: '/settings/integrations/applications',
 };

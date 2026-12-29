@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, View } from 'react-native';
+import { MaintenanceController } from '../../../frontend/settings/MaintenanceController';
 import { SettingsAdvancedView } from '../../../frontend/pages/SettingsAdvancedView';
 import { SettingsCard } from '../../../frontend/settings/SettingsCard';
 import { Icon } from '../../../frontend/ui/Icon';
@@ -143,5 +144,17 @@ export default function AdvancedSettingsSlot() {
   if (resource.state !== 'ready') {
     return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
   }
-  return <AdvancedBody transport={resource.transport} payload={resource.data} />;
+  return <View style={{ gap: 12 }}>
+    <AdvancedBody transport={resource.transport} payload={resource.data} />
+    <Maintenance />
+  </View>;
+}
+
+function Maintenance() {
+  const { settingsPalette } = useSettingsPalettes();
+  const resource = useSettingsResource(transport => transport.loadLibraryMaintenance());
+  if (resource.state !== 'ready') {
+    return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
+  }
+  return <MaintenanceController transport={resource.transport} data={resource.data} palette={settingsPalette} />;
 }

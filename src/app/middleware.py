@@ -625,8 +625,6 @@ class DemoAccountGuardMiddleware:
     BLOCKED_ROUTES = frozenset(
         {
             "regenerate_token",
-            "create_integration_token",
-            "revoke_integration_token",
             "create_catalog_grant",
             "revoke_catalog_grant",
             "oauth_revoke_application",

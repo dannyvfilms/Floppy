@@ -207,7 +207,9 @@ export function schedulesFromPayload(payload) {
     schedules: (payload?.results || []).map(entry => ({
       id: entry.task_name,
       schedule: entry.frequency,
-      mediaTypesLabel: (entry.media_types || []).map(value => labels.get(value) || value).join(', '),
+      mediaTypesLabel: entry.all_media_types
+        ? 'All'
+        : (entry.media_types || []).map(value => labels.get(value) || value).join(', ') || 'None',
       includeLists: Boolean(entry.include_lists),
       includeCollection: Boolean(entry.include_collection),
       lastRun: formatWhen(entry.last_run),

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
-import { AppState, Linking, Text } from 'react-native';
+import { Alert, AppState, Linking, Text } from 'react-native';
 import { providerReturnUrl, watchProviderReturn } from '../data/incomingLinks';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
 import { resolveServerUrl } from '../data/detailTransportCore';
-import { copyText, pickImportFile } from '../data/fileFlows';
+import { copyText, pickImportFile, saveTextFile } from '../data/fileFlows';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
@@ -56,6 +56,18 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
 
   const colors = integrationPalette();
 
+  // The template page needs a browser session, so the app downloads it over the API.
+  function openUrl(url) {
+    if (!url) return;
+    if (url.includes('/import/yamtrack/template')) {
+      createSettingsTransport().downloadImportTemplate()
+        .then(csv => saveTextFile({ name: 'floppy-import-template.csv', text: String(csv || ''), mimeType: 'text/csv' }))
+        .catch(cause => Alert.alert('Template not downloaded', cause?.message || 'Try again.'));
+      return;
+    }
+    Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {});
+  }
+
   if (state !== 'ready') {
     const signedOut = state === 'signedOut';
     return <SettingsSurface navigate={navigate}>
@@ -74,7 +86,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onTab={setTab}
       renderSheet={renderBrowseSheet}
       onReview={() => navigate?.('NetflixReview')}
-      onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
+      onOpenUrl={openUrl}
       onCopy={text => copyText(text)}
       onStartLink={values => transport.startLink(slug, { ...values, ...(returnTo ? { returnTo } : {}) })}
       onPollLink={() => transport.pollLink(slug)}

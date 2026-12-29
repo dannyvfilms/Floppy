@@ -177,7 +177,7 @@ def setup_guide(request, slug):
         return _guide(_("Navidrome Integration"),
                       _("Record what you play in Navidrome through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
             [_t("Set ND_LISTENBRAINZ_BASEURL in Navidrome to this address and restart it. This applies to every Navidrome user."), _copy("webhook")],
-            [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
+            [_t("Create an"), _a("app token", tokens), _t("in Access and copy its secret.")],
             [_t("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret.")],
         ], {"webhook": url})
     if slug == "gonic":
@@ -185,7 +185,7 @@ def setup_guide(request, slug):
         url = absolute("/apis/listenbrainz")
         return _guide(_("Gonic Integration"),
                       _("Record what you play in Gonic through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
-            [_t("Create an"), _a("app token", tokens), _t("in Access & Tokens and copy its secret.")],
+            [_t("Create an"), _a("app token", tokens), _t("in Access and copy its secret.")],
             [_t("Sign in to Gonic's web page as the person who listens, find"), _b("listenbrainz"), _t(", and set"), _b("server addr"), _t("to this address."), _copy("webhook")],
             [_t("Paste the secret into"), _b("api key"), _t("and click update. Each Gonic user links their own account.")],
         ], {"webhook": url})
@@ -194,7 +194,7 @@ def setup_guide(request, slug):
         return _guide(_("Nuvio Integration"),
                       _("Not supported yet. A Floppy tracker for Nuvio TV has been proposed but isn't in any Nuvio release."), [
             [_t("Create an"), _a("app token", tokens),
-             _t("in Access & Tokens, named after the device. The default permissions already cover everything Nuvio needs.")],
+             _t("in Access, named after the device. The default permissions already cover everything Nuvio needs.")],
             [_t("Copy the token secret when it's shown. Floppy only displays it once.")],
             [_t("In a Nuvio TV build with the Floppy tracker, enter this Server URL and the token secret you copied:"), _copy("webhook")],
             [_t("Revoke the token in"), _a("App tokens", tokens), _t("to disconnect the device. This never deletes your tracking data.")],
