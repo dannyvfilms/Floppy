@@ -62,7 +62,15 @@ from integrations.cover_proxy_views import (
     plex_cover,  # noqa: F401
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
-from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
+from integrations.imports import (
+    anilist,
+    calibre,
+    helpers,
+    mangabaka,
+    mdblist,
+    simkl,
+    trakt,
+)
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports.audiobookshelf import (
@@ -1580,6 +1588,38 @@ def import_yamtrack(request):
         "The task to import media from the CSV file has been queued.",
     )
     return _integration_redirect(request, connected_slug="yamtrack")
+
+
+@require_POST
+def import_calibre(request):
+    """View for importing a Calibre catalog CSV."""
+    file = request.FILES.get("calibre_csv")
+
+    if not file:
+        messages.error(request, "A Calibre catalog CSV is required.")
+        return _integration_redirect(request)
+
+    rating_status = (request.POST.get("calibre_ratings") or "").strip() or None
+    if rating_status and rating_status not in calibre.RATING_STATUSES:
+        messages.error(request, "Unknown choice for Calibre star ratings.")
+        return _integration_redirect(request)
+
+    staged_file = _stage_upload_or_message(request, file, "Calibre catalog")
+    if staged_file is None:
+        return _integration_redirect(request)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_calibre,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        rating_status=rating_status,
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="calibre")
+    messages.info(request, "The task to import your Calibre catalog has been queued.")
+    return _integration_redirect(request, connected_slug="calibre")
 
 
 @require_POST

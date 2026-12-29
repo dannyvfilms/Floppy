@@ -53,6 +53,7 @@ IMPORTS = {
     "goodreads": ("Goodreads", "reading"),
     "hardcover": ("Hardcover", "reading"),
     "storygraph": ("StoryGraph", "reading"),
+    "calibre": ("Calibre", "reading"),
     "youtube": ("YouTube", "screen"),
 }
 
@@ -73,6 +74,7 @@ TRACKING = {
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
     "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
+    "calibre",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
@@ -179,6 +181,7 @@ IMPORT_MEDIA = {
     "goodreads": "book",
     "hardcover": "book",
     "storygraph": "book",
+    "calibre": "book",
     "youtube": "video",
     "yamtrack_native": "movie tv anime manga game boardgame book comic music podcast video",
 }
@@ -233,6 +236,7 @@ IMPORT_DESCRIPTIONS = {
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
+    "calibre": "Import the books in your Calibre library from a catalog CSV.",
     "youtube": "Sync your watch history, or import it from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
@@ -310,6 +314,7 @@ CARD_DESCRIPTIONS = {
     "steam": "Import your games and find artwork.",
     "steamgriddb": "Find game logos and backdrops.",
     "storygraph": "Import reading history from a file.",
+    "calibre": "Import your ebook library from a file.",
     "storyteller": "Import your reading progress.",
     "tautulli": "Import your Plex watch history.",
     "stremio": "Import and track watched titles.",

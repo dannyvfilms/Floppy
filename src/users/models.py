@@ -2182,6 +2182,7 @@ class User(AbstractUser):
                 "Import from Netflix",
                 "Retry Netflix auto-matching",
             ],
+            "calibre": ["Import from Calibre"],
             "hltb": ["Import from HowLongToBeat"],
             "grouvee": ["Import from Grouvee"],
             "steam": ["Import from Steam"],
