@@ -168,6 +168,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   owns reads and writes; `src/api/fork_views_media_associations.py` adapts
   them for the web and native clients. See
   [Media associations](media-associations.md).
+- **TubeHaus history sync.** `src/integrations/tubehaus_api.py` (client) and
+  `src/integrations/imports/tubehaus.py` (plays, keyed like YouTube history). See
+  `docs/integrations/tubehaus.md`.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`
