@@ -259,6 +259,10 @@ SOURCES_CONFIG = {
         "name": "Tautulli",
         "logo": static("img/tautulli-logo.svg"),
     },
+    "gonic": {
+        "name": "Gonic",
+        "logo": static("img/gonic-logo.png"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
