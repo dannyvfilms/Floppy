@@ -8,10 +8,12 @@ from django.test import TestCase
 from django.urls import reverse
 
 from app import live_playback
-from app.models import Episode
+from app.models import TV, Episode, EpisodeOrder, Item, Status
+from integrations import tasks
 from integrations.models import JellyfinAccount
 from integrations.webhooks.jellyfin import (
     JELLYFIN_EPISODE_END_MISSING_KEY,
+    JellyfinWebhookProcessor,
     jellyfin_template_outdated,
 )
 
@@ -95,7 +97,28 @@ class MergedEpisodeWebhookTests(TestCase):
         self.assertFalse(jellyfin_template_outdated(self.user.id))
 
     def test_connected_server_records_both_from_its_stored_match(self, *_mocks):
-        """The Play remembers E11 for the file; the Stop still adds E12."""
+        """A file already matched to E11 still adds E12."""
+        identity = self._connect()
+        # The first delivery only knows the file held E11, and remembers that.
+        self._jellyfin("Stop", self._item(), played=True, **identity)
+        self.assertEqual(self._watched(), [11])
+
+        with self._spy_stored_playback() as stored:
+            self._jellyfin(
+                "Stop", self._item(IndexNumberEnd=12), played=True, **identity
+            )
+        stored.assert_called_once()
+        self.assertEqual(self._watched(), [11, 12])
+
+    def _spy_stored_playback(self):
+        return patch.object(
+            JellyfinWebhookProcessor,
+            "_process_stored_playback",
+            autospec=True,
+            side_effect=JellyfinWebhookProcessor._process_stored_playback,
+        )
+
+    def _connect(self):
         JellyfinAccount.objects.create(
             user=self.user,
             base_url="http://jellyfin.local",
@@ -103,14 +126,106 @@ class MergedEpisodeWebhookTests(TestCase):
             server_id="server",
             jellyfin_user_id="viewer",
         )
-        item = self._item(IndexNumberEnd=12)
-        identity = {"ServerId": "server", "UserId": "viewer"}
-        self._jellyfin("Play", item, played=False, **identity)
-        self._jellyfin("Stop", item, played=True, **identity)
+        return {"ServerId": "server", "UserId": "viewer"}
+
+    def test_failure_part_way_is_retried_in_full(self, *_mocks):
+        """A failed second episode leaves nothing behind for the retry to skip."""
+        identity = self._connect()
+        payload = {
+            "Event": "Stop",
+            "Item": {**self._item(IndexNumberEnd=12), "UserData": {"Played": True}},
+            **identity,
+        }
+        record = JellyfinWebhookProcessor.record_episode_play
+
+        def fail_on_second(processor, user, episode_item, *args):
+            if episode_item.episode_number == 12:
+                raise RuntimeError("database write failed")
+            return record(processor, user, episode_item, *args)
+
+        def send():
+            tasks.process_webhook(
+                "jellyfin",
+                payload,
+                self.user.id,
+                received_at="2026-01-01T12:00:00+00:00",
+                event_id="same-delivery",
+            )
+
+        with (
+            patch.object(
+                JellyfinWebhookProcessor, "record_episode_play", fail_on_second
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            send()
+        self.assertEqual(self._watched(), [])
+
+        send()
         self.assertEqual(self._watched(), [11, 12])
 
-        self._jellyfin("Stop", item, played=True, **identity)
-        self.assertEqual(self._watched(), [11, 12])
+    def test_custom_episode_order_uses_the_mapped_episodes(self, *_mocks):
+        """E11 and E12 are E10 and E20 in the chosen order, never E11."""
+        show = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="2004",
+            title="Malcolm in the Middle",
+            image="",
+        )
+        order = EpisodeOrder.objects.create(
+            show=show,
+            provider="tmdb",
+            series_id="2004",
+            key="edit",
+            label="Edit",
+            revision="v1",
+            catalogue={},
+        )
+        fields = {
+            "source": "tmdb",
+            "media_id": order.media_id,
+            "episode_order": order,
+            "season_number": 1,
+            "title": "Malcolm",
+            "image": "",
+        }
+        Item.objects.create(media_type="season", **fields)
+        for number, native in ((10, "a"), (11, "other"), (20, "b")):
+            Item.objects.create(
+                media_type="episode",
+                episode_number=number,
+                provider_episode_id=native,
+                **fields,
+            )
+        TV.objects.create(
+            user=self.user,
+            item=show,
+            active_episode_order=order,
+            status=Status.IN_PROGRESS.value,
+        )
+        catalogue = {
+            "episodes": [
+                {
+                    "season_number": 3,
+                    "episode_number": number,
+                    "provider_episode_id": native,
+                }
+                for number, native in ((11, "a"), (12, "b"))
+            ]
+        }
+        identity = self._connect()
+        item = self._item(IndexNumberEnd=12)
+
+        with patch(
+            "app.providers.episode_orders.fetch_order", return_value=catalogue
+        ):
+            self._jellyfin("Stop", item, played=True, **identity)
+            self.assertEqual(self._watched(), [10, 20])
+            with self._spy_stored_playback() as stored:
+                self._jellyfin("Stop", item, played=True, **identity)
+            stored.assert_called_once()
+            self.assertEqual(self._watched(), [10, 20])
 
     def test_range_past_the_season_keeps_the_real_episodes(self, *_mocks):
         """A wrong end number does not fail the webhook or invent episodes."""

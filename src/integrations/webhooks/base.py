@@ -18,7 +18,7 @@ from app.log_safety import exception_summary
 from app.models import MediaTypes, ProviderMetadataStatus, Sources, Status
 from app.models.item import stored_bucket
 from app.providers import tvmaze
-from app.providers.services import ProviderAPIError
+from app.providers.services import ProviderAPIError, cached_provider_reads
 from app.services.completion import select_preferred_activity_entry
 from app.services.episode_coordinates import InvalidEpisodeCoordinateError
 from integrations import episode_remap, external_references
@@ -351,6 +351,10 @@ class BaseWebhookProcessor:
         """Apply a stored episode target's playback to the rest of its file."""
         from app.services.unwatch import retract_watch
 
+        if target.episode_order_id:
+            self._apply_merged_order_targets(user, target, payload)
+            return
+
         for offset in self._merged_episode_offsets(payload):
             number = target.episode_number + offset
             with self._merged_episode(payload) as part:
@@ -376,8 +380,54 @@ class BaseWebhookProcessor:
                     return
                 self.record_episode_play(user, item, season, season.related_tv, part)
 
+    def _apply_merged_order_targets(self, user, target, payload):
+        """Map later episodes from air-order positions, as a first delivery does.
+
+        Episodes that sit together in the file need not sit together in a
+        custom episode order, so the stored target's number cannot be offset.
+        """
+        from app.providers.episode_orders import fetch_order
+        from integrations.episode_orders import apply_targets, resolve_incoming
+
+        offsets = self._merged_episode_offsets(payload)
+        if not offsets:
+            return
+        order = target.episode_order
+        source = None
+        if order.provider == Sources.TMDB.value:
+            rows = fetch_order(order.provider, order.series_id, "aired", user=user)
+            source = next(
+                (
+                    row
+                    for row in rows["episodes"]
+                    if str(row["provider_episode_id"]) == target.provider_episode_id
+                ),
+                None,
+            )
+        if source is None:
+            logger.warning("No air-order position for the merged file's first episode")
+            return
+        watched_at = None
+        if self._is_played(payload):
+            watched_at = self._get_played_at(payload) or self._event_now()
+        for offset in offsets:
+            targets = resolve_incoming(
+                user,
+                order.series_id,
+                order.provider,
+                source["season_number"],
+                source["episode_number"] + offset,
+                integration=type(self).__name__,
+            )
+            if targets:
+                apply_targets(
+                    user,
+                    targets,
+                    watched_at=watched_at,
+                    unplayed=self._is_unplayed(payload),
+                )
+
     def _process_stored_playback(self, reference, target, payload, user):
-        from app.providers.services import cached_provider_reads
         from app.services.unwatch import retract_watch
         from integrations.imports.trakt import _retained_season
 
@@ -2445,9 +2495,26 @@ class BaseWebhookProcessor:
             "library_media_type": library_media_type,
             "grouped_anime_match": grouped_anime_match,
         }
-        first = self._handle_single_episode(
-            media_id, season_number, episode_number, payload, user, **options
-        )
+        offsets = self._merged_episode_offsets(payload)
+        if not offsets:
+            return self._handle_single_episode(
+                media_id, season_number, episode_number, payload, user, **options
+            )
+        # One transaction: the first episode spends the playback receipt, so a
+        # failure part way would otherwise leave a retry unable to finish.
+        with cached_provider_reads(), transaction.atomic():
+            first = self._handle_single_episode(
+                media_id, season_number, episode_number, payload, user, **options
+            )
+            self._handle_later_episodes(
+                media_id, season_number, episode_number, payload, user, **options
+            )
+        return first
+
+    def _handle_later_episodes(
+        self, media_id, season_number, episode_number, payload, user, **options
+    ):
+        """Handle the episodes that follow the first one in a merged file."""
         for offset in self._merged_episode_offsets(payload):
             number = episode_number + offset
             try:
@@ -2460,7 +2527,6 @@ class BaseWebhookProcessor:
                     "Merged file reaches past the season at episode %s", number
                 )
                 break
-        return first
 
     def _handle_single_episode(
         self,
