@@ -128,7 +128,7 @@ def is_duplicate_scrobble(
     """Check if a scrobble has already been recorded.
 
     Matches on (user, played_at_uts) plus either the same media identity or the
-    same artist, track and album, to prevent duplicates from pagination overlap,
+    same artist and track, whatever their capitals or album, to prevent duplicates from pagination overlap,
     repeated history imports, or the same listen arriving through more than one
     ingest path.
 
@@ -140,7 +140,8 @@ def is_duplicate_scrobble(
         played_at_uts: Unix timestamp in seconds
         artist_name: Artist name
         track_title: Track title
-        album_title: Album title, or None when unknown
+        album_title: Album title, or None when unknown. Not compared: services
+            disagree about the album of one listen, or send none.
         recording_mbid: MusicBrainz recording ID, when the source sent one
 
     Returns:
@@ -154,19 +155,18 @@ def is_duplicate_scrobble(
         return False
 
     media_id = _select_media_id(recording_mbid, None, artist_name, track_title)
-    candidates = Music.objects.filter(user=user).filter(
-        models.Q(item__media_id=media_id)
-        | models.Q(track__title=track_title, artist__name=artist_name)
-    )
-    # "Unknown Album" is what a play without a release name is stored under.
-    wanted_album = album_title or "Unknown Album"
-    music_ids = [
-        music_id
-        for music_id, item_media_id, album in candidates.values_list(
-            "id", "item__media_id", "album__title"
+    # One person cannot start the same song twice within the same second.
+    music_ids = list(
+        Music.objects.filter(user=user)
+        .filter(
+            models.Q(item__media_id=media_id)
+            | models.Q(
+                track__title__iexact=track_title,
+                artist__name__iexact=artist_name,
+            )
         )
-        if item_media_id == media_id or (album or "Unknown Album") == wanted_album
-    ]
+        .values_list("id", flat=True)
+    )
     if not music_ids:
         return False
 

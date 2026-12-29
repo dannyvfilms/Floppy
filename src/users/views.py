@@ -331,6 +331,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "listenbrainz_account",
             "tautulli_account",
             "youtube_account",
             "mal_account",
@@ -2445,6 +2446,20 @@ def import_data_context(request):
         koito_history_can_start = koito_account.history_import_can_start
         if koito_account.history_import_status in {"completed", "failed"}:
             koito_history_button_label = "Reimport full history"
+    listenbrainz_account = getattr(user, "listenbrainz_account", None)
+    listenbrainz_history_status_label = "Not started"
+    listenbrainz_history_can_start = False
+    listenbrainz_history_button_label = "Import full history"
+    if listenbrainz_account:
+        if listenbrainz_account.history_import_status != "idle":
+            listenbrainz_history_status_label = (
+                listenbrainz_account.get_history_import_status_display()
+            )
+        listenbrainz_history_can_start = (
+            not listenbrainz_account.history_import_is_active
+        )
+        if listenbrainz_account.history_import_status in {"completed", "failed"}:
+            listenbrainz_history_button_label = "Reimport full history"
     radarr_instances = list(user.radarr_instances.order_by("created_at"))
     sonarr_instances = list(user.sonarr_instances.order_by("created_at"))
     mylar_instances = list(user.mylar_instances.order_by("created_at"))
@@ -2540,6 +2555,10 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "tautulli_account": tautulli_account,
         "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
@@ -4023,14 +4042,14 @@ def cancel_import_run(request, run_id):
 
 
 def _reset_history_import_status(user, source):
-    """Leave a cancelled Last.fm/Koito backfill in a state the user can restart.
+    """Leave a cancelled account backfill in a state the user can restart.
 
     Both keep their own queued/running status on the account, which a revoked
     task never clears, so the "Import full history" button would stay disabled.
     """
     from integrations.models import LastFMHistoryImportStatus
 
-    if source not in {"lastfm", "koito"}:
+    if source not in {"lastfm", "koito", "listenbrainz_sync"}:
         return
 
     # A queued continuation chunk belongs to a run that is still RUNNING; close
@@ -4045,10 +4064,7 @@ def _reset_history_import_status(user, source):
         finished_at=timezone.now(),
     )
 
-    if source == "lastfm":
-        account = getattr(user, "lastfm_account", None)
-    else:
-        account = getattr(user, "koito_account", None)
+    account = getattr(user, f"{source.removesuffix('_sync')}_account", None)
     if account is None or not account.history_import_is_active:
         return
 

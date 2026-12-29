@@ -159,6 +159,10 @@ Django apps live under `src/`. Paths below are repository-relative.
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`
   (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
   flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
+- **ListenBrainz account sync.** `src/integrations/listenbrainz_api.py` (public
+  listens client) and `src/integrations/tasks/_listenbrainz.py` (15-minute poll and
+  full history). Listens are recorded through the same code as the ListenBrainz
+  webhook. See `docs/integrations/listenbrainz.md`.
 - **YouTube watch duration.** `src/app/play_duration.py` resolves per-play watch
   time for readers. `src/app/services/youtube_duration.py` estimates and reconciles
   complete viewing dates from provider evidence. The bounded background sweep is

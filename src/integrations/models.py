@@ -996,6 +996,60 @@ class MALAccount(models.Model):
         return self.updated_at < timezone.now() - STALE_FULL_SYNC_AGE
 
 
+class ListenBrainzAccount(models.Model):
+    """A listenbrainz.org username whose public listens Floppy pulls.
+
+    Receive-only, with no token or other secret.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="listenbrainz_account",
+    )
+    username = models.CharField(max_length=255)
+    last_fetch_timestamp_uts = models.BigIntegerField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(default=False)
+    failure_count = models.IntegerField(default=0)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    history_import_status = models.CharField(
+        max_length=20,
+        choices=LastFMHistoryImportStatus.choices,
+        default=LastFMHistoryImportStatus.IDLE,
+    )
+    history_import_cursor_uts = models.BigIntegerField(null=True, blank=True)
+    history_import_started_at = models.DateTimeField(null=True, blank=True)
+    history_import_completed_at = models.DateTimeField(null=True, blank=True)
+    history_import_last_error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "ListenBrainz account"
+        verbose_name_plural = "ListenBrainz accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"ListenBrainzAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.username) and not self.connection_broken
+
+    @property
+    def history_import_is_active(self):
+        """Return True when a history backfill is queued or running."""
+        return self.history_import_status in {
+            LastFMHistoryImportStatus.QUEUED,
+            LastFMHistoryImportStatus.RUNNING,
+        }
+
+
 class KoitoAccount(models.Model):
     """Store Koito connection settings and sync state for a user.
 

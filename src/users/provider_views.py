@@ -186,6 +186,7 @@ ACCOUNT_CONNECTIONS = {
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
+    "listenbrainz": ("Connect ListenBrainz", (("listenbrainz_username", "ListenBrainz Username", "text", "Your ListenBrainz username", True),)),
     "psn": ("Connect PlayStation", (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
     "storyteller": ("Connect Storyteller", (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),

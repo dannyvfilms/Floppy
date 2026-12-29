@@ -68,6 +68,15 @@ _EXPORT_MODULES = {
     ),
     **dict.fromkeys(
         (
+            "LISTENBRAINZ_POLL_TASK_NAME",
+            "LISTENBRAINZ_SYNC_SOURCE",
+            "import_listenbrainz_history",
+            "poll_listenbrainz_for_user",
+        ),
+        "integrations.tasks._listenbrainz",
+    ),
+    **dict.fromkeys(
+        (
             "MAL_FULL_SYNC_TASK_NAME",
             "MAL_SYNC_TASK_NAME",
             "bulk_sync_mal_status",
@@ -258,6 +267,8 @@ __all__ = [
     "KOITO_POLL_TASK_NAME",
     "LASTFM_PARTIAL_SYNC_ERROR",
     "LEGACY_GOODREADS_IMPORT_TASK_NAMES",
+    "LISTENBRAINZ_POLL_TASK_NAME",
+    "LISTENBRAINZ_SYNC_SOURCE",
     "MAL_FULL_SYNC_TASK_NAME",
     "MAL_SYNC_TASK_NAME",
     "TAUTULLI_RECURRING_TASK_NAME",
@@ -316,6 +327,7 @@ __all__ = [
     "import_lastfm_history",
     "import_letterboxd",
     "import_listenbrainz",
+    "import_listenbrainz_history",
     "import_mal",
     "import_mangabaka",
     "import_mdblist",
@@ -361,6 +373,7 @@ __all__ = [
     "poll_koito_for_user",
     "poll_lastfm_account",
     "poll_lastfm_for_user",
+    "poll_listenbrainz_for_user",
     "preview_mal_sync",
     "process_stremio_tracker_event",
     "process_stremio_webhook",

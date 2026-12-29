@@ -46,6 +46,7 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    listenbrainz_api,
     netflix_labels,
     netflix_triage,
     pending_auth,
@@ -143,6 +144,7 @@ from integrations.models import (
     KoreaderAccount,
     KoreaderDocumentLink,
     LastFMAccount,
+    ListenBrainzAccount,
     MangaBakaAccount,
     MDBListAccount,
     MylarInstance,
@@ -4481,6 +4483,153 @@ def import_koito_history_manual(request):
         tasks.import_koito_history, user_id=request.user.id, reset=True
     ) is not False:
         messages.info(request, "Full Koito history import queued.")
+    return redirect("import_data")
+
+
+def _ensure_listenbrainz_poll_schedule(user):
+    """Create the recurring ListenBrainz poll schedule for a user if missing."""
+    from django_celery_beat.models import CrontabSchedule, PeriodicTask
+
+    crontab, _ = CrontabSchedule.objects.get_or_create(
+        minute="*/15",
+        hour="*",
+        day_of_week="*",
+        day_of_month="*",
+        month_of_year="*",
+        timezone=timezone.get_default_timezone(),
+    )
+    PeriodicTask.objects.update_or_create(
+        name=f"Poll ListenBrainz for {user.username} (every 15 minutes)",
+        defaults={
+            "task": tasks.LISTENBRAINZ_POLL_TASK_NAME,
+            "crontab": crontab,
+            "kwargs": json.dumps({"user_id": user.id}),
+            "enabled": True,
+        },
+    )
+
+
+def _queue_listenbrainz_history(request, account):
+    """Mark the backfill queued and hand it to a worker."""
+    from integrations.models import LastFMHistoryImportStatus
+
+    account.history_import_status = LastFMHistoryImportStatus.QUEUED
+    account.history_import_last_error_message = ""
+    account.save(
+        update_fields=["history_import_status", "history_import_last_error_message"]
+    )
+    queued = _queue_task_or_message(
+        request, tasks.import_listenbrainz_history, user_id=request.user.id
+    )
+    if queued is False:
+        account.history_import_status = LastFMHistoryImportStatus.FAILED
+        account.save(update_fields=["history_import_status"])
+    return queued is not False
+
+
+def _cancel_listenbrainz_history(user):
+    """Stop a running backfill before its next task."""
+    from integrations.models import ImportRun
+
+    ImportRun.objects.filter(
+        user=user,
+        source=tasks.LISTENBRAINZ_SYNC_SOURCE,
+        status=ImportRun.Status.RUNNING,
+    ).update(cancel_requested=True)
+
+
+@require_POST
+def listenbrainz_connect(request):
+    """Connect a ListenBrainz username and import its listening history."""
+    username = request.POST.get("listenbrainz_username", "").strip()
+    if not username:
+        messages.error(request, "ListenBrainz username is required.")
+        return _integration_redirect(request)
+
+    try:
+        listenbrainz_api.get_listens(username, count=1)
+    except listenbrainz_api.ListenBrainzAPIError as exc:
+        messages.error(request, str(exc))
+        return _integration_redirect(request)
+
+    def _connect():
+        from integrations.models import LastFMHistoryImportStatus
+
+        _cancel_listenbrainz_history(request.user)
+        account, _ = ListenBrainzAccount.objects.update_or_create(
+            user=request.user,
+            defaults={
+                "username": username,
+                "last_fetch_timestamp_uts": int(timezone.now().timestamp()),
+                "history_import_status": LastFMHistoryImportStatus.IDLE,
+                "connection_broken": False,
+                "failure_count": 0,
+                "last_error_message": "",
+                "last_failed_at": None,
+            },
+        )
+        _ensure_listenbrainz_poll_schedule(request.user)
+        return account
+
+    account = _run_with_lock_retry("connect ListenBrainz", _connect)
+    if _queue_listenbrainz_history(request, account):
+        messages.success(
+            request, "Connected ListenBrainz. Full history import queued."
+        )
+    return _integration_redirect(request, connected_slug="listenbrainz")
+
+
+@require_POST
+def listenbrainz_disconnect(request):
+    """Disconnect ListenBrainz. Imported plays stay."""
+    from django_celery_beat.models import PeriodicTask
+
+    def _disconnect():
+        _cancel_listenbrainz_history(request.user)
+        PeriodicTask.objects.filter(
+            task=tasks.LISTENBRAINZ_POLL_TASK_NAME,
+            **helpers.periodic_task_user_kwargs(request.user.id),
+        ).delete()
+        ListenBrainzAccount.objects.filter(user=request.user).delete()
+
+    _run_with_lock_retry("disconnect ListenBrainz", _disconnect)
+    messages.info(request, "Disconnected ListenBrainz.")
+    return redirect("import_data")
+
+
+def _connected_listenbrainz_account(request):
+    account = ListenBrainzAccount.objects.filter(user=request.user).first()
+    if account is None:
+        messages.error(request, "Connect ListenBrainz first.")
+    elif not account.is_connected:
+        messages.error(request, "ListenBrainz connection is broken. Please reconnect.")
+        return None
+    return account
+
+
+@require_POST
+def poll_listenbrainz_manual(request):
+    """Manually trigger a ListenBrainz sync for the current user."""
+    if _connected_listenbrainz_account(request) and (
+        _queue_task_or_message(
+            request, tasks.poll_listenbrainz_for_user, user_id=request.user.id
+        )
+        is not False
+    ):
+        messages.info(request, "ListenBrainz sync queued.")
+    return redirect("import_data")
+
+
+@require_POST
+def import_listenbrainz_history_manual(request):
+    """Queue or rerun a full ListenBrainz history import."""
+    account = _connected_listenbrainz_account(request)
+    if account is None:
+        return redirect("import_data")
+    if account.history_import_is_active:
+        messages.info(request, "Full ListenBrainz history import already running.")
+    elif _queue_listenbrainz_history(request, account):
+        messages.info(request, "Full ListenBrainz history import queued.")
     return redirect("import_data")
 
 

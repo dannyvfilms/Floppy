@@ -464,6 +464,26 @@ urlpatterns = [
         views.mal_export_schedule_delete,
         name="mal_export_schedule_delete",
     ),
+    path(
+        "import/listenbrainz-account/connect",
+        views.listenbrainz_connect,
+        name="listenbrainz_connect",
+    ),
+    path(
+        "import/listenbrainz-account/disconnect",
+        views.listenbrainz_disconnect,
+        name="listenbrainz_disconnect",
+    ),
+    path(
+        "import/listenbrainz-account/history",
+        views.import_listenbrainz_history_manual,
+        name="import_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz-account/poll",
+        views.poll_listenbrainz_manual,
+        name="poll_listenbrainz_manual",
+    ),
     path("import/koito/connect", views.koito_connect, name="koito_connect"),
     path("import/koito/disconnect", views.koito_disconnect, name="koito_disconnect"),
     path(
