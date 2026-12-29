@@ -725,7 +725,10 @@
     {% endif %}
 
     <div class="md:hidden -order-2">
-      {% include "app/components/detail_watch_providers.html" with placement="mobile" %}
+      {% detail_sidebar_props "providers" as providers_props %}{{ providers_props|json_script:"detail-sidebar-providers-props" }}
+      <div data-detail-sidebar-card-root data-props-id="detail-sidebar-providers-props">
+        {% include "app/components/detail_watch_providers.html" with placement="mobile" %}
+      </div>
     </div>
 
     </div>

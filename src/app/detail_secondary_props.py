@@ -359,6 +359,20 @@ def web_sidebar_payload(context, kind, title=""):
 
     from app.templatetags.app_tags import image_url, studio_url
 
+    region = context.get("watch_provider_region")
+    providers = context.get("watch_providers")
+    if providers is not None:
+        providers = [
+            {**provider, "image": image_url(provider.get("image"))}
+            for provider in providers
+        ]
+    if kind == "providers":
+        return {"kind": kind, "title": title, "payload": primitive({"secondary": {
+            "labels": sidebar_labels(),
+            "watch_providers": providers,
+            "watch_provider_region": region or "UNSET",
+        }})}
+
     media = context.get("media") or {}
     media_type = context.get("media_type")
     viewer = context.get("user")
@@ -387,13 +401,6 @@ def web_sidebar_payload(context, kind, title=""):
         }
         for studio in (context.get("studios_linked") or [])[:12]
     ]
-    region = context.get("watch_provider_region")
-    providers = context.get("watch_providers")
-    if providers is not None:
-        providers = [
-            {**provider, "image": image_url(provider.get("image"))}
-            for provider in providers
-        ]
     list_url = reverse(
         "medialist",
         kwargs={"media_type": context.get("parent_media_type") or media_type},

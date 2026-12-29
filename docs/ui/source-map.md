@@ -2248,3 +2248,5 @@ boundary.
 - 2026-12-29 (#2189) TMDB rating sync and display switch: server form models in `src/users/provider_forms.py` (`tmdb_forms`), actions in `src/integrations/tmdb_views.py`, comparison in `src/integrations/state/rating_pull.py`; rendered by `frontend/providers/ProviderSettingsFormView.jsx` for web and `ProviderDetailScreen.jsx`.
 
 Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` -> `ProviderFileImportView` (web and Expo) -> `POST /integrations/import/trakt/export` or `api/v1/providers/trakt/file-import/` (`keep_plays`, `preview`).
+
+- Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
