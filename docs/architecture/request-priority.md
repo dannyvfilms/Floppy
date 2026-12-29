@@ -25,6 +25,21 @@ its feed held every thread, and a Check-in waited about 30 seconds.
 - The wait shows as `lane_ms` in `slow_request` and `Server-Timing`.
 - `REQUEST_PRIORITY_ENABLED=False` turns lanes off.
 
+```mermaid
+flowchart TD
+    R[Request] --> L{Lane}
+    L -->|write| RUN[Run]
+    L -->|read| Q1{Thread budget free?}
+    L -->|page or feed| Q2{Lane slot free and no write running?}
+    Q1 -->|yes| RUN
+    Q2 -->|yes| RUN
+    Q1 -->|no| W[Wait]
+    Q2 -->|no| W
+    W -->|a place frees| RUN
+    W -->|20 s passed| RUN
+    W -->|client has gone| X[Dropped with 499]
+```
+
 When adding an endpoint that is polled by another program, or that a page loads
 after it is already usable, add it to `LANE_PATTERNS`.
 

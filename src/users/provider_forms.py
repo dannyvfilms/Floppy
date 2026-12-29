@@ -242,26 +242,96 @@ def mal_forms(request, tab, context):
     return _on_sync_tab(forms)
 
 
+def _tmdb_report_line(report):
+    """One line under the run action; the counts are rows on the Activity tab."""
+    if report.get("running"):
+        return _("Working. Reload to see the result.")
+    if report.get("error"):
+        return _("Last run failed. See Activity.")
+    if "mode" not in report:
+        return _("Differences become conflicts.")
+    return _("Last run is listed under Activity.")
+
+
+def _tmdb_run_form(request, sync):
+    """Offer only the runs the chosen directions allow."""
+    pull, push = sync.get("import_enabled"), sync["enabled"]
+    options = [{"value": "compare", "label": _("Compare only")}]
+    if pull:
+        options.append({"value": "import", "label": _("Bring in TMDB ratings")})
+    if push:
+        options.append({"value": "export", "label": _("Send ratings TMDB is missing")})
+    if pull and push:
+        options.append({"value": "merge", "label": _("Fill the gaps on both sides")})
+    # The result sits under the field: a long intro is cut off behind "More".
+    form = _form(request, "tmdb-run", "tmdb_sync_ratings", [
+        {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options,
+         "help": _tmdb_report_line(sync.get("report") or {})},
+    ], submit="Run")
+    form["title"] = _("Existing ratings")
+    return form
+
+
+def _tmdb_conflict_form(request, sync):
+    """List each disagreement with both scores."""
+    fields = []
+    for row, local in sync["conflicts"]:
+        item = row.item
+        name = item.title
+        if item.media_type == "episode":
+            name = f"{name} S{item.season_number}E{item.episode_number}"
+        unrated = _("not rated")
+        mine, theirs = (unrated if score is None else f"{float(score):g}" for score in (local, row.remote_score))
+        options = [{"value": "", "label": _("Decide later")}]
+        if sync["enabled"]:
+            options.append({"value": "floppy", "label": _("Keep Floppy: %(score)s") % {"score": mine}})
+        if sync["import_enabled"]:
+            options.append({"value": "provider", "label": _("Use TMDB: %(score)s") % {"score": theirs}})
+        fields.append({
+            "name": f"conflict_{row.pk}", "type": "select", "label": name, "value": "", "options": options,
+            "help": _("Floppy: %(mine)s. TMDB: %(theirs)s.") % {"mine": mine, "theirs": theirs},
+        })
+    form = _form(request, "tmdb-conflicts", "tmdb_resolve_conflicts", fields, submit="Resolve")
+    form["title"] = _("Conflicts")
+    form["intro"] = _("%(shown)d of %(total)d shown.") % {"shown": len(fields), "total": sync["conflict_count"]}
+    return form
+
+
 def tmdb_forms(request, tab, context):
-    """Build the TMDB ratings switch, and a one-off export once it is on."""
+    """Build the TMDB score display switch, and rating sync once connected."""
     sync = context.get("tmdb_rating_sync") or {}
+    if tab == "connection":
+        visibility = request.user.metadata_field_preferences.get("rating_visibility", {})
+        display = _form(request, "tmdb-display", "tmdb_display_ratings", [
+            {"name": "display", "type": "toggle", "label": _("Display ratings"), "value": visibility.get("tmdb", True),
+             "help": _("TMDB's score on title pages.")},
+        ], submit="Save")
+        display["title"] = _("Community ratings")
+        display["tab"] = "connection"
+        return {"tmdb_display": display}
     if tab != "sync" or not sync.get("account"):
         return {}
     settings = _form(request, "tmdb-sync", "tmdb_settings", [
         {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
-         "help": _("Scores round to the nearest half point. Clearing one removes it from TMDB. "
-                   "TMDB may drop rated titles from its watchlist, depending on your TMDB settings.")},
+         "help": _("TMDB may drop rated titles from watchlist.")},
+        {"name": "import_enabled", "type": "toggle", "label": _("Bring in my TMDB ratings"), "value": bool(sync.get("import_enabled")),
+         "help": _("Rates library titles. Checks every 6 hours.")},
     ], submit="Save")
     settings["title"] = _("Ratings")
-    settings["intro"] = _("Movies, shows and episodes. Season ratings stay in Floppy.")
+    settings["intro"] = _("Season ratings stay in Floppy.")
     forms = {"tmdb_sync": settings}
+    if sync["enabled"] or sync.get("import_enabled"):
+        forms["tmdb_run"] = _tmdb_run_form(request, sync)
+    if sync.get("conflicts"):
+        forms["tmdb_conflicts"] = _tmdb_conflict_form(request, sync)
     if sync["enabled"]:
         export = _form(request, "tmdb-export", "tmdb_export_ratings", [], submit="Export existing ratings")
         export["title"] = _("Export")
-        export["intro"] = _("Sends your latest rating for each title, including cleared ones.")
+        export["intro"] = _("Replaces TMDB's scores with yours.")
         export["tone"] = "surface"
         forms["tmdb_export"] = export
-    return _on_sync_tab(forms)
+    _on_sync_tab(forms)
+    return forms
 
 
 def destination_forms(request, slug, tab, context):

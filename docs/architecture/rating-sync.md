@@ -72,7 +72,7 @@ Custom episode orders, other metadata sources, ambiguous identities and
 unsupported items are skipped. Seasons stay local. Scores round to the nearest
 half-point, with ties rounded up, and clamp to 0.5–10. Floppy's original score
 is unchanged. Clears delete the TMDb rating; deleting tracking history is not a
-rating clear. No remote rating is imported. TMDb may remove a rated title from
+rating clear. Sending never imports; incoming ratings are a separate opt-in (below). TMDb may remove a rated title from
 its watchlist according to the user's TMDb account settings.
 
 Settings show connection health, delivery counts and recent results. Only
@@ -81,6 +81,35 @@ sweeper re-probes broken accounts when due. Disconnect/disable retires pending
 deliveries and prevents future claims; an HTTP call already in flight may
 finish. Disconnect also attempts remote session revocation, reporting when it
 cannot be confirmed.
+
+## Incoming ratings
+
+**Bring in my TMDB ratings** approves `rating.pull` in the inbound direction,
+independently of sending. Turning it on moves nothing. The user runs one of:
+compare (writes nothing), bring in, send what TMDB lacks, or fill both sides.
+None of them replaces a rating that disagrees. After a bring-in or fill run,
+`Schedule incoming rating sync` checks each such profile every six hours.
+
+`integrations.state.rating_pull` compares each tracked movie, show and episode
+with `RatingSyncBaseline`, the last score both sides held (in TMDb's scale, so
+a local 7.3 matching TMDb's 7.5 stays 7.3):
+
+| Since the last agreement | Result |
+| --- | --- |
+| Only TMDb changed | Brought in |
+| Only Floppy changed | Left for the outbound queue |
+| Both changed, or they never agreed and both have a value | Conflict |
+| Missing from TMDb's list | Cleared locally only after `account_states` confirms it |
+
+A partial or unreadable list aborts the run, so it cannot read as a clear.
+Titles with a queued delivery or an edit newer than the list are skipped until
+the next run. Writing a rating never creates or deletes a tracker and does not
+use `Media.save`, which can merge planning rows. Imported ratings are not sent
+to other destinations.
+
+Not covered yet: titles from other metadata sources, custom episode orders,
+season ratings, and episodes with no tracking row (counted as not in the
+library).
 
 ## Upgrade and validation
 
@@ -92,8 +121,11 @@ migration removes rating-only delivery intents before restoring watched-only
 uniqueness, and removes the new account/edit tables. Local tracking ratings and
 watched intents survive; remote TMDb ratings are not reversed.
 
-Run `scripts/test.sh integrations.tests.test_rating_sync` for the rating
-contract and `integrations.tests.test_state_outbound` for watched regression
+Migration `integrations.0084_rating_sync_baseline` adds the baseline table and
+one report field; existing outbound-only settings are unchanged.
+
+Run `scripts/test.sh integrations.tests.test_rating_sync
+integrations.tests.test_rating_pull` for the rating contract and `integrations.tests.test_state_outbound` for watched regression
 coverage. Ordinary tests mock TMDb and never write to a real account.
 
 ## Custom rating scales

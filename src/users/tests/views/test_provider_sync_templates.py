@@ -58,11 +58,20 @@ class ProviderSyncTemplateTests(SimpleTestCase):
                 actions = FormParser(html).actions
                 self.assertEqual(reverse("tmdb_connect") in actions, tab == "connection")
                 self.assertNotIn(reverse("tmdb_settings"), actions)
-        self.assertEqual(provider_forms.tmdb_forms(self.request, "connection", context), {})
+        # The only Connection form is the score display switch, not a rating write.
+        connection = provider_forms.tmdb_forms(self.request, "connection", context)
+        self.assertEqual(
+            [form["action"] for form in connection.values()],
+            [reverse("tmdb_display_ratings")],
+        )
         forms = provider_forms.tmdb_forms(self.request, "sync", context)
         self.assertEqual(
             [form["action"] for form in forms.values()],
-            [reverse("tmdb_settings"), reverse("tmdb_export_ratings")],
+            [
+                reverse("tmdb_settings"),
+                reverse("tmdb_sync_ratings"),
+                reverse("tmdb_export_ratings"),
+            ],
         )
 
     def test_wetrakr_tabs_separate_delivery_settings_from_authorization(self):
