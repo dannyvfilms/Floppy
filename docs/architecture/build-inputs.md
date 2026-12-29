@@ -44,6 +44,14 @@ pins today's bytes only.
    reference together.
 4. Run `scripts/test.sh app.tests.test_static_libraries`, then lint.
 
+## Provider logos
+
+`src/static/img/calibre-logo.png` is Calibre's own application icon, copied
+unchanged from [`resources/images/lt.png`](https://github.com/kovidgoyal/calibre/blob/master/resources/images/lt.png)
+in Calibre's repository. It is © Kovid Goyal and licensed GPL-3.0, which
+AGPL-3.0 allows Floppy to distribute alongside its own code. It identifies the
+import source and is not an endorsement.
+
 ## External-link marks
 
 These local images identify outbound destinations in the detail-page Links

@@ -1,4 +1,4 @@
-"""Shared game-title normalisation for store-to-IGDB name matching.
+"""Shared title normalisation for matching imported names.
 
 Game stores decorate titles in ways IGDB doesn't -- trademark symbols,
 platform suffixes, edition names, publisher brand prefixes. These helpers
@@ -8,6 +8,7 @@ platform-specific store suffix pattern (Xbox's "(Windows)", PlayStation's
 """
 
 import re
+import unicodedata
 
 DASHES = "-" + chr(0x2013) + chr(0x2014)  # hyphen, en dash, em dash
 TRADEMARK_RE = re.compile(r"[®™©]")
@@ -67,3 +68,41 @@ def strip_decorations(name):
     stripped = EDITION_SUFFIX_RE.sub("", name).strip(" " + DASHES + ":")
     stripped = BRAND_PREFIX_RE.sub("", stripped).strip()
     return stripped or name
+
+
+def normalize_name(value):
+    """Casefold and strip punctuation while keeping non-ASCII letters.
+
+    The old form was ``re.sub(r"[^a-z0-9]+", " ", value.lower())``, which
+    deleted every non-ASCII character: a Cyrillic or Japanese title
+    normalised to the empty string and so could never match a provider
+    result, and accented Latin titles were degraded below
+    TITLE_MATCH_THRESHOLD (see #861).
+
+    Accents are folded off Latin letters, so "Zeitbrüch" still matches
+    "Zeitbruch". They are *not* folded off other scripts, where a
+    combining mark changes the word rather than its spelling: stripping
+    them would collapse Japanese は/ば/ぱ and the Cyrillic ye/yo pair,
+    scoring different works as a perfect match and letting a provider
+    overwrite the item's metadata with another book's.
+    """
+    decomposed = unicodedata.normalize("NFKD", str(value or ""))
+    kept = []
+    base_is_ascii = False
+    for char in decomposed:
+        if unicodedata.combining(char):
+            # NFKD decomposes an accented Latin letter to an ASCII base
+            # plus its mark, so an ASCII base is exactly the case where
+            # dropping the mark is a spelling variant rather than a
+            # different character.
+            if not base_is_ascii:
+                kept.append(char)
+            continue
+        base_is_ascii = char.isascii()
+        kept.append(char)
+    # Recompose so a mark kept above rejoins its base into a single
+    # alphanumeric character; left bare it would read as punctuation
+    # below and split the word in half.
+    recomposed = unicodedata.normalize("NFC", "".join(kept))
+    normalized = re.sub(r"[\W_]+", " ", recomposed.casefold())
+    return re.sub(r"\s+", " ", normalized).strip()

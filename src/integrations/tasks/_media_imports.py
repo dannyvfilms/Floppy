@@ -20,6 +20,7 @@ from integrations.imports import (
     anilist,
     audiobookshelf,
     bookorbit,
+    calibre,
     clz,
     goodreads,
     gpodder,
@@ -522,6 +523,18 @@ def import_mangabaka(user_id, mode, token=None):
 def import_yamtrack(file, user_id, mode, media_types=None):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
     return _run_file_import(yamtrack.importer, file, user_id, mode, media_types=media_types)
+
+
+@shared_task(name="Import from Calibre")
+def import_calibre(file, user_id, mode, rating_status=None):
+    """Celery task for importing a Calibre catalog CSV."""
+    return _run_file_import(
+        calibre.importer,
+        file,
+        user_id,
+        mode,
+        rating_status=rating_status,
+    )
 
 
 @shared_task(name="Import from CLZ")

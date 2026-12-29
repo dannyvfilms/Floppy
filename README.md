@@ -86,7 +86,7 @@ Light and dark themes follow your device; switch with the moon icon or under
 - **Recommendations from your own taste.** Discover rows learn from what you
   rate and finish, and you can send requests to Seerr in one click.
 - **Bring your history with you.** Import from Trakt, TV Time, Simkl, IMDb,
-  MyAnimeList, AniList, Goodreads, StoryGraph, Steam, PlayStation, Xbox, and
+  MyAnimeList, AniList, Goodreads, StoryGraph, Calibre, Steam, PlayStation, Xbox, and
   more. Export
   everything to CSV at any time.
 
