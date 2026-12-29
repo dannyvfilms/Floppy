@@ -655,4 +655,16 @@ urlpatterns = [
         views.stremio_addon_library,
         name="stremio_addon_library",
     ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/push/"
+        r"(?P<media_type>[^/]+)/(?P<media_id>[^/]+)\.json$",
+        views.stremio_addon_watch_state_push,
+        name="stremio_addon_watch_state_push",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/"
+        r"pull\.json$",
+        views.stremio_addon_watch_state_pull,
+        name="stremio_addon_watch_state_pull",
+    ),
 ]
