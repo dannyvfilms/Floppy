@@ -191,20 +191,23 @@
     {% endif %}
 
     {% if backloggd_score %}
-      <a href="{{ backloggd_score.url }}"
-         target="_blank"
-         rel="noopener noreferrer"
-         class="detail-provider-score-card detail-provider-score-card--backloggd inline-flex h-[1.875rem] min-w-0 shrink-0 items-center gap-0.5 overflow-hidden rounded-full border border-indigo-400/18 bg-indigo-500/[0.07] pl-0 pr-1.5 text-[12px] text-white shadow-sm sm:h-8 sm:gap-2 sm:pr-3 sm:text-sm">
-        <span class="sr-only">{% translate "Backloggd score" %}</span>
-        <span class="-my-px -ml-px flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-indigo-400/28 bg-indigo-500/14 sm:h-8 sm:w-8">
-          <img src="{% static 'img/backloggd-logo.svg' %}"
-               alt=""
-               aria-hidden="true"
-               class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
-        </span>
-        <span class="text-[12px] font-semibold text-[var(--color-text)] sm:text-sm">{{ backloggd_score.rating }}</span>
-        <span class="text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
-        <span class="truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=backloggd_score.rating_count|intcomma count count=backloggd_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
+      {# The shared ScoreChip replaces the fallback inside this link. #}
+      <a href="{{ backloggd_score.url }}" target="_blank" rel="noopener noreferrer" class="shrink-0" style="width:var(--detail-card-width,auto)">
+        {{ backloggd_chip|json_script:"backloggd-score-chip" }}
+        <div data-score-chip-root data-props-id="backloggd-score-chip" x-ignore>
+          <div class="detail-provider-score-card detail-provider-score-card--backloggd inline-flex h-[1.875rem] min-w-0 shrink-0 items-center gap-0.5 overflow-hidden rounded-full border border-indigo-400/18 bg-indigo-500/[0.07] pl-0 pr-1.5 text-[12px] text-white shadow-sm sm:h-8 sm:gap-2 sm:pr-3 sm:text-sm">
+            <span class="sr-only">{% translate "Backloggd score" %}</span>
+            <span class="-my-px -ml-px flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-indigo-400/28 bg-indigo-500/14 sm:h-8 sm:w-8">
+              <img src="{% static 'img/backloggd-logo.svg' %}"
+                   alt=""
+                   aria-hidden="true"
+                   class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+            </span>
+            <span class="text-[12px] font-semibold text-[var(--color-text)] sm:text-sm">{{ backloggd_score.rating }}</span>
+            <span class="text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
+            <span class="truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=backloggd_score.rating_count|intcomma count count=backloggd_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
+          </div>
+        </div>
       </a>
     {% endif %}
 

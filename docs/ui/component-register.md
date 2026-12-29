@@ -530,6 +530,7 @@ form remains the no-JavaScript fallback. Fractional steps request the decimal
 keyboard on web, iOS and Android. Retire the fallback when the manual entry form
 has a shared owner.
 
+- Score chip (`ScoreChip`, exported from `DetailPage.jsx`): consumers are `DetailScoreRow` (Expo, unchanged) and `mountScoreChip` in `mountRatingChip.jsx` (web, the Backloggd chip only). The other web score chips are still server templates in `detail_score_chips.html`; each retires as it moves to this mount. Verification: web checked in Chromium; iOS and Android not run.
 - Browser runtime: Chromium at desktop and phone widths verified decimal entry,
   form submission values, stepping and range validation.
 - iOS runtime: Expo Go on an iPhone simulator verified tracking score entry and
@@ -1025,7 +1026,7 @@ Duo compared before and after; desktop comparison pending. iOS — runtime, Expo
 iPhone Duo compared before and after. Android — unverified; runtime comparison
 pending. These checks do not establish complete page parity.
 
-- Backloggd community score (experimental, off unless `BACKLOGGD_ENABLED`): game detail pages show one more score chip. Web adds it to the server template `detail_score_chips.html` (legacy, coexisting; retires when the web score row adopts the shared React one). Expo shows it through the existing shared `DetailScoreRow`, fed by the detail scores API, with an indigo accent in `surfaces/DetailFeatures.jsx`. Runtime: see the pull request; iOS and Android not run.
+- Backloggd community score (switched off unless `BACKLOGGD_ENABLED`): game detail pages can show one more score chip.
 - Shared components `DetailPageView`, `DetailEpisodePageView`, `DetailChipCard`, `DetailListCard`, `DetailIssueCards` and `DetailEpisodeCards` (`frontend/pages/DetailView.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/ui/DetailEpisode.jsx`) have no mounting screen: Expo `DetailScreen` renders `DetailView` from the structured detail endpoint. Status `Partial / coexisting`, native readiness `Primitives`. Browser, iOS and Android: not verified.
 
 - Purpose/usage: general and medium-specific detail pages.

@@ -382,6 +382,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/RatingStars.jsx`
   - Half stars: left half of a star picks x.5 (#2164).
 - `frontend/ui/mountRatingStars.jsx`
+- `frontend/ui/mountRatingChip.jsx` also mounts the shared `ScoreChip` from `DetailPage.jsx` for web source scores
 - `src/templates/app/components/rating_stars.html`
 - `src/templates/app/components/derived_tv_rating_coverage.html`
 - `src/templates/app/components/derived_tv_rating_detail.html`
