@@ -9796,7 +9796,7 @@ class MediaDetailsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn('<h1 class="text-3xl font-bold">The Sound of Music</h1>', content)
-        self.assertNotIn('aria-label="Show alternative title"', content)
+        self.assertNotIn("data-tooltip-root", content)
 
     @patch("app.providers.services.get_media_metadata")
     @patch("app.providers.tmdb.process_episodes")
@@ -9847,15 +9847,15 @@ class MediaDetailsViewTests(TestCase):
         content = response.content.decode()
         self.assertRegex(
             content,
-            r'<h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">\s*<a href="[^"]+">Sword Art Online</a>\s*</h1>\s*<div class="relative shrink-0"',
+            r'aria-label="Sword Art Online">\s*<a href="[^"]+">Sword Art</a>\s*<span class="whitespace-nowrap"><a href="[^"]+">Online</a>',
         )
-        self.assertIn('aria-label="Show alternative title"', content)
+        self.assertIn('"label": "Show alternative title"', content)
         self.assertIn(
             'aria-label="Select season"',
             content,
         )
         self.assertIn(">Season 3</span>", content)
-        self.assertIn("<p>Alicization</p>", content)
+        self.assertIn('"text": "Alicization"', content)
 
     @patch("app.providers.services.get_media_metadata")
     @patch("app.providers.tmdb.process_episodes")

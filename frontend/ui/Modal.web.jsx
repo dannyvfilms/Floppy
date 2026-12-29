@@ -137,6 +137,15 @@ export function ModalCloseButton(props) {
   return rail?.enabled ? null : <Pressable {...props} />;
 }
 
+// The anchored bubble presentation: the caller places the children; an outside press or Escape closes.
+export function ModalPopover({ open, onClose, overlayColor = 'transparent', children }) {
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ flex: 1 }} pointerEvents="box-none" accessibilityViewIsModal>
+      <Pressable accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: overlayColor }]} onPress={onClose} />
+      {children}
+    </View>
+  </Modal>;
+}
 // The read-only sheet presentation (A-EDITOR, C-SHEET-NAV): the shared card, hosted in this platform's Modal.
 export function ModalSheet({ open, onClose, ...card }) {
   return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
