@@ -13,8 +13,10 @@ from django.urls import reverse
 from django_celery_beat.models import PeriodicTask
 
 from app.models import Music
+from app.services import music_scrobble
 from integrations import listenbrainz_api
 from integrations.imports import helpers
+from integrations.imports.listenbrainz import STOP_CHECK_EVERY
 from integrations.models import ImportRun, ListenBrainzAccount
 from integrations.tasks import _listenbrainz as tasks
 
@@ -220,8 +222,12 @@ class HistoryTests(Base):
         return download
 
     def test_export_is_created_waited_for_and_imported(self):
-        pending = {"id": 7, "status": "waiting"}
-        done = {"id": 7, "status": "completed", "created": "2024-01-01T13:00:00+00:00"}
+        pending = {"export_id": 7, "status": "waiting"}
+        done = {
+            "export_id": 7,
+            "status": "completed",
+            "created": "2024-01-01T13:00:00+00:00",
+        }
         with (
             patch.object(listenbrainz_api, "list_exports", return_value=[]),
             patch.object(listenbrainz_api, "create_export", return_value=pending) as new,
@@ -248,7 +254,7 @@ class HistoryTests(Base):
         self.assertEqual((run.source, run.status), ("listenbrainz", "completed"))
 
     def test_pending_export_is_reused_instead_of_requested_again(self):
-        pending = {"id": 3, "status": "in_progress"}
+        pending = {"export_id": 3, "status": "in_progress"}
         with (
             patch.object(listenbrainz_api, "list_exports", return_value=[pending]),
             patch.object(listenbrainz_api, "create_export") as new,
@@ -279,8 +285,39 @@ class HistoryTests(Base):
         self.token_account.refresh_from_db()
         self.assertEqual(self.token_account.history_import_status, "failed")
 
+    def test_cancel_during_the_import_stops_recording(self):
+        done = {"export_id": 7, "status": "completed"}
+        listens = [listen(n * 600) for n in range(60)]
+        record = music_scrobble.record_music_playback
+
+        def cancel_on_first_play(event):
+            self.token_account.refresh_from_db()
+            if self.token_account.history_import_token:
+                tasks.cancel_history_import(self.token_account)
+            return record(event)
+
+        with (
+            patch.object(listenbrainz_api, "list_exports", return_value=[]),
+            patch.object(listenbrainz_api, "create_export", return_value=done),
+            patch.object(listenbrainz_api, "get_export", return_value=done),
+            patch.object(
+                listenbrainz_api, "download_export", self.fake_download(listens)
+            ),
+            patch.object(
+                music_scrobble, "record_music_playback", cancel_on_first_play
+            ),
+        ):
+            tasks.queue_history_import(self.token_account)
+
+        # Stops at the next check, keeping what was already recorded.
+        self.assertEqual(len(plays(self.user)), STOP_CHECK_EVERY)
+        self.token_account.refresh_from_db()
+        self.assertEqual(
+            self.token_account.history_import_last_error_message, "Cancelled by user."
+        )
+
     def test_damaged_download_fails_without_recording_anything(self):
-        done = {"id": 7, "status": "completed"}
+        done = {"export_id": 7, "status": "completed"}
 
         def truncated(token, export_id, target):
             target.write(export_zip([listen(0)])[:40])

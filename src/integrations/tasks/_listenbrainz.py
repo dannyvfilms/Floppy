@@ -352,6 +352,7 @@ def prepare_listenbrainz_history(user_id, run_token, checks=0):
         _require_music(account.user)
         export = _pick_export(_token(account), account)
         status = _check_export(export, checks)
+        export_id = export["export_id"]
     except Exception as error:
         _fail_history(user_id, run_token, error)
         raise
@@ -359,7 +360,7 @@ def prepare_listenbrainz_history(user_id, run_token, checks=0):
     owned = _update_history(
         user_id,
         run_token,
-        history_export_id=export["id"],
+        history_export_id=export_id,
         history_import_stage="downloading" if status == "completed" else "preparing",
         history_import_heartbeat_at=timezone.now(),
     )
@@ -394,7 +395,7 @@ def _import_export(account, run_token):
         history_import_heartbeat_at=timezone.now(),
     )
     with tempfile.NamedTemporaryFile(suffix=".zip") as archive:
-        listenbrainz_api.download_export(token, export["id"], archive)
+        listenbrainz_api.download_export(token, account.history_export_id, archive)
         if not zipfile.is_zipfile(archive):
             msg = "The export download was incomplete. Import again to retry."
             raise listenbrainz_api.ListenBrainzAPIError(msg)
@@ -407,7 +408,17 @@ def _import_export(account, run_token):
             history_import_heartbeat_at=timezone.now(),
         ):
             return "ListenBrainz history import cancelled."
-        message = import_media(listenbrainz.importer, archive, user_id, "new")
+
+        def cancelled():
+            # Writing the heartbeat also asks whether this run still owns the
+            # import: nothing is updated after a cancel or restart.
+            return not _update_history(
+                user_id, run_token, history_import_heartbeat_at=timezone.now()
+            )
+
+        message = import_media(
+            listenbrainz.importer, archive, user_id, "new", should_stop=cancelled
+        )
 
     # The export holds nothing newer than the moment it was requested, so make
     # sure polling starts no later than that.
