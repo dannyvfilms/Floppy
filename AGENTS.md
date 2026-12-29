@@ -109,6 +109,11 @@ do not work from memory. Answer all five, and name the contract IDs in the plan:
    needs only that section's contract.
 5. What differs on web, iOS and Android? F-PLAT.4 and F-PLAT.7.
 
+Explanatory text (under a heading, group or row) is one phone line, about 44
+characters (C-ROW), including text built in Python. Run `npm run check:ui-copy`
+before committing; CI runs it too. Never add to
+`docs/ui/approved-long-copy.txt` yourself: it records the maintainer's approvals.
+
 `Must` lines are obligations for the code you are changing. `Default` lines are
 followed unless you state why not. `Look for` lines are judgment on frames, not
 failures. Output marked "Not implemented yet" is direction: do not import it or

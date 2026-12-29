@@ -516,10 +516,10 @@ def provider_detail(request, slug):
             request, connected=bool(account), saved=bool(account), attention=attention,
             fields=[], follow_up=None, connect_url=reverse("tmdb_connect"), disconnect_url=reverse("tmdb_disconnect"),
             messages={
-                "connected": _("Connected as %(name)s. Choose what Floppy sends on the Sync tab.") % {
+                "connected": _("Connected as %(name)s.") % {
                     "name": (account.username if account else "") or _("your TMDB account")},
                 "attention": _("TMDB rejected your login. Reconnect to continue."),
-                "disconnected": _("Link your TMDB account to send your ratings."),
+                "disconnected": _("Link your account to sync ratings."),
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message)} if account and account.last_error_message else None,
         )
