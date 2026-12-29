@@ -1,5 +1,7 @@
 """Fallback metadata builders for provider-unavailable views."""
 
+from django.db.models import Q
+
 from app.models import CreditRoleType, Item, ItemPersonCredit
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
 
@@ -34,6 +36,20 @@ def with_stored_book_details(metadata, item):
         filled["series_name"] = item.series_name
         filled["series_position"] = item.series_position
     return filled
+
+
+def _stored_parent_show(item):
+    """Return the stored show a season belongs to, in the season's library."""
+    if not item or item.media_type != "season":
+        return None
+    shows = Item.objects.filter(media_id=item.media_id, source=item.source)
+    if item.library_media_type == "anime":
+        anime = shows.filter(
+            Q(media_type="anime") | Q(media_type="tv", library_media_type="anime"),
+        ).first()
+        if anime:
+            return anime
+    return shows.filter(media_type="tv").first() or shows.filter(media_type="anime").first()
 
 
 def stored_people_and_providers(item, *, parent=None):
@@ -103,7 +119,7 @@ def stored_metadata_fallback(item, *, include_children=False):
             else None
         ),
         "studios_full": [],
-        **stored_people_and_providers(item),
+        **stored_people_and_providers(item, parent=_stored_parent_show(item)),
     }
     if include_children and item.source in PUBLIC_DETAIL_SOURCES and item.media_type in {"tv", "season"}:
         child_type = "episode" if item.media_type == "season" else "season"
