@@ -186,6 +186,8 @@ ACCOUNT_CONNECTIONS = {
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
+    "listenbrainz": ("Connect ListenBrainz", (("username", "ListenBrainz username", "text", "Your ListenBrainz username", False),
+                                             ("token", "User token (needed for full history)", "password", "User token", False))),
     "psn": ("Connect PlayStation", (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
     "storyteller": ("Connect Storyteller", (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
@@ -357,6 +359,13 @@ def provider_detail(request, slug):
                 "description": _("Choose how often to import on the Import tab."),
                 "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
             } if account else None
+        if slug == "listenbrainz":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Read your listens from listenbrainz.org. A user name is enough for new listens. Add your user token, found in your ListenBrainz settings, to import your full history. This is separate from scrobbling to Floppy."),
+                "connected": _("New listens are checked every 15 minutes."),
+                "attention": _("ListenBrainz rejected the token. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),

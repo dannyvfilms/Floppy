@@ -46,6 +46,7 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    listenbrainz_api,
     netflix_labels,
     netflix_triage,
     pending_auth,
@@ -143,6 +144,7 @@ from integrations.models import (
     KoreaderAccount,
     KoreaderDocumentLink,
     LastFMAccount,
+    ListenBrainzAccount,
     MangaBakaAccount,
     MDBListAccount,
     MylarInstance,
@@ -4481,6 +4483,208 @@ def import_koito_history_manual(request):
         tasks.import_koito_history, user_id=request.user.id, reset=True
     ) is not False:
         messages.info(request, "Full Koito history import queued.")
+    return redirect("import_data")
+
+
+def _ensure_listenbrainz_poll_schedule(user):
+    """Create the recurring ListenBrainz poll schedule for a user if missing."""
+    from django_celery_beat.models import CrontabSchedule, PeriodicTask
+
+    if PeriodicTask.objects.filter(
+        task=tasks.LISTENBRAINZ_POLL_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+        enabled=True,
+    ).exists():
+        return
+
+    crontab, _ = CrontabSchedule.objects.get_or_create(
+        minute="*/15",
+        hour="*",
+        day_of_week="*",
+        day_of_month="*",
+        month_of_year="*",
+        timezone=timezone.get_default_timezone(),
+    )
+    PeriodicTask.objects.create(
+        name=f"Poll ListenBrainz for {user.username} (every 15 minutes)",
+        task=tasks.LISTENBRAINZ_POLL_TASK_NAME,
+        crontab=crontab,
+        kwargs=json.dumps({"user_id": user.id}),
+        start_time=timezone.now(),
+        enabled=True,
+    )
+
+
+def _listenbrainz_redirect(request):
+    return _integration_redirect(request, connected_slug="listenbrainz")
+
+
+def _check_listenbrainz_account(username, token):
+    """Return the verified user name, or raise with a message for the person."""
+    if token:
+        verified = listenbrainz_api.validate_token(token)
+        if username and username.casefold() != verified.casefold():
+            msg = f"That token belongs to the ListenBrainz user {verified}."
+            raise listenbrainz_api.ListenBrainzAuthError(msg)
+        return verified
+    listenbrainz_api.get_listens(username, count=1)
+    return username
+
+
+@require_POST
+def listenbrainz_connect(request):
+    """Connect a listenbrainz.org account by token or public user name."""
+    username = request.POST.get("username", "").strip()
+    token = request.POST.get("token", "").strip()
+    if not username and not token:
+        messages.error(request, "Enter a ListenBrainz user name or user token.")
+        return _listenbrainz_redirect(request)
+
+    try:
+        username = _check_listenbrainz_account(username, token)
+    except listenbrainz_api.ListenBrainzAPIError as exc:
+        messages.error(request, str(exc))
+        return _listenbrainz_redirect(request)
+
+    previous = ListenBrainzAccount.objects.filter(user=request.user).first()
+    same_account = bool(previous and previous.username == username)
+    defaults = {
+        "username": username,
+        "connection_broken": False,
+        "failure_count": 0,
+        "last_error_message": "",
+        "last_failed_at": None,
+    }
+    if token:
+        defaults["token"] = helpers.encrypt(token)
+    elif not same_account:
+        defaults["token"] = ""
+    if not same_account:
+        # Read from now on; anything older comes from a history import.
+        defaults.update(
+            last_fetch_timestamp_uts=int(timezone.now().timestamp()),
+            last_sync_at=None,
+            history_import_status="idle",
+            history_import_token="",
+            history_import_stage="",
+            history_export_id=None,
+            history_import_completed_at=None,
+            history_import_last_error_message="",
+        )
+
+    def _connect():
+        account, _ = ListenBrainzAccount.objects.update_or_create(
+            user=request.user, defaults=defaults
+        )
+        _ensure_listenbrainz_poll_schedule(request.user)
+        return account
+
+    account = _run_with_lock_retry("connect ListenBrainz", _connect)
+    _queue_task_or_message(
+        request,
+        tasks.poll_listenbrainz_for_user,
+        user_id=request.user.id,
+        manual=True,
+    )
+    if account.history_import_can_start and not same_account:
+        tasks.queue_history_import(account)
+        messages.success(
+            request, "Connected ListenBrainz. Full history import queued."
+        )
+    elif account.token:
+        messages.success(request, "Connected ListenBrainz.")
+    else:
+        messages.success(
+            request,
+            "Connected ListenBrainz. New listens will be imported. Add your user "
+            "token to import your full history.",
+        )
+    return _listenbrainz_redirect(request)
+
+
+@require_POST
+def listenbrainz_disconnect(request):
+    """Forget the connected ListenBrainz account. Imported listens are kept."""
+    from django_celery_beat.models import PeriodicTask
+
+    def _disconnect():
+        PeriodicTask.objects.filter(
+            task=tasks.LISTENBRAINZ_POLL_TASK_NAME,
+            **helpers.periodic_task_user_kwargs(request.user.id),
+        ).delete()
+        ListenBrainzAccount.objects.filter(user=request.user).delete()
+
+    _run_with_lock_retry("disconnect ListenBrainz", _disconnect)
+    messages.info(request, "Disconnected ListenBrainz.")
+    return redirect("import_data")
+
+
+def _connected_listenbrainz(request):
+    """Return the usable account, or None after saying why there is none."""
+    account = ListenBrainzAccount.objects.filter(user=request.user).first()
+    if account is None:
+        messages.error(request, "Connect ListenBrainz first.")
+    elif not account.is_connected:
+        messages.error(request, "ListenBrainz rejected the token. Reconnect.")
+        return None
+    return account
+
+
+@require_POST
+def poll_listenbrainz_manual(request):
+    """Check for new ListenBrainz listens now."""
+    if _connected_listenbrainz(request) and _queue_task_or_message(
+        request,
+        tasks.poll_listenbrainz_for_user,
+        user_id=request.user.id,
+        manual=True,
+    ) is not False:
+        messages.info(request, "ListenBrainz sync queued.")
+    return redirect("import_data")
+
+
+@require_POST
+def import_listenbrainz_history_manual(request):
+    """Queue or rerun a full ListenBrainz history import."""
+    account = _connected_listenbrainz(request)
+    if account is None:
+        return redirect("import_data")
+    if not account.token:
+        messages.error(
+            request, "Add your ListenBrainz user token to import your full history."
+        )
+    elif account.history_import_is_active:
+        messages.info(request, "Full ListenBrainz history import already running.")
+    else:
+        tasks.queue_history_import(account)
+        messages.info(request, "Full ListenBrainz history import queued.")
+    return redirect("import_data")
+
+
+@require_POST
+def cancel_listenbrainz_history(request):
+    """Stop waiting for, or importing, the ListenBrainz history."""
+    account = ListenBrainzAccount.objects.filter(user=request.user).first()
+    if account and account.history_import_is_active:
+        tasks.cancel_history_import(account)
+        messages.success(request, "Import cancelled.")
+    return redirect("import_data")
+
+
+@require_POST
+def listenbrainz_auto_sync(request):
+    """Turn the scheduled check for new listens on or off."""
+    enabled = request.POST.get("auto_sync") == "1"
+    _run_with_lock_retry(
+        "update ListenBrainz",
+        lambda: ListenBrainzAccount.objects.filter(user=request.user).update(
+            auto_sync=enabled
+        ),
+    )
+    messages.success(
+        request,
+        "Automatic updates turned on." if enabled else "Automatic updates turned off.",
+    )
     return redirect("import_data")
 
 

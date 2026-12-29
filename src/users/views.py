@@ -331,6 +331,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "listenbrainz_account",
             "tautulli_account",
             "youtube_account",
             "mal_account",
@@ -2393,6 +2394,21 @@ def _decorate_plex_sections(sections, plex_account):
     return decorated
 
 
+def _listenbrainz_history_label(account):
+    """Say where a ListenBrainz history import is."""
+    if account.history_import_status in {"queued", "running"}:
+        if not account.history_import_is_active:
+            return "Stopped before it finished"
+        return {
+            "preparing": "ListenBrainz is preparing your export",
+            "downloading": "Downloading your export",
+            "importing": "Importing listens",
+        }.get(account.history_import_stage, "Queued")
+    if account.history_import_status == "idle":
+        return "Not started" if account.token else "Needs your user token"
+    return account.get_history_import_status_display()
+
+
 def import_data_context(request):
     """Build the existing import controls without running an import."""
     user = _get_import_data_user(request.user)
@@ -2445,6 +2461,19 @@ def import_data_context(request):
         koito_history_can_start = koito_account.history_import_can_start
         if koito_account.history_import_status in {"completed", "failed"}:
             koito_history_button_label = "Reimport full history"
+    listenbrainz_account = getattr(user, "listenbrainz_account", None)
+    listenbrainz_history_status_label = "Not started"
+    listenbrainz_history_can_start = False
+    listenbrainz_history_button_label = "Import full history"
+    if listenbrainz_account:
+        listenbrainz_history_status_label = _listenbrainz_history_label(
+            listenbrainz_account
+        )
+        listenbrainz_history_can_start = (
+            listenbrainz_account.history_import_can_start
+        )
+        if listenbrainz_account.history_import_status in {"completed", "failed"}:
+            listenbrainz_history_button_label = "Reimport full history"
     radarr_instances = list(user.radarr_instances.order_by("created_at"))
     sonarr_instances = list(user.sonarr_instances.order_by("created_at"))
     mylar_instances = list(user.mylar_instances.order_by("created_at"))
@@ -2565,6 +2594,10 @@ def import_data_context(request):
         "koito_history_status_label": koito_history_status_label,
         "koito_history_can_start": koito_history_can_start,
         "koito_history_button_label": koito_history_button_label,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "hardcover_personal_key": credentials.has_user_value("hardcover", user),
         "trakt_configured": bool(credentials.get("trakt", "client_id")),
         "trakt_redirect_uri": trakt_redirect_uri,
@@ -4030,6 +4063,13 @@ def _reset_history_import_status(user, source):
     """
     from integrations.models import LastFMHistoryImportStatus
 
+    if source == "listenbrainz":
+        # A file upload shares this source, so only stop a history import that
+        # is at the importing stage: that is the run being cancelled.
+        account = getattr(user, "listenbrainz_account", None)
+        if account and account.history_import_stage == "importing":
+            tasks.cancel_history_import(account)
+        return
     if source not in {"lastfm", "koito"}:
         return
 

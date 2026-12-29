@@ -22,7 +22,7 @@ INSTANCES = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "listenbrainz", "kavita", "komga", "bookorbit",
     "vestigo",
 })
 # Username-driven imports and schedules: provider slug -> web import route.
@@ -51,6 +51,7 @@ SYNC_COPY = {
     "gpodder": gettext_lazy("Sync your podcast history."),
     "lastfm": gettext_lazy("Import your latest Last.fm listens."),
     "koito": gettext_lazy("Import your latest Koito listens. Floppy never sends listens back."),
+    "listenbrainz": gettext_lazy("Import your latest listens from listenbrainz.org. Floppy never sends listens back."),
     "xbox": gettext_lazy("Sync played games and hours played. Not every title reports hours."),
     "psn": gettext_lazy("Sync played games and hours played."),
     "radarr": gettext_lazy("Sync owned movies from Radarr."),
@@ -180,12 +181,14 @@ def account_import(request, slug, context):
         account = context.get(f"{slug}_account")
         if account:
             name = getattr(account, "gamertag", "") or getattr(account, "online_id", "") or getattr(account, "lastfm_username", "")
+            if slug == "listenbrainz":
+                name = account.username
             if name:
                 model["facts"].append({"label": _("Account"), "value": name})
             if getattr(account, "last_sync_at", None):
                 model["facts"].append({"label": _("Last sync"), "value": when(account.last_sync_at)})
             model["error"] = redact_secrets(getattr(account, "last_error_message", "") or "")
-        if slug in {"lastfm", "koito"} and account:
+        if slug in {"lastfm", "koito", "listenbrainz"} and account:
             status = str(context.get(f"{slug}_history_status_label") or "")
             total = context.get(f"{slug}_history_total_pages")
             if total and context.get(f"{slug}_history_current_page"):

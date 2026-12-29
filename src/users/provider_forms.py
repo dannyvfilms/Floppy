@@ -412,7 +412,7 @@ def plex_tracking_forms(request, context):
 
 
 # Providers whose Import tab needs more than Sync now.
-ACCOUNT_IMPORT_FORMS = frozenset({"mdblist", "lastfm", "koito", "psn", "kavita"})
+ACCOUNT_IMPORT_FORMS = frozenset({"mdblist", "lastfm", "koito", "listenbrainz", "psn", "kavita"})
 
 
 def account_import_forms(request, slug, tab, context):
@@ -431,7 +431,20 @@ def account_import_forms(request, slug, tab, context):
         forms["mdblist_import"] = form
     if tab != "import":
         return forms
-    if slug in {"lastfm", "koito"} and context.get(f"{slug}_history_can_start"):
+    if slug == "listenbrainz" and (account := context.get("listenbrainz_account")):
+        auto = _form(request, "listenbrainz-auto-sync", "listenbrainz_auto_sync", [
+            {"name": "auto_sync", "type": "toggle", "onValue": "1", "label": _("Check for new listens"),
+             "value": account.auto_sync},
+        ], submit="Save")
+        auto.update(tab="import", title=_("Automatic updates"), tone="surface",
+                    intro=_("Every 15 minutes. Scrobbles sent to Floppy are not affected."))
+        forms["listenbrainz_auto_sync"] = auto
+        if account.history_import_is_active:
+            cancel = _form(request, "listenbrainz-history-cancel", "cancel_listenbrainz_history", [], submit="Cancel import")
+            cancel.update(tab="import", title=_("Full history"), tone="surface",
+                          intro=_("Listens already imported are kept."))
+            forms["listenbrainz_history_cancel"] = cancel
+    if slug in {"lastfm", "koito", "listenbrainz"} and context.get(f"{slug}_history_can_start"):
         history = _form(request, f"{slug}-history", f"import_{slug}_history", [], submit=str(context[f"{slug}_history_button_label"]))
         history.update(tab="import", title=_("Full history"), tone="surface",
                        intro=_("Read every listen, not only recent ones. Nothing is duplicated."))
