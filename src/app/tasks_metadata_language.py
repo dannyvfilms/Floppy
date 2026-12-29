@@ -29,7 +29,8 @@ from app.tasks_backfill_state import is_terminal_backfill_error
 
 logger = logging.getLogger(__name__)
 REPAIR_PREFIX = "metadata_language:"
-REPAIR_VERSION = 1
+# 2: board games joined the sweep.
+REPAIR_VERSION = 2
 REPAIR_BATCH_DELAY_SECONDS = 60
 
 
@@ -74,7 +75,7 @@ def reset_metadata_language_repair(user_id):
 
 
 def _repair_target(item, user_id):
-    if item.source != Sources.TMDB.value:
+    if item.source not in (Sources.TMDB.value, Sources.BGG.value):
         return None, False
     model = apps.get_model("app", item.media_type)
     user_field = (
@@ -176,19 +177,27 @@ def repair_metadata_language_batch(batch_size=10):
             )
             _schedule_repair(state.pk, countdown=REPAIR_BATCH_DELAY_SECONDS)
             return result
+        tmdb_items = Q(
+            source=Sources.TMDB.value,
+            media_type__in=(
+                MediaTypes.MOVIE.value,
+                MediaTypes.TV.value,
+                MediaTypes.SEASON.value,
+                MediaTypes.EPISODE.value,
+            ),
+        )
+        board_games = Q(
+            source=Sources.BGG.value,
+            media_type=MediaTypes.BOARDGAME.value,
+        )
         items = list(
             Item.objects.filter(
                 Q(movie__user=user)
                 | Q(tv__user=user)
                 | Q(season__user=user)
-                | Q(episode__related_season__user=user),
-                source=Sources.TMDB.value,
-                media_type__in=(
-                    MediaTypes.MOVIE.value,
-                    MediaTypes.TV.value,
-                    MediaTypes.SEASON.value,
-                    MediaTypes.EPISODE.value,
-                ),
+                | Q(episode__related_season__user=user)
+                | Q(boardgame__user=user),
+                tmdb_items | board_games,
                 id__gt=cursor,
             )
             .distinct()

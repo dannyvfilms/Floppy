@@ -2,6 +2,7 @@ import { Modal, ModalCloseButton } from '../Modal';
 import { IconButton } from '../IconButton';
 import { actionIcons } from '../actionIcons';
 import { infoIconSize } from '../infoIconSize';
+import { inlineTrigger } from './inlineTrigger';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -38,6 +39,7 @@ function clamp(value, min, max) {
  * The legacy contract is `Tooltip({ label, text })`. Callers may also control
  * visibility with `open`/`onOpenChange`, choose a `placement` or supply a palette.
  * `textSize` is the font size of the text beside the trigger.
+ * `inline` places the trigger inside a `<Text>`, after its last word (F-ICON.4).
  */
 export function Tooltip({
   label,
@@ -48,6 +50,7 @@ export function Tooltip({
   palette,
   textSize = 16,
   closeLabel = 'Close',
+  inline = false,
 }) {
   const viewport = useWindowDimensions();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -134,7 +137,7 @@ export function Tooltip({
   left = clamp(left, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewport.width - bubbleWidth - VIEWPORT_MARGIN));
   top = clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewport.height - height - VIEWPORT_MARGIN));
 
-  return <View ref={triggerRef} collapsable={false} style={styles.root}>
+  return <View ref={triggerRef} collapsable={false} style={inline ? styles.inline : styles.root}>
     {/* The target is bigger than the icon, so the margin pulls it back in: the row is laid out around the icon. */}
     <IconButton icon={actionIcons.info} iconSize={iconSize} size={TARGET} hitSlop={HIT_SLOP}
       label={label || (typeof content === 'string' ? content : undefined)} expanded={visible}
@@ -179,6 +182,7 @@ export function Tooltip({
 const styles = StyleSheet.create({
   // Centred on the text beside it, also in a row that lines its text up on the baseline.
   root: { alignSelf: 'center' },
+  inline: inlineTrigger,
   overlay: { flex: 1 },
   bubble: {
     position: 'absolute',

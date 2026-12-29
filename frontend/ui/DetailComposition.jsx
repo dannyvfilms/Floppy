@@ -6,6 +6,7 @@ import { DetailBackdrop } from './DetailBackdrop';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
 import { SeasonPicker } from './SeasonPicker';
+import { Tooltip } from './controls/Tooltip';
 import { themePalette } from './themePalette';
 
 const defaultLabels = {
@@ -29,19 +30,12 @@ function resolveLabels(labels) {
   return { ...defaultLabels, ...(labels || {}) };
 }
 
+/** The other name of a title, one tap away from its last word (F-ICON.4). */
 function AltTitle({ text, label, palette }) {
-  const [open, setOpen] = useState(false);
-  if (!text) return null;
-  return <View style={styles.altWrap}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label}
-      accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
-      style={styles.altButton}>
-      <Text style={[styles.altGlyph, { color: palette.textMuted }]}>i</Text>
-    </Pressable>
-    {open ? <View style={[styles.altPanel, { backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}>
-      <Text style={[styles.altText, { color: palette.text }]}>{text}</Text>
-    </View> : null}
-  </View>;
+  return <Tooltip inline label={label} text={text} textSize={28} placement="bottom" palette={{
+    textSecondary: palette.textSecondary, bubbleBackground: palette.surfaceStrong,
+    bubbleBorder: palette.border, bubbleText: palette.text, closeText: palette.textMuted,
+  }} />;
 }
 
 function Artwork({ artwork, palette, title, onPress }) {
@@ -79,13 +73,14 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
     </View> : null}
     <View style={[styles.headerBody, compact && { minWidth: 0 }]}>
       {model?.subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{model.subtitle}</Text> : null}
-      <View style={styles.titleRow}>
+      {/* iOS and Android read text with an inline control as one element, so
+          the other name is part of its spoken label. */}
+      <Text style={[styles.title, { color: colors.text }]}
+        accessibilityLabel={model?.altTitle ? `${model.title}. ${model.altTitle}` : undefined}>
         {/* A season's title is its show's name and opens the show, like the web title link. */}
-        {onOpenTitle ? <Pressable accessibilityRole="link" onPress={onOpenTitle}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{model?.title || ''}</Text>
-        </Pressable> : <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{model?.title || ''}</Text>}
-        <AltTitle text={model?.altTitle} label={text.altTitle} palette={colors} />
-      </View>
+        <Text accessibilityRole={onOpenTitle ? 'link' : 'header'} onPress={onOpenTitle}>{model?.title || ''}</Text>
+        {model?.altTitle ? <>{'\u00A0'}<AltTitle text={model.altTitle} label={text.altTitle} palette={colors} /></> : null}
+      </Text>
       <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} align="flex-start"
         textStyle={[styles.subtitle, { color: colors.textSecondary }]} />
       {model?.publicView ? <View style={styles.publicBadge}>
@@ -345,13 +340,7 @@ const styles = StyleSheet.create({
   artworkLandscape: { aspectRatio: 16 / 9 },
   artworkPlaceholder: { padding: 12, fontSize: 13, lineHeight: 18 },
   subtitle: { fontSize: 13, fontWeight: '600' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
-  altWrap: { flexDirection: 'row', alignItems: 'center' },
-  altButton: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  altGlyph: { fontSize: 14, fontWeight: '700', fontStyle: 'italic' },
-  altPanel: { marginTop: 4, maxWidth: 260, borderWidth: 1, borderRadius: 8, padding: 10 },
-  altText: { fontSize: 12, lineHeight: 17 },
   publicBadge: { alignSelf: 'flex-start' },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   fact: { gap: 2 },

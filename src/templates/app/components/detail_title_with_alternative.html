@@ -1,0 +1,8 @@
+{% load app_tags %}
+{# F-ICON.4: the shared Tooltip follows the title's last word and wraps with it. #}
+{% with parts=title|split_last_word tooltip=alt_title|alternative_title_tooltip %}
+  <h1 class="text-3xl font-bold{% if href %} cursor-pointer hover:text-indigo-500 transition-colors duration-200{% endif %}" aria-label="{{ title }}">
+    {% if href %}<a href="{{ href }}">{{ parts.0 }}</a>{% else %}{{ parts.0 }}{% endif %}
+    <span class="whitespace-nowrap">{% if href %}<a href="{{ href }}">{{ parts.1 }}</a>{% else %}{{ parts.1 }}{% endif %}<span class="inline-flex align-middle ml-2 text-left"><span data-tooltip-root data-props-id="title-alternative-props" class="inline-flex items-center justify-center text-[var(--color-text-muted)]" style="width: 26px; height: 26px"></span>{{ tooltip|json_script:"title-alternative-props" }}</span></span>
+  </h1>
+{% endwith %}

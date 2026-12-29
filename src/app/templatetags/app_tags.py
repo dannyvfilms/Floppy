@@ -153,6 +153,24 @@ def detail_promoted_facts(media_type, details):
 
 
 @register.filter
+def alternative_title_tooltip(text):
+    """Return the shared Tooltip's props for a title's other name."""
+    return {
+        "label": _("Show alternative title"),
+        "text": str(text),
+        "textSize": 30,
+        "placement": "bottom",
+    }
+
+
+@register.filter
+def split_last_word(value):
+    """Return ``(everything before, last word)`` so markup can bind to the end."""
+    head, _, last = str(value).strip().rpartition(" ")
+    return head, last
+
+
+@register.filter
 def translate_detail_value(value):
     """Translate dynamic media-detail values while preserving their data."""
     if value is None:
