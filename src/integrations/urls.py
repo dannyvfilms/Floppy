@@ -347,6 +347,17 @@ urlpatterns = [
         name="import_bookorbit",
     ),
     path(
+        "import/tubehaus/connect",
+        views.tubehaus_connect,
+        name="tubehaus_connect",
+    ),
+    path(
+        "import/tubehaus/disconnect",
+        views.tubehaus_disconnect,
+        name="tubehaus_disconnect",
+    ),
+    path("import/tubehaus", views.import_tubehaus, name="import_tubehaus"),
+    path(
         "import/vestigo/connect",
         views.vestigo_connect,
         name="vestigo_connect",

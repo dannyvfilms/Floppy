@@ -28,6 +28,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import (
     require_GET,
     require_http_methods,
@@ -169,6 +170,7 @@ from integrations.models import (
     StateConflictStatus,
     StorytellerAccount,
     SyncBinding,
+    TubeHausAccount,
     VestigoAccount,
     XboxAccount,
 )
@@ -193,6 +195,7 @@ from integrations.stremio_views import (
     stremio_connect,  # noqa: F401
     stremio_disconnect,  # noqa: F401
 )
+from integrations.tubehaus_api import TubeHausClient
 from integrations.upload_staging import (
     build_staged_zip,
     discard_staged_upload,
@@ -3128,6 +3131,69 @@ def import_bookorbit(request):
     return _reading_server_sync_now(
         request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
     )
+
+
+@require_POST
+@sensitive_post_parameters("password")
+@sensitive_variables("password")
+def tubehaus_connect(request):
+    """Connect a TubeHaus server with its URL and, if it has accounts, a sign-in."""
+    base_url = request.POST.get("base_url", "").strip()
+    username = request.POST.get("username", "").strip()
+    password = request.POST.get("password", "")
+    if not base_url:
+        messages.error(request, "TubeHaus server URL is required.")
+        return _integration_redirect(request)
+    try:
+        TubeHausClient(base_url, username, password).healthcheck()
+    except helpers.MediaImportError as error:
+        messages.error(request, f"Failed to connect to TubeHaus: {error}")
+        return _integration_redirect(request)
+
+    def _connect():
+        TubeHausAccount.objects.update_or_create(
+            user=request.user,
+            defaults={
+                # A new sign-in starts over with a full read.
+                "seen": {},
+                "sittings": None,
+                "last_sync_at": None,
+                "base_url": base_url,
+                "username": username,
+                "password": helpers.encrypt(password) if username else "",
+                "connection_broken": False,
+                "last_error_message": "",
+                "failure_count": 0,
+            },
+        )
+        _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
+
+    _run_with_lock_retry("connect TubeHaus", _connect)
+    if _queue_task_or_message(
+        request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
+    ) is not False:
+        messages.success(request, "Connected TubeHaus. Initial import queued.")
+    return _integration_redirect(request, connected_slug="tubehaus")
+
+
+@require_POST
+def tubehaus_disconnect(request):
+    """Disconnect TubeHaus. Imported plays stay."""
+    return _reading_server_disconnect(request, "TubeHaus", TubeHausAccount)
+
+
+@require_POST
+def import_tubehaus(request):
+    """Queue a TubeHaus sync now."""
+    if not TubeHausAccount.objects.filter(user=request.user).exists():
+        messages.error(request, "Connect TubeHaus before importing.")
+        return redirect("import_data")
+    if _queue_task_or_message(
+        request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
+    ) is not False:
+        messages.info(request, "TubeHaus sync queued.")
+    _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
+    return redirect("import_data")
 
 
 @require_POST
