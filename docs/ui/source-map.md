@@ -786,6 +786,8 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - Shared `DetailView` slots (`actionsSlot`, `scoreSlot`, `sectionsSlot`, `childrenSlot`, `onOpenPerson`, `onOpenTitle`) with `DetailActionBar`, `DetailScoreRow`, `DetailCollectionBlock`, `DetailNotesBlock`, `DetailRelatedGrid`, `DetailIssueCards`, `DetailEpisodeCards` and `DetailEpisodeHeader`: `Partial / coexisting`, `Primitives`; native `DetailScreen` owns the page payload and navigation, and `surfaces/DetailFeatures.jsx` owns the track dialog and check-in, tags, notes, lists, activity history, progress card, collection copies, cover and edition pickers, Seerr and metadata sync through `detailTransport.js`/`mediaCardTransport.js`. `DetailComposition.jsx` `SeasonSelector` serves both native season headers through the shared `frontend/ui/SeasonPicker.jsx`; web `detail_title_block.html` includes `detail_season_picker.html`, which `frontend/ui/mountDetailSeasonPicker.js` replaces with the same picker (the season links stay as its fallback), and keeps `.detail-season-switcher` visible over a title logo (`input.css`/`main.css`). Web detail and episode shells below remain until their composition and interactions migrate. Browser: compared with the web pages at 375px through the Expo web build (film, show, season, episode, anime, comic, book); one check-in, note, list membership, tag and track save were written and undone. iOS and Android runtime not verified.
 
 - `frontend/ui/SeasonPicker.jsx`, `frontend/ui/mountDetailSeasonPicker.js`, `src/templates/app/components/detail_season_picker.html` (shared season picker for native detail headers and web. The web adapter reads Django's season links, which remain the no-script fallback). Status: `Partial / coexisting`.
+- Phone detail header (2026-12-28, #1779): `DetailHeader` `stacked` centres the cover with the title under it; `DetailView` sets it on phones, `PeopleView` opts out, and `input.css` does the same for the server-rendered page.
+- Tooltip bubble (2026-12-28, #1779): `frontend/ui/controls/Tooltip.jsx` hugs its text, points at its trigger and has no close cross; all consumers change with it.
 - Detail page design (2026-12-23): `GroupedRows.jsx`, `DetailSecondary.jsx`, `ProgressCard.jsx`, `RatingChip.jsx` and `DetailComposition.jsx` (detail page design pass: full-size row icons, one-line fact labels, one type scale for the progress, score and rating cards, season picker in the date line; also `detail_title_block.html` on phone web). See the component register.
 - `src/templates/app/components/detail_action_buttons.html`
 - `src/templates/app/components/detail_link_menu.html` (details and episodes share player, request and download links from `integrations.arr_library.server_link_groups`; see INTEGRATION-PANELS)
@@ -795,6 +797,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `src/templates/app/components/detail_promoted_content.html`
 - `src/templates/app/components/detail_synopsis.html`
 - `src/templates/app/components/detail_title_block.html`
+- `src/templates/app/components/detail_title_with_alternative.html` (title with its other name, using the shared `Tooltip` island; #1779)
 - `src/templates/app/components/detail_watch_providers.html`
 - `src/templates/app/components/series_graph_tooltip.html`
 - `src/templates/app/components/trakt_series_graph_fragment.html`
@@ -1934,6 +1937,9 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/controls/Menu.jsx`
 - `frontend/ui/controls/Navigation.jsx` (shared Tabs explicitly exposes aria-selected; native Activity supplies a named tabpanel. Empty tabs compared on both browser surfaces; semantics recheck pending, iOS/Android unverified)
 - `frontend/ui/controls/Tooltip.jsx` (info icon size from `infoIconSize` in `frontend/ui/infoIconSize.js`; used by `Rail`, `SetupGuide`, `ImportSettings`, `StatisticsSummary` and the Steam import field)
+- `frontend/ui/controls/inlineTrigger.js` (how the Tooltip trigger sits inside a line of text; #1779)
+- `frontend/ui/controls/inlineTrigger.native.js`
+- `frontend/ui/controls/inlineTrigger.web.js`
 - `frontend/ui/infoIconSize.js`
 - `frontend/ui/dateTime.js`
 - `frontend/ui/installPrompt.native.js`
@@ -2057,6 +2063,9 @@ Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Ex
 - 2026-11-30 native import card: with a `Source` dropdown the Expo Import tab draws the "Import options" card above the schedules (`ProviderDetailView.jsx`), matching the web. iOS: account and export-file sources checked for WeTrakr in the simulator. Android: not verified.
 
 - 2026-11-30 AniList and Jellyfin on the shared import layout (#1292): both draw `Import preferences` beside the Source card like the other providers. AniList's own `ImportSettings` composition is removed (`ImportSettings.jsx` keeps `ImportPreferencesCard`); Jellyfin's automatic-pull toggle is now the `Import Frequency` choice on a per-connection preferences card (`hideTime`, `note`, connection save in `mountImportPreferences.jsx`/`transport.web.js` and `ProviderDetailView.jsx`).
+
+ListenBrainz account: `src/users/provider_views.py`, `provider_payload.py` and `provider_forms.py` feed the shared
+`ProviderDetailView` on web and Expo; `src/integrations/tasks/_listenbrainz.py` reads the account.
 
 ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
