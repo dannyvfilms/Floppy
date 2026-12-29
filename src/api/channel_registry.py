@@ -141,6 +141,17 @@ INBOUND_CHANNELS: tuple[InboundChannel, ...] = (
         dispatches_to="celery",
     ),
     InboundChannel(
+        key="aiostreamsWatchStatePush",
+        address="stremio-addon/{token}/watch_state/push/{media_type}/{media_id}.json",
+        provider="aiostreams",
+        summary=(
+            "AIOStreams watch_state v2 event (start, pause, stop, played, "
+            "unplayed) as a JSON body. Retried deliveries keep their event id "
+            "and are queued once."
+        ),
+        dispatches_to="celery",
+    ),
+    InboundChannel(
         key="listenBrainzSubmitListens",
         address="apis/listenbrainz/1/submit-listens",
         provider="listenbrainz",

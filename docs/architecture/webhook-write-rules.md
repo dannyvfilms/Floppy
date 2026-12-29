@@ -61,7 +61,7 @@ and a reason:
 | jellyfin | `STOP_ONLY` | Sends stop; manual marks map to `mark` |
 | emby | `STOP_ONLY` | Sends `playback.stop` |
 | kodi | `STOP_ONLY` | Sends stop and end |
-| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier |
+| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier. AIOStreams `watch_state` events share the row: only `start`, a played `stop` and marks write |
 | scrobble | `FINAL_ONLY` | The scrobble API only accepts stop/completion events |
 | check-in | `FINAL_ONLY` | Floppy's own Check-in button; every call is a deliberate user action |
 
