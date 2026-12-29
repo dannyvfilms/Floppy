@@ -63,7 +63,15 @@ from integrations.cover_proxy_views import (
     plex_cover,  # noqa: F401
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
-from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
+from integrations.imports import (
+    anilist,
+    calibre,
+    helpers,
+    mangabaka,
+    mdblist,
+    simkl,
+    trakt,
+)
 from integrations.imports import media_types as media_type_scope
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
@@ -1622,6 +1630,38 @@ def import_yamtrack(request):
 
 
 @require_POST
+def import_calibre(request):
+    """View for importing a Calibre catalog CSV."""
+    file = request.FILES.get("calibre_csv")
+
+    if not file:
+        messages.error(request, "A Calibre catalog CSV is required.")
+        return _integration_redirect(request)
+
+    rating_status = (request.POST.get("calibre_ratings") or "").strip() or None
+    if rating_status and rating_status not in calibre.RATING_STATUSES:
+        messages.error(request, "Unknown choice for Calibre star ratings.")
+        return _integration_redirect(request)
+
+    staged_file = _stage_upload_or_message(request, file, "Calibre catalog")
+    if staged_file is None:
+        return _integration_redirect(request)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_calibre,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        rating_status=rating_status,
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="calibre")
+    messages.info(request, "The task to import your Calibre catalog has been queued.")
+    return _integration_redirect(request, connected_slug="calibre")
+
+
+@require_POST
 def import_clz(request):
     """View for importing a CLZ (Collectorz) CSV or XML export."""
     file = request.FILES.get("clz_export")
@@ -2768,6 +2808,29 @@ def jellyfin_pull_now(request):
         account_id=account.id,
     ) is not False:
         messages.info(request, "Jellyfin history import queued.")
+    return redirect(redirect_target)
+
+
+@require_POST
+def jellyfin_library_import(request):
+    """Queue adding one connection's library to the collection."""
+    redirect_target = app_helpers.safe_return_url(
+        request,
+        request.POST.get("next"),
+        reverse("provider_detail", args=["jellyfin"]) + "?tab=import",
+    )
+    account = _jellyfin_account_from_post(request)
+    if not account or not account.is_connected or not account.jellyfin_user_id:
+        messages.error(request, "Connect Jellyfin before importing its library.")
+        return redirect(redirect_target)
+
+    if _queue_task_or_message(
+        request,
+        tasks.import_jellyfin_library,
+        user_id=request.user.id,
+        account_id=account.id,
+    ) is not False:
+        messages.info(request, "Jellyfin library import queued.")
     return redirect(redirect_target)
 
 
@@ -4601,7 +4664,12 @@ def listenbrainz_connect(request):
         return _listenbrainz_redirect(request)
 
     previous = ListenBrainzAccount.objects.filter(user=request.user).first()
-    same_account = bool(previous and previous.username == username)
+    # ListenBrainz user names are not case sensitive.
+    same_account = bool(
+        previous and previous.username.casefold() == username.casefold()
+    )
+    # A first token for a connected account is what unlocks its full history.
+    gets_history = not same_account or bool(token and not previous.token)
     defaults = {
         "username": username,
         "connection_broken": False,
@@ -4640,7 +4708,7 @@ def listenbrainz_connect(request):
         user_id=request.user.id,
         manual=True,
     )
-    if account.history_import_can_start and not same_account:
+    if account.history_import_can_start and gets_history:
         tasks.queue_history_import(account)
         messages.success(
             request, "Connected ListenBrainz. Full history import queued."

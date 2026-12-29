@@ -382,6 +382,24 @@ IMPORT_SOURCES = {
 }
 
 
+def calibre_import(request, preferences):
+    """Describe the Calibre catalog upload, which also asks about star ratings."""
+    return {
+        "action": reverse("import_calibre"), "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "website": "https://calibre-ebook.com/",
+        "intro": _("Import a CSV catalog from"), "sourceLabel": _("Calibre"),
+        "description": _("In Calibre, choose Convert books, then Create catalog, and pick CSV. Books are added to your collection; none are marked read unless you choose to use star ratings below."),
+        "mediaField": "calibre_ratings", "fileField": "calibre_csv", "accept": ".csv",
+        "fieldLabel": _("Star ratings"), "selectLabel": _("Select Calibre Catalog"),
+        "allowedModes": ["new", "overwrite"], "defaultMode": "new", "frequency": "once",
+        "postFields": [{"name": "mode", "key": "mode"}, {"name": "time", "key": "time"}],
+        "mediaTypes": [{"value": value, "label": _(label)} for value, label in (
+            ("", "Do not import"), (Status.COMPLETED.value, "Rated books are read"),
+            (Status.PLANNING.value, "Rated books are planned"),
+        )],
+    }
+
+
 def clz_import(request, preferences):
     """Describe the CLZ upload, which also asks what the export holds."""
     return {
@@ -453,6 +471,12 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             hidden=hidden, postFields=[], anyMode=True,
             native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
         )
+        library = _import_source(
+            request, preferences, action="jellyfin_library_import", submit=_("Import library now"),
+            description=_("Add the movies already on your server to your collection. Nothing is removed."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_library_{account.id}"},
+        )
         upload = {
             "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
             "next": request.get_full_path(), "hidden": hidden,
@@ -473,6 +497,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
+                ("library", _("Jellyfin library"), library),
                 ("file", _("TSV file"), upload),
             ]),
         })

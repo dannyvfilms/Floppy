@@ -203,6 +203,10 @@ SOURCES_CONFIG = {
         "name": "Jellyfin",
         "logo": static("img/jellyfin-logo.svg"),
     },
+    "jellyfin_library": {
+        "name": "Jellyfin Library",
+        "logo": static("img/jellyfin-logo.svg"),
+    },
     "emby": {
         "name": "Emby",
         "logo": static("img/emby-logo.png"),
@@ -306,6 +310,10 @@ SOURCES_CONFIG = {
     "listenbrainz": {
         "name": "ListenBrainz",
         "logo": static("img/listenbrainz-logo.svg"),
+    },
+    "calibre": {
+        "name": "Calibre",
+        "logo": static("img/calibre-logo.png"),
     },
     "storygraph": {
         "name": "StoryGraph",

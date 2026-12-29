@@ -492,6 +492,8 @@ def provider_detail(request, slug):
             context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)
         elif slug in provider_ui.FILE_IMPORTS:
             context["file_import"] = provider_ui.file_import(request, slug, context["import_preferences"], context)
+        elif slug == "calibre":
+            context["file_import"] = provider_ui.calibre_import(request, context["import_preferences"])
         elif slug == "clz":
             context["file_import"] = provider_ui.clz_import(request, context["import_preferences"])
     if slug == "mal" and tab == "connection":

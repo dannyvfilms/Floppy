@@ -83,6 +83,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md`, `docs/architecture/audiobooks.md` |
 | Undo one import run | `src/app/services/import_undo.py` (finds every model with an `import_run` field; no per-provider list). Rows are stamped by `stamp_import_run` in `src/integrations/import_scope.py`, so importers never set it. A new play or tracker model needs the field; `app.tests.test_import_undo` fails without it | |
+| Calibre catalog import | `src/integrations/imports/calibre.py` (reads the CSV, keeps owned copies); title and author normalisation shared with other importers is `src/integrations/imports/title_matching.py` | `docs/integrations/calibre.md` |
 | Reading a hosted ListenBrainz account | `src/integrations/listenbrainz_api.py` (read-only client for listenbrainz.org), `src/integrations/tasks/_listenbrainz.py` (polling new listens, full-history export and its cancel). The file import is `src/integrations/imports/listenbrainz.py`; scrobblers submitting to Floppy go through `src/api/listenbrainz_views.py` | `docs/integrations/listenbrainz.md` |
 | Trakt data export import | `src/integrations/imports/trakt_export.py` (reads the file through the Trakt importer), `src/integrations/imports/trakt_export_preview.py` (what an import would change, writes nothing), `src/integrations/imports/trakt_export_report.py` (per-record outcomes). | `docs/integrations/trakt-export.md` |
 | Importing only some media types | `src/integrations/imports/media_types.py` lists what each source offers and holds the running import's choice; `helpers.should_process_media` and `bulk_create_media` enforce it, and importers that write elsewhere ask `media_types.selected` | |
@@ -153,6 +154,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   info, linked through `CollectionEntrySource`;
   `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
   and, after a removal, checks which of a title's other versions are gone.
+  `src/integrations/tasks/_jellyfin_library.py` (Import library now) records
+  every movie already on the server through the same ownership and copy code;
+  it only adds and updates.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
 - **Which server holds a title.** `src/integrations/availability.py` (provider

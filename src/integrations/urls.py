@@ -150,6 +150,7 @@ urlpatterns = [
     ),
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
+    path("import/calibre", views.import_calibre, name="import_calibre"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
     path("import/netflix", views.import_netflix, name="import_netflix"),
     path("import/netflix/pending", views.netflix_pending, name="netflix_pending"),
@@ -228,6 +229,11 @@ urlpatterns = [
     ),
     path("jellyfin/push", views.jellyfin_push_now, name="jellyfin_push_now"),
     path("jellyfin/pull", views.jellyfin_pull_now, name="jellyfin_pull_now"),
+    path(
+        "jellyfin/library-import",
+        views.jellyfin_library_import,
+        name="jellyfin_library_import",
+    ),
     path(
         "jellyfin/playback-reporting/import",
         views.jellyfin_playback_reporting_import,

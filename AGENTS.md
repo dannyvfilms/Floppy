@@ -604,6 +604,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
 - `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
+- `docs/integrations/calibre.md`: importing a Calibre catalog CSV as owned books, why ratings are opt-in and what is left out.
 - `docs/integrations/trakt-export.md`: importing a Trakt data export: the keep-every-watch and preview choices, the result report, what is not preserved and how to retry.
 - `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
@@ -650,7 +651,9 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
 - Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
-  `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
+  `docs/ui/provider-pages.md`. Before adding a provider feature, apply its "Import
+  or Sync" rule: into Floppy is Import; out to the other service is Sync, whatever
+  an issue or plan calls it. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 

@@ -1794,6 +1794,7 @@ else:
         "integrations.tasks._change_log",
         "integrations.tasks._availability",
         "integrations.tasks._jellyfin_collection",
+        "integrations.tasks._jellyfin_library",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
