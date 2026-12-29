@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import time
 from collections import OrderedDict, defaultdict
+from functools import partial
 from uuid import uuid4
 
 import requests
@@ -1292,6 +1293,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         self._start_stage("save media")
         with _phase("save media", self.username), self._save_context():
+            # Before the cleanup, as these ran when the rating was read.
+            self._apply_deferred_writes()
             helpers.cleanup_existing_media(self.to_delete, self.user)
             helpers.bulk_create_media(
                 self.bulk_media,
@@ -1522,6 +1525,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     msg = "Trakt history database write failed. Retry the import after background writes finish."
                     raise MediaImportError(msg) from error
                 except SoftTimeLimitExceeded:
+                    self._note("unresolved", "ran out of time")
                     # Rate-limited Trakt API lookups can sleep long enough to
                     # trip the task's soft time limit. Stop here rather than
                     # losing every entry already staged - "new" mode skips
@@ -2010,6 +2014,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 # Rate-limited Trakt API lookups can sleep long enough to
                 # trip the task's soft time limit. Stop here rather than
                 # losing every entry already staged - "new" mode skips
@@ -2053,6 +2058,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt ratings import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -2089,6 +2095,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt notes import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -2125,6 +2132,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt comments import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -2158,6 +2166,7 @@ class TraktImporter(TraktMetadataResolverMixin):
             try:
                 self._process_collected_movie(entry, trakt_collection)
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt collection import for %s hit the time limit at movie entry %s/%s",
                     self.username,
@@ -2188,6 +2197,7 @@ class TraktImporter(TraktMetadataResolverMixin):
             try:
                 self._process_collected_show(entry, trakt_collection)
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt collection import for %s hit the time limit at show entry %s/%s",
                     self.username,
@@ -2388,6 +2398,13 @@ class TraktImporter(TraktMetadataResolverMixin):
             return "combined with a nearby watch"
         return None
 
+    def _write_stored_rows(self, write):
+        """Change rows that are already stored."""
+        write()
+
+    def _apply_deferred_writes(self):
+        """Run any writes held back for the final save."""
+
     def _save_context(self):
         """Wrap the final save; the export makes it all or nothing."""
         return contextlib.nullcontext()
@@ -2535,9 +2552,12 @@ class TraktImporter(TraktMetadataResolverMixin):
                 item__episode_number=episode_number,
             )
             if episodes.exists():
-                episodes.exclude(score=scaled_score).update(
-                    score=scaled_score,
-                    scored_at=timezone.now(),
+                self._write_stored_rows(
+                    partial(
+                        episodes.exclude(score=scaled_score).update,
+                        score=scaled_score,
+                        scored_at=timezone.now(),
+                    ),
                 )
                 return
 

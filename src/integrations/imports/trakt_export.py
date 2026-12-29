@@ -172,6 +172,7 @@ class TraktExportImporter(TraktImporter):
         self.keep_plays = keep_plays
         self.report = ImportReport()
         self.media_saved = False
+        self._deferred_writes = []
         self._seen_event_ids = set()
         self._stored_plays = (
             stored_plays(user, replacing=mode == "overwrite") if keep_plays else None
@@ -211,6 +212,14 @@ class TraktExportImporter(TraktImporter):
             self._stored_plays[key] -= 1
             return "already in your library"
         return None
+
+    def _write_stored_rows(self, write):
+        """Hold the change for the final save, so a failure leaves it undone."""
+        self._deferred_writes.append(write)
+
+    def _apply_deferred_writes(self):
+        for write in self._deferred_writes:
+            write()
 
     def _save_context(self):
         """Save all media or none, so a failure here leaves no half-replaced show."""
@@ -303,21 +312,21 @@ def stored_plays(user, *, replacing):
     movies = app.models.Movie.objects.filter(
         user=user, item__source=Sources.TMDB.value,
     )
-    media_ids = {}
-    seen = set()
+    mirrored = set()
+    for pk, media_id, end_date in app.models.MoviePlay.objects.filter(
+        movie__in=movies,
+    ).values_list("movie_id", "movie__item__media_id", "end_date"):
+        plays[media_id, end_date] += 1
+        mirrored.add((pk, end_date))
     for pk, media_id, end_date, status in movies.values_list(
         "pk", "item__media_id", "end_date", "status",
     ):
-        media_ids[pk] = media_id
-        # A movie row without a date is only a watch once it is completed.
-        if end_date is not None or status == app.models.Status.COMPLETED.value:
-            seen.add((pk, end_date))
-    for pk, end_date in app.models.MoviePlay.objects.filter(
-        movie__in=movies,
-    ).values_list("movie_id", "end_date"):
-        seen.add((pk, end_date))
-    for pk, end_date in seen:
-        plays[media_ids[pk], end_date] += 1
+        # A movie row without a date is only a watch once it is completed, and
+        # one dated like its own MoviePlay is that same watch.
+        if (pk, end_date) not in mirrored and (
+            end_date is not None or status == app.models.Status.COMPLETED.value
+        ):
+            plays[media_id, end_date] += 1
     return plays
 
 

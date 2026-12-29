@@ -74,6 +74,30 @@ def _named(names):
     return shown
 
 
+def _record_runtimes(entries, movie_times, episode_times):
+    """Give the duplicate check the runtimes already stored, as the import does.
+
+    Returns the keys whose runtime is known.
+    """
+    wanted = {key[1] for entry in entries if (key := _title_key(entry))}
+    known = set()
+    for media_type, media_id, season, number, runtime in app.models.Item.objects.filter(
+        source=Sources.TMDB.value,
+        media_type__in=(MediaTypes.MOVIE.value, MediaTypes.EPISODE.value),
+        media_id__in=wanted,
+        runtime_minutes__gt=0,
+    ).values_list(
+        "media_type", "media_id", "season_number", "episode_number", "runtime_minutes",
+    ):
+        if media_type == MediaTypes.MOVIE.value:
+            key, times = media_id, movie_times
+        else:
+            key, times = (media_id, season, number), episode_times
+        times.record_runtime(key, runtime)
+        known.add(key)
+    return known
+
+
 def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
     entries = archive.load("watched-history")
     if not entries:
@@ -87,8 +111,10 @@ def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
         episode_times = play_dedupe.existing_episode_play_times(
             user, source=Sources.TMDB.value,
         )
+    runtimes = _record_runtimes(entries, movie_times, episode_times)
     counts = Counter()
     no_match, combined = [], []
+    assumed_runtime = False
     seen_ids = set()
     for entry in reversed(entries):
         event_id = entry.get("id")
@@ -119,6 +145,7 @@ def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
             counts["already in your library"] += 1
         elif not keep_plays and times.is_duplicate(play_key, watched_at):
             combined.append(describe(entry))
+            assumed_runtime |= play_key not in runtimes
         else:
             counts["new"] += 1
             times.add(play_key, watched_at)
@@ -137,6 +164,8 @@ def _history_lines(archive, user, mode, keep_plays, tracked, deleted):
             f"would be combined with a nearby one: "
             f"{_named(combined)}",
         )
+    if assumed_runtime:
+        lines.append("- Some runtimes are not known yet, so 3 hours was assumed.")
     if no_match:
         lines.append(
             f"- {len(no_match)} with no TMDB number, matched by title if possible: "

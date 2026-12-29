@@ -1,6 +1,7 @@
 """Keep every watch, preview, and per-record results for Trakt export imports."""
 
 import base64
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,10 +9,23 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from app.models import Episode, Item, Movie, Sources
+from app.models import (
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    MoviePlay,
+    Sources,
+    Status,
+)
 from integrations.imports.helpers import MediaImportError
-from integrations.imports.trakt_export import TraktExportImporter, importer
+from integrations.imports.trakt_export import (
+    TraktExportImporter,
+    importer,
+    stored_plays,
+)
 from integrations.imports.trakt_export_preview import preview
+from integrations.imports.trakt_export_report import ImportReport
 from integrations.tasks._import_helpers import format_import_message
 from integrations.tests.imports.test_trakt_export import (
     _metadata_side_effect,
@@ -244,3 +258,110 @@ class TraktExportOptionRoutingTests(TestCase):
         )
 
         self.assertTrue(kwargs["keep_plays"] and kwargs["preview"])
+
+
+class TraktExportReviewCaseTests(TestCase):
+    """Stored plays, preview runtimes and interrupted imports."""
+
+    def setUp(self):
+        """Create the importing user and a stored movie item."""
+        self.user = get_user_model().objects.create_user(
+            username="test", password="12345",
+        )
+        self.item = Item.objects.create(
+            media_id=str(_movie()["ids"]["tmdb"]),
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Stored",
+            image="",
+            runtime_minutes=90,
+        )
+
+    def test_two_stored_plays_at_one_time_both_count(self):
+        """Identical MoviePlay rows are two watches; the row's mirror is not a third."""
+        watched_at = datetime(2024, 1, 1, 20, tzinfo=UTC)
+        movie = Movie(item=self.item, user=self.user, status=Status.COMPLETED.value)
+        movie.end_date = watched_at
+        Movie.objects.bulk_create([movie])
+        movie = Movie.objects.get(user=self.user)
+        MoviePlay.objects.bulk_create(
+            [MoviePlay(movie=movie, end_date=watched_at) for _ in range(2)],
+        )
+
+        plays = stored_plays(self.user, replacing=False)
+
+        self.assertEqual(plays[self.item.media_id, watched_at], 2)
+
+    def test_preview_uses_a_stored_runtime(self):
+        """Watches two hours apart of a 90 minute film are not combined."""
+        archive = _zip_bytes(
+            {
+                "watched-history-1.json": [
+                    _watch(1, "movie", "2024-01-01T18:00:00.000Z", movie=_movie()),
+                    _watch(2, "movie", "2024-01-01T20:00:00.000Z", movie=_movie()),
+                ],
+            },
+        )
+
+        text = preview(archive, self.user, "overwrite")
+
+        self.assertIn("2 in the file, 2 would be added", text)
+        self.assertNotIn("assumed", text)
+
+    def test_report_does_not_count_unreached_records_as_imported(self):
+        """A time limit leaves the current and later records out of the total."""
+        report = ImportReport()
+        report.stage = "history"
+        entries = [_watch(n, "movie", "", movie=_movie()) for n in range(3)]
+        report.add_records(3)
+        report.begin(entries[0])
+        report.begin(entries[1])
+        report.note("unresolved", "ran out of time")
+
+        self.assertIn(
+            "3 in the file, 1 imported, 0 skipped, 1 unresolved, 1 not reached.",
+            report.render(),
+        )
+
+
+@patch(
+    "integrations.imports.trakt.TraktImporter._get_metadata",
+    side_effect=_metadata_side_effect,
+)
+class TraktExportRatingRollbackTests(TestCase):
+    """A rating on a stored episode waits for the final save."""
+
+    def test_failed_save_leaves_the_stored_rating_alone(self, _metadata):
+        """The failure message promises no rating was saved."""
+        user = get_user_model().objects.create_user(username="test", password="12345")
+        episode = {"season": 1, "number": 2, "ids": {"tmdb": 9}}
+        watched = _zip_bytes(
+            {
+                "watched-history-1.json": [
+                    _watch(1, "episode", "2024-02-01T20:00:00.000Z", show=_show(), episode=episode),
+                ],
+            },
+        )
+        importer(watched, user, "new")
+        rated = _zip_bytes(
+            {
+                "ratings-episodes.json": [
+                    {"type": "episode", "rating": 8, "show": _show(), "episode": episode},
+                ],
+            },
+        )
+
+        with (
+            patch(
+                "integrations.imports.helpers.bulk_create_media",
+                side_effect=RuntimeError("boom"),
+            ),
+            self.assertRaises(MediaImportError),
+        ):
+            importer(rated, user, "new")
+
+        self.assertIsNone(Episode.objects.get(related_season__user=user).score)
+
+        importer(rated, user, "new")
+
+        self.assertEqual(Episode.objects.get(related_season__user=user).score, 8)

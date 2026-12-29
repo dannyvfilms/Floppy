@@ -41,6 +41,7 @@ class ImportReport:
         self.totals = Counter()
         self._outcomes = defaultdict(dict)
         self._record = None
+        self._begun = defaultdict(set)
 
     def add_records(self, count):
         """Add source records read for the current section."""
@@ -50,6 +51,7 @@ class ImportReport:
     def begin(self, entry):
         """Start following one record."""
         self._record = entry
+        self._begun[self.stage].add(id(entry))
 
     def note(self, outcome, reason):
         """Keep the first reason the current record was not imported."""
@@ -69,11 +71,15 @@ class ImportReport:
                 continue
             outcomes = self._outcomes[stage].values()
             counts = Counter(outcome for outcome, _, _ in outcomes)
-            imported = total - len(outcomes)
-            lines.append(
+            reached = len(self._begun[stage])
+            imported = reached - len(outcomes)
+            line = (
                 f"{label}: {total} in the file, {imported} imported, "
-                f"{counts['skipped']} skipped, {counts['unresolved']} unresolved.",
+                f"{counts['skipped']} skipped, {counts['unresolved']} unresolved"
             )
+            if total > reached:
+                line = f"{line}, {total - reached} not reached"
+            lines.append(f"{line}.")
             grouped = defaultdict(list)
             for outcome, reason, name in outcomes:
                 grouped[outcome, reason].append(name)
