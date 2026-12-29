@@ -27,7 +27,7 @@ from app.models import (
     Sources,
     Status,
 )
-from integrations.imports import helpers, komga
+from integrations.imports import helpers, komga, media_types
 from integrations.models import KomgaAccount, KomgaBookLink
 
 # Shapes follow Komga's BookDto: readProgress is the calling user's progress,
@@ -428,6 +428,16 @@ class KomgaLibraryTests(TestCase):
         self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
         self.assertFalse(Manga.objects.exists())
         self.assertFalse(Comic.objects.exists())
+
+    def test_a_media_type_left_out_is_neither_imported_nor_removed(self):
+        self._sync([_volume("b1", "Berserk v01")])
+        self._set_kind("manga")
+
+        with media_types.scope("komga", ["book"]):
+            self._sync([_volume("b1", "Berserk v01")])
+
+        self.assertFalse(Manga.objects.exists())
+        self.assertEqual(ComicIssue.objects.filter(user=self.user).count(), 1)
 
     def test_excluded_library_is_not_synced(self):
         self._set_kind("excluded")

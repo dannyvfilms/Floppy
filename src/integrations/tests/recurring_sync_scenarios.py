@@ -253,9 +253,18 @@ class KomgaScenario(SyncScenario):
         done = _book("b2", read_date="2026-09-19T12:00:00Z", page=30, completed=True)
         payload = {"content": [comic, done], "last": True}
         return [
+            # The library list; the books come from the search.
             patch(
                 "integrations.imports.reading_server.requests.get",
+                side_effect=lambda *_a, **_k: _response([]),
+            ),
+            patch(
+                "integrations.imports.reading_server.requests.post",
                 side_effect=lambda *_a, **_k: _response(payload),
+            ),
+            patch(
+                "integrations.imports.komga.send_to_self_hosted_pinned",
+                side_effect=lambda *_a, **_k: _response({}, 404),
             ),
         ]
 

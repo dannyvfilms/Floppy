@@ -13,7 +13,7 @@ import app.providers.mal
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials
 from integrations import import_progress, mal_sync
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.models import MALAccount
 from integrations.webhooks import anime_mappings
@@ -145,8 +145,9 @@ class MyAnimeListImporter:
 
     def import_data(self):
         """Import all user data from MyAnimeList."""
-        self._process_media_type(MediaTypes.ANIME.value)
-        self._process_media_type(MediaTypes.MANGA.value)
+        for media_type in (MediaTypes.ANIME.value, MediaTypes.MANGA.value):
+            if media_types.selected(media_type):
+                self._process_media_type(media_type)
 
         helpers.cleanup_existing_media(self.to_delete, self.user)
         helpers.bulk_create_media(self.bulk_media, self.user)

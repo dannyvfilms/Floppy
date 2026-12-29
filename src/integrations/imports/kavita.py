@@ -23,6 +23,7 @@ from app.providers import comicvine, services
 from app.services import metadata_resolution
 from app.services.item_merge import merge_item
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     SELF_HOSTED_CHECK_TIMEOUT,
     SELF_HOSTED_SYNC_TIMEOUT,
@@ -444,6 +445,13 @@ class KavitaImporter(ReadingServerImporter):
         detail = self.client.series_detail(series["id"])
         library_type = detail.get("libraryType")
         chapters = _chapters(detail)
+        kind = (
+            MediaTypes.MANGA if library_type == MANGA_LIBRARY
+            else MediaTypes.BOOK if library_type in BOOK_LIBRARIES
+            else MediaTypes.COMIC
+        )
+        if not media_types.selected(kind.value):
+            return
         if library_type == MANGA_LIBRARY:
             self._import_manga(series, chapters, read_at, links, counts)
         elif library_type in BOOK_LIBRARIES:

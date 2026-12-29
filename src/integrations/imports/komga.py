@@ -23,7 +23,7 @@ from app.models import USER_HELD_STATUSES, Item, MediaTypes, Sources, Status
 from app.providers import services
 from app.services import manual_access
 from integrations import import_progress
-from integrations.imports import kavita
+from integrations.imports import kavita, media_types
 from integrations.imports.helpers import (
     SELF_HOSTED_CHECK_TIMEOUT,
     SELF_HOSTED_SYNC_TIMEOUT,
@@ -237,10 +237,12 @@ class KomgaImporter(ReadingServerImporter):
             if series_id and kind in (COMICS, MANGA):
                 series_kinds[series_id] = kind
             if kind == MANGA:
+                if not media_types.selected(MediaTypes.MANGA.value):
+                    continue
                 # Manga is tracked by series, so an earlier per-book entry goes.
                 self._release_link(links, str(book.get("id") or ""), None)
             else:
-                self._import_book(book, kind, links, counts)
+                self._import_book(book, links, counts, kind)
 
         for series_id, kind in series_kinds.items():
             self._import_series(series_id, kind, links, counts)
@@ -303,7 +305,7 @@ class KomgaImporter(ReadingServerImporter):
         del links[key]
         return True
 
-    def _import_book(self, book, kind, links, counts):
+    def _import_book(self, book, links, counts, kind=AUTO):
         """Write one Komga book's progress, counting the outcome."""
         progress = book.get("readProgress") or {}
         completed = bool(progress.get("completed"))
@@ -318,6 +320,8 @@ class KomgaImporter(ReadingServerImporter):
             and (book.get("media") or {}).get("mediaType") == EPUB_MEDIA_TYPE
         )
         media_type = MediaTypes.BOOK if is_book else MediaTypes.COMIC_ISSUE
+        if not media_types.selected(media_type.value):
+            return
         book_id = str(book.get("id") or "")
 
         if not self._release_link(links, book_id, media_type.value):
@@ -388,6 +392,8 @@ class KomgaImporter(ReadingServerImporter):
         metadata = series.get("metadata") or {}
         title = metadata.get("title") or series.get("name") or series_id
         media_type = MediaTypes.MANGA if kind == MANGA else MediaTypes.COMIC
+        if not media_types.selected(media_type.value):
+            return
 
         started = [book for book in books if _is_started(book)]
         if not started:

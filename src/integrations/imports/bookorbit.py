@@ -27,6 +27,7 @@ from app.providers import services
 from app.services.metadata_fallback import has_synopsis
 from app.services.synced_status import keep_furthest, keep_held_status
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     MediaImportError,
     retry_on_lock,
@@ -326,6 +327,8 @@ class BookOrbitImporter(ReadingServerImporter):
         is_audio = book_format in AUDIO_FORMATS
         is_comic = book_format in COMIC_FORMATS
         media_type = MediaTypes.COMIC_ISSUE if is_comic else MediaTypes.BOOK
+        if not media_types.selected(media_type.value):
+            return
         title = book.get("title") or f"BookOrbit {book['id']}"
         written = []
 

@@ -19,6 +19,7 @@ export const METADATA_PROVIDERS = {
   trakt: 'Trakt',
   rottentomatoes: 'Rotten Tomatoes',
   opencritic: 'OpenCritic',
+  backloggd: 'Backloggd',
 };
 
 export const METADATA_CATALOGS = ['tmdb', 'tvdb', 'mal'];
