@@ -12,7 +12,12 @@ import json
 import logging
 import re
 import zipfile
+from collections import Counter
 
+from django.db import transaction
+
+import app
+from app.models import Sources
 from integrations.imports.helpers import (
     TRAKT_EXPORT_MODES,
     TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE,
@@ -20,6 +25,7 @@ from integrations.imports.helpers import (
     MediaImportUnexpectedError,
 )
 from integrations.imports.trakt import TRAKT_API_BASE_URL, TraktImporter
+from integrations.imports.trakt_export_report import STAGE_LABELS, ImportReport
 
 logger = logging.getLogger(__name__)
 
@@ -152,13 +158,63 @@ class TraktExportArchive:
 class TraktExportImporter(TraktImporter):
     """Run the standard Trakt import against an export archive instead of the API."""
 
-    def __init__(self, archive, user, mode):
-        """Initialize from ``archive``; no network access is performed."""
+    def __init__(self, archive, user, mode, *, keep_plays=False):
+        """Initialize from ``archive``; no network access is performed.
+
+        ``keep_plays`` imports every watch in the file, including repeats close
+        together, and fills in no watches the file does not list.
+        """
         self.archive = archive
         profile = archive.read_json("user-profile", default={}) or {}
         username = profile.get("username") or "Trakt export"
         super().__init__(username, user, mode)
         self.warnings.extend(archive.warnings)
+        self.keep_plays = keep_plays
+        self.report = ImportReport()
+        self.media_saved = False
+        self._seen_event_ids = set()
+        self._stored_plays = (
+            stored_plays(user, replacing=mode == "overwrite") if keep_plays else None
+        )
+
+    def _start_stage(self, name):
+        self.report.stage = name
+
+    def _begin_record(self, entry):
+        self.report.begin(entry)
+
+    def _note(self, outcome, reason):
+        self.report.note(outcome, reason)
+
+    def _is_repeat_movie(self, tmdb_id, watched_at, keyed):
+        if not self.keep_plays:
+            return super()._is_repeat_movie(tmdb_id, watched_at, keyed)
+        return self._already_stored((tmdb_id, watched_at))
+
+    def _is_repeat_episode(self, episode_key, watched_at, keyed):
+        if not self.keep_plays:
+            return super()._is_repeat_episode(episode_key, watched_at, keyed)
+        return self._already_stored((*episode_key, watched_at))
+
+    def _already_stored(self, key):
+        """Match one source watch against one stored watch at the same instant.
+
+        Counting rather than testing membership keeps two source watches that
+        share a timestamp, and still makes a second import add nothing.
+        """
+        event_id = (self.report._record or {}).get("id")
+        if event_id is not None:
+            if event_id in self._seen_event_ids:
+                return "listed twice in the file"
+            self._seen_event_ids.add(event_id)
+        if self._stored_plays[key] > 0:
+            self._stored_plays[key] -= 1
+            return "already in your library"
+        return None
+
+    def _save_context(self):
+        """Save all media or none, so a failure here leaves no half-replaced show."""
+        return transaction.atomic()
 
     def _supports_hidden_sections(self):
         """Read hidden sections unconditionally: the export always includes them."""
@@ -184,6 +240,7 @@ class TraktExportImporter(TraktImporter):
             return []
 
         entries = self.archive.load(*prefixes)
+        self.report.add_records(len(entries))
         logger.info(
             "Read %s %s from the Trakt export for user %s",
             len(entries),
@@ -194,7 +251,17 @@ class TraktExportImporter(TraktImporter):
 
     def import_data(self):
         """Import the archive, surfacing any file-level read warnings."""
-        imported_counts, messages = super().import_data()
+        try:
+            imported_counts, messages = super().import_data()
+        except Exception as error:
+            if isinstance(error, MediaImportError):
+                reason = str(error)
+            else:
+                logger.exception("Trakt export import failed")
+                reason = "An unexpected error stopped it."
+            raise MediaImportError(self._failure_message(reason)) from (
+                error.__cause__ or error
+            )
         # Warnings raised while reading files during the import itself.
         extra = [w for w in self.archive.warnings if w not in messages]
         if extra:
@@ -202,7 +269,59 @@ class TraktExportImporter(TraktImporter):
         return imported_counts, messages
 
 
-def importer(file, user, mode):
+    def _failure_message(self, reason):
+        """Say which section failed and what had already been saved."""
+        stage = self.report.stage
+        label = STAGE_LABELS.get(stage, "Saving")
+        saved = "Nothing was saved from your watches, ratings or watchlist."
+        if stage == "collection":
+            saved = f"{saved} Some collection entries may already be saved."
+        if self.media_saved:
+            saved = "Your watches, ratings and watchlist were saved."
+        return (
+            f"The import stopped during {label.lower()}. {reason} {saved} "
+            "Fix the problem, then import the same file again with Only new items."
+        )
+
+
+def stored_plays(user, *, replacing):
+    """Count the watches already stored, keyed like the source records.
+
+    Overwrite deletes and rebuilds what the file names, so nothing counts.
+    """
+    plays = Counter()
+    if replacing:
+        return plays
+    for media_id, season, number, end_date in app.models.Episode.objects.filter(
+        related_season__user=user,
+        item__source=Sources.TMDB.value,
+    ).values_list(
+        "item__media_id", "item__season_number", "item__episode_number", "end_date",
+    ):
+        plays[media_id, season, number, end_date] += 1
+
+    movies = app.models.Movie.objects.filter(
+        user=user, item__source=Sources.TMDB.value,
+    )
+    media_ids = {}
+    seen = set()
+    for pk, media_id, end_date, status in movies.values_list(
+        "pk", "item__media_id", "end_date", "status",
+    ):
+        media_ids[pk] = media_id
+        # A movie row without a date is only a watch once it is completed.
+        if end_date is not None or status == app.models.Status.COMPLETED.value:
+            seen.add((pk, end_date))
+    for pk, end_date in app.models.MoviePlay.objects.filter(
+        movie__in=movies,
+    ).values_list("movie_id", "end_date"):
+        seen.add((pk, end_date))
+    for pk, end_date in seen:
+        plays[media_ids[pk], end_date] += 1
+    return plays
+
+
+def importer(file, user, mode, *, keep_plays=False):
     """Import media and custom lists from a Trakt data export archive."""
     if mode not in TRAKT_EXPORT_MODES:
         raise MediaImportError(TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE)
@@ -212,9 +331,22 @@ def importer(file, user, mode):
 
     archive = TraktExportArchive(file)
 
-    export_importer = TraktExportImporter(archive, user, mode)
+    export_importer = TraktExportImporter(
+        archive, user, mode, keep_plays=keep_plays,
+    )
     imported_counts, messages = export_importer.import_data()
-    lists_created, list_warnings = import_trakt_lists_from_export(user, archive)
+    export_importer.media_saved = True
+    export_importer.report.stage = "lists"
+    try:
+        lists_created, list_warnings = import_trakt_lists_from_export(user, archive)
+    except Exception as error:
+        logger.exception("Trakt export list import failed")
+        msg = (
+            "Your watches, ratings and watchlist were saved, but your lists were "
+            "not. Your earlier Trakt lists are unchanged. Import the same file "
+            "again with Only new items to retry."
+        )
+        raise MediaImportError(msg) from error
     if lists_created:
         imported_counts["lists"] = lists_created
     if list_warnings:
@@ -222,4 +354,6 @@ def importer(file, user, mode):
             filter(None, [messages, *dict.fromkeys(list_warnings)]),
         )
 
+    if report := export_importer.report.render():
+        imported_counts["summary"] = report
     return imported_counts, messages

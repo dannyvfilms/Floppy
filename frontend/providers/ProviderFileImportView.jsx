@@ -59,6 +59,9 @@ function initialValues(model, preferences) {
     values[field.name] = preferences[field.key] ?? '';
   });
   if (model.mediaTypes?.length && model.mediaField) values[model.mediaField] = '';
+  (model.selectFields || []).forEach(field => {
+    values[field.name] = field.value ?? '';
+  });
   (model.textFields || []).forEach(field => {
     values[field.name] = field.value ?? '';
   });
@@ -160,6 +163,15 @@ function FileImportBody({
         options={model.mediaTypes}
         palette={colors}
         onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null}
+      {(model.selectFields || []).map(field => <GroupedSelectRow
+        key={field.name}
+        id={`${model.id || 'file-import'}-${field.name}`}
+        name={field.name}
+        label={field.label}
+        value={form.values[field.name] ?? ''}
+        options={field.options}
+        palette={colors}
+        onChange={event => form.setValue(field.name, event.target.value)} />)}
       {(model.textFields || []).map(field => <GroupedTextRow
         key={field.name}
         id={`file-import-${field.name}`}

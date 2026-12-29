@@ -2228,3 +2228,5 @@ boundary.
 - 2026-12-28 (#2426) `frontend/ui/TrackDialog.jsx` (asks before dropping edits; consumers `mountTrackForm.jsx`, `MediaCardSlot.jsx`, `DetailFeatures.jsx` through `TrackPresentation.jsx`), `expo/app/components/MusicParts.jsx`, `expo/app/surfaces/ShellSlot.jsx` (Android header margins, search text per page)
 - 2026-12-28 (#2426) `expo/app/components/SheetHost.android.jsx` and `AdaptivePresentationSheet.jsx`: Back on a sheet with unsaved edits asks instead of doing nothing (`askOnBack`; Android only, iOS has no Back button).
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
+
+Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` -> `ProviderFileImportView` (web and Expo) -> `POST /integrations/import/trakt/export` or `api/v1/providers/trakt/file-import/` (`keep_plays`, `preview`).
