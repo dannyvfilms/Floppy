@@ -4,6 +4,10 @@ The first and manual syncs read the whole library. Every minute after that,
 `poll` reads what changed, and the movement of each resume point between two
 readings is the time watched.
 
+A newer server records each sitting itself, with its start, end and seconds
+played. Then nothing has to be measured: each poll reads the sittings that ended
+since the last one.
+
 Plays follow the rule shared with the plays API, the YouTube history sync and
 Takeout: one per video and day, keyed ``youtube:<id>:<day>``. TubeHaus keeps
 only the last time each video was watched, with its resume position.
@@ -39,6 +43,10 @@ BATCH_SIZE = 200
 MAX_STEP_SECONDS = 150
 # TubeHaus stamps whole seconds and its player saves about every ten.
 STEP_SLACK_SECONDS = 5
+# TubeHaus ends a sitting after this long without a save, so older ones are final.
+SITTING_GAP_SECONDS = 30 * 60
+# How often a server that records sittings is read.
+SITTING_POLL_SECONDS = 15 * 60
 
 
 def client_for(account):
@@ -57,8 +65,19 @@ def importer(identifier, user, mode):
 def poll(user):
     """Read what was watched since the last reading."""
     account = _account(user)
-    since = max((at for _position, at in account.seen.values()), default=0)
-    library = _read(account, lambda client: client.recent(since))
+    if account.sittings is None:
+        since = max((at for _position, at in account.seen.values()), default=0)
+        library = _read(account, lambda client: client.recent(since))
+    else:
+        if (
+            account.last_sync_at
+            and (timezone.now() - account.last_sync_at).total_seconds()
+            < SITTING_POLL_SECONDS
+        ):
+            return {}, ""
+        since = account.sittings["since"]
+        sittings = _read(account, lambda client: client.sittings(since))
+        library = {"hist": [], "pos": {}, "plays": sittings}
     with importing_watch_state():
         return _record(account, user, library)
 
@@ -89,10 +108,17 @@ def _record(account, user, library, *, replace=False):
     with transaction.atomic():
         account = TubeHausAccount.objects.select_for_update().get(pk=account.pk)
         now = timezone.now()
-        gains = _measure(account, watched, now)
+        read = watched
+        if "plays" in library:
+            watched, gains, sittings, broken = _sittings(account, library["plays"], watched)
+            unreadable += broken
+        else:
+            gains, sittings = _measure(account, watched, now), None
         counts = _store(user, watched, gains)
+        # Only a whole reading can tell that the server stopped recording them.
+        account.sittings = sittings if replace or sittings else account.sittings
         seen = {} if replace else account.seen
-        for watch in watched:
+        for watch in read:
             previous = account.seen.get(watch["id"])
             stamp = int(watch["at"].timestamp())
             # A reading that arrives late must not wind a position back.
@@ -104,7 +130,7 @@ def _record(account, user, library, *, replace=False):
         account.seen = seen
         account.last_sync_at = now
         connection_health.record_success(
-            account, extra_fields=["seen", "last_sync_at"],
+            account, extra_fields=["seen", "sittings", "last_sync_at"],
         )
     warnings = f"{unreadable} history entries couldn't be read." if unreadable else ""
     return counts, warnings
@@ -129,8 +155,71 @@ def _measure(account, watched, now):
             elapsed = 1 if polled_recently else 0
             limit = MAX_STEP_SECONDS + STEP_SLACK_SECONDS
         if elapsed > 0 and 0 < moved <= limit:
-            gains[watch["id"]] = moved
+            gains[watch["key"]] = (moved, watch["at"] - datetime.timedelta(seconds=moved))
     return gains
+
+
+def _sittings(account, records, watched):
+    """Fold the server's sittings into the watched list, one entry per video and day.
+
+    Returns that list, the seconds not yet counted for each entry, what to
+    remember for the next reading, and how many records were unreadable.
+    """
+    state = account.sittings or {"since": 0, "counted": {}}
+    counted = dict(state["counted"])
+    since = state["since"]
+    by_key = {watch["key"]: watch for watch in watched}
+    gains = {}
+    unreadable = 0
+    for record in records:
+        try:
+            video_id = str(record["id"])
+            started = int(record["started"])
+            ended = int(record["ended"])
+            seconds = _seconds(record["watched"])
+            position = _seconds(record["to"])
+            length = _seconds(record.get("len"))
+            at = datetime.datetime.fromtimestamp(ended, tz=datetime.UTC)
+            began = datetime.datetime.fromtimestamp(started, tz=datetime.UTC)
+            if not VIDEO_ID.fullmatch(video_id) or not 0 < started <= ended:
+                unreadable += 1
+                continue
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            unreadable += 1
+            continue
+        watch = by_key.setdefault(
+            f"youtube:{video_id}:{timezone.localtime(at).date()}",
+            {
+                "id": video_id,
+                "key": f"youtube:{video_id}:{timezone.localtime(at).date()}",
+                "at": at,
+                "position": min(position, length) if length else position,
+                "length": length,
+                "title": str(record.get("title") or "")[:MAX_TEXT] or video_id,
+                "channel": str(record.get("author") or "")[:MAX_TEXT],
+                "live": False,
+            },
+        )
+        watch["at"] = max(watch["at"], at)
+        watch["position"] = max(watch["position"], min(position, length) if length else position)
+        key = f"{video_id}:{started}"
+        gain = seconds - counted.get(key, [0])[0]
+        if gain > 0:
+            total, first = gains.get(watch["key"], (0, began))
+            gains[watch["key"]] = (total + gain, min(first, began))
+        counted[key] = [seconds, ended]
+        since = max(since, ended)
+    counted = {
+        key: value for key, value in counted.items()
+        if value[1] >= since - SITTING_GAP_SECONDS
+    }
+    # The first reading of sittings replaces anything measured from positions,
+    # so it is a total rather than an addition.
+    total_only = account.sittings is None
+    result = sorted(by_key.values(), key=lambda watch: watch["at"])
+    for watch in result:
+        watch["total_only"] = total_only
+    return result, gains, {"since": since, "counted": counted}, unreadable
 
 
 def _store(user, watched, gains):
@@ -153,7 +242,7 @@ def _store(user, watched, gains):
         with batch_video_play_changes():
             for watch in batch:
                 play = stored.get((watch["id"], watch["key"]))
-                gain = gains.get(watch["id"])
+                gain = gains.get(watch["key"])
                 if watch["key"] in deleted or (
                     not gain
                     and play
@@ -245,8 +334,9 @@ def _store_watch(user, watch, play, gain):
     video.length_seconds = video.length_seconds or watch["length"]
     observed = started = None
     if gain:
-        observed = gain + ((play.observed_seconds or 0) if play else 0)
-        started = watch["at"] - datetime.timedelta(seconds=gain)
+        seconds, started = gain
+        before = 0 if watch.get("total_only") else (play and play.observed_seconds) or 0
+        observed = before + seconds
     _play, created = video.upsert_play(
         watch["key"],
         watch["position"],

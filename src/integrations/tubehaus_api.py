@@ -18,6 +18,7 @@ NOT_A_LIBRARY = "The server's answer is not a TubeHaus library."
 VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
 # The most the positions endpoint answers at once.
 PAGE_SIZE = 200
+SITTINGS_PAGE = 500
 
 
 class TubeHausClient:
@@ -82,6 +83,25 @@ class TubeHausClient:
                 ),
             )
         return {"hist": history, "pos": positions}
+
+    def sittings(self, since):
+        """Return the sittings that ended at or after `since`.
+
+        Only newer servers record these; their export carries a `plays` list.
+        """
+        found = {}
+        while True:
+            page = self._get(f"/api/p/yt/plays?since={since}&n={SITTINGS_PAGE}")
+            items = page.get("items")
+            if not isinstance(items, list):
+                raise helpers.MediaImportError(NOT_A_LIBRARY)
+            for item in items:
+                if isinstance(item, dict):
+                    found[item.get("id"), item.get("started")] = item
+            last = items[-1].get("ended") if items and isinstance(items[-1], dict) else None
+            if not page.get("more") or not isinstance(last, int) or last <= since:
+                return list(found.values())
+            since = last
 
     def _get(self, path):
         headers = {"Accept": "application/json"}

@@ -524,7 +524,8 @@ def import_preferences(request, slug, context=None):
         elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
         elif slug == "tubehaus":
-            frequency = _("Every minute")
+            account = context.get("tubehaus_account")
+            frequency = _("Every 15 minutes") if account and account.sittings is not None else _("Every minute")
         elif slug == "tautulli":
             frequency = _("Every hour")
         elif slug == "youtube":

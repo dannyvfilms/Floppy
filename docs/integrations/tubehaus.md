@@ -1,8 +1,8 @@
 # TubeHaus watch history sync
 
 Floppy can read the watch history of an account on your own
-[TubeHaus](https://github.com/biolend83/tubehaus) server every minute, and measure how long each video was watched.
-Nothing is written back to TubeHaus, and TubeHaus needs no changes.
+[TubeHaus](https://github.com/biolend83/tubehaus) server, and record how long each video was watched.
+Nothing is written back to TubeHaus. Released TubeHaus versions work unchanged.
 
 ## Connect
 
@@ -34,9 +34,19 @@ there is nothing on the server to read unless it has accounts.
 A video is completed once its position reaches 80%, or when it is marked watched
 in TubeHaus.
 
+## Servers that record sittings
+
+A TubeHaus server whose export has a `plays` list records each sitting itself:
+when it started and ended, the positions it started and ended at, and the seconds
+played. No released version does this yet. With one, Floppy reads
+`/api/p/yt/plays?since=` every 15 minutes, taking only what ended since the last
+read, and nothing below about measuring applies. After upgrading the server,
+press **Sync now** once to switch over. Floppy keeps the start time, end time,
+end position and seconds played. It has no field for the start position.
+
 ## Watch time
 
-TubeHaus stores where you stopped, not how long you watched. Floppy measures it
+Other servers store where you stopped, not how long you watched. Floppy measures it
 from how far a resume point moved between two polls, and records that as the
 play's watched time and start time.
 

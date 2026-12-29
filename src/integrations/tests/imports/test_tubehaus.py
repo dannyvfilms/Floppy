@@ -144,6 +144,34 @@ class TubeHausSyncTests(TestCase):
         self.poll(library(position=40))
         self.assertEqual(VideoPlay.objects.get().observed_seconds, 40)
 
+    def test_recorded_sittings_are_read_incrementally(self):
+        start = int(WATCHED_AT.timestamp())
+
+        def sitting(watched, ended):
+            return {
+                "id": VIDEO_ID, "started": start, "ended": ended, "from": 0,
+                "to": watched, "watched": watched, "len": 200,
+                "title": "Never Gonna Give You Up", "author": "Rick Astley",
+            }
+
+        self.sync({**library(position=40), "plays": [sitting(40, start)]})
+        play = VideoPlay.objects.get()
+        self.assertEqual((play.observed_seconds, play.observed_started_at), (40, WATCHED_AT))
+
+        TubeHausAccount.objects.update(last_sync_at=WATCHED_AT)
+        page = {"items": [sitting(100, start + 90)], "more": False}
+        for _again in range(2):
+            with patch(
+                "integrations.tubehaus_api.send_to_self_hosted_pinned",
+                return_value=Response(page),
+            ) as send:
+                tasks.import_tubehaus_recurring(self.user.id)
+            TubeHausAccount.objects.update(last_sync_at=WATCHED_AT)
+            since = start + (90 if _again else 0)
+            self.assertIn(f"/api/p/yt/plays?since={since}&", send.call_args.args[1])
+        play.refresh_from_db()
+        self.assertEqual((play.observed_seconds, play.progress), (100, 100))
+
     def test_a_rewatch_on_another_day_is_a_second_play(self):
         self.sync(library())
         self.sync(library(at=WATCHED_AT + datetime.timedelta(days=3)))

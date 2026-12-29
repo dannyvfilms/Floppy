@@ -3155,6 +3155,7 @@ def tubehaus_connect(request):
             defaults={
                 # A new sign-in starts over with a full read.
                 "seen": {},
+                "sittings": None,
                 "last_sync_at": None,
                 "base_url": base_url,
                 "username": username,
