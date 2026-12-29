@@ -177,6 +177,8 @@ from integrations.stremio_views import (
     stremio_addon_meta,  # noqa: F401
     stremio_addon_player,  # noqa: F401
     stremio_addon_subtitles,  # noqa: F401
+    stremio_addon_watch_state_pull,  # noqa: F401
+    stremio_addon_watch_state_push,  # noqa: F401
     stremio_connect,  # noqa: F401
     stremio_disconnect,  # noqa: F401
 )

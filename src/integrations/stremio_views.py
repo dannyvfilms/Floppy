@@ -5,6 +5,7 @@ authenticate by the token in the URL. They serve the manifest, catalogs, meta
 and subtitles, and turn player and library events into queued tracking work.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -23,7 +24,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 import users
-from integrations import stremio_catalog, stremio_events, stremio_queue, tasks
+from integrations import (
+    aiostreams_watch_state,
+    stremio_catalog,
+    stremio_events,
+    stremio_queue,
+    tasks,
+)
 from integrations.imports import helpers, stremio
 from integrations.models import StremioAccount
 from integrations.view_helpers import (
@@ -159,14 +166,21 @@ def import_stremio(request):
 STREMIO_ADDON_MANIFEST = {
     # Keep the existing addon id so installed clients remain compatible.
     "id": "org.yamtrack.scrobbler",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "name": "Floppy",
     "description": (
         "Floppy Watchlist catalogs and playback scrobbling for Stremio."
     ),
-    # `player` and `library` are additive: a client that predates them parses
-    # the manifest, never matches the resource, and never calls the route.
-    "resources": ["catalog", "meta", "subtitles", "player", "library"],
+    # `player`, `library` and `watch_state` are additive: a client that does not
+    # know them parses the manifest, never matches them, and never calls them.
+    "resources": [
+        "catalog",
+        "meta",
+        "subtitles",
+        "player",
+        "library",
+        "watch_state",
+    ],
     "types": ["movie", "series"],
     "idPrefixes": ["tt"],
     "catalogs": [],
@@ -196,6 +210,13 @@ STREMIO_SCROBBLE_THROTTLE_SECONDS = 1800
 
 
 STREMIO_MAX_MEDIA_ID_LENGTH = 128
+
+
+AIOSTREAMS_MAX_BODY_BYTES = 64 * 1024
+
+
+# AIOStreams retries one event until acknowledged, keeping its id.
+AIOSTREAMS_EVENT_MEMORY_SECONDS = 7 * 24 * 60 * 60
 
 
 STREMIO_MEDIA_ID_PATTERN = re.compile(
@@ -398,6 +419,13 @@ def stremio_addon_manifest(request, token, config=None):
             selected,
         ),
     }
+    watch_state = aiostreams_watch_state.manifest_block(grant)
+    if watch_state is None:
+        manifest["resources"] = [
+            name for name in manifest["resources"] if name != "watch_state"
+        ]
+    else:
+        manifest["watchState"] = watch_state
     return _stremio_addon_response(manifest)
 
 
@@ -586,3 +614,90 @@ def stremio_addon_library(
     _dispatch_stremio_tracker_event("library", user, media_type, media_id, extra)
 
     return _stremio_addon_response({"success": True})
+
+
+@login_not_required
+@csrf_exempt
+@require_POST
+def stremio_addon_watch_state_push(request, token, media_type, media_id, config=None):
+    """Accept one AIOStreams watch-state event and queue it.
+
+    The status is the sender's instruction: 2xx acknowledges, 401/403 asks it
+    to hold its backlog, 5xx to retry, and any other 4xx to discard.
+    """
+    from django.core.cache import cache
+
+    user, grant = stremio_catalog.resolve_addon_credential(token)
+    if user is None:
+        logger.warning("Invalid token on watch_state push")
+        return _stremio_addon_response({"error": "Invalid token"}, status=401)
+    if not aiostreams_watch_state.can_push(grant):
+        return _stremio_addon_response(
+            {"error": "This install may not record playback"},
+            status=403,
+        )
+    # No viewers are declared: one install is one Floppy account.
+    if "viewer" in request.GET:
+        return _stremio_addon_response({"error": "Unknown viewer"}, status=404)
+
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+        if length > AIOSTREAMS_MAX_BODY_BYTES:
+            return _stremio_addon_response({"error": "Event too large"}, status=413)
+        body = json.loads(request.body)
+    except ValueError:
+        return _stremio_addon_response({"error": "Invalid JSON"}, status=400)
+
+    payload, error = aiostreams_watch_state.parse_event(body, STREMIO_MEDIA_ID_PATTERN)
+    if error:
+        return _stremio_addon_response({"error": error}, status=400)
+    if grant is not None:
+        stremio_catalog.touch_grant(grant)
+    if payload is None:
+        logger.info("aiostreams_push status=ignored user_id=%s", user.id)
+        return _stremio_addon_response({}, status=200)
+
+    digest = hashlib.sha256(payload["event_id"].encode()).hexdigest()
+    seen_key = f"aiostreams_event:{user.id}:{digest}"
+    if cache.add(seen_key, "1", timeout=AIOSTREAMS_EVENT_MEMORY_SECONDS) is False:
+        return _stremio_addon_response({}, status=200)
+    try:
+        tasks.process_webhook.delay(
+            "aiostreams",
+            payload,
+            user.id,
+            received_at=timezone.now().isoformat(),
+            event_id=payload["event_id"],
+        )
+    except Exception:
+        cache.delete(seen_key)
+        logger.exception("aiostreams_push status=dispatch_failed user_id=%s", user.id)
+        response = _stremio_addon_response({"error": "Try again"}, status=503)
+        response["Retry-After"] = "60"
+        return response
+    return _stremio_addon_response({}, status=200)
+
+
+@login_not_required
+@csrf_exempt
+@require_GET
+def stremio_addon_watch_state_pull(request, token, config=None):
+    """Serve this account's resume points, history and Watchlist to AIOStreams."""
+    user, grant = stremio_catalog.resolve_addon_credential(token)
+    if user is None:
+        logger.warning("Invalid token on watch_state pull")
+        return _stremio_addon_response({"error": "Invalid token"}, status=401)
+    if not aiostreams_watch_state.pull_parts(grant):
+        return _stremio_addon_response(
+            {"error": "This install may not read watch state"},
+            status=403,
+        )
+    if "viewer" in request.GET:
+        return _stremio_addon_response({"error": "Unknown viewer"}, status=404)
+    if grant is not None:
+        stremio_catalog.touch_grant(grant)
+
+    answer = aiostreams_watch_state.pull(user, grant, request.GET.get("since"))
+    response = _stremio_addon_response(answer)
+    response["Cache-Control"] = "no-store"
+    return response
