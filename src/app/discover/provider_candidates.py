@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import contextvars
 import logging
-from collections import Counter
 import time
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 
@@ -29,6 +29,8 @@ from app.providers import (
 )
 
 logger = logging.getLogger(__name__)
+
+MUSIC_CHART_TRACKS_PER_ARTIST = 2
 
 PROVIDER_DISCOVER_TTL_SECONDS = 60 * 60
 PROVIDER_COMING_SOON_WINDOW_DAYS = 180
@@ -917,7 +919,7 @@ def _listenbrainz_top_recordings_candidates(
     )
 
     candidates: list[CandidateItem] = []
-    # One act can hold most of the chart, so each gets two places at most.
+    # One act can hold most of the chart.
     artist_counts: Counter[str] = Counter()
     for recording in recordings:
         mbid = str(recording.get("recording_mbid") or "").strip()
@@ -926,7 +928,7 @@ def _listenbrainz_top_recordings_candidates(
             continue
         artist_name = str(recording.get("artist_name") or "").strip()
         artist_counts[artist_name] += 1
-        if artist_name and artist_counts[artist_name] > 2:
+        if artist_name and artist_counts[artist_name] > MUSIC_CHART_TRACKS_PER_ARTIST:
             continue
         release_mbid = str(recording.get("caa_release_mbid") or "").strip()
         candidates.append(
