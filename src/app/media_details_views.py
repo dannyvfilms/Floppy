@@ -491,10 +491,15 @@ def media_details(
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
-        carousel = carousel_media.resolve_carousel_media(
-            media_type, source, media_id,
-            cached_only=bool(field_selection and field_selection["stored_only"]),
-        )
+        try:
+            carousel = carousel_media.resolve_carousel_media(
+                media_type, source, media_id,
+                cached_only=bool(field_selection and field_selection["stored_only"]),
+            )
+        except services.ProviderAPIError:
+            # An empty answer lets the page drop its waiting-for-artwork layout;
+            # an error status leaves the title and buttons hidden.
+            carousel = None
         if field_selection:
             carousel = apply_carousel_fields(carousel, field_selection)
         html = render_to_string(
