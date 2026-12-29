@@ -355,6 +355,37 @@ class SettingsAndSyncTests(TestCase):
         self.assertFalse(RatingAccount.objects.exists())
         self.assertFalse(rating_pull.can_push(SyncBinding.objects.get(user=self.user)))
 
+    def test_signing_in_and_out_is_on_connection_never_on_sync(self):
+        """Every service signs in on Connection; Sync only holds sync choices."""
+
+        def actions(slug, tab):
+            response = self.client.get(
+                reverse("provider_detail", args=[slug]), {"tab": tab}
+            )
+            return [
+                form["action"]
+                for form in response.context["provider_forms"].values()
+                if form.get("tab") == tab
+            ]
+
+        RatingAccount.objects.all().delete()
+        for slug, service in SERVICES.items():
+            login = reverse("rating_login", args=[slug])
+            leave = reverse("rating_disconnect", args=[slug])
+            with self.subTest(slug=slug):
+                self.assertEqual(actions(slug, "sync"), [])
+                self.assertEqual(login in actions(slug, "connection"), service.own_login)
+                if not service.own_login:
+                    continue
+                account = RatingAccount.objects.create(
+                    user=self.user, provider=slug, account_id="1", username="moviefan"
+                )
+                rating_logins.write_secret(
+                    account, {"session_token": "s", "access_token": "s", "api_key": "s"}
+                )
+                self.assertIn(leave, actions(slug, "connection"))
+                self.assertNotIn(leave, actions(slug, "sync"))
+
     def test_every_provider_page_opens(self):
         """Connection and Sync render before and after connecting."""
         for slug in SERVICES:

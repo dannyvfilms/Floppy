@@ -267,13 +267,13 @@ def login(request, slug):
         result = flow.submit(request.user, request.POST, pending)
     except AdapterError as error:
         messages.error(request, str(error))
-        return _tab(slug, "sync")
+        return _tab(slug, "connection")
     except (KeyError, TypeError):
         messages.error(
             request,
             _("%(name)s sent a reply Floppy could not read.") % {"name": service.label},
         )
-        return _tab(slug, "sync")
+        return _tab(slug, "connection")
     with transaction.atomic():
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         account, _created = RatingAccount.objects.update_or_create(
@@ -294,7 +294,7 @@ def login(request, slug):
         messages.success(
             request, _("%(name)s connected.") % {"name": service.label}
         )
-    return _tab(slug, "sync")
+    return _tab(slug, "connection")
 
 
 @login_required
@@ -309,4 +309,4 @@ def disconnect(request, slug):
     messages.success(
         request, _("%(name)s disconnected.") % {"name": service.label}
     )
-    return _tab(slug, "sync")
+    return _tab(slug, "connection")

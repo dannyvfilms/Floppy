@@ -341,7 +341,7 @@ def _rating_login_form(request, slug):
     ])
     form.update(
         action=reverse("rating_login", args=[slug]), title=_("Connect for ratings"),
-        intro=step.get("intro", ""), submit=step.get("submit") or _("Connect"),
+        intro=step.get("intro", ""), submit=step.get("submit") or _("Connect"), tab="connection",
     )
     if link := step.get("link"):
         form["link"] = {"label": link[0], "url": link[1]}
@@ -360,22 +360,39 @@ def _rating_display_form(request, slug):
     return display
 
 
+def _rating_disconnect_form(request, slug, sync):
+    """Forget a rating-only sign-in."""
+    leave = _form(request, f"{slug}-disconnect", "tmdb_settings", [], submit="Disconnect")
+    leave.update(
+        action=reverse("rating_disconnect", args=[slug]), title=_("Rating login"),
+        intro=_("Connected as %(name)s.") % {"name": sync.get("username", "")},
+        tone="surface", tab="connection",
+    )
+    return leave
+
+
 def rating_forms(request, slug, tab, context):
-    """Build the score display switch, and rating sync once connected."""
+    """Build sign-in and score display for Connection, and rating sync for Sync."""
     service = SERVICES[slug]
-    if tab == "connection":
-        return {f"{slug}_display": _rating_display_form(request, slug)} if slug in RATING_PROVIDERS else {}
-    if tab != "sync":
+    if tab not in {"connection", "sync"}:
         return {}
     sync = context.get("rating_sync") or {}
-    forms = {}
-    if not sync.get("connected"):
-        if service.own_login:
+    connected = bool(sync.get("connected"))
+    if tab == "connection":
+        # Signing in and out lives here for every provider, never on Sync.
+        forms = {}
+        if service.own_login and connected:
+            forms[f"{slug}_disconnect"] = _rating_disconnect_form(request, slug, sync)
+        elif service.own_login:
             forms[f"{slug}_login"] = _rating_login_form(request, slug)
-        _on_sync_tab(forms)
+        if slug in RATING_PROVIDERS:
+            forms[f"{slug}_display"] = _rating_display_form(request, slug)
         return forms
-    name = {"name": service.label}
+    if not connected:
+        return {}
+    forms = {}
     toggles = []
+    name = {"name": service.label}
     if service.sends:
         toggles.append({"name": "enabled", "type": "toggle", "label": _("Send my rating edits"),
                         "value": bool(sync["enabled"]), "help": _(service.send_help)})
@@ -397,13 +414,6 @@ def rating_forms(request, slug, tab, context):
         export["intro"] = _("Replaces %(name)s's scores with yours.") % name
         export["tone"] = "surface"
         forms[f"{slug}_export"] = export
-    if service.own_login:
-        leave = _form(request, f"{slug}-disconnect", "tmdb_settings", [], submit="Disconnect")
-        leave.update(
-            action=reverse("rating_disconnect", args=[slug]), title=_("Rating login"),
-            intro=_("Connected as %(name)s.") % {"name": sync.get("username", "")}, tone="surface",
-        )
-        forms[f"{slug}_disconnect"] = leave
     _on_sync_tab(forms)
     return forms
 
