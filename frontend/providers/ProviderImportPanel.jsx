@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
+import { MediaTypesRow } from './MediaTypesRow';
 import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
 
 /**
@@ -12,13 +13,14 @@ import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
 export function ProviderImportPanel({ model, preferences, onSync, onOpenConnection, t = text => text, palette = {} }) {
   const [pending, setPending] = useState(null);
   const [status, setStatus] = useState({ message: '', ok: true });
+  const [types, setTypes] = useState(model.mediaChoice?.value);
 
   async function sync(id) {
     if (pending !== null) return;
     setPending(id ?? 'all');
     setStatus({ message: '', ok: true });
     try {
-      const result = await onSync?.(id, preferences);
+      const result = await onSync?.(id, model.mediaChoice ? { ...preferences, media_types: types } : preferences);
       setStatus({ message: result?.messages?.at(-1) || t('Import queued. Progress appears under Activity.'), ok: true });
     } catch (reason) {
       setStatus({ message: reason?.message || t('Could not start the import.'), ok: false });
@@ -49,6 +51,8 @@ export function ProviderImportPanel({ model, preferences, onSync, onOpenConnecti
         {row.connected ? null : <Chip label={t('Not connected')} palette={palette} />}
       </GroupedRow>)}
       {!facts.length && !model.instances?.length ? <GroupedRow label={t('Connected')} palette={palette} /> : null}
+      {model.mediaChoice ? <MediaTypesRow key="media-types" id="sync-media-types" field={model.mediaChoice} value={types}
+        palette={palette} onChange={setTypes} /> : null}
     </RowGroup>
     {model.error ? <GroupNote tone="danger" palette={palette}>{model.error}</GroupNote> : null}
     {model.syncLabel && !model.instances?.length ? <Button label={syncLabel} width="full" size="base"

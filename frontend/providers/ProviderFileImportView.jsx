@@ -6,6 +6,7 @@ import { Form, useForm } from '../ui/controls/Form';
 import { Chip } from '../settings/Chip';
 import { GroupNote, GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { themePalette } from '../ui/themePalette';
+import { MediaTypesRow } from './MediaTypesRow';
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
@@ -59,6 +60,7 @@ function initialValues(model, preferences) {
     values[field.name] = preferences[field.key] ?? '';
   });
   if (model.mediaTypes?.length && model.mediaField) values[model.mediaField] = '';
+  if (model.mediaChoice) values[model.mediaChoice.name] = model.mediaChoice.value;
   (model.textFields || []).forEach(field => {
     values[field.name] = field.value ?? '';
   });
@@ -160,6 +162,9 @@ function FileImportBody({
         options={model.mediaTypes}
         palette={colors}
         onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null}
+      {model.mediaChoice ? <MediaTypesRow key="media-types" field={model.mediaChoice} id={`${model.id || 'file-import'}-media-types`}
+        value={form.values[model.mediaChoice.name]} palette={colors}
+        onChange={next => form.setValue(model.mediaChoice.name, next)} /> : null}
       {(model.textFields || []).map(field => <GroupedTextRow
         key={field.name}
         id={`file-import-${field.name}`}
