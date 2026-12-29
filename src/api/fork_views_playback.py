@@ -562,8 +562,10 @@ def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_i
                 )
                 return None
             catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
-            listed, conflict = catalogue.identity((season, episode), native_id)
-            if conflict or listed != native_id:
+            # TheTVDB just listed this episode. Nothing may be stored about it
+            # yet, so only stored evidence that disagrees rejects it.
+            _, conflict = catalogue.identity((season, episode), native_id)
+            if conflict:
                 logger.debug(
                     "_native_tvdb_address: post-fetch identity conflict for %s S%sE%s native_id=%s",
                     series_id,
@@ -1902,20 +1904,15 @@ class ProviderPreferenceView(drf_views.APIView):
             )
         tmdb_id = str(tmdb_id)
 
+        # A TVDB show added from a play may not have its TMDB ID stored.
+        same_show = Q(item__provider_external_ids__tmdb_id=tmdb_id)
+        try:
+            tvdb_id = app.providers.tmdb.verified_tvdb_series_id(tmdb_id)
+        except ProviderAPIError:
+            tvdb_id = None
+        if tvdb_id:
+            same_show |= Q(item__media_id=str(tvdb_id))
         tvdb_tracked = TV.objects.filter(
-            user=request.user,
-            item__source="tvdb",
-            item__provider_external_ids__tmdb_id=tmdb_id,
+            same_show, user=request.user, item__source="tvdb"
         ).exists()
-        if tvdb_tracked:
-            return Response({"preferred_provider": "tvdb"})
-
-        tmdb_tracked = TV.objects.filter(
-            user=request.user,
-            item__source="tmdb",
-            item__media_id=tmdb_id,
-        ).exists()
-        if tmdb_tracked:
-            return Response({"preferred_provider": "tmdb"})
-
-        return Response({"preferred_provider": "tmdb"})
+        return Response({"preferred_provider": "tvdb" if tvdb_tracked else "tmdb"})

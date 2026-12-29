@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from unittest.mock import Mock, patch
 
 from rest_framework.response import Response
@@ -76,6 +76,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         find_response=None,
         catalogue_conflict=False,
         catalogue_listed=False,
+        real_catalogue=False,
         method="post",
         endpoint="api_scrobble",
     ):
@@ -132,9 +133,13 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
                 "app.providers.tmdb.verified_tvdb_series_id",
                 return_value="999999",
             ),
-            patch(
-                "api.fork_views_playback.EpisodeCatalogue",
-                return_value=catalogue,
+            (
+                nullcontext()
+                if real_catalogue
+                else patch(
+                    "api.fork_views_playback.EpisodeCatalogue",
+                    return_value=catalogue,
+                )
             ),
             patch(
                 "api.fork_views_scrobble.live_playback.apply_playback_event",
@@ -167,6 +172,34 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         )
 
         self.assert_recorded_on_tvdb_episode(response)
+
+    def test_tvdb_series_id_works_before_the_show_is_catalogued(self):
+        response = self.request(
+            self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [],
+            },
+            real_catalogue=True,
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)
+
+    def test_provider_preference_finds_a_tvdb_show_without_a_stored_tmdb_id(self):
+        self.show.provider_external_ids = {"tvdb_id": "451479"}
+        self.show.save(update_fields=["provider_external_ids"])
+
+        with patch(
+            "app.providers.tmdb.verified_tvdb_series_id", return_value="451479"
+        ):
+            response = self.call_api(
+                "get",
+                "api_provider_preference",
+                params={"tmdb": "259140"},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.json(), {"preferred_provider": "tvdb"})
 
     def test_tvdb_series_id_already_catalogued_keeps_native_id(self):
         response = self.request(
