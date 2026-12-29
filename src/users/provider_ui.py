@@ -798,6 +798,7 @@ def metadata_contributions(provider, status, sources=()):
         "steam": {"logos", "backgrounds"},
         "libretro": {"logos", "backgrounds"},
         "opencritic": {"scores"},
+        "backloggd": {"ratings"},
         "trakt": {"ratings", "popularity"},
         "lastfm": {"biographies"},
     }.get(provider["slug"], {"search", "details", "covers"} if provider.get("metadata_role") == "primary" else {"additional"})
