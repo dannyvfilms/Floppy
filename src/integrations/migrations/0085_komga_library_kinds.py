@@ -8,7 +8,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("integrations", "0083_importrun_rows_stamped"),
+        ("integrations", "0084_rating_sync_baseline"),
     ]
 
     operations = [

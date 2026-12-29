@@ -2230,3 +2230,4 @@ boundary.
 - 2026-12-28 (#2426) `expo/app/components/BarcodeScannerModal.jsx`: uses `AdaptivePresentationSheet`; keeps the ISBN field and its button above the keyboard.
 
 - Komga library types (2026-12-29): `src/users/provider_forms.py` (`komga_libraries`) posts to `integrations.views.komga_libraries`; consumers `frontend/providers/ProviderDetailView.jsx` (web) and `expo/app/screens/ProviderDetailScreen.jsx` (native), both through `ProviderSettingsFormView`.
+- 2026-12-29 (#2189) TMDB rating sync and display switch: server form models in `src/users/provider_forms.py` (`tmdb_forms`), actions in `src/integrations/tmdb_views.py`, comparison in `src/integrations/state/rating_pull.py`; rendered by `frontend/providers/ProviderSettingsFormView.jsx` for web and `ProviderDetailScreen.jsx`.
