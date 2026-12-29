@@ -228,6 +228,11 @@ urlpatterns = [
     path("jellyfin/push", views.jellyfin_push_now, name="jellyfin_push_now"),
     path("jellyfin/pull", views.jellyfin_pull_now, name="jellyfin_pull_now"),
     path(
+        "jellyfin/library-import",
+        views.jellyfin_library_import,
+        name="jellyfin_library_import",
+    ),
+    path(
         "jellyfin/playback-reporting/import",
         views.jellyfin_playback_reporting_import,
         name="jellyfin_playback_reporting_import",

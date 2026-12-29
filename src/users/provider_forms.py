@@ -115,6 +115,9 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
                          _media_fields(user, "jellyfin_playback_reporting"), base, submit="Import history now")
             pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
+            library = _form(request, f"jellyfin-library-{account.id}", "jellyfin_library_import", [], base, submit="Import library now")
+            library.update(tab="source")
+            forms.append((f"jellyfin_library_{account.id}", library))
     return forms
 
 
