@@ -34,8 +34,10 @@ RECONCILE_LOCK_TIMEOUT = 3600
     max_retries=0,
 )
 def deliver_watched_state(delivery_id):
-    """Attempt one outbound delivery."""
-    return outbound.run_delivery(delivery_id)
+    """Attempt one outbound delivery and report its status."""
+    delivery = outbound.run_delivery(delivery_id)
+    # The result backend stores JSON, so never return the model row.
+    return delivery.status if delivery else None
 
 
 @shared_task(name="Send queued deliveries to a batching provider", max_retries=0)

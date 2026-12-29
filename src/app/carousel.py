@@ -12,6 +12,7 @@ import logging
 
 from django.core.cache import cache
 
+from app import local_archive
 from app.image_cache import rewrite_image_url
 from app.models import GameArtwork, MediaTypes, Sources
 from app.providers import credentials, services, tmdb
@@ -100,10 +101,43 @@ def schedule_game_artwork_warm(media_ids):
     return len(ids)
 
 
+def _archived_gallery(media_type, source, media_id) -> dict | None:
+    """Return a gallery holding only the backdrop the local archive kept."""
+    url = local_archive.archived_backdrop_for(source, media_type, str(media_id))
+    if not url:
+        return None
+    url = rewrite_image_url(url)
+    return {
+        "video": None,
+        "photos": [{"url": url, "thumb_url": url}],
+        "overview": None,
+        "hero": {"url": url, "logo_url": None},
+    }
+
+
 def resolve_carousel_media(
     media_type, source, media_id, *, season_number=None, cached_only=False
 ) -> dict | None:
     """Resolve gallery artwork; cached_only never calls a provider."""
+    try:
+        return _resolve_carousel_media(
+            media_type,
+            source,
+            media_id,
+            season_number=season_number,
+            cached_only=cached_only,
+        )
+    except services.ProviderAPIError:
+        # Offline: show the archived backdrop instead of an empty header.
+        archived = _archived_gallery(media_type, source, media_id)
+        if archived is None:
+            raise
+        return archived
+
+
+def _resolve_carousel_media(
+    media_type, source, media_id, *, season_number, cached_only
+) -> dict | None:
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
         lookup = tmdb.peek_carousel_media if cached_only else tmdb.carousel_media
         data = lookup(media_type, media_id, season_number=season_number)

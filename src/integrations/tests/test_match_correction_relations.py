@@ -107,6 +107,10 @@ NOT_MOVED_BECAUSE = {
     "integrations.StateConflict.item": _SYNC_BOOKKEEPING,
     "integrations.OutboundStateDelivery.item": _SYNC_BOOKKEEPING,
     "integrations.RatingSyncEdit.item": _SYNC_BOOKKEEPING,
+    "integrations.RatingSyncBaseline.item": (
+        "What a provider and Floppy agreed on for the old identity, not user data. "
+        "The corrected item is compared afresh and the next run drops the old row."
+    ),
     "integrations.PlexWatchedPush.item": (
         "A log of watched marks already sent to Plex: history, not state. The "
         "echo filter matches on machine_identifier and rating_key, not item."

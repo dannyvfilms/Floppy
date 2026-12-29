@@ -109,6 +109,11 @@ do not work from memory. Answer all five, and name the contract IDs in the plan:
    needs only that section's contract.
 5. What differs on web, iOS and Android? F-PLAT.4 and F-PLAT.7.
 
+Explanatory text (under a heading, group or row) is one phone line, about 44
+characters (C-ROW), including text built in Python. Run `npm run check:ui-copy`
+before committing; CI runs it too. Never add to
+`docs/ui/approved-long-copy.txt` yourself: it records the maintainer's approvals.
+
 `Must` lines are obligations for the code you are changing. `Default` lines are
 followed unless you state why not. `Look for` lines are judgment on frames, not
 failures. Output marked "Not implemented yet" is direction: do not import it or
@@ -192,8 +197,14 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   asked for or forced by a real platform limit. No WebViews or web-only fallbacks just to
   pass a check.
 - Run `scripts/env_capabilities.sh` once per session (add `--bootstrap` on a fresh
-  cloud checkout) to learn what can run here. Do not re-probe; do not install toolchains,
-  boot paid hosted runtimes or change account settings without asking.
+  cloud checkout) to learn what can run here. Do not re-probe; do not boot paid hosted
+  runtimes or change account settings without asking.
+- **Who may skip screenshots.** Local sessions get no pass for a missing tool: install and
+  set up what the required screenshots need (Xcode Simulator, Android SDK and emulator,
+  Expo Go), even if that takes time. No need to ask first. Only an install that fails is a
+  blocker. Cloud sessions that lack the tools may skip those frames, but still capture what
+  they can, and must say what is missing and why in the PR description and completion
+  message without being asked.
 - Identify affected states and platforms before implementation. Capture before and
   after for every visible change with the strongest evidence the
   environment offers (`docs/agents/pr_screenshots.md`, `scripts/review_screenshots.py`).

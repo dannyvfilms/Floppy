@@ -190,7 +190,7 @@ Floppy maintains an OpenAPI schema contract verified by automated test suites.
 Every pull request **must start from [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)**. The description is for the maintainer deciding whether to merge: they should understand the change without reading the diff.
 
 1. **What this changes**: what happens today, what changes, who benefits and what stays the same. For bug fixes, include what went wrong and how the fix prevents it from happening again. Link related issues (`Fixes #123`, `Refs #456`).
-2. **Before and after**: show the change. Screenshots are required for all UI, CSS, template and layout changes (before/after for fixes, after for new UI; a short recording is fine). If an AI agent did the work, include screenshots of the running app or a link to a published page showing them. For other changes use whatever demonstrates them: a real example, an API reply, measured timings.
+2. **Before and after**: show the change. Screenshots are required for all UI, CSS, template and layout changes (before/after for fixes, after for new UI; a short recording is fine). If an AI agent did the work, include screenshots of the running app or a link to a published page showing them. An agent running locally installs whatever it needs to take them, including a simulator or emulator. Only a cloud session that lacks the tools may skip a platform, and it says so in the PR up front. For other changes use whatever demonstrates them: a real example, an API reply, measured timings.
 3. **What was verified**: what was proven, what failed and what was not tested.
 4. **Things to know before merging**: limitations, trade-offs, effect on existing installs and any decision for the maintainer.
 
