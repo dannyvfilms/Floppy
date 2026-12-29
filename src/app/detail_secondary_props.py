@@ -434,8 +434,11 @@ def web_sidebar_payload(context, kind, title=""):
         if total > 0:
             value += f" \u2022 {round(collected * 100 / total)}%"
         collection_rows.append({"key": key, "label": label, "value": value})
+    owned = context.get("collection_entries") or context.get("collection_entry")
     return {"kind": kind, "title": title, "payload": primitive({
         "collection_rows": collection_rows,
+        # The empty card's one row; blank whenever there is something to show.
+        "collection_empty": "" if collection_rows or owned else gettext("No collection data available"),
         "identity": {"media_type": media_type},
         "public_view": bool(context.get("public_view")),
         "secondary": {

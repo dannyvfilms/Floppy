@@ -89,6 +89,8 @@ function Card({ props }) {
       return <RowGroup palette={palette} variant="web">
         {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
           label={row.label} value={row.value} palette={palette} singleLine />)}
+        {props.payload.collection_rows.length ? null
+          : <GroupedRow icon={actionIcons.info} label={props.payload.collection_empty} palette={palette} />}
       </RowGroup>;
     default:
       return null;

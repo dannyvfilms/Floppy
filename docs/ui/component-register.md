@@ -1,5 +1,12 @@
 # UI component register
 
+## Empty Collection card on web
+
+With nothing collected, the web Collection card is now one grouped row (C-ROW)
+saying so, mounted by the `collection` card in `mountDetailSidebarCard`, like the
+native `DetailCollectionBlock` on Android. The + button stays in the heading.
+The server text remains only as the pre-mount fallback.
+
 ## Streaming rows
 
 `DetailWatchProviders` (`frontend/ui/DetailSecondary.jsx`, C-ROW) lists one
