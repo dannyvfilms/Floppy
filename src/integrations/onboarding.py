@@ -374,6 +374,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         upload_field_name="storygraph_csv",
     ),
     OnboardingSource(
+        "calibre",
+        (BOOK,),
+        "upload",
+        tags=("reading",),
+        connect_url_name="import_calibre",
+        upload_field_name="calibre_csv",
+    ),
+    OnboardingSource(
         "listenbrainz",
         (MUSIC,),
         "upload",
