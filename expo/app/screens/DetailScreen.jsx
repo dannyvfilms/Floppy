@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { Image, Linking, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DetailView } from '../../../frontend/pages/DetailView';
+import { libraryParamsForDetailUrl } from '../data/homeRowDestinationCore';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
 import { detailSecondaryOrder } from '../../../frontend/ui/detailSecondaryModel';
 import { useDeferredYoutubeWatch } from '../../../frontend/ui/useDeferredYoutubeWatch';
@@ -242,6 +243,13 @@ export default function DetailScreen({ params, onBack, navigate }) {
     Linking.openURL(resolveServerUrl(url, getActiveAuthSession()?.serverUrl)).catch(() => {});
   }
 
+  // Library links, such as a genre, stay in the app.
+  function openMetadata(url) {
+    const target = libraryParamsForDetailUrl(url);
+    if (target) navigate?.('Library', target);
+    else openExternal(url);
+  }
+
   function openVideo(video) {
     const key = video?.key || video?.id;
     if (key) openExternal(`https://www.youtube.com/watch?v=${encodeURIComponent(key)}`);
@@ -419,6 +427,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onPersonalAction={personalAction}
       onOpenTitle={showIdentity ? () => openDetail(showIdentity) : undefined}
       onOpenExternal={openExternal}
+      onOpenMetadata={openMetadata}
       onOpenVideo={openVideo}
       onLoadMore={loadMoreEpisodes}
       onChildSortChange={changeChildSort}

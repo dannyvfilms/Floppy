@@ -846,6 +846,11 @@ LOG_FILE = str(Path(LOG_DIR) / "floppy.log")
 # download in Settings > Advanced is complete without asking anyone to change a
 # setting before reporting a problem (#1831).
 
+_default_log_level = "DEBUG" if DEBUG else "INFO"
+LOG_LEVEL = os.getenv("LOG_LEVEL", _default_log_level).upper()
+if LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+    LOG_LEVEL = _default_log_level
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -879,7 +884,7 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
             "filters": [] if DEBUG else ["console_noise"],
         },
         "file": {
@@ -888,10 +893,10 @@ LOGGING = {
             "maxBytes": 10 * 1024 * 1024,
             "backupCount": 5,
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
         },
     },
-    "root": {"handlers": ["console", "file"], "level": "DEBUG" if DEBUG else "INFO"},
+    "root": {"handlers": ["console", "file"], "level": LOG_LEVEL},
 }
 
 # Internationalization
@@ -1195,7 +1200,12 @@ def _get_fork_owner():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1222,7 +1232,12 @@ def _get_fork_repository():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -2101,6 +2116,7 @@ CELERY_TASK_ROUTES = {
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from RomM (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from TubeHaus (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Vestigo (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},

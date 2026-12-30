@@ -758,6 +758,95 @@ class VestigoGameLink(models.Model):
         return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
 
 
+class RommAccount(ReadingServerAccount):
+    """Store RomM connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM account"
+        verbose_name_plural = "RomM accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommAccount({self.user.username})"
+
+
+class RommGameLink(models.Model):
+    """Remember which Floppy item a RomM game was matched to for a user."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    romm_rom_key = models.CharField(
+        max_length=255,
+        help_text="Server address and RomM game id",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    imported = models.BooleanField(
+        default=False,
+        help_text="Set once a sync has saved this game, not only matched it",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM game link"
+        verbose_name_plural = "RomM game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "romm_rom_key"],
+                name="integrations_rommgamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommGameLink({self.user.username}, {self.romm_rom_key})"
+
+
+class RommPlaySession(models.Model):
+    """A RomM play session already imported, so it is logged only once.
+
+    Keyed by RomM game id and start time, not by server address, so it
+    survives reconnecting the same RomM library elsewhere.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_play_sessions",
+    )
+    rom_id = models.PositiveBigIntegerField()
+    started_at = models.DateTimeField()
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "rom_id", "started_at"],
+                name="integrations_rommplaysession_unique_user_start",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommPlaySession({self.user.username}, {self.started_at})"
+
+
 class KavitaAccount(ReadingServerAccount):
     """Store Kavita connection settings and sync state for a user."""
 

@@ -68,6 +68,7 @@ _W = "watchlist:write"
 
 # module.ClassName -> {HTTP method: scope}
 VIEW_SCOPES: dict[str, dict[str, str]] = {
+    "api.fork_views_playback.ProviderPreferenceView": {"GET": ANY_SCOPE},
     "api.episode_order_views.EpisodeOrderView": {"GET": _R, "POST": _W},
     "api.fork_views.CollectionView": {"GET": _R, "POST": _W},
     "api.fork_views_collection.CollectionFieldsView": {"GET": _R, "PUT": "user:write"},

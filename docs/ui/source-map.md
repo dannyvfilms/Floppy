@@ -243,7 +243,7 @@ Shared `Badge` lives in `frontend/ui/controls` and `controls.css` (FORM-CONTROLS
 - `frontend/ui/mountBadge.jsx`
 - `src/templates/users/components/badge.html`
 - `src/users/templatetags/ui_tags.py` (`{% badge %}`)
-- Consumers: `app/episode_details.html`, `app/music_album_detail.html`, `app/components/detail_music_artist.html`, `detail_music_album.html`, `detail_music_track.html`, `detail_secondary_content.html`, `cells/media_genres_cell.html`, `media_metadata_panel.html`, `lists/components/add_item_preview_modal.html`, `recommend_preview_modal.html`, `integrations/library_panel.html`, `integrations/seerr_status.html`, `users/components/whats_new.html`, `users/onboarding/metadata.html`
+- Consumers: `app/components/detail_episode_actions.html`, `app/music_album_detail.html`, `app/components/detail_music_artist.html`, `detail_music_album.html`, `detail_music_track.html`, `detail_secondary_content.html`, `cells/media_genres_cell.html`, `media_metadata_panel.html`, `lists/components/add_item_preview_modal.html`, `recommend_preview_modal.html`, `integrations/library_panel.html`, `integrations/seerr_status.html`, `users/components/whats_new.html`, `users/onboarding/metadata.html`
 
 ## BUTTON
 
@@ -833,9 +833,11 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 - Child-list sorting (#1958): ordering is server-owned from the `CHILD_SORTS` catalog in `src/app/library_query/sorts.py`. Native chips are shared RN presentation in `frontend/ui/DetailPage.jsx` (`DetailChildSortBar`, props plus `onSortChange` only) and `frontend/ui/DetailChildren.jsx`; adapters in `expo/app/surfaces/DetailFeatures.jsx`, `DetailSlot.jsx`, `detailLoads.mjs` and `expo/app/data/detailTransport*.js` carry the server-declared options and reset paging on change. The web form in `src/templates/app/components/detail_secondary_content.html` is a legacy sibling of the server template rows, not a new shared component; it submits the same catalog keys. Status unchanged (`Partial / coexisting`).
 
 - `src/templates/app/components/_episode_scroll_restore.html`
+- `src/templates/app/components/detail_episode_actions.html`
 - `src/templates/app/components/detail_episode_collection_button.html`
 - `src/templates/app/components/detail_episode_hero_track_button.html`
 - `src/templates/app/components/detail_episode_history_line.html`
+- `src/templates/app/components/detail_episode_nav.html`
 - `src/templates/app/components/detail_episode_track_button.html`
 - `src/templates/app/components/detail_row_actions.html`
 - `src/templates/app/components/episode_card_rating.html`
@@ -843,7 +845,6 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 - `src/templates/app/components/episode_row.html`
 - `src/templates/app/components/issue_row.html`
 - `src/templates/app/components/seasons_grid.html`
-- `src/templates/app/episode_details.html`
 - `frontend/ui/DetailChildren.jsx`
 
 ## TRACKING
@@ -2091,6 +2092,8 @@ connection and import cards; `src/integrations/imports/bookorbit.py` runs the re
 Vestigo (2026-12-18): `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`) and
 `src/users/provider_payload.py` (`SYNC_NOW`, `SYNC_COPY`) feed the shared provider page; `src/integrations/imports/vestigo.py` runs the read-only sync and
 `src/static/img/vestigo-logo.svg` is its icon.
+RomM (issue #2219, 2026-12-29): the same files as Vestigo feed the shared provider page;
+`src/integrations/imports/romm.py` runs the read-only sync and `src/static/img/romm-logo.svg` is its icon.
 TubeHaus (issue #2257, 2026-12-29): `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`) and
 `src/users/provider_payload.py` (`SYNC_NOW`, `SYNC_COPY`) feed the shared provider page;
 `src/integrations/imports/tubehaus.py` runs the read-only sync and `src/static/img/tubehaus-logo.svg` is its icon.
