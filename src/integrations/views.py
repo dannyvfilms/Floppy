@@ -68,6 +68,7 @@ from integrations.imports import (
     anilist,
     calibre,
     helpers,
+    komga,
     mangabaka,
     mdblist,
     simkl,
@@ -3271,6 +3272,34 @@ def import_komga(request):
     return _reading_server_sync_now(
         request, "Komga", "komga_account", tasks.import_komga
     )
+
+
+@require_POST
+def komga_libraries(request):
+    """Save what each Komga library holds, then read the account again."""
+    account = getattr(request.user, "komga_account", None)
+    if not account:
+        messages.error(request, "Connect Komga before choosing library types.")
+        return redirect("import_data")
+    libraries = []
+    for row in account.libraries:
+        kind = request.POST.get(f"library_kind:{row['id']}", row["kind"])
+        libraries.append(
+            {**row, "kind": kind if kind in komga.LIBRARY_KINDS else row["kind"]},
+        )
+    if libraries != account.libraries:
+        account.libraries = libraries
+        # A new type applies to books read long ago, so the next run reads all.
+        account.last_sync_at = None
+        _run_with_lock_retry(
+            "save Komga libraries",
+            lambda: account.save(update_fields=["libraries", "last_sync_at"]),
+        )
+        if _queue_task_or_message(
+            request, tasks.import_komga, user_id=request.user.id, mode="new"
+        ) is not False:
+            messages.success(request, "Saved Komga libraries. Sync queued.")
+    return _integration_redirect(request)
 
 
 @require_POST

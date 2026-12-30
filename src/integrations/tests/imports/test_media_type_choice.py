@@ -173,7 +173,9 @@ class MediaTypeChoiceTests(TestCase):
         self.assertEqual(seen, [False])
 
         with patch("integrations.tasks.import_komga.delay"):
-            self.client.post(reverse("import_komga"), {"media_types": ["book", "comic"]})
+            self.client.post(
+                reverse("import_komga"), {"media_types": ["manga", "comic", "book"]}
+            )
         self.user.refresh_from_db()
         self.assertEqual(self.user.import_media_types, {})
 
