@@ -2,9 +2,6 @@ import React, { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { MaintenanceController } from '../../../frontend/settings/MaintenanceController';
 import { SettingsAdvancedView } from '../../../frontend/pages/SettingsAdvancedView';
-import { SettingsCard } from '../../../frontend/settings/SettingsCard';
-import { Icon } from '../../../frontend/ui/Icon';
-import { settingsNavIcons } from '../settingsNavIcons';
 import { saveTextFile } from '../data/fileFlows';
 import { advancedFromPayload } from '../data/settingsTransport';
 import SettingsLoadState from './SettingsLoadState';
@@ -124,9 +121,7 @@ function AdvancedBody({ transport, payload }) {
     }
   }
 
-  return <SettingsCard title="Advanced" palette={{ ...settingsPalette, pageCards: true }}
-    icon={<Icon spec={settingsNavIcons['vertical-sliders']} color={settingsPalette.link} size={24} />}>
-    <SettingsAdvancedView heading={false} labels={payload.labels || {}} icons={payload.icons || {}}
+  return <SettingsAdvancedView labels={payload.labels || {}} icons={payload.icons || {}}
     logs={{ ...initial.logs, ...logs, onDownloadLogs: downloadLogs, onDownloadDiagnostics: downloadDiagnostics, onOpenUrl: openUrl }}
     imageCache={{ ...image, isSuperuser: initial.isSuperuser, archiveBusy: archive.busy, archiveSuccess: archive.success, archiveError: archive.error, onReconcile: reconcileArchive, onSave: saveImageCache, onClear: clearImageCache }}
     cacheManagement={{ ...cache, onClear: clearCache }}
@@ -135,8 +130,7 @@ function AdvancedBody({ transport, payload }) {
       onSave: value => applyPortResult(() => transport.saveServerPort(value)),
       onReset: () => applyPortResult(() => transport.resetServerPort()),
     }}
-    palette={{ ...settingsPalette, pageCards: true }} />
-  </SettingsCard>;
+    palette={settingsPalette} />;
 }
 
 export default function AdvancedSettingsSlot() {

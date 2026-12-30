@@ -1500,6 +1500,8 @@ Status: `Partial / coexisting`
 
 ## SET-DATA
 
+Exports lists media types last in one closed row, draws backup folders as grouped rows and offers other-app exports with platform icons. Advanced uses the same grouped rows on web and native.
+
 Shared RssFeedCard accepts a session-required model from DataSettingsSlot. Bearer clients show password sign-in guidance instead of a credential-bearing RSS URL; other Data cards and browser/session defaults remain. Existing ownership and retirement conditions remain; transport checks cover denial handling, while browser appearance and actual iOS/Android runtime for this state are not verified.
 
 The web Exports page and native `DataSettingsSlot` share `ExportsController` and the `DataSettings.jsx` cards. Portable ZIP is web only (carve-out: the app has no binary ZIP save flow). iOS and Android evidence is reported in the PR.

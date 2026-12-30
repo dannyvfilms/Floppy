@@ -562,7 +562,7 @@ class AdvancedAboutTests(SettingsTestCase):
         self.assertNotIn("csrfToken", data["serverPort"])
         self.assertIn("logs", data["icons"])
         self.assertIn("server", data["icons"])
-        self.assertEqual(data["labels"]["logs"]["title"], "Logs & Bug Reports")
+        self.assertEqual(data["labels"]["logs"]["title"], "Logs")
 
     def test_image_cache_and_port_are_superuser_only(self):
         for method, name in (

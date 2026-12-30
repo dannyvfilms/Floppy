@@ -248,9 +248,8 @@ class DatabaseSnapshotStatusTests(SimpleTestCase):
             "destination": {"writable": True, "free_bytes": 2048},
         }
         snapshot = backup_panel_props(backup, status)[-1]
-        self.assertIn(
-            "PostgreSQL database backups are not managed by Floppy", snapshot["intro"]
-        )
+        self.assertEqual(snapshot["rows"], [{"label": "Managed by Floppy", "value": "No"}])
+        self.assertIn("PostgreSQL", snapshot["note"])
         self.assertEqual(snapshot["path"], "")
 
 
@@ -273,9 +272,9 @@ class BackupPanelPropsTests(SimpleTestCase):
             "failing": True,
         }
         sections = backup_panel_props(self._backup(fresh), {"supported": False})
-        tones = [line["tone"] for line in sections[0]["lines"]]
+        tones = [row.get("tone") for row in sections[0]["rows"]]
         self.assertIn("warning", tones)
-        self.assertIn("PostgreSQL", sections[1]["intro"])
+        self.assertIn("PostgreSQL", sections[1]["note"])
 
     def test_no_history_says_so_and_disabled_snapshot_is_flagged(self):
         from users.views import backup_panel_props
@@ -293,5 +292,5 @@ class BackupPanelPropsTests(SimpleTestCase):
             "destination": {"writable": True, "free_bytes": None},
         }
         sections = backup_panel_props(self._backup(empty), snapshot)
-        self.assertEqual(sections[0]["lines"][0]["tone"], "warning")
-        self.assertIn("Disabled", sections[1]["lines"][0]["text"])
+        self.assertEqual(sections[0]["rows"][0]["tone"], "warning")
+        self.assertEqual(sections[1]["rows"][0]["value"], "Off")

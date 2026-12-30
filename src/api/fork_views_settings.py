@@ -17,6 +17,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Q
 from django.http import HttpResponseRedirect, JsonResponse, QueryDict
 from django.http.request import HttpHeaders
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -1177,6 +1178,7 @@ class ExportSchedulesView(drf_views.APIView):
         return Response(
             {
                 "results": [_schedule_row(entry) for entry in tasks["schedules"]],
+                "letterboxd_logo": static("img/letterboxd-logo.png"),
                 "media_types": [
                     {
                         "value": media_type.value,

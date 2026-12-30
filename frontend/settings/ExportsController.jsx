@@ -25,7 +25,7 @@ function stamp() {
 // Downloads, schedules, history and the RSS feed, on every platform. The host
 // loads `data` and supplies file saving, the clipboard and the palette.
 // `onPortable` is web only: native cannot save a binary ZIP yet.
-export function ExportsController({ transport, data, page = 'data', onOpenRss, onPortable, palette, copyText, saveTextFile, heading = true }) {
+export function ExportsController({ transport, data, page = 'data', onOpenRss, onPortable, palette, copyText, saveTextFile, resolveAsset = url => url, heading = true }) {
   const initialSchedules = schedulesFromPayload(data.schedules);
   const [schedules, setSchedules] = useState(initialSchedules.schedules);
   const [history, setHistory] = useState(() => historyFromPayload(data.history));
@@ -132,7 +132,7 @@ export function ExportsController({ transport, data, page = 'data', onOpenRss, o
   return <SettingsDataView
     heading={heading}
     onOpenRss={onOpenRss}
-    sites={{ ...siteStatus, onLetterboxd: exportLetterboxd, onPortable }}
+    sites={{ ...siteStatus, onLetterboxd: exportLetterboxd, onPortable, letterboxdLogo: initialSchedules.letterboxdLogo ? resolveAsset(initialSchedules.letterboxdLogo) : undefined }}
     schedule={{ backup: data.backup?.sections || [], model: exportModel, ...exportStatus, onChange: setExportModel, onSubmit: submitExport }}
     scheduled={{ schedules, ...scheduleStatus, onDelete: deleteSchedule }}
     history={{ results: history }}

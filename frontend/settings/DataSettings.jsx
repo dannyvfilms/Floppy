@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { ExpandableRow, GroupBody, GroupNote, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { BackupStatus } from './BackupStatus';
+import { MediaTypesRow } from '../providers/MediaTypesRow';
+import { actionIcons } from '../ui/actionIcons';
 import { ConfirmDialog } from './ConfirmDialog';
 import { themePalette } from '../ui/themePalette';
 
@@ -19,7 +21,7 @@ const defaultLabels = {
   description: 'A data export, not a database backup.',
   frequency: 'Repeat',
   time: 'Time',
-  content: 'Include',
+  mediaTypes: 'Media types',
   lists: 'Custom Lists',
   collection: 'Collection',
   submitOnce: 'Export CSV',
@@ -81,9 +83,6 @@ export function ExportScheduleCard({
   const scheduled = model.frequency && model.frequency !== 'once';
   const hasContent = selected.length > 0 || model.includeLists || model.includeCollection;
   const update = changes => onChange?.({ ...model, ...changes });
-  const toggle = (value, active) => update({
-    selectedMediaTypes: active ? [...selected, value] : selected.filter(item => item !== value),
-  });
 
   return <View style={styles.stack}>
     <RowGroup title={labels.title} note={labels.description} palette={colors}>
@@ -92,33 +91,33 @@ export function ExportScheduleCard({
         onChange={event => update({ frequency: event.target.value })} />
       {scheduled ? <GroupedTextRow label={labels.time} value={model.time} placeholder="03:00" palette={colors}
         onChangeText={time => update({ time })} /> : null}
-    </RowGroup>
-    <RowGroup title={labels.content} palette={colors}>
-      {(model.mediaTypes || []).map(item => <GroupedSwitchRow key={item.value} id={`export-${item.value}`}
-        label={item.label} value={selected.includes(item.value)} palette={colors}
-        onValueChange={active => toggle(item.value, active)} />)}
       <GroupedSwitchRow id="export-lists" label={labels.lists} value={Boolean(model.includeLists)} palette={colors}
         onValueChange={includeLists => update({ includeLists })} />
       <GroupedSwitchRow id="export-collection" label={labels.collection} value={Boolean(model.includeCollection)} palette={colors}
         onValueChange={includeCollection => update({ includeCollection })} />
+      {/* The long list of types comes last and stays closed, with everything on. */}
+      <MediaTypesRow id="export-types" palette={colors} allowEmpty value={selected}
+        field={{ label: labels.mediaTypes, allLabel: 'All', options: model.mediaTypes || [] }}
+        onChange={selectedMediaTypes => update({ selectedMediaTypes })} />
     </RowGroup>
     {!hasContent ? <GroupNote tone="danger" palette={colors}>{labels.noneSelected}</GroupNote> : null}
     <StatusNote error={error} success={success} palette={colors} />
     <Button label={busy ? labels.submitBusy : scheduled ? labels.submitScheduled : labels.submitOnce}
       busy={busy} width="full" disabled={!hasContent || busy} onPress={onSubmit} />
-    {backup.length ? <RowGroup title="Backup folders" palette={colors}>
-      <GroupBody><BackupStatus sections={backup} palette={colors} /></GroupBody>
-    </RowGroup> : null}
+    <BackupStatus sections={backup} palette={colors} />
   </View>;
 }
 
-// Other formats. `onPortable` is web only: native has no flow that saves a binary ZIP yet.
-export function ExportOtherSitesCard({ busy = false, error, success, palette = {}, onLetterboxd, onPortable }) {
+// Copies of the library in shapes other apps read. `onPortable` is web only: native
+// has no flow that saves a binary ZIP yet.
+export function ExportOtherSitesCard({ busy = false, error, success, palette = {}, letterboxdLogo, onLetterboxd, onPortable }) {
   const colors = { ...defaultPalette, ...palette };
   return <View style={styles.stack}>
-    <RowGroup title="Other formats" palette={colors}>
-      {onPortable ? <GroupedRow label="Portable ZIP" detail="Plain CSV files" chevron palette={colors} onPress={onPortable} /> : null}
-      <GroupedRow label="Letterboxd" detail="Watched movies and ratings" chevron disabled={busy} palette={colors} onPress={onLetterboxd} />
+    <RowGroup title="Export to other apps" palette={colors}>
+      <GroupedRow image={letterboxdLogo} label="Letterboxd" detail="Watched movies and ratings" chevron
+        disabled={busy} palette={colors} onPress={onLetterboxd} />
+      {onPortable ? <GroupedRow icon={actionIcons.download} label="Spreadsheets" detail="ZIP of plain CSV files" chevron
+        palette={colors} onPress={onPortable} /> : null}
     </RowGroup>
     <StatusNote busy={busy ? 'Preparing export…' : false} error={error} success={success} palette={colors} />
   </View>;

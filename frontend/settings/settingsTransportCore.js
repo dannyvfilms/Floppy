@@ -204,6 +204,7 @@ export function schedulesFromPayload(payload) {
   const labels = new Map((payload?.media_types || []).map(type => [type.value, type.label]));
   return {
     mediaTypes: payload?.media_types || [],
+    ...(payload?.letterboxd_logo ? { letterboxdLogo: payload.letterboxd_logo } : {}),
     schedules: (payload?.results || []).map(entry => ({
       id: entry.task_name,
       schedule: entry.frequency,

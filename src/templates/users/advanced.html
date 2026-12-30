@@ -13,12 +13,7 @@
 {% block settings_content %}
 
   <div class="space-y-6">
-    <div class="bg-[var(--color-surface)] rounded-lg p-6">
-      <div class="flex items-center mb-5">
-        {% include "app/icons/vertical-sliders.svg" with classes="w-6 h-6 text-[var(--color-link)] mr-3" %}
-        <h2 class="text-xl font-semibold">{% translate "Advanced" %}</h2>
-      </div>
-
+    <div>
       {{ advanced_props|json_script:"advanced-props" }}
       <div class="space-y-6" data-advanced-settings-root data-props-id="advanced-props" x-ignore>
       <div class="bg-[var(--color-surface-strong)] p-5 rounded-lg">

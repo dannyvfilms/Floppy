@@ -2849,48 +2849,42 @@ def _age_text(seconds):
     )
 
 
-def _freshness_lines(freshness, destination):
-    """Server-translated freshness lines; liveness is never reported as freshness."""
-    lines = []
-    if freshness["last_success_age_seconds"] is not None:
-        lines.append(
-            {
-                "tone": "muted",
-                "text": gettext("Last successful backup: %(name)s, %(age)s ago.")
-                % {
-                    "name": freshness["last_success_name"] or "",
-                    "age": _age_text(freshness["last_success_age_seconds"]),
-                },
-            },
-        )
+def _freshness_rows(freshness, destination):
+    """Server-translated freshness rows; liveness is never reported as freshness."""
+    age = freshness["last_success_age_seconds"]
+    success = {"label": gettext("Last backup"), "value": gettext("None yet")}
+    if age is None:
+        success["tone"] = "warning"
     else:
-        lines.append(
-            {"tone": "warning", "text": gettext("No successful backup recorded yet.")}
-        )
+        success["value"] = gettext("%(age)s ago") % {"age": _age_text(age)}
+        success["detail"] = freshness["last_success_name"] or ""
+    rows = [success]
     if freshness["last_failure_age_seconds"] is not None:
-        lines.append(
+        rows.append(
             {
+                "label": gettext("Last failure"),
+                "value": gettext("%(age)s ago")
+                % {"age": _age_text(freshness["last_failure_age_seconds"])},
+                "detail": freshness["last_failure"] or "",
                 "tone": "warning" if freshness["failing"] else "muted",
-                "text": gettext("Last failure: %(age)s ago. %(error)s")
-                % {
-                    "age": _age_text(freshness["last_failure_age_seconds"]),
-                    "error": freshness["last_failure"] or "",
-                },
             },
         )
     if not destination["writable"]:
-        lines.append(
-            {"tone": "warning", "text": gettext("The backup folder is not writable.")}
-        )
-    elif destination["free_bytes"] is not None:
-        lines.append(
+        rows.append(
             {
-                "tone": "muted",
-                "text": gettext("%(free)s free in the backup folder.")
-                % {"free": filesizeformat(destination["free_bytes"])},
+                "label": gettext("Folder"),
+                "value": gettext("Not writable"),
+                "tone": "warning",
             },
         )
-    return lines
+    elif destination["free_bytes"] is not None:
+        rows.append(
+            {
+                "label": gettext("Free space"),
+                "value": filesizeformat(destination["free_bytes"]),
+            },
+        )
+    return rows
 
 
 def backup_panel_props(backup, snapshot):
@@ -2898,46 +2892,34 @@ def backup_panel_props(backup, snapshot):
     sections = [
         {
             "id": "csv",
-            "intro": gettext("Scheduled exports save to:"),
+            "title": gettext("Scheduled export folder"),
             "path": backup["path"],
-            "lines": _freshness_lines(backup["freshness"], backup["destination"]),
+            "rows": _freshness_rows(backup["freshness"], backup["destination"]),
         },
     ]
+    section = {"id": "snapshot", "title": gettext("Database snapshots"), "path": ""}
     if not snapshot["supported"]:
-        sections.append(
+        section["rows"] = [
+            {"label": gettext("Managed by Floppy"), "value": gettext("No")},
+        ]
+        section["note"] = gettext("Use pg_dump and pg_restore for PostgreSQL.")
+    elif not snapshot["enabled"]:
+        section["path"] = snapshot["path"]
+        section["rows"] = [
             {
-                "id": "snapshot",
-                "intro": gettext(
-                    "PostgreSQL database backups are not managed by Floppy. "
-                    "Configure and test pg_dump/pg_restore separately.",
-                ),
-                "path": "",
-                "lines": [],
+                "label": gettext("Snapshots"),
+                "value": gettext("Off"),
+                "tone": "warning",
             },
-        )
+        ]
+        section["note"] = gettext("Set DB_SNAPSHOT_ENABLED=true to turn on.")
     else:
-        lines = (
-            _freshness_lines(snapshot["freshness"], snapshot["destination"])
-            if snapshot["enabled"]
-            else [
-                {
-                    "tone": "warning",
-                    "text": gettext(
-                        "Disabled: set DB_SNAPSHOT_ENABLED=true to enable."
-                    ),
-                }
-            ]
+        section["path"] = snapshot["path"]
+        section["rows"] = _freshness_rows(
+            snapshot["freshness"], snapshot["destination"]
         )
-        sections.append(
-            {
-                "id": "snapshot",
-                "intro": gettext(
-                    "Database snapshot (same-host recovery point) saved to:"
-                ),
-                "path": snapshot["path"],
-                "lines": lines,
-            },
-        )
+        section["note"] = gettext("For recovery on this same server.")
+    sections.append(section)
     return sections
 
 
