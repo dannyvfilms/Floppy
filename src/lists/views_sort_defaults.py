@@ -9,7 +9,6 @@ anymore (clear the override and inherit again).
 import json
 
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
-from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
 from lists.models import CustomList
@@ -57,16 +56,13 @@ def apply_sort_default(user, custom_list, data):
 
 
 @require_POST
-def list_sort_default(request, list_id):
+def list_sort_default(request, list_reference):
     """Save or clear the requesting user's default sort for one list."""
     if not request.user.is_authenticated:
         return HttpResponseBadRequest("Authentication required")
 
-    custom_list = get_object_or_404(
-        CustomList.objects.select_related("owner").prefetch_related("collaborators", "viewers"),
-        id=list_id,
-    )
-    if not custom_list.user_can_view(request.user):
+    custom_list = CustomList.objects.get_by_reference(list_reference)
+    if custom_list is None or not custom_list.user_can_view(request.user):
         msg = "List not found"
         raise Http404(msg)
 

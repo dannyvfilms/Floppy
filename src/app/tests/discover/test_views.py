@@ -282,7 +282,8 @@ class DiscoverViewTests(TestCase):
         self.assertIn("discover_media_options", response.context)
         self.assertTrue(response.context["discover_loading"])
         self.assertContains(response, "Refreshing recommendations in background")
-        self.assertContains(response, "js/cache-updater.js")
+        self.assertContains(response, "data-discover-page-root", count=1)
+        self.assertTrue(response.context["discover_page_props"]["loading"])
         mock_get_tab_rows.assert_called_once_with(
             ANY,
             "all",

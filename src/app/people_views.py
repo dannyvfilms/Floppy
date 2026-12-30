@@ -797,7 +797,7 @@ def person_detail(request, source, person_id, name):
     person_valid_sorts = {
         MediaSortChoices.RELEASE_DATE.value,
         MediaSortChoices.TITLE.value,
-        MediaSortChoices.CRITIC_RATING.value,
+        MediaSortChoices.AUDIENCE_RATING.value,
         MediaSortChoices.POPULARITY.value,
         "votes",
     }
@@ -886,7 +886,7 @@ def person_detail(request, source, person_id, name):
             return sorted(
                 entries, key=lambda e: e.get("title", "").lower(), reverse=rev
             )
-        if sort_by == MediaSortChoices.CRITIC_RATING.value:
+        if sort_by == MediaSortChoices.AUDIENCE_RATING.value:
             return _sort_with_nulls_last(entries, lambda e: e.get("vote_average"), rev)
         if sort_by == MediaSortChoices.POPULARITY.value:
             return _sort_with_nulls_last(entries, lambda e: e.get("popularity"), rev)
@@ -950,8 +950,8 @@ def person_detail(request, source, person_id, name):
             (MediaSortChoices.RELEASE_DATE.value, MediaSortChoices.RELEASE_DATE.label),
             (MediaSortChoices.TITLE.value, MediaSortChoices.TITLE.label),
             (
-                MediaSortChoices.CRITIC_RATING.value,
-                MediaSortChoices.CRITIC_RATING.label,
+                MediaSortChoices.AUDIENCE_RATING.value,
+                MediaSortChoices.AUDIENCE_RATING.label,
             ),
             (MediaSortChoices.POPULARITY.value, MediaSortChoices.POPULARITY.label),
             ("votes", "Votes"),
@@ -1035,7 +1035,7 @@ def person_detail(request, source, person_id, name):
         "sort_choices": person_sort_choices,
         "status_choices": [],
         "filter_data": filter_data,
-        "supports_critic_rating_sort": not is_author,
+        "supports_audience_rating_sort": not is_author,
         "person_detail_url": request.path,
         "talent_pending": talent_pending,
         "personal_media": association_service.personal_media_payloads(

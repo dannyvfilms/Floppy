@@ -3,7 +3,8 @@
 For which services can and cannot be synced to, see
 [Bidirectional sync: which services can do it](bidirectional-sync-services.md).
 
-TMDb is the first rating destination. Rating sync uses the watched-state
+TMDb was the first rating destination; the others share its parts (see
+"Rating services"). Rating sync uses the watched-state
 transactional outbox, worker, sweeper and backoff in
 `integrations.state.outbound`; it does not introduce a second delivery queue.
 
@@ -49,6 +50,38 @@ in-flight failure cannot retry over a newer edit. Watched-only adapters retain
 their existing interface and task names. Rating-only approval does not enable
 the watched-state change log.
 
+## Rating services
+
+One engine serves every service. A service is one entry in
+`integrations/rating_services.py`, one adapter in `integrations/state/adapters/`,
+and, where Floppy has no other login for it, one flow in
+`integrations/rating_login_flows.py`. Pages, actions (`integrations/rating_views.py`),
+export, the scheduled check, conflicts and Activity rows are shared.
+`integrations.tests.test_rating_services` holds each entry to the same contract.
+
+| Service | Titles | Login | Scale on the wire | Limits |
+|---|---|---|---|---|
+| TMDb | movie, show, episode | its own connection | 0.5-10 | |
+| Trakt | movie, show, season, episode | device code with the Trakt app keys | 1-10 whole | endpoints not checked against Trakt's published docs |
+| MyAnimeList | anime, manga | the MyAnimeList connection | 1-10 whole | bring in only; the MyAnimeList sync sends |
+| Hardcover | book | the user's own token, never the instance's | 0.5-5 stars | only books already in the library |
+| MangaBaka | manga | the import's access token | 0-100 | only series already in the library |
+| MangaUpdates | manga | username and password | 1-10, one decimal | no rating list: each series is read |
+| MusicBrainz | track | OAuth with the user's own application | 0-100 | tracks only; no rating list; one request a second |
+| TVmaze | show, episode | username and API key | 1-10 whole | TVmaze Premium |
+
+A service with no rating list is read one title at a time, a window of
+`MAX_ITEM_READS` per run. A title outside the window is unknown, never unrated.
+Nothing is ever added to a remote library to hold a rating.
+
+None of the services other than TMDb has been run against a live account; their
+requests are tested against canned replies built from each service's published
+API description.
+
+**Display ratings** (Providers, Connection tab) hides a service's score where
+Floppy already has one. It does not fetch a second score for a title whose
+details come from another service.
+
 ## TMDb setup and behavior
 
 In **Settings → Integrations → TMDb ratings**, connect your TMDb account by
@@ -72,7 +105,7 @@ Custom episode orders, other metadata sources, ambiguous identities and
 unsupported items are skipped. Seasons stay local. Scores round to the nearest
 half-point, with ties rounded up, and clamp to 0.5–10. Floppy's original score
 is unchanged. Clears delete the TMDb rating; deleting tracking history is not a
-rating clear. No remote rating is imported. TMDb may remove a rated title from
+rating clear. Sending never imports; incoming ratings are a separate opt-in (below). TMDb may remove a rated title from
 its watchlist according to the user's TMDb account settings.
 
 Settings show connection health, delivery counts and recent results. Only
@@ -81,6 +114,35 @@ sweeper re-probes broken accounts when due. Disconnect/disable retires pending
 deliveries and prevents future claims; an HTTP call already in flight may
 finish. Disconnect also attempts remote session revocation, reporting when it
 cannot be confirmed.
+
+## Incoming ratings
+
+**Bring in my TMDB ratings** approves `rating.pull` in the inbound direction,
+independently of sending. Turning it on moves nothing. The user runs one of:
+compare (writes nothing), bring in, send what TMDB lacks, or fill both sides.
+None of them replaces a rating that disagrees. After a bring-in or fill run,
+`Schedule incoming rating sync` checks each such profile every six hours.
+
+`integrations.state.rating_pull` compares each tracked movie, show and episode
+with `RatingSyncBaseline`, the last score both sides held (in TMDb's scale, so
+a local 7.3 matching TMDb's 7.5 stays 7.3):
+
+| Since the last agreement | Result |
+| --- | --- |
+| Only TMDb changed | Brought in |
+| Only Floppy changed | Left for the outbound queue |
+| Both changed, or they never agreed and both have a value | Conflict |
+| Missing from TMDb's list | Cleared locally only after `account_states` confirms it |
+
+A partial or unreadable list aborts the run, so it cannot read as a clear.
+Titles with a queued delivery or an edit newer than the list are skipped until
+the next run. Writing a rating never creates or deletes a tracker and does not
+use `Media.save`, which can merge planning rows. Imported ratings are not sent
+to other destinations.
+
+Not covered yet: titles from other metadata sources, custom episode orders,
+season ratings, and episodes with no tracking row (counted as not in the
+library).
 
 ## Upgrade and validation
 
@@ -92,8 +154,11 @@ migration removes rating-only delivery intents before restoring watched-only
 uniqueness, and removes the new account/edit tables. Local tracking ratings and
 watched intents survive; remote TMDb ratings are not reversed.
 
-Run `scripts/test.sh integrations.tests.test_rating_sync` for the rating
-contract and `integrations.tests.test_state_outbound` for watched regression
+Migration `integrations.0084_rating_sync_baseline` adds the baseline table and
+one report field; existing outbound-only settings are unchanged.
+
+Run `scripts/test.sh integrations.tests.test_rating_sync
+integrations.tests.test_rating_pull` for the rating contract and `integrations.tests.test_state_outbound` for watched regression
 coverage. Ordinary tests mock TMDb and never write to a real account.
 
 ## Custom rating scales

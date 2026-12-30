@@ -165,6 +165,7 @@ from app.tasks_backfill_state import (  # noqa: E402
     _schedule_metadata_statistics_refresh,
     is_terminal_backfill_error,
 )
+from app.tasks_backloggd import refresh_item_backloggd_score  # noqa: E402,F401
 from app.tasks_bulk_plays import (  # noqa: E402
     bulk_consumption_batch_task,
     bulk_episode_plays_task,
@@ -293,6 +294,9 @@ from app.tasks_providers import (  # noqa: E402
     populate_provider_backfill_queue,
     populate_provider_data_for_items,
     reconcile_provider_backfill,
+)
+from app.tasks_rottentomatoes import (  # noqa: E402
+    backfill_rottentomatoes_scores,  # noqa: F401
 )
 from app.tasks_runtime import (  # noqa: E402
     RUNTIME_BACKFILL_EPISODES_LOCK_PREFIX,

@@ -27,7 +27,7 @@
           {% if group.release_range %}
             <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ group.release_range }}</p>
           {% endif %}
-        {% elif current_sort == "critic_rating" %}
+        {% elif current_sort == "critic_rating" or current_sort == "audience_rating" %}
           {% if group.average_score %}
             <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ group.average_score|floatformat:1 }}/10</p>
           {% endif %}

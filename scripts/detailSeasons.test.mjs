@@ -429,7 +429,7 @@ test('music contributes a field model to Tracking, including null and decimal sc
   function Probe() {
     const sheet = TrackingModal({ open: true, status: 'Planning', score: 8, notes: 'notes', onSave: draft => saves.push(draft) });
     // Framed like the main Tracking sheet: a padded body around the shared form.
-    form = sheet.props.children.props.children;
+    form = React.Children.toArray(sheet.props.children.props.children).find(child => child.type === TrackForm);
     return null;
   }
   try {

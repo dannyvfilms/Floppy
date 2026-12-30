@@ -12,6 +12,7 @@ from app import history_cache
 from app.models import (
     TV,
     BackfillReconcileState,
+    BoardGame,
     Episode,
     Item,
     MetadataProviderPreference,
@@ -70,6 +71,28 @@ class MetadataLanguageRepairTests(TestCase):
 
     def due(self):
         BackfillReconcileState.objects.update(next_run_after=None)
+
+    def test_board_games_already_in_the_library_are_renamed(self):
+        self.metadata.return_value = {
+            "title": "Los Colonos de Catán",
+            "original_title": "Catan",
+            "localized_title": "Los Colonos de Catán",
+        }
+        item = Item.objects.create(
+            media_id="13",
+            source=Sources.BGG.value,
+            media_type="boardgame",
+            title="Catan",
+        )
+        BoardGame.objects.bulk_create(
+            [BoardGame(item=item, user=self.user, status=Status.PLANNING.value)]
+        )
+
+        repair_metadata_language_batch()
+
+        item.refresh_from_db()
+        self.assertEqual(item.localized_title, "Los Colonos de Catán")
+        self.assertEqual(item.original_title, "Catan")
 
     @patch("app.history_cache.schedule_history_refresh")
     def test_unchanged_and_synopsis_only_repairs_preserve_history(self, refresh):

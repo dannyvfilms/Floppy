@@ -162,10 +162,10 @@ class ImportDataViewTests(TestCase):
             result='["child-task-id", null]',
         )
 
-        response = self.client.get(reverse("provider_activity"))
+        response = self.client.get(reverse("import_data_activity"))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "users/provider_activity.html")
+        self.assertIn(response.status_code, (200, 286))
+        self.assertTemplateUsed(response, "users/components/import_activity.html")
 
     @patch("users.models.User.get_import_tasks")
     def test_import_data_defers_import_activity_loading(self, mock_get_import_tasks):
@@ -197,12 +197,6 @@ class ImportDataViewTests(TestCase):
         self.assertTemplateUsed(response, "users/components/import_activity.html")
         self.assertContains(response, "Active Periodic Imports", status_code=286)
         self.assertContains(response, "Import History", status_code=286)
-
-    def test_import_activity_polling_pauses_while_details_open(self):
-        """An open failed-items/traceback section must not be refreshed away."""
-        response = self.client.get(reverse("provider_activity"))
-        self.assertContains(response, "[data-keep-open=true]", count=2)
-        self.assertContains(response, "shouldSwap = false")
 
     def test_import_activity_marks_open_details(self):
         """Result details expose their open state so the panel can skip refreshes."""
@@ -476,10 +470,10 @@ class ImportDataViewTests(TestCase):
         for route in upload_routes:
             with self.subTest(route=route):
                 slug = {"import_trakt_export_file": "trakt", "import_yamtrack": "yamtrack", "import_youtube_takeout": "youtube"}.get(route, route.removeprefix("import_"))
-                target = reverse("data_management") if slug == "yamtrack" else reverse("provider_detail", args=[slug]) + "?tab=import"
+                target = reverse("provider_detail", args=[slug]) + "?tab=import"
                 response = self.client.get(target)
                 context = response.context
-                card = context["file_import"] if slug == "yamtrack" else context["provider_detail"]["fileImport"]
+                card = context["provider_detail"]["fileImport"]
                 models = [source["model"] for source in card.get("sources") or [{"model": card}]]
                 upload = next(model for model in models if model["action"] == reverse(route))
                 if route == "import_clz":

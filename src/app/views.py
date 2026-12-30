@@ -353,6 +353,7 @@ from app.services import (
     bulk_music_tracking,
     manual_music,
     metadata_resolution,
+    rottentomatoes_scores,
 )
 from app.services import game_lengths as game_length_services
 from app.services import music as sync_services
@@ -849,12 +850,18 @@ def rt_extras(
                 [season_number],
             )
             rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores, season_number,
+            )
             rt_link = (rt_scores or {}).get("url")
         elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
             media_metadata = services.get_media_metadata(
                 media_type, media_id, source
             )
             rt_scores = rottentomatoes.media_scores(media_metadata)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores,
+            )
             rt_link = (rt_scores or {}).get("url")
     except services.ProviderAPIError:
         # the page already showed any provider error; just leave the extras out
@@ -1251,15 +1258,59 @@ def episode_details(
         ]
         notes_entry = notes_entries[0] if notes_entries else None
 
+    episode_title = (
+        episode_metadata["selected_title"]
+        if "selected_title" in episode_metadata
+        else episode_metadata.get("episode_title")
+        or (episode_data or {}).get("title")
+        or f"Episode {episode_number}"
+    )
+    show_title = tv_with_seasons_metadata.get("title") or title
+    show_url = app_tags.media_url(show_item) or reverse(
+        "media_details",
+        kwargs={
+            "source": source,
+            "media_type": parent_media_type,
+            "media_id": media_id,
+            "title": slugify(show_title) or "show",
+        },
+    )
+    # The shape the shared detail page reads for every type.
+    media = {
+        "media_type": MediaTypes.EPISODE.value,
+        "source": source,
+        "media_id": media_id,
+        "title": episode_title,
+        "show_title": show_title,
+        "show_url": show_url,
+        "image": (episode_data or {}).get("image"),
+        "synopsis": (episode_data or {}).get("overview") or "",
+        "score": episode_metadata.get("score"),
+        # A score nobody voted on is not shown.
+        "score_count": episode_metadata.get("score_count") or None,
+        "genres": season_metadata.get("genres") or [],
+        "details": {},
+    }
     context = {
         "user": request.user,
+        "media": media,
+        "media_type": MediaTypes.EPISODE.value,
+        "page_title": f"{episode_title} - {show_title}",
+        "display_provider": source,
+        "score_link_url": tmdb_episode_url,
+        "imdb_score_link_url": imdb_episode_url,
+        # Provider text is plain; the synopsis must not treat it as markup.
+        "synopsis_plain": True,
         "episode": episode_data,
         "notes_entry": notes_entry,
         "notes_entries": notes_entries,
         "episode_notes_modal_target_id": (
             f"episode-notes-modal-{source}-{media_id}-{season_number}-{episode_number}"
         ),
-        "episode_notes_modal_url": reverse(
+        "detail_notes_target_id": (
+            f"episode-notes-modal-{source}-{media_id}-{season_number}-{episode_number}"
+        ),
+        "detail_notes_modal_url": reverse(
             "track_modal",
             kwargs={
                 "source": source,
@@ -1277,8 +1328,6 @@ def episode_details(
             source if episode_metadata.get("score_count") is not None else None,
             "imdb" if imdb_score else None,
         }),
-        "tmdb_episode_url": tmdb_episode_url,
-        "imdb_episode_url": imdb_episode_url,
         "season_metadata": season_metadata,
         "current_instance": current_season_instance,
         "public_view": public_view,
@@ -1286,21 +1335,17 @@ def episode_details(
         "show_notes": not public_view or public_notes_view,
         "parent_media_type": parent_media_type,
         "season_url": season_url,
-        "show_url": app_tags.media_url(show_item),
+        "show_url": show_url,
         "media_id": media_id,
         "source": source,
         "season_number": season_number,
         "episode_number": episode_number,
-        "show_title": tv_with_seasons_metadata.get("title") or title,
+        "show_title": show_title,
         "season_title": season_metadata.get("season_title")
         or f"Season {season_number}",
-        "episode_title": (
-            episode_metadata["selected_title"]
-            if "selected_title" in episode_metadata
-            else episode_metadata.get("episode_title")
-            or (episode_data or {}).get("title")
-            or f"Episode {episode_number}"
-        ),
+        "episode_title": episode_title,
+        "picker_number": (episode_data or {}).get("display_episode_number")
+        or (episode_data or {}).get("episode_number"),
         "detail_return_url": request.build_absolute_uri(),
         "detail_link_sections": build_detail_link_sections(
             {**episode_metadata, "media_id": media_id}, MediaTypes.EPISODE.value,
@@ -1308,7 +1353,7 @@ def episode_details(
         ),
         **_build_detail_person_rows(episode_metadata),
     }
-    return render(request, "app/episode_details.html", context)
+    return render(request, "app/media_details.html", context)
 
 
 @never_cache
@@ -1518,6 +1563,7 @@ def _create_manual_podcast_show(request, form):
 
     item = form.save()
     show = PodcastShow.objects.create(
+        created_by=request.user,
         podcast_uuid=item.media_id,
         source=Sources.MANUAL.value,
         title=item.title,

@@ -63,8 +63,10 @@ function runtimeLabel(item) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
+// A game with several plays reports their sum beside the entry's own progress,
+// which stays what the edit controls change.
 function progressText(row, unit) {
-  const progress = row.progress;
+  const progress = row.total_progress ?? row.progress;
   if (progress == null) return { text: '', maxText: '' };
   if (unit === 'plays') {
     return { text: String(progress), maxText: progress === 1 ? ' play' : ' plays' };
@@ -145,7 +147,7 @@ export function mediaRowFromPayload(row) {
     },
     sort: {
       score: row.score == null ? null : Number(row.score),
-      progress: typeof row.progress === 'number' ? row.progress : null,
+      progress: typeof (row.total_progress ?? row.progress) === 'number' ? row.total_progress ?? row.progress : null,
       status: STATUS_RANK[status] ?? null,
       runtime: item.runtime_minutes ?? null,
       time_watched: null,
@@ -430,7 +432,9 @@ export const FILTER_MODES = [
 // out, like the web does. Tags keep their own section, listed from /api/v1/tags/.
 export function libraryFilterSections(data) {
   const info = data || {};
-  const sections = [staticSection('rating'), staticSection('collection')];
+  const collection = staticSection('collection');
+  collection.options.push(...(info.servers || []));
+  const sections = [staticSection('rating'), collection];
   if (info.title_modes?.length) {
     sections.unshift({
       key: 'title', label: 'Title', type: 'text', modeValue: 'contains', modes: info.title_modes,

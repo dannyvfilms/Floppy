@@ -74,11 +74,14 @@ NOT_MOVED_BECAUSE = {
     "app.Music.item": _NOT_A_CORRECTION_TYPE,
     "app.Podcast.item": _NOT_A_CORRECTION_TYPE,
     "app.Video.item": _NOT_A_CORRECTION_TYPE,
+    # Movies and shows keep theirs under the permanent identity instead.
+    "app.MetadataFieldOverride.item": _NOT_A_CORRECTION_TYPE,
     "app.HardcoverEditionPreference.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KomgaBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KavitaLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.BookOrbitBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.VestigoGameLink.item": _NOT_A_CORRECTION_TYPE,
+    "integrations.RommGameLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KoreaderDocumentLink.item": _NOT_A_CORRECTION_TYPE,
     "app.MetadataProviderPreference.item": (
         "Chooses whose metadata to show for that exact item; it does not "
@@ -105,6 +108,10 @@ NOT_MOVED_BECAUSE = {
     "integrations.StateConflict.item": _SYNC_BOOKKEEPING,
     "integrations.OutboundStateDelivery.item": _SYNC_BOOKKEEPING,
     "integrations.RatingSyncEdit.item": _SYNC_BOOKKEEPING,
+    "integrations.RatingSyncBaseline.item": (
+        "What a provider and Floppy agreed on for the old identity, not user data. "
+        "The corrected item is compared afresh and the next run drops the old row."
+    ),
     "integrations.PlexWatchedPush.item": (
         "A log of watched marks already sent to Plex: history, not state. The "
         "echo filter matches on machine_identifier and rating_key, not item."

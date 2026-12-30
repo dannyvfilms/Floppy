@@ -114,16 +114,16 @@ class JellyfinClient:
                 return user
         return None
 
-    def iter_library_items(self, **filters):
+    def iter_library_items(self, start_index=0, **filters):
         """Yield Movie/Episode/Series items with provider ids and play state.
 
         ``filters`` are extra Jellyfin query parameters that narrow the listing.
+        ``start_index`` resumes a listing part way through.
         """
         if not self.user_id:
             msg = "Jellyfin user id is not set"
             raise JellyfinClientError(msg)
 
-        start_index = 0
         while True:
             payload = self._request(
                 "GET",

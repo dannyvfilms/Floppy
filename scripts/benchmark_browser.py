@@ -103,7 +103,7 @@ READY = {
         "[data-settings-view-root]", content="[data-testid=settings-nav]"
     ),
     # Legacy page; providers are offline in the fixture, so rows are empty shells.
-    "discover": _island("[data-discover-row-root]", content=None),
+    "discover": _island("[data-discover-page-root]", content=None),
     "movie_detail": DETAIL,
     "tv_detail": {
         **DETAIL,

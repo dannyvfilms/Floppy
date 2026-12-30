@@ -130,12 +130,12 @@ class OfflineAPIDocsTests(SimpleTestCase):
             'curl --request GET --header "X-API-Key: YOUR_API_TOKEN" '
             f'"https://YOUR_FLOPPY_HOST{reverse("api_user_preferences")}/"',
         )
-        settings_link = soup.find("a", string="Settings -> Access & Tokens")
+        settings_link = soup.find("a", string="Settings -> Access")
         self.assertIsNotNone(settings_link)
         self.assertEqual(settings_link.get("href"), reverse("access_tokens"))
         self.assertEqual(
             settings_link.parent.get_text().strip(),
-            "Copy your API Token in Settings -> Access & Tokens.",
+            "Copy your API Token in Settings -> Access.",
         )
 
     @override_settings(
@@ -427,6 +427,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "scored_at",
                 "status",
                 "progress",
+                "total_progress",
                 "progress_volumes",
                 "episodes_left",
                 "total_episodes_left",

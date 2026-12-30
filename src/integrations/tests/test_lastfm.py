@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
@@ -607,3 +607,41 @@ class LastFMFanOutProbeTests(TestCase):
         tasks.poll_all_lastfm_scrobbles()
 
         mock_run.assert_not_called()
+
+
+class LastFMRefusedKeyTests(TestCase):
+    """A key Last.fm refuses, or no key, must not be retried as a passing error."""
+
+    def setUp(self):
+        cache.clear()
+        user = get_user_model().objects.create_user(
+            username="refused-key-user",
+            music_enabled=True,
+        )
+        self.account = LastFMAccount.objects.create(
+            user=user,
+            lastfm_username="listener",
+        )
+
+    @override_settings(LASTFM_API_KEY="")
+    @patch("integrations.lastfm_api.requests.get")
+    def test_without_a_key_the_poll_makes_no_request(self, mock_get):
+        tasks.poll_lastfm_for_user(self.account.user_id)
+
+        mock_get.assert_not_called()
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.connection_broken)
+        self.assertIn("Last.fm Pro", self.account.last_error_message)
+
+    @override_settings(LASTFM_API_KEY="refused")
+    @patch("integrations.lastfm_api.requests.get")
+    def test_refused_key_is_asked_once_and_marks_the_account(self, mock_get):
+        mock_get.return_value.status_code = 403
+        mock_get.return_value.json.return_value = {"error": 10}
+
+        tasks.poll_lastfm_for_user(self.account.user_id)
+
+        mock_get.assert_called_once()
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.connection_broken)
+        self.assertIn("Last.fm Pro", self.account.last_error_message)

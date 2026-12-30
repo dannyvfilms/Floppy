@@ -493,7 +493,7 @@ test('image cache preferences retain edits through failure and block saves when 
   const save = () => domNodes(host).find(node => node.nodeName === 'BUTTON' && /Sav/.test(node.textContent));
   await render();
   assert.equal(reactProps(save()).disabled, true);
-  const toggle = findByLabel(host, 'Enable external image caching');
+  const toggle = findByLabel(host, 'Cache external images');
   await act(async () => reactProps(toggle).onChange({ nativeEvent: { target: { checked: true } } }));
   assert.match(host.textContent, /Unsaved changes/);
   await act(async () => clickNode(save()));

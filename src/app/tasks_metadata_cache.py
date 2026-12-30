@@ -58,7 +58,7 @@ def _metadata_cache_keys_for_item(item: Item):
         item.source == Sources.BGG.value
         and item.media_type == MediaTypes.BOARDGAME.value
     ):
-        keys.add(f"bgg_metadata_{item.media_id}")
+        keys.add(f"bgg_boardgame_{item.media_id}")
     if (
         item.source == Sources.MUSICBRAINZ.value
         and item.media_type == MediaTypes.MUSIC.value

@@ -452,6 +452,7 @@ def switch_moves_relation(model):
         "app.collectionentry",
         "app.discoverfeedback",
         "app.itemtag",
+        "app.metadatafieldoverride",
         "app.metadataproviderpreference",
         "app.watchstate",
         "lists.customlistitem",

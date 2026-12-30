@@ -14,9 +14,11 @@ from django.utils.translation import ngettext
 
 import app.helpers
 from app.artwork_sizes import card_image_url
+from app.custom_metadata import own_display_value
 from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
+from integrations.availability import collection_for
 from users.templatetags import user_tags
 
 _EPISODE_PATH = re.compile(r"/season/(\d+)/episode/(\d+)")
@@ -31,6 +33,17 @@ def _safe(obj, attr):
     if isinstance(obj, dict):
         return obj.get(attr)
     return getattr(obj, attr, None)
+
+
+def _image(item, user, override=None):
+    """Return the viewer's own cover, else the card's fallback or shared one.
+
+    An episode's card shows its season's poster, not a still.
+    """
+    own = own_display_value(item, user, "image")
+    if own and _safe(item, "media_type") != MediaTypes.EPISODE.value:
+        return own
+    return override or _safe(item, "image")
 
 
 def _tracking_item(item, media):
@@ -114,6 +127,16 @@ def _title(ctx, media_type):
     return app_tags.display_title(item, ctx.get("user")) or ctx.get("title") or ""
 
 
+def _event_label(media, event):
+    """Name what a card's next event is: S02E05 for a show, E5, or Release."""
+    number = event.content_number
+    if not number:
+        return _("Release")
+    if media.item.media_type == MediaTypes.TV.value:
+        return f"S{event.item.season_number:02d}E{number:02d}"
+    return f"{app_tags.short_unit(media.item.media_type)}{number}"
+
+
 def _status_chip(ctx):
     """Return the top-left chip: a status, an upcoming release, or none."""
     media = ctx.get("media")
@@ -142,11 +165,10 @@ def _status_chip(ctx):
     )
     event_label = None
     if has_event:
-        number = event.content_number
         event_label = (
-            f"{app_tags.short_unit(media.item.media_type)}{number}"
-            if number
-            else _("Release")
+            app_tags.event_countdown(event, ctx.get("user"))
+            if ctx.get("event_countdown")
+            else _event_label(media, event)
         )
     if _safe(media, "is_statusless"):
         return {"kind": "no-status", "label": _("No Status"), "hideOnMobile": hide_on_mobile}
@@ -381,11 +403,7 @@ def _item_lines_by_precedence(ctx, media_type):
         return lines
     event = _safe(media, "next_event")
     if ctx.get("show_next_event_subtitle") and event is not None and not event.is_max_datetime:
-        head = (
-            f"{app_tags.short_unit(media.item.media_type)}{event.content_number}"
-            if event.content_number
-            else _("Release")
-        )
+        head = _event_label(media, event)
         clock = app_tags.user_event_time(event, user)
         if app_tags.event_within_days(event, 7):
             day = f"{event.datetime:%a}"
@@ -484,11 +502,48 @@ def _corner_chips(ctx, media_type):
     return chips
 
 
+def _shows_collection(ctx):
+    """Return whether this viewer's cards show collection instead of status."""
+    user = ctx.get("user")
+    if ctx.get("public_view") or ctx.get("public_list_reference"):
+        return False
+    return bool(getattr(user, "is_authenticated", False) and user.card_collection_badge)
+
+
+def _collection_chip(ctx):
+    """Return the top-left chip naming where a collected title is held."""
+    item = ctx["item"]
+    found = collection_for(
+        ctx["user"],
+        tuple(
+            _safe(item, name)
+            for name in ("id", "media_type", "source", "media_id", "season_number")
+        ),
+        ctx.get("request"),
+    )
+    if found is None:
+        return None
+    servers, formats = found
+    return {
+        "kind": "collection",
+        "label": ", ".join(servers or formats) or _("Collected"),
+        "icon": file_icon("cube"),
+    }
+
+
+def _corner_chip(ctx):
+    """Return the status chip, or the collection chip when the viewer chose it."""
+    chip = _status_chip(ctx)
+    # A media type label or an upcoming date is not a status; both stay.
+    if not _shows_collection(ctx) or (chip and chip["kind"] in {"media-type", "event"}):
+        return chip
+    return _collection_chip(ctx)
+
 def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
     item = ctx["item"]
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
-    image = ctx.get("image_override") or _safe(item, "image")
+    image = _image(item, ctx.get("user"), ctx.get("image_override"))
     show = ctx.get("podcast_show")
     if ctx.get("use_podcast_show") and show and show.image:
         image = show.image
@@ -506,7 +561,7 @@ def card_model(ctx):
     # entities have different write semantics and must keep their own actions.
     quick_types = {"movie", "tv", "season", "anime", "manga", "book", "comic", "comicissue", "game", "boardgame"}
     quick_status = None
-    if (tracking_type in quick_types and source and media_id and actions
+    if (not _shows_collection(ctx) and tracking_type in quick_types and source and media_id and actions
             and not (source == "manual" and not ctx.get("media"))
             and any(action.get("modal") == "track" for action in actions["items"])):
         quick_status = {
@@ -534,7 +589,7 @@ def card_model(ctx):
         "altTitle": None
         if ctx.get("use_podcast_show") or ctx.get("hide_alt_title") or media_type == MediaTypes.SEASON.value
         else app_tags.alternative_title(item, ctx.get("user")),
-        "statusChip": _status_chip(ctx),
+        "statusChip": _corner_chip(ctx),
         "cornerChips": _corner_chips(ctx, media_type),
         "titleLinks": [
             {"url": part["url"], "label": part["label"]}
@@ -545,7 +600,8 @@ def card_model(ctx):
         "actions": actions,
         "quickStatus": quick_status,
         "cardKey": app_tags.item_slot_id("media-card", item),
-        "statusId": app_tags.item_slot_id("media-status-chip", item),
+        # No slot when collection is shown, so a live status update cannot replace it.
+        "statusId": None if _shows_collection(ctx) else app_tags.item_slot_id("media-status-chip", item),
         "ratingId": app_tags.item_slot_id("media-card-rating", item),
         "rating": rating_model(ctx, media_type),
         "ratingEditable": not (
@@ -636,9 +692,12 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         or _safe(entry, "title")
         or ""
     )
-    if _safe(entry, "music_grouped"):
+    grouped = _safe(entry, "music_grouped")
+    if grouped:
         title = _safe(entry, "display_title") or title
     poster = _safe(entry, "poster")
+    if not grouped:
+        poster = _image(item, user, poster)
     video = media_type == MediaTypes.VIDEO.value
     status = _safe(entry, "status")
     chip = None
@@ -729,7 +788,7 @@ def row_card_model(item, media, title, matched_title, user, request=None):
         "mediaType": media_type,
         "href": _href(ctx),
         "image": {
-            "src": app_tags.image_url(card_image_url(_safe(item, "image"))),
+            "src": app_tags.image_url(card_image_url(_image(item, user))),
             "fallback": "",
             "source": "primary",
         },

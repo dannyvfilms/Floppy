@@ -66,6 +66,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
+from app.models.item import RATING_SORTS, critic_rating_media_types
 from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
@@ -284,6 +285,7 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
                 # until then a tracked member game's poster is the fallback.
                 "image": "",
                 "scores": [],
+                "ratings": [],
             },
         )
         group["entries"].append(entry)
@@ -353,6 +355,10 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             score = getattr(media, "score", None)
         if score is not None:
             group["scores"].append(float(score))
+        if sort_key in RATING_SORTS:
+            rating = getattr(item, sort_key)
+            if rating is not None:
+                group["ratings"].append(rating)
     for group in groups.values():
         group["game_count"] = len(group["entries"])
         group["lane_entries"] = group["entries"][:GROUP_LANE_LIMIT]
@@ -450,8 +456,11 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             return group["last_ended"] or group["last_played"]
         if sort_key == "release_date":
             return group["last_release"]
-        if sort_key in {"score", "critic_rating"}:
+        if sort_key == "score":
             return group["average_score"]
+        if sort_key in RATING_SORTS:
+            ratings = group["ratings"]
+            return sum(ratings) / len(ratings) if ratings else None
         if group_by == "status":
             return _STATUS_GROUP_ORDER.get(group["key"], len(_STATUS_GROUP_ORDER))
         return group["name"].casefold()
@@ -1372,7 +1381,8 @@ AUTHOR_MEDIA_TYPES = (
 # A video's channel is stored as its author, so videos filter, sort and show by
 # it too. Formats stay with the reading types.
 AUTHOR_FILTER_MEDIA_TYPES = (*AUTHOR_MEDIA_TYPES, MediaTypes.VIDEO.value)
-CRITIC_RATING_MEDIA_TYPES = {
+CRITIC_RATING_MEDIA_TYPES = critic_rating_media_types()
+AUDIENCE_RATING_MEDIA_TYPES = {
     MediaTypes.TV.value,
     MediaTypes.SEASON.value,
     MediaTypes.MOVIE.value,
@@ -1604,6 +1614,9 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview, pe
     elif (
         sort_filter == "critic_rating"
         and effective_media_type not in CRITIC_RATING_MEDIA_TYPES
+    ) or (
+        sort_filter == "audience_rating"
+        and effective_media_type not in AUDIENCE_RATING_MEDIA_TYPES
     ) or (
         sort_filter == "popularity"
         and effective_media_type not in POPULARITY_MEDIA_TYPES
@@ -2914,8 +2927,8 @@ def media_list(request, media_type):
                 if sort_filter == "popularity":
                     val = getattr(item, "trakt_popularity_rank", None)
                     return (val if val is not None else _none_sentinel, title)
-                if sort_filter == "critic_rating":
-                    val = getattr(item, "provider_rating", None)
+                if sort_filter in RATING_SORTS:
+                    val = getattr(item, sort_filter, None)
                     return (val if val is not None else _none_sentinel, title)
                 return title
 
@@ -3174,8 +3187,8 @@ def media_list(request, media_type):
                     if rank is None:
                         rank = math.inf if direction == "asc" else -math.inf
                     return (rank, title.lower())
-                if sort_filter == "critic_rating":
-                    rating = getattr(item, "provider_rating", None)
+                if sort_filter in RATING_SORTS:
+                    rating = getattr(item, sort_filter, None)
                     if rating is None:
                         rating = math.inf if direction == "asc" else -math.inf
                     return (rating, title.lower())
@@ -3663,6 +3676,7 @@ def media_list(request, media_type):
         "filter_data": filter_data,
         "is_artist_list": False,
         "is_album_list": False,
+        "supports_audience_rating_sort": media_type in AUDIENCE_RATING_MEDIA_TYPES,
         "supports_critic_rating_sort": media_type in CRITIC_RATING_MEDIA_TYPES,
     }
     if comic_subview:
@@ -3920,6 +3934,7 @@ def media_list(request, media_type):
             "filter_data": filter_data,
             "is_artist_list": False,
             "is_album_list": False,
+            "supports_audience_rating_sort": False,
             "supports_critic_rating_sort": False,
         }
         context["enable_bulk_select"] = False
@@ -4382,7 +4397,7 @@ def update_table_columns(request, media_type):
             }
         )
         or (
-            current_sort == "critic_rating"
+            current_sort in RATING_SORTS
             and media_type
             in {
                 MediaTypes.MUSIC.value,

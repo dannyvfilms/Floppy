@@ -403,6 +403,8 @@
               {# The type the user last picked or searched wins on every page; the page's own type is only the fallback #}
               {% if media_type == MediaTypes.SEASON.value %}
                 {% firstof user.last_search_type MediaTypes.TV.value as search_type %}
+              {% elif media_type == MediaTypes.EPISODE.value %}
+                {% firstof user.last_search_type parent_media_type as search_type %}
               {% else %}
                 {% firstof user.last_search_type media_type as search_type %}
               {% endif %}
@@ -685,7 +687,7 @@
         });
         document.body.addEventListener('htmx:afterSettle', (evt) => {
           const target = evt.detail.target;
-          if (!target.classList || !target.classList.contains('media-card-progress')) return;
+          if (!target?.classList || !target.classList.contains('media-card-progress')) return;
           const op = target.dataset.lastOperation;
           if (!op) return;
           const selector = op === 'increase' ? '[hx-vals*="increase"]' : '[hx-vals*="decrease"]';

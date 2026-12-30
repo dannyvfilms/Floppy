@@ -33,7 +33,7 @@ urlpatterns = [
         name="lists_modal",
     ),
     path(
-        "list/<int:list_id>/columns",
+        "list/<slug:list_reference>/columns",
         views_list_actions.update_list_table_columns,
         name="list_detail_columns",
     ),
@@ -43,7 +43,7 @@ urlpatterns = [
         name="list_smart_rules_update",
     ),
     path(
-        "list/<int:list_id>/sort-default",
+        "list/<slug:list_reference>/sort-default",
         views_sort_defaults.list_sort_default,
         name="list_sort_default",
     ),
@@ -116,7 +116,7 @@ urlpatterns = [
         name="list_tier_fill_undo",
     ),
     path(
-        "list/<int:list_id>/tiers/export.png",
+        "list/<slug:list_reference>/tiers/export.png",
         views_tiers.export_tiers,
         name="list_tier_export",
     ),

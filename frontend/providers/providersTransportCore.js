@@ -64,11 +64,12 @@ export function detailFromPayload(payload, serverUrl = '') {
   };
 }
 
-export function importBody({ username, mode, frequency, time }) {
+export function importBody({ username, mode, frequency, time, media_types }) {
   const body = { user: String(username || '').trim() };
   if (mode) body.mode = mode;
   body.frequency = frequency || 'once';
   if (time) body.time = time;
+  if (media_types?.length) body.media_types = media_types;
   return body;
 }
 
@@ -102,8 +103,8 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     importUpload: (slug, files, values) => send('POST', slugPath(slug, 'file-import/'), {
       files: files.map(({ field, name, content, contentBase64 }) => ({ field, name, ...(contentBase64 ? { contentBase64 } : { content }) })), values,
     }),
-    importFile: (slug, { name, content, contentBase64, mode, accountId }) => send('POST', slugPath(slug, 'file-import/'), {
-      name, mode, ...(accountId ? { accountId } : {}), ...(contentBase64 ? { contentBase64 } : { content }),
+    importFile: (slug, { name, content, contentBase64, mode, accountId, media_types }) => send('POST', slugPath(slug, 'file-import/'), {
+      name, mode, ...(media_types ? { media_types } : {}), ...(accountId ? { accountId } : {}), ...(contentBase64 ? { contentBase64 } : { content }),
     }),
     saveForm: (slug, key, values, tab) => send('POST', slugPath(slug, `forms/${encodeURIComponent(key)}/`), { tab, values }),
     test: (slug, instanceId) => send('POST', slugPath(slug, 'test/'), instanceId ? { instance_id: instanceId } : {}),
@@ -116,9 +117,9 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
       ? send('POST', slugPath(slug, `send/${step}/`), values)
       : request(slugPath(slug, `send/${step}/`), { query })),
     // `preferences` is the schedule on screen; without it the server uses the saved one.
-    sync: (slug, instanceId, { mode, frequency, time } = {}) => send('POST', slugPath(slug, 'sync/'),
+    sync: (slug, instanceId, { mode, frequency, time, media_types } = {}) => send('POST', slugPath(slug, 'sync/'),
       { ...(instanceId ? { instance_id: instanceId } : {}), ...(mode ? { mode } : {}),
-        ...(frequency ? { frequency } : {}), ...(time ? { time } : {}) }),
+        ...(frequency ? { frequency } : {}), ...(time ? { time } : {}), ...(media_types ? { media_types } : {}) }),
     importNow: (slug, form) => send('POST', slugPath(slug, 'import/'), importBody(form)),
     activity: (slug, page = 1) => request('/api/v1/imports/activity/', { query: { provider: slug, page } })
       .then(payload => payload.presentation),

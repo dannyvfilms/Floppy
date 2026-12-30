@@ -8,6 +8,8 @@ normalized state the universal FilterBar renders.
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
+from integrations.availability import filter_options
+
 # Lazy: built once per process, translated per request.
 DEFAULT_RELATIVE_UNITS = [
     ("days", gettext_lazy("Days")),
@@ -100,6 +102,12 @@ def adult_section():
     )
 
 
+def _server_options(context):
+    """Return an "On <server>" collection choice per connected server."""
+    user = context.get("user") or getattr(context.get("request"), "user", None)
+    return filter_options(user)
+
+
 def _has_any(filter_data, key):
     return bool(filter_data.get(key))
 
@@ -131,7 +139,8 @@ def _sections(context, filter_data, state, *, platform_multi, show_title):
         "collection", _("Collection"), "collection",
         [{"value": "all", "label": _("All")},
          {"value": "collected", "label": _("Collected")},
-         {"value": "not_collected", "label": _("Not Collected")}],
+         {"value": "not_collected", "label": _("Not Collected")},
+         *_server_options(context)],
         clear_value="all",
     ))
     if show("show_adult_filter"):
@@ -327,9 +336,10 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
     sort_choices = context.get("sort_choices") or []
     # A list's view already decides its sorts; these two gates are the library's.
     if surface != "list":
-        if not context.get("supports_critic_rating_sort"):
-            sort_choices = [(value, label) for value, label in sort_choices
-                            if value != "critic_rating"]
+        for kind in ("audience_rating", "critic_rating"):
+            if not context.get(f"supports_{kind}_sort"):
+                sort_choices = [(value, label) for value, label in sort_choices
+                                if value != kind]
         if not filter_data.get("show_authors"):
             sort_choices = [(value, label) for value, label in sort_choices
                             if value != "author"]
@@ -421,6 +431,8 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
         "releaseStatus": str(_("Release status")),
         "startDate": str(_("Start date")),
         "airDate": str(_("Air date")),
+        "rating": str(_("Rating")),
+        "userRating": str(_("User Rating")),
         "status": str(_("Status")),
         "sort": str(_("Sort")),
         "group": str(_("Group By")),

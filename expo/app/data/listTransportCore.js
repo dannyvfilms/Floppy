@@ -116,7 +116,7 @@ function ageLabel(value) {
 
 function progressLabel(entry) {
   const unit = entry.progress_unit;
-  const progress = entry.progress;
+  const progress = entry.total_progress ?? entry.progress;
   if (progress == null) return '';
   if (unit === 'minutes') {
     const minutes = Number(progress);
@@ -155,6 +155,8 @@ export function listItemsFromPayload(payload, offset = 0) {
       status,
       statusLabel: status,
       score,
+      audienceRating: item.audience_rating == null ? null : Number(item.audience_rating),
+      criticRating: item.critic_rating == null ? null : Number(item.critic_rating),
       progressLabel: progressLabel(entry),
       releaseLabel: yearOf(item.release_datetime),
       releaseDate: isoDate(item.release_datetime),

@@ -538,6 +538,7 @@ anti-patterns, acceptance, references.
 - Zones: hero, identity and primary action, then primary column (synopsis, parts, history, notes) with supporting column (facts, providers), then related shelves.
 - Adapt: supporting column becomes sections after the primary content on compact; pick the variant by available art, not media type.
 - Must: on a 390 × 844 phone the title and primary action are visible without scrolling.
+- Must: on a phone a cover-led header centres the cover and puts the title under it, full width. A title is never squeezed into a column beside the cover.
 - Default: primary column at most 840, supporting 280–360.
 - Review: scores larger than the primary action, a card per fact, the same title three times, an upscaled cover as backdrop.
 
@@ -567,8 +568,8 @@ compact: HERO → identity (S-IDENTITY) → Primary → my state → synopsis �
          parts → facts → related shelves → secondary facts
 ```
 
-**Proportions.** Hero art: poster 240 wide on `expanded`, 280 on `wide`; 112–140 on
-`compact` beside the title, or the backdrop variant below. Primary column : supporting
+**Proportions.** Hero art: poster 240 wide on `expanded`, 280 on `wide`; 112–160 on
+`compact` centred above the title, or the backdrop variant below. Primary column : supporting
 ≈ 2.5 : 1. Supporting column never exceeds 360.
 
 **Variants and selection.**
@@ -576,7 +577,7 @@ compact: HERO → identity (S-IDENTITY) → Primary → my state → synopsis �
 | Variant | Use when | Hero |
 | --- | --- | --- |
 | `backdrop` | A 16:9 backdrop **and** a clear logo or strong title exist (films, TV, games with art) | Full-bleed backdrop with bottom scrim; clear logo replaces the title text (title stays as accessible text); poster beside on `expanded`+, hidden on `compact` (backdrop + logo carry identity, as on mobile) |
-| `poster` | Portrait art, no usable backdrop (books, comics, manga, board games) | No full-bleed image; surface-coloured header; poster 2:3 beside title on every width (compact: 112 left of title) |
+| `poster` | Portrait art, no usable backdrop (books, comics, manga, board games) | No full-bleed image; surface-coloured header; poster 2:3 beside the title; on `compact` centred above it |
 | `square` | Music albums, podcasts, artists | Square art 1:1 beside title (compact: 160 centred above title is acceptable for albums) |
 | `person` | People, artists as people | Round or 2:3 portrait 120–160; name `pageTitle`; known-for shelf first in parts zone; biography is A-READ text (≤ 680, 4 lines + More) |
 | `text-first` | Art missing, tiny, or secondary to information (custom items, YouTube channels with only an avatar) | No hero; small art 64 beside title or media-type placeholder (C-ARTWORK); information leads |

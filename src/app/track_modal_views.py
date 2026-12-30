@@ -486,6 +486,10 @@ def _track_form_labels():
         "save": str(gettext("Save")),
         "saving": str(gettext("Saving")),
         "saveFailed": str(gettext("The change could not be saved. Try again.")),
+        "discardTitle": str(gettext("Discard changes?")),
+        "discardMessage": str(gettext("Your changes have not been saved.")),
+        "discardConfirm": str(gettext("Discard Changes")),
+        "keepEditing": str(gettext("Keep Editing")),
         "delete": str(gettext("Delete")),
         "required": str(gettext("%s is required.")),
         "invalidNumber": str(gettext("Enter a number.")),
@@ -1536,12 +1540,22 @@ def _render_standard_track_modal(
             prefix="metadata",
         )
         manual_metadata_form.show_viewer_state(request.user)
+        if not manual_metadata_form.fields:
+            # Someone else's title, with nothing this person can change for
+            # themselves alone.
+            manual_metadata_form = None
 
+    may_set_image = metadata_item is None or custom_metadata.may_set_image(
+        metadata_item, request.user
+    )
     can_change_cover = bool(
         metadata_item is not None
         and request.user.is_authenticated
+        and may_set_image
         and cover_views.user_has_item(request.user, metadata_item)
     )
+    if not may_set_image:
+        image_field = None
 
     floppy_record = ""
     tracking_type = metadata_resolution.get_tracking_media_type(
@@ -1722,6 +1736,11 @@ def _render_standard_track_modal(
         "metadata_fields": metadata_fields,
         "image_field": image_field,
         "can_change_cover": can_change_cover,
+        "current_cover": (
+            custom_metadata.personal_image(metadata_item, request.user) or metadata_item.image
+            if can_change_cover
+            else ""
+        ),
         "image_save_item_id": (
             metadata_item.id
             if media and metadata_item and not can_edit_custom_metadata

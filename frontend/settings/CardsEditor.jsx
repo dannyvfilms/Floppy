@@ -56,6 +56,10 @@ const defaultLabels = {
   removeLines: 'Remove all lines',
   everyType: 'All media types',
   touchActions: 'Actions on touch',
+  cornerBadge: 'Top-left badge',
+  cornerStatus: 'Status',
+  cornerCollection: 'Collection',
+  cornerBadgeHelp: 'Collection shows where a title is collected instead of its status. Plex and Jellyfin libraries are then read and added to your Collection.',
   touchActionsHelp: 'Desktop keeps them on hover.',
   preferences: 'Title language and progress',
   save: 'Save',
@@ -190,6 +194,8 @@ export function CardsEditor({
   initialTouchActions = false,
   active,
   touchActions = false,
+  collectionBadge = false,
+  initialCollectionBadge,
   onChange,
   onSave,
   validate,
@@ -212,10 +218,10 @@ export function CardsEditor({
   const [saving, setSaving] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
   const [localError, setLocalError] = useState('');
-  const values = { saved, touchActions: Boolean(touchActions) };
-  const serialized = useMemo(() => JSON.stringify(values), [saved, touchActions]);
-  const baseline = { saved: initialSaved || saved, touchActions: Boolean(initialTouchActions) };
-  const dirty = useMemo(() => !sameValues(values, baseline), [saved, touchActions, initialSaved, initialTouchActions]);
+  const values = { saved, touchActions: Boolean(touchActions), collectionBadge: Boolean(collectionBadge) };
+  const serialized = useMemo(() => JSON.stringify(values), [saved, touchActions, collectionBadge]);
+  const baseline = { saved: initialSaved || saved, touchActions: Boolean(initialTouchActions), collectionBadge: Boolean(initialCollectionBadge ?? collectionBadge) };
+  const dirty = useMemo(() => !sameValues(values, baseline), [saved, touchActions, collectionBadge, initialSaved, initialTouchActions, initialCollectionBadge]);
   const current = catalog.find(entry => entry.id === currentType) || catalog[0];
   const profile = useMemo(() => normalizeProfile(saved[currentType] || initialSaved?.[currentType] || { lines: [] }), [saved, initialSaved, currentType]);
 
@@ -234,8 +240,8 @@ export function CardsEditor({
     setOpenLine(null);
   }
 
-  function update(nextSaved, nextTouch = touchActions) {
-    onChange?.({ saved: nextSaved, touchActions: Boolean(nextTouch) });
+  function update(nextSaved, nextTouch = touchActions, nextBadge = collectionBadge) {
+    onChange?.({ saved: nextSaved, touchActions: Boolean(nextTouch), collectionBadge: Boolean(nextBadge) });
   }
 
   function setProfile(nextProfile) {
@@ -457,7 +463,7 @@ export function CardsEditor({
     setLocalError('');
     setSaving(true);
     try {
-      await onSave?.({ values: { saved: normalized, touchActions: Boolean(touchActions) }, payload: { version: 1, types: normalized } });
+      await onSave?.({ values: { saved: normalized, touchActions: Boolean(touchActions), collectionBadge: Boolean(collectionBadge) }, payload: { version: 1, types: normalized } });
     } catch (reason) {
       setLocalError(reason?.message || copy.saveError);
     } finally {
@@ -548,6 +554,10 @@ export function CardsEditor({
     <RowGroup key="every" {...group} title={copy.everyType}>
       <GroupedSwitchRow key="touch" label={copy.touchActions} help={copy.touchActionsHelp} value={!touchActions} disabled={disabled}
         palette={colors} onValueChange={value => update(saved, !value)} />
+      <GroupedSelectRow key="badge" {...select} label={copy.cornerBadge} help={copy.cornerBadgeHelp}
+        value={collectionBadge ? 'collection' : 'status'}
+        options={[choice('status', copy.cornerStatus), choice('collection', copy.cornerCollection)]}
+        onChange={event => update(saved, touchActions, event.target.value === 'collection')} />
       {preferencesLink ? <GroupedRow key="preferences" label={copy.preferences} chevron palette={colors} {...preferencesLink} /> : null}
     </RowGroup>
 

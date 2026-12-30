@@ -29,6 +29,7 @@ from app import (
     card_surfaces,
     checkin,
     config,
+    custom_metadata,
     helpers,
     image_cache,
     live_playback,
@@ -149,6 +150,24 @@ def detail_promoted_facts(media_type, details):
                 label = _("%(format)s series status") % {"format": _(details["format"])}
         fields.append({"key": key, "label": label, "value": value})
     return {"fields": fields, "suppressed_keys": suppressed_keys}
+
+
+@register.filter
+def alternative_title_tooltip(text):
+    """Return the shared Tooltip's props for a title's other name."""
+    return {
+        "label": _("Show alternative title"),
+        "text": str(text),
+        "textSize": 30,
+        "placement": "bottom",
+    }
+
+
+@register.filter
+def split_last_word(value):
+    """Return ``(everything before, last word)`` so markup can bind to the end."""
+    head, _, last = str(value).strip().rpartition(" ")
+    return head, last
 
 
 @register.filter
@@ -435,11 +454,23 @@ def episode_queue_label(media):
     if queue["released"]:
         return f"{media.episodes_left} {_('Behind')}"
     days = queue.get("days_until")
-    if days is None:
-        return _("Upcoming")
+    return _("Upcoming") if days is None else _days_label(days)
+
+
+def _days_label(days):
+    """Say how far off a date is: Today, 1 day, 4 days."""
     if days == 0:
         return _("Today")
     return f"{days} {ngettext('day', 'days', days)}"
+
+
+def event_countdown(event, user):
+    """Return the days until an event, or its date when that is far off."""
+    day = timezone.localtime(event.datetime).date()
+    days = (day - timezone.localdate()).days
+    if days < 100:  # noqa: PLR2004  # three digits read worse than a date
+        return _days_label(max(days, 0))
+    return user_date_format(event.datetime, user)
 
 
 @register.filter
@@ -787,23 +818,125 @@ def episode_collection_button(context, episode):
     from users.templatetags.ui_tags import icon_button
 
     collected = _episode_value(episode, "collection_entry")
-    label = _("Edit collection data") if collected else _("Add collection data")
     return icon_button(
         "cube",
-        label,
+        _("Edit collection data") if collected else _("Add collection data"),
         "indigo" if collected else "gray",
         alpine="collectionOpen",
-        hx_get=media_view_url("collection_modal", episode),
-        hx_vals=json.dumps(
-            {
-                "return_url": quote_return_url(context.get("detail_return_url") or ""),
-                "season_number": str(_episode_value(episode, "season_number")),
-                "episode_number": str(_episode_value(episode, "episode_number")),
-            }
-        ),
-        hx_target=f"#{component_id('collection', episode)}",
+        **_collection_modal_attrs(context, episode),
         data_children_action="collection",
     )
+
+
+@register.simple_tag(takes_context=True)
+def detail_identity(context, media):
+    """Return the parent title and position line a type shows instead of its own."""
+    from app import detail_types
+
+    # Podcast pages pass a plain flag here, not the tracked rows.
+    entries = None if context.get("public_view") else context.get("user_medias")
+    reads = len(entries) if hasattr(entries, "__len__") else 0
+    return detail_types.identity(media, reads)
+
+
+@register.simple_tag
+def detail_type_part(media_type, name):
+    """Return the template a type draws one part of the detail page with."""
+    from app import detail_types
+
+    return detail_types.part(media_type, name)
+
+
+@register.simple_tag
+def detail_track_label(media_type, instance):
+    """Return a type's own wording for the main tracking button."""
+    from app import detail_types
+
+    return detail_types.track_label(media_type, instance is not None and instance != "")
+
+
+@register.simple_tag(takes_context=True)
+def episode_page_button(context, kind, episode):
+    """Render the notes, lists or history button on an episode's own page."""
+    from app.media_card_model import lists_modal_spec
+    from users.templatetags.ui_tags import icon_button
+
+    return_url = context.get("detail_return_url") or ""
+    item = _episode_value(episode, "item")
+    if kind == "notes":
+        key = "-".join(
+            str(context.get(name))
+            for name in ("source", "media_id", "season_number", "episode_number")
+        )
+        return icon_button(
+            "page",
+            _("Add or edit notes"),
+            "surface",
+            alpine="trackOpen",
+            hx_get=reverse(
+                "track_modal",
+                kwargs={
+                    "source": context.get("source"),
+                    "media_type": MediaTypes.EPISODE.value,
+                    "media_id": context.get("media_id"),
+                    "season_number": context.get("season_number"),
+                },
+            ),
+            hx_vals=json.dumps({
+                "return_url": quote_return_url(return_url),
+                "episode_number": str(context.get("episode_number")),
+                "focus": "notes",
+            }),
+            hx_target=f"#episode-notes-new-modal-{key}",
+            hx_trigger="click",
+        )
+    if kind == "lists":
+        target = item or episode
+        return icon_button(
+            "listAdd",
+            _("Add to custom lists"),
+            "surface",
+            modal=lists_modal_spec(
+                target, f"#{component_id('lists', target)}", return_url,
+            ),
+        )
+    return icon_button(
+        "history",
+        _("View your activity history"),
+        "surface",
+        alpine="historyOpen",
+        hx_get=media_view_url("history_modal", item),
+        hx_vals=json.dumps({"return_url": quote_return_url(return_url)}),
+        hx_target=f"#{component_id('history', item)}",
+        hx_trigger="click once",
+    )
+
+
+@register.simple_tag(takes_context=True)
+def collection_add_button(context, media):
+    """Render the + button in a detail page's Collection heading."""
+    from users.templatetags.ui_tags import icon_button
+
+    return icon_button(
+        "plus",
+        _("Add collection data"),
+        "indigo",
+        alpine="collectionOpen",
+        **_collection_modal_attrs(context, media),
+    )
+
+
+def _collection_modal_attrs(context, media):
+    """Return the htmx attributes that load the collection modal for `media`."""
+    values = {"return_url": quote_return_url(context.get("detail_return_url") or "")}
+    for name in ("season_number", "episode_number"):
+        number = _episode_value(media, name)
+        values[name] = "" if number is None else str(number)
+    return {
+        "hx_get": media_view_url("collection_modal", media),
+        "hx_vals": json.dumps(values),
+        "hx_target": f"#{component_id('collection', media)}",
+    }
 
 
 def quote_return_url(url):
@@ -1047,6 +1180,18 @@ def display_title(item, user):
     preference = getattr(user, "title_display_preference", "localized")
     display, _ = _resolve_title_pair(item, preference)
     return display
+
+
+@register.filter
+def own_title(item, user):
+    """Return the title this viewer gave the item, or an empty string."""
+    return custom_metadata.own_display_value(item, user, "title") or ""
+
+
+@register.filter
+def item_cover(item, user):
+    """Return the viewer's own cover for the item, else the shared one."""
+    return custom_metadata.own_display_value(item, user, "image") or getattr(item, "image", "")
 
 
 @register.filter
@@ -3015,59 +3160,6 @@ def sidebar_react(context, media_type):
     }
 
 
-@register.simple_tag
-def filter_chips_react(options, label):
-    """Return the props the shared React chip row needs for ``options``."""
-    from uuid import uuid4
-
-    return {
-        "id": f"filter-chips-{uuid4().hex[:8]}",
-        "props": {
-            "label": str(label),
-            "items": [
-                {"value": str(option["value"]), "label": str(_(option["label"]))}
-                for option in options
-            ],
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_row_react(context, row, selected_media_type, show_more, discover_debug):
-    """Return the shared React row props for one Discover row."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, row_props, surface_labels
-
-    return {
-        "id": f"discover-row-props-{uuid4().hex[:8]}",
-        "props": {
-            "row": row_props(
-                context.flatten(),
-                row,
-                selected_media_type=selected_media_type,
-                show_more=show_more,
-                discover_debug=discover_debug,
-            ),
-            "labels": {**surface_labels(), **card_labels()},
-        },
-    }
-
-
-@register.simple_tag(takes_context=True)
-def discover_hidden_react(context):
-    """Return the shared React props for the hidden Discover grid."""
-    from uuid import uuid4
-
-    from app.discover_presentation import card_labels, hidden_props, surface_labels
-
-    props = hidden_props(context.flatten())
-    return {
-        "id": f"discover-hidden-props-{uuid4().hex[:8]}",
-        "props": {**props, "labels": {**surface_labels(), **card_labels()}},
-    }
-
-
 @register.simple_tag(takes_context=True)
 def discover_preview_react(context, row, selected_media_type):
     """Return the shared React rail props for an RSS row preview."""
@@ -3089,51 +3181,6 @@ def discover_preview_react(context, row, selected_media_type):
             else None,
             "labels": {**surface_labels(), **card_labels()},
         },
-    }
-
-
-@register.simple_tag
-def discover_header_react():
-    """Return the shared React props for the Discover page heading."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-header-{uuid4().hex[:8]}",
-        "props": {
-            "title": str(_("Discover")),
-            "subtitle": str(
-                _("What to try next, based on what you track and what's popular"),
-            ),
-            "labels": surface_labels(),
-        },
-    }
-
-
-@register.simple_tag
-def discover_state_react(kind):
-    """Return the shared React props for a Discover loading or empty state."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-state-{uuid4().hex[:8]}",
-        "props": {"kind": str(kind), "labels": surface_labels()},
-    }
-
-
-@register.simple_tag
-def discover_feedback_react():
-    """Return the shared React props for Discover refresh and action feedback."""
-    from uuid import uuid4
-
-    from app.discover_presentation import surface_labels
-
-    return {
-        "id": f"discover-feedback-{uuid4().hex[:8]}",
-        "props": {"labels": surface_labels()},
     }
 
 
@@ -3414,12 +3461,16 @@ def media_track_actions(context, media_type, instance):
     # so the stored type decides the actions, not the route type.
     item = getattr(instance, "item", None)
     stored_type = getattr(item, "media_type", None) or media_type
+    actions = track_actions.track_actions(
+        stored_type,
+        instance.status if instance else None,
+        phase,
+    )
+    own = detail_track_label(stored_type, instance)
+    if own and actions[0]["key"] == "edit":
+        actions = [{**actions[0], **own}, *actions[1:]]
     return {
-        "actions": track_actions.track_actions(
-            stored_type,
-            instance.status if instance else None,
-            phase,
-        ),
+        "actions": actions,
         "reload_ms": max(1, reload_in + checkin.SETTLE_DELAY_SECONDS) * 1000
         if reload_in is not None
         else None,

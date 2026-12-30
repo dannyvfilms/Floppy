@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution, watch_together
+from app.services.manual_access import may_use_manual_title
 from app.tag_views import (
     PEOPLE_TYPE_KEY,
     people_for_tag,
@@ -1066,7 +1067,7 @@ class MediaStateView(drf_views.APIView):
                 episode_number=episode_number,
                 library_media_type=request.query_params.get("library_media_type"),
             ).first()
-            if item is None or not fork_helpers.may_use_manual_title(
+            if item is None or not may_use_manual_title(
                 request.user, tracked_type, media_id,
             ):
                 return _state_error(

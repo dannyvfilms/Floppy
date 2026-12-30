@@ -1,5 +1,6 @@
 """Plain presentation data for the shared Discover surfaces."""
 
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
@@ -61,6 +62,9 @@ def surface_labels():
             _("Nothing to continue yet. Track something as in progress and it will appear here."),
         ),
         "rowEmptyDefault": str(_("No items matched this row right now.")),
+        "retry": str(_("Try again")),
+        "error": str(_("Discover could not be loaded")),
+        "actionFailed": str(_("That did not work. Try again.")),
         "previewEmpty": str(_("No items matched this row right now.")),
         **card_labels(),
     }
@@ -175,4 +179,44 @@ def hidden_props(context):
         "entries": [_hidden_card(context, entry) for entry in entries],
         "count": count,
         "countLabel": count_label,
+    }
+
+
+def page_props(context, *, csrf_token):
+    """Return one Discover tab for the shared page (DiscoverView)."""
+    context = {**context, "csrf_token": csrf_token}
+    selected_media_type = context["selected_media_type"]
+    hidden = selected_media_type == "hidden"
+    rows = []
+    for index, row in enumerate(context.get("rows") or []):
+        props = row_props(
+            context,
+            row,
+            selected_media_type=selected_media_type,
+            show_more=context["show_more"],
+        )
+        # The All tab repeats a row key once per media type.
+        media_type = row.items[0].media_type if row.items else index
+        rows.append({**props, "key": f"{row.key}:{media_type}"})
+    return {
+        "labels": {
+            **surface_labels(),
+            "title": str(_("Discover")),
+            "subtitle": str(
+                _("What to try next, based on what you track and what's popular"),
+            ),
+        },
+        "csrfToken": csrf_token,
+        "mediaType": selected_media_type,
+        "showMore": context["show_more"],
+        "loading": context["discover_loading"],
+        "seasonRowUrl": (
+            reverse("anime_season_row") if context["show_anime_season_row"] else ""
+        ),
+        "rows": rows,
+        "hidden": (
+            hidden_props(context)
+            if hidden
+            else {"entries": [], "count": 0, "countLabel": ""}
+        ),
     }

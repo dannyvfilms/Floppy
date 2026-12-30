@@ -40,7 +40,6 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
-from api import scopes as api_scopes
 from app import (
     backup_status,
     cache_utils,
@@ -71,6 +70,7 @@ from app.models import (
 )
 from app.providers import credentials, tmdb
 from app.services.import_undo import count_import_run_rows, undo_import_run
+from app.services.manual_access import library_items, openable_item_or_404
 from app.signals import bulk_media_delete
 from app.tasks_import_undo import BACKGROUND_ROWS, undo_import_run_in_background
 from app.templatetags import app_tags
@@ -83,17 +83,16 @@ from integrations import (
     seerr_api,
     tasks,
 )
+from integrations import tasks as integration_tasks
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
 from integrations.imports.helpers import periodic_task_user_kwargs
 from integrations.models import (
-    DEFAULT_INTEGRATION_SCOPES,
     CatalogGrant,
     ExternalReference,
     ExternalReferenceReviewStatus,
     ImportRun,
-    IntegrationToken,
     LastFMAccount,
     PlexAccount,
     PlexWebhookShare,
@@ -158,7 +157,6 @@ logger = logging.getLogger(__name__)
 # cannot mint a second token. The session backend is ``cached_db``, so the secret
 # does sit in the cache and session table for that one request cycle; it is
 # popped on the next render and the database only ever holds the digest.
-NEW_TOKEN_SESSION_KEY = "new_integration_token"  # noqa: S105 - session key, not a secret
 MAX_TOKEN_NAME_LENGTH = 255
 
 
@@ -330,6 +328,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "listenbrainz_account",
             "tautulli_account",
             "youtube_account",
             "mal_account",
@@ -958,8 +957,9 @@ def search_items(request):
 
     # Search for items that match the query
     items = (
-        Item.objects.filter(
-            Q(title__folded__contains=query),
+        library_items(
+            request.user,
+            Item.objects.filter(title__folded__contains=query),
         )
         .exclude(
             id__in=request.user.notification_excluded_items.values_list(
@@ -981,7 +981,7 @@ def search_items(request):
 def exclude_item(request):
     """Exclude an item from notifications."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     request.user.notification_excluded_items.add(item)
 
     # Return the updated excluded items list
@@ -998,8 +998,9 @@ def exclude_item(request):
 def include_item(request):
     """Remove an item from the exclusion list."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
-    request.user.notification_excluded_items.remove(item)
+    excluded = request.user.notification_excluded_items
+    item = excluded.filter(id=item_id).first() or openable_item_or_404(request.user, item_id)
+    excluded.remove(item)
 
     # Return the updated excluded items list
     excluded_items = request.user.notification_excluded_items.all()
@@ -1501,22 +1502,13 @@ def _cards_labels():
         "useDefaults": gettext("Use defaults"),
         "removeLines": gettext("Remove all lines"),
         "everyType": gettext("All media types"),
-        "touchActions": gettext("Actions on touch"),
-        "touchActionsHelp": gettext("Desktop keeps them on hover."),
-        "preferences": gettext("Title language and progress"),
-        "save": gettext("Save"),
-        "saving": gettext("Saving…"),
-        "savedTitle": gettext("All changes saved"),
-        "savedCopy": gettext("Your card layouts are up to date."),
-        "dirtyTitle": gettext("Unsaved changes"),
-        "dirtyCopy": gettext("Save your card layouts to keep your changes."),
-        "savingTitle": gettext("Saving card layouts"),
-        "savingCopy": gettext("Applying your card layouts…"),
-        "errorTitle": gettext("Could not save card layouts"),
-        "saveError": gettext("Check your settings and try again."),
-        "validationError": gettext("Some card settings need attention."),
-        "lineError": gettext("Each line needs one to three properties."),
-        "progressError": gettext("Progress must be on its own line."),
+        "cornerBadge": gettext("Top-left badge"),
+        "cornerStatus": gettext("Status"),
+        "cornerCollection": gettext("Collection"),
+        "cornerBadgeHelp": gettext(
+            "Collection shows where a title is collected instead of its status. "
+            "Plex and Jellyfin libraries are then read and added to your Collection."
+        ),
     }
 
 
@@ -1544,7 +1536,15 @@ def cards(request, media_type=None):
                 request.POST.get("clickable_media_cards") == "on"
             )
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in request.POST:
+            chosen = request.POST.get("card_collection_badge") == "on"
+            listing_due = chosen and not request.user.card_collection_badge
+            request.user.card_collection_badge = chosen
+            fields.append("card_collection_badge")
         request.user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(request.user.id)
         messages.success(request, "Media cards updated")
         return _cards_redirect(media_type)
     if media_type is None:
@@ -1562,6 +1562,7 @@ def cards(request, media_type=None):
                 "catalog": _cards_catalog(),
                 "saved": saved,
                 "touchActions": request.user.clickable_media_cards,
+                "collectionBadge": request.user.card_collection_badge,
                 "active": media_type,
                 "previewUrl": reverse("api_settings_user_card_preview"),
                 "preferencesUrl": reverse("preferences") + "#display-layout",
@@ -2207,7 +2208,7 @@ def repair_duplicate_anime_libraries(request):
 
 
 def integrations_context(
-    request, slug=None, *, include_tokens=False, refresh_plex=True
+    request, slug=None, *, refresh_plex=True
 ):
     """Build existing integration controls, scoped to a provider when requested."""
     from integrations.state import settings_view
@@ -2324,13 +2325,8 @@ def integrations_context(
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
-        # Popped, not read: the secret is shown once and never again.
-        "new_integration_token": request.session.pop(NEW_TOKEN_SESSION_KEY, None)
-        if include_tokens
-        else None,
-        **(integration_token_context(user) if include_tokens else {}),
     }
-    if slug == "stremio" and not include_tokens:
+    if slug == "stremio":
         context["catalog_grants"] = list(
             CatalogGrant.objects.filter(
                 user=user,
@@ -2390,6 +2386,21 @@ def _decorate_plex_sections(sections, plex_account):
     return decorated
 
 
+def _listenbrainz_history_label(account):
+    """Say where a ListenBrainz history import is."""
+    if account.history_import_status in {"queued", "running"}:
+        if not account.history_import_is_active:
+            return "Stopped before it finished"
+        return {
+            "preparing": "ListenBrainz is preparing your export",
+            "downloading": "Downloading your export",
+            "importing": "Importing listens",
+        }.get(account.history_import_stage, "Queued")
+    if account.history_import_status == "idle":
+        return "Not started" if account.token else "Needs your user token"
+    return account.get_history_import_status_display()
+
+
 def import_data_context(request):
     """Build the existing import controls without running an import."""
     user = _get_import_data_user(request.user)
@@ -2403,7 +2414,9 @@ def import_data_context(request):
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
     bookorbit_account = getattr(user, "bookorbit_account", None)
+    tubehaus_account = getattr(user, "tubehaus_account", None)
     vestigo_account = getattr(user, "vestigo_account", None)
+    romm_account = getattr(user, "romm_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2442,6 +2455,19 @@ def import_data_context(request):
         koito_history_can_start = koito_account.history_import_can_start
         if koito_account.history_import_status in {"completed", "failed"}:
             koito_history_button_label = "Reimport full history"
+    listenbrainz_account = getattr(user, "listenbrainz_account", None)
+    listenbrainz_history_status_label = "Not started"
+    listenbrainz_history_can_start = False
+    listenbrainz_history_button_label = "Import full history"
+    if listenbrainz_account:
+        listenbrainz_history_status_label = _listenbrainz_history_label(
+            listenbrainz_account
+        )
+        listenbrainz_history_can_start = (
+            listenbrainz_account.history_import_can_start
+        )
+        if listenbrainz_account.history_import_status in {"completed", "failed"}:
+            listenbrainz_history_button_label = "Reimport full history"
     radarr_instances = list(user.radarr_instances.order_by("created_at"))
     sonarr_instances = list(user.sonarr_instances.order_by("created_at"))
     mylar_instances = list(user.mylar_instances.order_by("created_at"))
@@ -2523,7 +2549,9 @@ def import_data_context(request):
         },
         "audiobookshelf_account": audiobookshelf_account,
         "bookorbit_account": bookorbit_account,
+        "tubehaus_account": tubehaus_account,
         "vestigo_account": vestigo_account,
+        "romm_account": romm_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2562,6 +2590,10 @@ def import_data_context(request):
         "koito_history_status_label": koito_history_status_label,
         "koito_history_can_start": koito_history_can_start,
         "koito_history_button_label": koito_history_button_label,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "hardcover_personal_key": credentials.has_user_value("hardcover", user),
         "trakt_configured": bool(credentials.get("trakt", "client_id")),
         "trakt_redirect_uri": trakt_redirect_uri,
@@ -2819,48 +2851,42 @@ def _age_text(seconds):
     )
 
 
-def _freshness_lines(freshness, destination):
-    """Server-translated freshness lines; liveness is never reported as freshness."""
-    lines = []
-    if freshness["last_success_age_seconds"] is not None:
-        lines.append(
-            {
-                "tone": "muted",
-                "text": gettext("Last successful backup: %(name)s, %(age)s ago.")
-                % {
-                    "name": freshness["last_success_name"] or "",
-                    "age": _age_text(freshness["last_success_age_seconds"]),
-                },
-            },
-        )
+def _freshness_rows(freshness, destination):
+    """Server-translated freshness rows; liveness is never reported as freshness."""
+    age = freshness["last_success_age_seconds"]
+    success = {"label": gettext("Last backup"), "value": gettext("None yet")}
+    if age is None:
+        success["tone"] = "warning"
     else:
-        lines.append(
-            {"tone": "warning", "text": gettext("No successful backup recorded yet.")}
-        )
+        success["value"] = gettext("%(age)s ago") % {"age": _age_text(age)}
+        success["detail"] = freshness["last_success_name"] or ""
+    rows = [success]
     if freshness["last_failure_age_seconds"] is not None:
-        lines.append(
+        rows.append(
             {
+                "label": gettext("Last failure"),
+                "value": gettext("%(age)s ago")
+                % {"age": _age_text(freshness["last_failure_age_seconds"])},
+                "detail": freshness["last_failure"] or "",
                 "tone": "warning" if freshness["failing"] else "muted",
-                "text": gettext("Last failure: %(age)s ago. %(error)s")
-                % {
-                    "age": _age_text(freshness["last_failure_age_seconds"]),
-                    "error": freshness["last_failure"] or "",
-                },
             },
         )
     if not destination["writable"]:
-        lines.append(
-            {"tone": "warning", "text": gettext("The backup folder is not writable.")}
-        )
-    elif destination["free_bytes"] is not None:
-        lines.append(
+        rows.append(
             {
-                "tone": "muted",
-                "text": gettext("%(free)s free in the backup folder.")
-                % {"free": filesizeformat(destination["free_bytes"])},
+                "label": gettext("Folder"),
+                "value": gettext("Not writable"),
+                "tone": "warning",
             },
         )
-    return lines
+    elif destination["free_bytes"] is not None:
+        rows.append(
+            {
+                "label": gettext("Free space"),
+                "value": filesizeformat(destination["free_bytes"]),
+            },
+        )
+    return rows
 
 
 def backup_panel_props(backup, snapshot):
@@ -2868,46 +2894,34 @@ def backup_panel_props(backup, snapshot):
     sections = [
         {
             "id": "csv",
-            "intro": gettext("Scheduled exports save to:"),
+            "title": gettext("Scheduled export folder"),
             "path": backup["path"],
-            "lines": _freshness_lines(backup["freshness"], backup["destination"]),
+            "rows": _freshness_rows(backup["freshness"], backup["destination"]),
         },
     ]
+    section = {"id": "snapshot", "title": gettext("Database snapshots"), "path": ""}
     if not snapshot["supported"]:
-        sections.append(
+        section["rows"] = [
+            {"label": gettext("Managed by Floppy"), "value": gettext("No")},
+        ]
+        section["note"] = gettext("Use pg_dump and pg_restore for PostgreSQL.")
+    elif not snapshot["enabled"]:
+        section["path"] = snapshot["path"]
+        section["rows"] = [
             {
-                "id": "snapshot",
-                "intro": gettext(
-                    "PostgreSQL database backups are not managed by Floppy. "
-                    "Configure and test pg_dump/pg_restore separately.",
-                ),
-                "path": "",
-                "lines": [],
+                "label": gettext("Snapshots"),
+                "value": gettext("Off"),
+                "tone": "warning",
             },
-        )
+        ]
+        section["note"] = gettext("Set DB_SNAPSHOT_ENABLED=true to turn on.")
     else:
-        lines = (
-            _freshness_lines(snapshot["freshness"], snapshot["destination"])
-            if snapshot["enabled"]
-            else [
-                {
-                    "tone": "warning",
-                    "text": gettext(
-                        "Disabled: set DB_SNAPSHOT_ENABLED=true to enable."
-                    ),
-                }
-            ]
+        section["path"] = snapshot["path"]
+        section["rows"] = _freshness_rows(
+            snapshot["freshness"], snapshot["destination"]
         )
-        sections.append(
-            {
-                "id": "snapshot",
-                "intro": gettext(
-                    "Database snapshot (same-host recovery point) saved to:"
-                ),
-                "path": snapshot["path"],
-                "lines": lines,
-            },
-        )
+        section["note"] = gettext("For recovery on this same server.")
+    sections.append(section)
     return sections
 
 
@@ -2929,12 +2943,6 @@ def export_data_context(request):
         "db_snapshot_status": db_snapshot_status,
         "backup_panel": backup_panel_props(backup, db_snapshot_status),
     }
-
-
-@require_GET
-def export_data(request):
-    """Render the export data settings page."""
-    return render(request, "users/export_data.html", export_data_context(request))
 
 
 def _outbound_state(account):
@@ -4027,6 +4035,13 @@ def _reset_history_import_status(user, source):
     """
     from integrations.models import LastFMHistoryImportStatus
 
+    if source == "listenbrainz":
+        # A file upload shares this source, so only stop a history import that
+        # is at the importing stage: that is the run being cancelled.
+        account = getattr(user, "listenbrainz_account", None)
+        if account and account.history_import_stage == "importing":
+            tasks.cancel_history_import(account)
+        return
     if source not in {"lastfm", "koito"}:
         return
 
@@ -4435,34 +4450,6 @@ def delete_export_schedule(request):
     return redirect("export_data")
 
 
-def integration_token_context(user):
-    """Return the named-token context for the integrations page."""
-    return {
-        "integration_tokens": list(
-            IntegrationToken.objects.filter(
-                user=user, client_identifier="", revoked_at__isnull=True
-            ).order_by("-created_at"),
-        ),
-        "integration_scope_choices": [
-            {
-                "value": scope,
-                "description": description,
-                "default": scope in DEFAULT_INTEGRATION_SCOPES,
-            }
-            for scope, description in sorted(api_scopes.SCOPE_DESCRIPTIONS.items())
-        ],
-        "integration_tracking_preset_json": json.dumps(
-            list(DEFAULT_INTEGRATION_SCOPES),
-        ),
-        "catalog_grants": list(
-            CatalogGrant.objects.filter(
-                user=user,
-                revoked_at__isnull=True,
-            ).order_by("-created_at"),
-        ),
-    }
-
-
 @require_POST
 def create_catalog_grant(request):
     """Mint a revocable add-on install credential."""
@@ -4496,63 +4483,6 @@ def revoke_catalog_grant(request, grant_id):
     grant.save(update_fields=["revoked_at"])
     messages.success(request, f"Revoked add-on install '{grant.name}'.")
     return redirect(reverse("provider_detail", args=["stremio"]) + "?tab=connection")
-
-
-@require_POST
-def create_integration_token(request):
-    """Mint a named, scoped API token and show its secret once."""
-    name = (request.POST.get("name") or "").strip()[:MAX_TOKEN_NAME_LENGTH]
-    if not name:
-        messages.error(request, "Give the token a name so you can recognise it later.")
-        return redirect("access_tokens")
-
-    requested = request.POST.getlist("scopes")
-    scopes = [scope for scope in requested if scope in api_scopes.ALL_SCOPES]
-    if not scopes:
-        messages.error(request, "Select at least one permission for the token.")
-        return redirect("access_tokens")
-
-    expires_at = None
-    raw_expiry = (request.POST.get("expires_in_days") or "").strip()
-    if raw_expiry:
-        try:
-            days = int(raw_expiry)
-        except ValueError:
-            messages.error(request, "Expiry must be a number of days.")
-            return redirect("access_tokens")
-        if days < 1:
-            messages.error(request, "Expiry must be at least one day.")
-            return redirect("access_tokens")
-        expires_at = timezone.now() + timedelta(days=days)
-
-    token, raw_token = IntegrationToken.generate(
-        user=request.user,
-        name=name,
-        scopes=scopes,
-        expires_at=expires_at,
-    )
-    # Never logged and never stored: the session is the one delivery channel.
-    request.session[NEW_TOKEN_SESSION_KEY] = {
-        "name": token.name,
-        "secret": raw_token,
-    }
-    messages.success(request, f"Created token '{token.name}'.")
-    return redirect("access_tokens")
-
-
-@require_POST
-def revoke_integration_token(request, token_id):
-    """Revoke one of the user's named tokens."""
-    token = get_object_or_404(
-        IntegrationToken,
-        pk=token_id,
-        user=request.user,
-        revoked_at__isnull=True,
-    )
-    token.revoked_at = timezone.now()
-    token.save(update_fields=["revoked_at"])
-    messages.success(request, f"Revoked token '{token.name}'.")
-    return redirect("access_tokens")
 
 
 @require_POST
@@ -4649,7 +4579,7 @@ def update_group_scrobbled_anime(request):
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("provider_activity")
+            request, request.POST.get("next"), reverse("providers")
         )
     )
 

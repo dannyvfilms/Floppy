@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from users import (
     metadata_views,
@@ -12,7 +13,7 @@ urlpatterns = [
     path("settings/providers", provider_views.providers, name="providers"),
     path("settings/providers/pin", provider_views.pin_provider, name="pin_settings_provider"),
     path("settings/sidebar-pins", provider_views.save_sidebar_pins, name="sidebar_pins"),
-    path("settings/activity", provider_views.activity, name="provider_activity"),
+    path("settings/activity", RedirectView.as_view(pattern_name="providers", query_string=True)),
     path("settings/data", provider_views.data_management, name="data_management"),
     path("settings/access", provider_views.access_tokens, name="access_tokens"),
     path("settings/providers/<slug:slug>", provider_views.provider_detail, name="provider_detail"),
@@ -276,16 +277,6 @@ urlpatterns = [
         "settings/integrations/catalog-grants/<int:grant_id>/revoke",
         views.revoke_catalog_grant,
         name="revoke_catalog_grant",
-    ),
-    path(
-        "settings/integrations/tokens/create",
-        views.create_integration_token,
-        name="create_integration_token",
-    ),
-    path(
-        "settings/integrations/tokens/<int:token_id>/revoke",
-        views.revoke_integration_token,
-        name="revoke_integration_token",
     ),
     path("clear_search_cache", views.clear_search_cache, name="clear_search_cache"),
     path(

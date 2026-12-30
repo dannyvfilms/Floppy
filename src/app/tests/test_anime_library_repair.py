@@ -485,7 +485,7 @@ class AnimeShapeConversionPromptTests(TestCase):
         mock_delay.assert_called_once_with(user_id=self.user.id)
 
     def test_duplicate_card_appears_with_a_repair_action(self):
-        """An affected user sees the repair option in Data Management."""
+        """An affected user is offered the repair under Advanced."""
         from django.urls import reverse
 
         tv_item = Item.objects.create(
@@ -502,10 +502,9 @@ class AnimeShapeConversionPromptTests(TestCase):
             status=Status.IN_PROGRESS.value,
         )
 
-        response = self.client.get(reverse("data_management"))
+        response = self.client.get("/api/v1/user/library-maintenance/")
 
-        self.assertContains(response, "Duplicate anime libraries")
-        self.assertContains(response, reverse("repair_duplicate_anime_libraries"))
+        self.assertEqual(response.json()["duplicate_anime_count"], 1)
 
 
 class DuplicateDetectionQueryCountTests(TestCase):

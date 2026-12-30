@@ -5,6 +5,7 @@ API Terms: https://boardgamegeek.com/wiki/page/XML_API_Terms_of_Use
 """
 
 import logging
+from collections import Counter
 
 import requests
 from django.conf import settings
@@ -20,6 +21,50 @@ base_url = "https://boardgamegeek.com/xmlapi2"
 
 # BGG's /thing endpoint has a max of 20 IDs per request
 RESULTS_PER_PAGE = 20
+
+# BGG tags each edition with an English language name, not a code. English is
+# left out on purpose: the primary name is already the English title.
+LANGUAGE_NAMES = {
+    "af": "Afrikaans",
+    "ar": "Arabic",
+    "bg": "Bulgarian",
+    "ca": "Catalan",
+    "cs": "Czech",
+    "da": "Danish",
+    "de": "German",
+    "el": "Greek",
+    "es": "Spanish",
+    "et": "Estonian",
+    "eu": "Basque",
+    "fa": "Persian",
+    "fi": "Finnish",
+    "fr": "French",
+    "he": "Hebrew",
+    "hr": "Croatian",
+    "hu": "Hungarian",
+    "id": "Indonesian",
+    "is": "Icelandic",
+    "it": "Italian",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "lt": "Lithuanian",
+    "lv": "Latvian",
+    "nl": "Dutch",
+    "no": "Norwegian",
+    "pl": "Polish",
+    "pt": "Portuguese",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sk": "Slovak",
+    "sl": "Slovenian",
+    "sr": "Serbian",
+    "sv": "Swedish",
+    "th": "Thai",
+    "tr": "Turkish",
+    "uk": "Ukrainian",
+    "vi": "Vietnamese",
+    "zh": "Chinese",
+}
 
 
 def handle_error(error):
@@ -54,7 +99,9 @@ def search(query, page):
                     "GET",
                     f"{base_url}/search",
                     params={"query": query, "type": "boardgame"},
-                    headers={"Authorization": f"Bearer {credentials.get("bgg", "token")}"},
+                    headers={
+                        "Authorization": f"Bearer {credentials.get('bgg', 'token')}"
+                    },
                     response_format="xml",
                 )
             except requests.exceptions.HTTPError as error:
@@ -125,7 +172,7 @@ def _fetch_thumbnails(game_ids):
                 Sources.BGG.value,
                 "GET",
                 f"{base_url}/thing?id={','.join(batch)}",
-                headers={"Authorization": f"Bearer {credentials.get("bgg", "token")}"},
+                headers={"Authorization": f"Bearer {credentials.get('bgg', 'token')}"},
                 response_format="xml",
             )
         except (requests.exceptions.HTTPError, services.ProviderAPIError):
@@ -145,19 +192,32 @@ def _fetch_thumbnails(game_ids):
     return thumbnails
 
 
-def boardgame(media_id):
-    """Return the metadata for the selected board game from BGG."""
+def boardgame(media_id, language=None):
+    """Return the metadata for the selected board game from BGG.
+
+    A non-English ``language`` swaps the title for that language's edition name
+    and keeps the English primary name as the original title.
+    """
+    language_name = LANGUAGE_NAMES.get(
+        str(language or "").lower().replace("_", "-").split("-")[0],
+    )
+    # One cached payload per game, so the existing refresh paths can clear it.
     cache_key = f"{Sources.BGG.value}_{MediaTypes.BOARDGAME.value}_{media_id}"
     data = cache.get(cache_key)
 
-    if data is None:
+    # The edition list is large (hundreds of KB for popular games), so it is
+    # only requested when a localized name is actually wanted.
+    if data is None or (language_name and "localized_names" not in data):
+        params = {"id": media_id, "stats": "1"}
+        if language_name:
+            params["versions"] = "1"
         try:
             root = services.api_request(
                 Sources.BGG.value,
                 "GET",
                 f"{base_url}/thing",
-                params={"id": media_id, "stats": "1"},
-                headers={"Authorization": f"Bearer {credentials.get("bgg", "token")}"},
+                params=params,
+                headers={"Authorization": f"Bearer {credentials.get('bgg', 'token')}"},
                 response_format="xml",
             )
         except requests.exceptions.HTTPError as error:
@@ -189,9 +249,56 @@ def boardgame(media_id):
             },
         }
 
+        if language_name:
+            data["localized_names"] = get_localized_names(item)
+
         cache.set(cache_key, data)
 
+    data = dict(data)
+    localized = data.pop("localized_names", {}).get(language_name)
+    if localized and localized != data["title"]:
+        data["original_title"] = data["title"]
+        data["title"] = data["localized_title"] = localized
+
     return data
+
+
+def get_localized_names(item):
+    """Return ``{language name: title}`` from the game's editions.
+
+    An edition's ``name`` describes the printing ("German edition 2015"); the
+    title on its box is ``canonicalname``. The most common title wins, the
+    newest breaking a tie, so one oddly named printing does not decide.
+    Editions in one language are trusted first. A multilingual box lists several
+    languages but has one title, so it only counts when a language has no
+    edition of its own and none of those boxes carries the primary name.
+    """
+    single, multi = {}, {}
+    for version in item.findall("versions/item"):
+        name_elem = version.find("canonicalname")
+        name = (name_elem.get("value") or "").strip() if name_elem is not None else ""
+        if not name:
+            continue
+        year_elem = version.find("yearpublished")
+        year = int(year_elem.get("value") or 0) if year_elem is not None else 0
+        languages = [
+            link.get("value") for link in version.findall("link[@type='language']")
+        ]
+        target = single if len(languages) == 1 else multi
+        for language in languages:
+            target.setdefault(language, []).append((name, year))
+
+    primary = get_title(item)
+    names = {}
+    for language, editions in {**multi, **single}.items():
+        if language not in single and any(name == primary for name, _ in editions):
+            continue
+        counts = Counter(name for name, _ in editions)
+        names[language] = max(
+            editions,
+            key=lambda edition: (counts[edition[0]], edition[1]),
+        )[0]
+    return names
 
 
 def get_title(item):
