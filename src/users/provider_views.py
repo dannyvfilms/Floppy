@@ -604,7 +604,7 @@ def _sync_needs_connection(request, slug, context):
     if slug == "mal":
         account = getattr(request.user, "mal_account", None)
         return not (account and account.is_connected)
-    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
+    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", "youtube", *SERVICES} and not any(
         form.get("tab") == "sync" for form in context["provider_forms"].values()
     )
 
