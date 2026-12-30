@@ -8,7 +8,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("integrations", "0087_tubehausaccount"),
+        ("integrations", "0088_romm"),
     ]
 
     operations = [
