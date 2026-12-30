@@ -14,7 +14,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import APIException
@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.models.episode_runtimes import usable_runtime_minutes
 from app.providers import tvdb
+from app.providers.services import ProviderAPIError
 from app.services.episode_evidence import lock_episode_series, provider_manifests
 from app.services.episode_matching import (
     EpisodeCatalogue,
@@ -55,6 +56,7 @@ from .idempotency import execute_with_receipt
 from .schema import FLOPPY_ADDRESS_PROPERTIES, FLOPPY_REFERENCE_PROPERTIES
 
 logger = logging.getLogger(__name__)
+
 
 MEDIA_TYPES = (
     MediaTypes.MOVIE.value,
@@ -153,38 +155,57 @@ class EpisodeAddress:
     source: str = "tmdb"
     peer_address: tuple | None = None
     direct_claims: tuple = ()
+    tmdb_series: str | None = None
 
     def local_home(self, user):
         """Use an already tracked provider home only when its episode is proved."""
         if not self.native_id:
             return self
-        homes = Q(item__source="tmdb", item__media_id=self.series)
-        if self.tvdb_series:
-            homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
+        if self.source == "tvdb":
+            homes = Q(item__source="tvdb", item__media_id=self.series)
+            if self.tmdb_series:
+                homes |= Q(item__source="tmdb", item__media_id=self.tmdb_series)
+            homes |= Q(
+                item__source="tmdb",
+                item__provider_external_ids__tvdb_id=self.series,
+            )
+        else:
+            homes = Q(item__source="tmdb", item__media_id=self.series)
+            if self.tvdb_series:
+                homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
         tracked = list(
             TV.objects.select_for_update()
             .filter(homes, user=user)
             .values_list(
                 "item__source", "active_episode_order_id", "item__library_media_type"
-            )[:2]
+            )
         )
+        if self.source == "tvdb":
+            native_tracked = [row for row in tracked if row[0] == "tvdb"]
+            if native_tracked:
+                tracked = native_tracked
         if len(tracked) > 1 or (
             tracked and (tracked[0][1] or tracked[0][2] == MediaTypes.ANIME.value)
         ):
             raise AmbiguousEpisode
         if tracked and tracked[0][0] == "tvdb":
+            if self.source == "tvdb":
+                return self
             if not self.peer_address:
                 raise AmbiguousEpisode
             season, episode, native_id = self.peer_address
+            tvdb_revisions = tuple(r for r in self.revisions if r[0] == "tvdb")
             return EpisodeAddress(
                 self.tvdb_series,
                 season,
                 episode,
                 native_id,
                 self.tvdb_series,
-                self.revisions,
+                tvdb_revisions,
                 source="tvdb",
             )
+        if self.source == "tvdb" and tracked:
+            raise AmbiguousEpisode
         return self
 
     def item(self, user, *, create):
@@ -217,16 +238,21 @@ class EpisodeAddress:
             if self.native_id and result.created and not item.provider_episode_id:
                 item.provider_episode_id = self.native_id
                 item.save(update_fields=["provider_episode_id"])
-        if (
-            item
-            and self.native_id
-            and (
-                item.provider_episode_id != self.native_id
-                or item.library_media_type
-                not in (MediaTypes.TV.value, MediaTypes.EPISODE.value)
-            )
-        ):
-            raise AmbiguousEpisode
+        if item and self.native_id:
+            if item.library_media_type not in (
+                MediaTypes.TV.value,
+                MediaTypes.EPISODE.value,
+            ):
+                raise AmbiguousEpisode
+            if item.provider_episode_id and item.provider_episode_id != self.native_id:
+                raise AmbiguousEpisode
+            if not item.provider_episode_id:
+                if item.provider_episode_id == "" and (
+                    self.peer_address or len(self.revisions) > 1
+                ):
+                    raise AmbiguousEpisode
+                item.provider_episode_id = self.native_id
+                item.save(update_fields=["provider_episode_id"])
         return item
 
     def _check_revisions(self):
@@ -254,7 +280,7 @@ class EpisodeAddress:
             .order_by("pk")
             .values_list("provider_episode_id", flat=True)
         )
-        if any(native_id != self.native_id for native_id in items):
+        if any(native_id and native_id != self.native_id for native_id in items):
             raise AmbiguousEpisode
 
     @contextmanager
@@ -304,7 +330,7 @@ class EpisodeAddress:
             local_address._check_native()
 
 
-def resume_episode_address(
+def _resume_episode_address_via_tmdb(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve the supplied order to a series and retain the verified episode pair."""
@@ -396,6 +422,298 @@ def resume_episode_address(
     )
 
 
+def _tvdb_series_matches_tmdb(series_id, tmdb_id):
+    if str(tvdb.series_tmdb_id(series_id) or "") != str(tmdb_id):
+        return False
+    return tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
+
+
+def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):
+    """Resolve one TVDB coordinate without requiring a TMDB episode mapping."""
+    if not tvdb.enabled(user):
+        logger.debug(
+            "_native_tvdb_address: TVDB not enabled for user %s",
+            user.pk if user else None,
+        )
+        return None
+    if direct:
+        try:
+            origin = tvdb.episode_by_id(tvdb_id)
+        except ProviderAPIError as exc:
+            if exc.status_code == HTTP.NOT_FOUND:
+                logger.debug(
+                    "_native_tvdb_address: episode_by_id %s not found", tvdb_id
+                )
+                return None
+            raise
+        if not isinstance(origin, dict) or (
+            str(origin.get("season_number")) != str(season)
+            or str(origin.get("episode_number")) != str(episode)
+        ):
+            logger.debug(
+                "_native_tvdb_address: episode_by_id %s season/episode mismatch",
+                tvdb_id,
+            )
+            return None
+        series_id = str(origin.get("series_id") or "")
+        native_id = str(origin.get("episode_id") or "")
+        if not series_id or not native_id:
+            logger.debug(
+                "_native_tvdb_address: episode_by_id %s missing series_id/native_id",
+                tvdb_id,
+            )
+            return None
+    else:
+        series_id = str(tvdb_id)
+        native_id = None
+
+    if not series_id or (tmdb_id and not _tvdb_series_matches_tmdb(series_id, tmdb_id)):
+        logger.debug(
+            "_native_tvdb_address: series_id %s does not match tmdb_id %s",
+            series_id,
+            tmdb_id,
+        )
+        return None
+
+    catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+    if direct:
+        listed, conflict = catalogue.identity((season, episode), native_id)
+        if conflict or listed != native_id:
+            logger.debug(
+                "_native_tvdb_address: direct identity conflict for %s S%sE%s",
+                series_id,
+                season,
+                episode,
+            )
+            return None
+    else:
+        listed, conflict = catalogue.identity((season, episode))
+        if conflict:
+            logger.debug(
+                "_native_tvdb_address: catalogue identity conflict for %s S%sE%s",
+                series_id,
+                season,
+                episode,
+            )
+            return None
+        if not listed:
+            logger.debug(
+                "_native_tvdb_address: catalogue has no listing for %s S%sE%s, trying TVDB API",
+                series_id,
+                season,
+                episode,
+            )
+            try:
+                with read_only_provider_counts():
+                    metadata = tvdb.tv_with_seasons(series_id, [season])
+            except ProviderAPIError as exc:
+                if exc.status_code == HTTP.NOT_FOUND:
+                    logger.debug(
+                        "_native_tvdb_address: tv_with_seasons %s S%s not found",
+                        series_id,
+                        season,
+                    )
+                    return None
+                raise
+            if not isinstance(metadata, dict):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s returned non-dict",
+                    series_id,
+                )
+                return None
+            season_metadata = metadata.get(f"season/{season}") or {}
+            if not isinstance(season_metadata, dict):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%s metadata not dict",
+                    series_id,
+                    season,
+                )
+                return None
+            rows = season_metadata.get("episodes") or []
+            if not isinstance(rows, list):
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%s episodes not list",
+                    series_id,
+                    season,
+                )
+                return None
+            matches = [
+                row
+                for row in rows
+                if isinstance(row, dict)
+                and str(row.get("episode_number")) == str(episode)
+            ]
+            if len(matches) != 1:
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%sE%s found %d matches (expected 1)",
+                    series_id,
+                    season,
+                    episode,
+                    len(matches),
+                )
+                return None
+            native_id = str(matches[0].get("provider_episode_id") or "")
+            if not native_id:
+                logger.debug(
+                    "_native_tvdb_address: tv_with_seasons %s S%sE%s match has no provider_episode_id",
+                    series_id,
+                    season,
+                    episode,
+                )
+                return None
+            catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+            # TheTVDB just listed this episode. Nothing may be stored about it
+            # yet, so only stored evidence that disagrees rejects it.
+            _, conflict = catalogue.identity((season, episode), native_id)
+            if conflict:
+                logger.debug(
+                    "_native_tvdb_address: post-fetch identity conflict for %s S%sE%s native_id=%s",
+                    series_id,
+                    season,
+                    episode,
+                    native_id,
+                )
+                return None
+        else:
+            # Katalog kennt die Folge bereits; ohne native_id faellt der Scrobble
+            # auf den unverified TMDB-Pfad zurueck und scheitert mit 409.
+            native_id = listed
+
+    return EpisodeAddress(
+        series_id,
+        season,
+        episode,
+        native_id,
+        revisions=(("tvdb", series_id, tuple(catalogue.revisions)),),
+        source="tvdb",
+        tmdb_series=str(tmdb_id) if tmdb_id else None,
+    )
+
+
+def tvdb_fallback_address(
+    ids, season, episode, coordinate_source, user, resolved_series
+):
+    """Return a verified native TVDB address for an eligible request."""
+    if ids.get("tmdb") or ids.get("imdb") or not ids.get("tvdb"):
+        return None
+    if coordinate_source not in (None, "tvdb"):
+        return None
+
+    tvdb_id = ids["tvdb"]
+    if coordinate_source == "tvdb":
+        address = _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            tmdb_id=resolved_series,
+        )
+        if address:
+            return address
+        return _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            direct=True,
+            tmdb_id=resolved_series,
+        )
+
+    direct = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        direct=True,
+        tmdb_id=resolved_series,
+    )
+    series = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        tmdb_id=resolved_series,
+    )
+    if direct and series:
+        direct_identity = (
+            direct.series,
+            direct.season,
+            direct.episode,
+            direct.native_id,
+        )
+        series_identity = (
+            series.series,
+            series.season,
+            series.episode,
+            series.native_id,
+        )
+        if direct_identity != series_identity:
+            raise AmbiguousEpisode
+        return series
+    return direct or series
+
+
+def _tracked_only_under_tmdb(tvdb_id, tmdb_id, user):
+    """Report that the user keeps this TVDB show under its TMDB entry."""
+    if user is None:
+        return False
+    tvdb_id = str(tvdb_id)
+    home = Q(item__provider_external_ids__tvdb_id=tvdb_id)
+    if tvdb_id.isascii() and tvdb_id.isdecimal():
+        home |= Q(item__provider_external_ids__tvdb_id=int(tvdb_id))
+    if tmdb_id:
+        home |= Q(item__media_id=str(tmdb_id))
+    shows = TV.objects.filter(user=user)
+    return (
+        shows.filter(home, item__source="tmdb").exists()
+        and not shows.filter(item__source="tvdb", item__media_id=tvdb_id).exists()
+    )
+
+
+def resume_episode_address(
+    ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
+):
+    """Resolve an episode, retaining a verified native TVDB fallback."""
+    # A show tracked under TMDB must be translated first: a native TVDB
+    # address would be rejected by its existing home.
+    if (
+        coordinate_source == "tvdb"
+        and ids.get("tvdb")
+        and not _tracked_only_under_tmdb(ids["tvdb"], resolved_series, user)
+    ):
+        address = tvdb_fallback_address(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series,
+        )
+        if address is not None:
+            return address
+    try:
+        return _resume_episode_address_via_tmdb(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series=resolved_series,
+        )
+    except AmbiguousEpisode:
+        address = tvdb_fallback_address(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series,
+        )
+        if address is not None:
+            return address
+        raise
+
+
 def _find_existing_item(
     media_type, media_id, season_number, episode_number, source=Sources.TMDB.value
 ):
@@ -438,38 +756,75 @@ def resolve_video_item(user, media_type, ids, season_number, episode_number, *, 
         str(tmdb_id),
         Sources.TMDB.value,
         season_number=season_number if media_type == MediaTypes.EPISODE.value else None,
-        episode_number=episode_number
-        if media_type == MediaTypes.EPISODE.value
-        else None,
+        episode_number=(
+            episode_number if media_type == MediaTypes.EPISODE.value else None
+        ),
     ).item
 
 
-@contextmanager
-def writing_resume_item(user, data, *, create):
-    """Resolve using the client's numbering and keep the decision valid through save."""
+def write_with_resume_item(user, data, *, create, write):
+    """Run one atomic item write, retrying an ambiguous episode as native TVDB."""
     media_type = data["media_type"]
     ids = data["ids"]
     season, episode = data.get("season_number"), data.get("episode_number")
-    with ExitStack() as stack:
+
+    if media_type != MediaTypes.EPISODE.value:
         try:
-            if media_type == MediaTypes.EPISODE.value:
-                address = resume_episode_address(
-                    ids, int(season), int(episode), data.get("coordinate_source"), user
-                )
-                address = stack.enter_context(address.for_write(user))
-                item = address.item(user, create=create)
-            else:
-                item = resolve_video_item(
-                    user, media_type, ids, season, episode, create=create
-                )
-        except AmbiguousEpisode:
-            raise
+            item = resolve_video_item(
+                user, media_type, ids, season, episode, create=create
+            )
         except Exception:
             logger.warning(
                 "Could not resolve media for playback progress.", exc_info=True
             )
             item = None
-        yield item
+        return write(item)
+
+    try:
+        address = resume_episode_address(
+            ids, int(season), int(episode), data.get("coordinate_source"), user
+        )
+    except AmbiguousEpisode:
+        raise
+    except Exception:
+        logger.warning("Could not resolve media for playback progress.", exc_info=True)
+        return write(None)
+
+    def attempt_write(candidate):
+        stack = ExitStack()
+        try:
+            local = stack.enter_context(candidate.for_write(user))
+            item = local.item(user, create=create)
+        except AmbiguousEpisode as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            raise
+        except Exception as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            logger.warning(
+                "Could not resolve media for playback progress.", exc_info=True
+            )
+            return write(None)
+        with stack:
+            return write(item)
+
+    try:
+        return attempt_write(address)
+    except AmbiguousEpisode:
+        fallback = tvdb_fallback_address(
+            ids,
+            int(season),
+            int(episode),
+            data.get("coordinate_source"),
+            user,
+            (
+                address.series
+                if address.source == "tmdb"
+                else getattr(address, "tmdb_series", None)
+            ),
+        )
+        if fallback is None:
+            raise
+    return attempt_write(fallback)
 
 
 def _resolve_podcast(user, ids):
@@ -1102,24 +1457,49 @@ class PlaybackProgressView(drf_views.APIView):
     def _put_video(self, request, media_type):
         """Upsert a movie/episode position, creating the Item if needed."""
         data = request.data
-        with writing_resume_item(request.user, data, create=True) as item:
+        position = None
+        duration = None
+        written_item = None
+
+        def write(item):
+            nonlocal position, duration, written_item
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
                     status=HTTP.NOT_FOUND,
                 )
 
-            duration = data.get("duration_seconds")
+            position = _coerce_position(data.get("position_seconds"))
+            raw_duration = data.get("duration_seconds")
+            duration = (
+                _coerce_position(raw_duration) if raw_duration is not None else None
+            )
+            written_item = item
             progress = upsert_playback_progress(
                 request.user,
                 item,
-                _coerce_position(data.get("position_seconds")),
-                _coerce_position(duration) if duration is not None else None,
+                position,
+                duration,
                 completed=bool(data.get("completed")),
             )
             progress.item = item
             references = item_reference_maps([item], viewer=request.user)
             return Response(_serialize_progress(progress, references), status=HTTP.OK)
+
+        response = write_with_resume_item(request.user, data, create=True, write=write)
+        if response.status_code == HTTP.OK and written_item is not None:
+            try:
+                live_playback.update_playback_position(
+                    user_id=request.user.id,
+                    item=written_item,
+                    position_seconds=position,
+                    duration_seconds=duration,
+                )
+            except Exception:
+                logger.warning(
+                    "Could not update live playback for progress write.", exc_info=True
+                )
+        return response
 
     def _put_podcast(self, request):
         """Write a podcast position onto the existing Podcast row."""
@@ -1182,7 +1562,7 @@ class PlaybackProgressView(drf_views.APIView):
             )
             return Response(status=HTTP.NO_CONTENT)
 
-        with writing_resume_item(request.user, data, create=False) as item:
+        def write(item):
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
@@ -1209,6 +1589,8 @@ class PlaybackProgressView(drf_views.APIView):
                     scope |= Q(item_id__in=member_item_ids(identity, request.user))
                 PlaybackProgress.objects.filter(scope, user=request.user).delete()
             return Response(status=HTTP.NO_CONTENT)
+
+        return write_with_resume_item(request.user, data, create=False, write=write)
 
 
 
@@ -1497,3 +1879,63 @@ class HomePlaybackCardsView(drf_views.APIView):
             logger.exception("Native playback action failed")
             return Response({"detail": "Playback action failed."}, status=HTTP.BAD_GATEWAY)
         return Response(status=HTTP.NO_CONTENT)
+
+
+class ProviderPreferenceView(drf_views.APIView):
+    """Return the user's preferred provider for a given TMDB show ID.
+
+    Used by third-party clients (e.g. Kodi plugin) to determine which
+    coordinate_source to send when both TMDB and TVDB IDs are available.
+    """
+
+    @extend_schema(
+        description=(
+            "Return the user's preferred metadata provider (tvdb or tmdb) "
+            "for a TV show, based on which provider the show is tracked under. "
+            "Used by third-party clients to select the coordinate_source."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="tmdb",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=True,
+                description="TMDB series ID",
+            )
+        ],
+        responses={
+            200: {
+                "type": "object",
+                "properties": {
+                    "preferred_provider": {
+                        "type": "string",
+                        "enum": ["tmdb", "tvdb"],
+                    }
+                },
+                "required": ["preferred_provider"],
+            },
+            400: _DETAIL_SCHEMA,
+        },
+    )
+    def get(self, request):
+        """Return the preferred provider for a TMDB show ID."""
+        tmdb_id = request.query_params.get("tmdb")
+        if not tmdb_id:
+            return Response(
+                {"detail": "'tmdb' query parameter is required."},
+                status=HTTP.BAD_REQUEST,
+            )
+        tmdb_id = str(tmdb_id)
+
+        # A TVDB show added from a play may not have its TMDB ID stored.
+        same_show = Q(item__provider_external_ids__tmdb_id=tmdb_id)
+        try:
+            tvdb_id = app.providers.tmdb.verified_tvdb_series_id(tmdb_id)
+        except ProviderAPIError:
+            tvdb_id = None
+        if tvdb_id:
+            same_show |= Q(item__media_id=str(tvdb_id))
+        tvdb_tracked = TV.objects.filter(
+            same_show, user=request.user, item__source="tvdb"
+        ).exists()
+        return Response({"preferred_provider": "tvdb" if tvdb_tracked else "tmdb"})
