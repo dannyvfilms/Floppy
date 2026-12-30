@@ -2258,3 +2258,7 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Idle Sync prompt: `users/provider_views.py` `_sync_needs_connection` -> `page.connectFirst` -> `ProviderDetailView` (web and Expo), ahead of `TrackerSyncView` and `ProviderSendView`.
 
 - Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
+
+## YouTube Sync tab
+
+`src/users/provider_forms.py` builds the switch and counts; `frontend/pages/ProviderDetailView.jsx` draws it on every platform.
