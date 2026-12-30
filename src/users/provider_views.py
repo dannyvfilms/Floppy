@@ -608,38 +608,15 @@ def _sync_needs_connection(request, slug, context):
 
 
 @require_GET
-def activity(request):
-    """Show the same operational records used by provider Activity tabs."""
-    context = views.integrations_context(request, refresh_plex=False)
-    context.update(views.mal_export_context(request))
-    context["tracker_sync"] = provider_ui.mal_sync(request, context, report_only=True)
-    return render(request, "users/provider_activity.html", context)
-
-
-@require_GET
 def data_management(request):
-    """Keep file exports, restore and library repair together."""
-    context = views.export_data_context(request)
-    preferences = provider_ui.import_preferences(request, "yamtrack")
-    context.update(metadata_views.metadata_context(request.user))
-    context.update(
-        {
-            "import_preferences": preferences,
-            "file_import": {**provider_ui.file_import(request, "yamtrack", preferences), "title": _("Restore a Floppy backup")},
-            "deletable_media_types": views.DELETABLE_MEDIA_TYPES,
-            "import_source_media": views._import_source_media_summary(request.user),
-        }
-    )
-    return render(request, "users/data_management.html", context)
+    """Render the Exports page; it reads everything from the API."""
+    return render(request, "users/data_management.html")
 
 
 @require_GET
 def access_tokens(request):
     """Manage credentials granting clients access to Floppy."""
-    context = views.integrations_context(
-        request, include_tokens=True, refresh_plex=False
-    )
-    return render(request, "users/access_tokens.html", context)
+    return render(request, "users/access_tokens.html")
 
 
 @require_GET
@@ -653,9 +630,7 @@ def legacy_settings(request, section):
     known = {item["slug"]: item for item in catalog()}
     destination = "providers"
     args = []
-    if section == "import" and opened == "yamtrack":
-        destination = "data_management"
-    elif section == "integrations" and not opened:
+    if section == "integrations" and not opened:
         params["capability"] = "tracking"
     elif section == "export":
         destination = "data_management"

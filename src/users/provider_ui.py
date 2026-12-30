@@ -54,8 +54,8 @@ MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Media and lists, .csv or .csv.gz", "Select CSV File"),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "A Yamtrack CSV export, plain or .gz", "Select CSV File"),
     "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
@@ -106,6 +106,8 @@ def file_import(request, slug, preferences, context=None):
     }
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
+    if slug == "yamtrack":
+        model["template"] = {"url": reverse("import_template_csv"), "label": _("Download import template")}
     return model
 
 
@@ -784,8 +786,8 @@ def overview_cards(user, provider, overview=None):
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
-                          _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
+                      "subtitle": _("Not available for file uploads") if file_only else
+                          _("Not available for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
         cards.append({"key": "activity", "title": _("Last active import"), "url": f"{base}?tab=activity", "tone": "neutral", "badge": "",

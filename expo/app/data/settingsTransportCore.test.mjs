@@ -23,7 +23,7 @@ import {
   rssFeedUrl,
   schedulesFromPayload,
   tokensFromPayload,
-} from './settingsTransportCore.js';
+} from '../../../frontend/settings/settingsTransportCore.js';
 
 function recorder(response = {}) {
   const calls = [];

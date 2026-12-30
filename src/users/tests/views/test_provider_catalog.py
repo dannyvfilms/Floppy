@@ -277,7 +277,6 @@ class ProviderSettingsTests(TestCase):
         self.client.logout()
         for route in (
             "providers",
-            "provider_activity",
             "data_management",
             "access_tokens",
         ):
@@ -309,6 +308,6 @@ class ProviderSettingsTests(TestCase):
         )
 
     def test_central_destinations_render(self):
-        for route in ("provider_activity", "data_management", "access_tokens"):
+        for route in ("data_management", "access_tokens"):
             with self.subTest(route=route):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 200)

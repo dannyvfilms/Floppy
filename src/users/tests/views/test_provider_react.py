@@ -230,7 +230,7 @@ class SharedProviderPageTests(TestCase):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
                 card = next(card for card in response.context["provider_page"]["overviewCards"] if card["key"] == "import")
                 self.assertEqual(card["badge"], "File only")
-                self.assertEqual(card["subtitle"], "Automatic imports are unavailable for file uploads")
+                self.assertEqual(card["subtitle"], "Not available for file uploads")
                 preferences = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "import"}).context["import_preferences"]
                 self.assertTrue(preferences["fixedFrequency"])
                 self.assertIn("uploaded", preferences["fixedFrequencyHelp"])

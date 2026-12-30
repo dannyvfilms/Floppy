@@ -360,6 +360,62 @@ SOURCES_CONFIG = {
         "name": "Grand Comics Database",
         "logo": static("img/gcd-logo.png"),
     },
+    "bgg": {
+        "name": "BoardGameGeek",
+        "logo": static("img/bgg-logo.png"),
+    },
+    "googlebooks": {
+        "name": "Google Books",
+        "logo": static("img/googlebooks-logo.png"),
+    },
+    "libretro": {
+        "name": "Libretro",
+        "logo": static("img/libretro-logo.png"),
+    },
+    "mangaupdates": {
+        "name": "MangaUpdates",
+        "logo": static("img/mangaupdates-logo.svg"),
+    },
+    "musicbrainz": {
+        "name": "MusicBrainz",
+        "logo": static("img/musicbrainz-logo.png"),
+    },
+    "netflix": {
+        "name": "Netflix",
+        "logo": static("img/netflix-logo.png"),
+    },
+    "nuvio": {
+        "name": "Nuvio",
+        "logo": static("img/nuvio-logo.png"),
+    },
+    "openlibrary": {
+        "name": "Open Library",
+        "logo": static("img/openlibrary-logo.png"),
+    },
+    "podcastindex": {
+        "name": "Podcast Index",
+        "logo": static("img/podcastindex-logo.png"),
+    },
+    "screenscraper": {
+        "name": "ScreenScraper",
+        "logo": static("img/screenscraper-logo.png"),
+    },
+    "steamgriddb": {
+        "name": "SteamGridDB",
+        "logo": static("img/steamgriddb-logo.png"),
+    },
+    "thegamesdb": {
+        "name": "TheGamesDB",
+        "logo": static("img/thegamesdb-logo.png"),
+    },
+    "tvmaze": {
+        "name": "TVmaze",
+        "logo": static("img/tvmaze-logo.png"),
+    },
+    "vndb": {
+        "name": "Visual Novel Database",
+        "logo": static("img/vndb-logo.png"),
+    },
 }
 
 

@@ -28,7 +28,7 @@ import {
   scheduleBody,
   schedulesFromPayload,
   tokensFromPayload,
-} from './settingsTransportCore.js';
+} from '../../../frontend/settings/settingsTransportCore.js';
 
 test('preferencesToForm coerces the numeric fields to strings', () => {
   assert.deepEqual(preferencesToForm(undefined), {});
@@ -130,6 +130,11 @@ test('schedules map labels and leave undated runs blank', () => {
   assert.equal(model.schedules[0].id, 't');
   assert.equal(model.schedules[0].mediaTypesLabel, 'Movies, nope');
   assert.equal(model.schedules[0].lastRun, '');
+  assert.deepEqual(
+    schedulesFromPayload({ results: [{ all_media_types: true, media_types: [] }, { media_types: [] }] })
+      .schedules.map(schedule => schedule.mediaTypesLabel),
+    ['All', 'None'],
+  );
   assert.deepEqual(
     scheduleBody({ frequency: 'daily', time: '10:00', selectedMediaTypes: ['movie'], includeLists: true }),
     { frequency: 'daily', time: '10:00', media_types: ['movie'], include_lists: true, include_collection: false },
