@@ -122,6 +122,24 @@ test('a Home shelf arriving renders only its own cards', async () => {
   await act(async () => view.unmount());
 });
 
+test('a waiting Home row shows its title before its cards arrive', async () => {
+  let finish;
+  const view = await mount(React.createElement(HomeShelves, {
+    deferredGroups: [{ mediaType: 'tv', rowIds: ['c', 'd'], rowTitles: { c: { titleMain: 'In Progress', titleDetail: 'Drama', summaryInline: 'Upcoming' } } }],
+    onLoadRow: id => (id === 'c' ? new Promise(done => { finish = done; }) : new Promise(() => {})),
+    deferredDelayMs: 0,
+  }));
+  const container = doc.body;
+  assert.ok(container.textContent.includes('In Progress'));
+  assert.ok(container.textContent.includes('Drama'));
+  assert.ok(container.textContent.includes('Upcoming') && !container.textContent.includes('▼'), 'the sort shows without its arrow while the row waits');
+  for (let wait = 0; wait < 50 && !finish; wait += 1) await act(tick);
+  // An empty row still disappears, title included.
+  await act(async () => { finish(null); await tick(); });
+  assert.ok(!container.textContent.includes('In Progress'));
+  await act(async () => view.unmount());
+});
+
 test('a changed card re-renders and its neighbours do not', async () => {
   const shelf = row('a', 4);
   const renders = counting();

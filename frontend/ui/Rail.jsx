@@ -61,6 +61,8 @@ export function Rail({
   initialScrollIndex = 0,
   viewAll,
   onSort,
+  // The row itself is on its way: a spinner stands where the sort arrow will be.
+  loading = false,
   sortLabel,
   onTitlePress,
   // Short help beside the title, for example what selecting the title does.
@@ -206,6 +208,7 @@ export function Rail({
   // Tapping the title collapses the row; there is no separate button. A title that is a
   // link keeps its link, so that row does not collapse.
   const titleToggles = collapsible && !onTitlePress;
+  const sortText = summaryInline ? <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text> : null;
   const titleContent = <>
     <RailTitle compact={compact} plain={titleToggles} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
@@ -232,16 +235,20 @@ export function Rail({
             : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
           {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
             palette={{ textSecondary: palette.textMuted }} /> : null}
-          {summaryInline ? (onSort
+          {loading ? <View style={styles.sortButton}
+            onLayout={event => { if (!collapseSort) setSortFullWidth(event.nativeEvent.layout.width); }}>
+            {collapseSort ? null : sortText}
+            <Spinner size={14} color={palette.loading} />
+          </View> : summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}
               onPress={onSort} hitSlop={sortHitSlop}
               style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}
               onLayout={event => { if (!collapseSort && !sorting) setSortFullWidth(event.nativeEvent.layout.width); }}>
-              {collapseSort ? null : <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text>}
+              {collapseSort ? null : sortText}
               <Text aria-hidden style={[styles.sortIcon, { color: palette.textMuted }]}>{direction === 'asc' ? '▲' : '▼'}</Text>
               {sorting ? <Spinner size={14} color={palette.loading} /> : null}
             </Pressable>
-            : <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text>) : null}
+            : sortText) : null}
           {viewAll ? <Pressable accessibilityRole="link" accessibilityLabel={viewAll.accessibilityLabel || viewAll.label}
             onPress={viewAll.onPress} style={styles.sortButton}>
             <Text style={[styles.summaryInline, { color: palette.link || palette.accent }]}>{viewAll.label}</Text>

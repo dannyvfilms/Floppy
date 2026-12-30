@@ -6,7 +6,14 @@
       "mediaType": "tv",
       "rowIds": [
         "1"
-      ]
+      ],
+      "rowTitles": {
+        "1": {
+          "summaryInline": "Episode Air Date",
+          "titleDetail": "Not Caught Up",
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "season-1",
@@ -14,7 +21,14 @@
       "mediaType": "season",
       "rowIds": [
         "2"
-      ]
+      ],
+      "rowTitles": {
+        "2": {
+          "summaryInline": "Upcoming",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "movie-2",
@@ -22,7 +36,14 @@
       "mediaType": "movie",
       "rowIds": [
         "3"
-      ]
+      ],
+      "rowTitles": {
+        "3": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "anime-3",
@@ -30,7 +51,14 @@
       "mediaType": "anime",
       "rowIds": [
         "4"
-      ]
+      ],
+      "rowTitles": {
+        "4": {
+          "summaryInline": "Episode Air Date",
+          "titleDetail": "Not Caught Up",
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "manga-4",
@@ -38,7 +66,14 @@
       "mediaType": "manga",
       "rowIds": [
         "5"
-      ]
+      ],
+      "rowTitles": {
+        "5": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "game-5",
@@ -46,7 +81,14 @@
       "mediaType": "game",
       "rowIds": [
         "6"
-      ]
+      ],
+      "rowTitles": {
+        "6": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "book-6",
@@ -54,7 +96,14 @@
       "mediaType": "book",
       "rowIds": [
         "7"
-      ]
+      ],
+      "rowTitles": {
+        "7": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "comic-7",
@@ -62,7 +111,14 @@
       "mediaType": "comic",
       "rowIds": [
         "8"
-      ]
+      ],
+      "rowTitles": {
+        "8": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "boardgame-8",
@@ -70,7 +126,14 @@
       "mediaType": "boardgame",
       "rowIds": [
         "9"
-      ]
+      ],
+      "rowTitles": {
+        "9": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "music-9",
@@ -78,7 +141,14 @@
       "mediaType": "music",
       "rowIds": [
         "10"
-      ]
+      ],
+      "rowTitles": {
+        "10": {
+          "summaryInline": "Recent",
+          "titleDetail": "Tracks",
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "podcast-10",
@@ -86,7 +156,14 @@
       "mediaType": "podcast",
       "rowIds": [
         "11"
-      ]
+      ],
+      "rowTitles": {
+        "11": {
+          "summaryInline": "Recent",
+          "titleDetail": "Shows",
+          "titleMain": "In Progress"
+        }
+      }
     },
     {
       "key": "video-11",
@@ -94,7 +171,14 @@
       "mediaType": "video",
       "rowIds": [
         "12"
-      ]
+      ],
+      "rowTitles": {
+        "12": {
+          "summaryInline": "Recent",
+          "titleDetail": null,
+          "titleMain": "In Progress"
+        }
+      }
     }
   ],
   "groups": [],

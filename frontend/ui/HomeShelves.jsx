@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard.jsx';
+import { usePulse } from './ProgressBar.jsx';
 import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
 import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
@@ -205,18 +206,32 @@ export function rowHeightKey(mediaType, itemWidth) {
   return `${mediaType || ''}:${Math.round(itemWidth)}`;
 }
 
-// Also the loading state of other shelf pages (Discover).
-export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
+const SKELETON_CARDS = [0, 1, 2, 3];
+
+// Also the loading state of other shelf pages (Discover). With a title it is the
+// loaded row's own rail around blank cards, so the heading does not move when
+// the row arrives.
+export function ShelfSkeleton({
+  title, titleDetail, summaryInline, labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height,
+  RailComponent = Rail,
+}) {
   const palette = mergePalette(suppliedPalette);
+  const opacity = usePulse(0.5, 1000);
+  const blankCard = index => <Animated.View key={index}
+    style={[styles.skeletonCard, { backgroundColor: palette.surface, width: itemWidth, opacity }]} />;
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
-    accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
-    <View style={styles.skeletonHeader}>
-      <View style={[styles.skeletonTitle, { backgroundColor: palette.surfaceStrong }]} />
-    </View>
-    <View style={styles.skeletonCards}>
-      {[0, 1, 2, 3].map(index => <View key={index}
-        style={[styles.skeletonCard, { backgroundColor: palette.surface, width: itemWidth }]} />)}
-    </View>
+    // A progressbar hides its children, which would silence the heading.
+    accessibilityRole={title ? undefined : 'progressbar'} accessibilityState={title ? { busy: true } : undefined}
+    accessibilityLabel={title ? undefined : labels.loadingRow || 'Loading row'}>
+    {title ? <RailComponent title={title} titleDetail={titleDetail} palette={palette}
+      summaryInline={summaryInline} loading
+      itemWidth={itemWidth} items={SKELETON_CARDS} renderItem={blankCard} hasMore={false}
+      scrollLeftLabel={labels.scrollLeft} scrollRightLabel={labels.scrollRight} /> : <>
+      <View style={styles.skeletonHeader}>
+        <View style={[styles.skeletonTitle, { backgroundColor: palette.surfaceStrong }]} />
+      </View>
+      <View style={styles.skeletonCards}>{SKELETON_CARDS.map(blankCard)}</View>
+    </>}
   </View>;
 }
 
@@ -642,7 +657,9 @@ export function HomeShelves({
         </Pressable>
       </View>;
     }
-    return <ShelfSkeleton key={`pending-${key}`} group={group} rowId={id} labels={labels}
+    const heading = group.rowTitles?.[key];
+    return <ShelfSkeleton key={`pending-${key}`} title={heading?.titleMain} titleDetail={heading?.titleDetail}
+      summaryInline={heading?.summaryInline} RailComponent={railComponent} labels={labels}
       palette={palette} itemWidth={itemWidth} rowRef={lazy ? rowRefFor(key) : undefined}
       height={placeholderHeight(group.mediaType)} />;
   }

@@ -133,14 +133,44 @@ def groups_presentation(groups, user, request=None):
     ]
 
 
+def deferred_groups_source(groups, user):
+    """Describe manifest groups whose rows load later.
+
+    Titles and sorts come from each row's settings, so a waiting row can show
+    its heading before its shelf is built.
+    """
+    from users.home_screen import home_row_header_title_parts, home_row_inline_summary
+
+    def heading(row):
+        title_main, title_detail = home_row_header_title_parts(row, user)
+        return {
+            "titleMain": title_main,
+            "titleDetail": title_detail,
+            "summaryInline": home_row_inline_summary(row, user),
+        }
+
+    return [
+        {
+            "key": group.get("key"),
+            "media_type": group["media_type"],
+            "label": group["label"],
+            "icon_svg": group["icon_svg"],
+            "row_ids": [row.id for row in group["rows"]],
+            "row_titles": {str(row.id): heading(row) for row in group["rows"]},
+        }
+        for group in groups
+    ]
+
+
 def deferred_groups_presentation(deferred_groups):
-    """Return deferred group headers and their row ids."""
+    """Return deferred group headers with their row ids and row headings."""
     return [
         {
             "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
             "rowIds": [str(row_id) for row_id in group.get("row_ids", [])],
+            "rowTitles": group["row_titles"],
         }
         for group in deferred_groups
     ]
@@ -187,15 +217,7 @@ def home_screen_payload(user, request=None, items_limit=14, deferred=True):
             manifest,
             items_limit,
         )
-        deferred_source = [
-            {
-                "key": group.get("key"),
-                "media_type": group["media_type"],
-                "label": group["label"],
-                "row_ids": [row.id for row in group["rows"]],
-            }
-            for group in manifest[defer_from:]
-        ]
+        deferred_source = deferred_groups_source(manifest[defer_from:], user)
         groups = [manifest[inline_index]] if inline_index is not None else []
 
     home_groups = (

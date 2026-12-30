@@ -236,6 +236,24 @@ class HomeViewTests(TestCase):
         self.assertTrue(deferred_row_ids)
         self.assertFalse(built_row_ids & deferred_row_ids)
 
+    def test_home_first_paint_names_deferred_rows(self):
+        """A waiting row shows the title its loaded row will have."""
+        home_screen.ensure_home_screen_rows(self.user)
+        HomeScreenRow.objects.filter(
+            user=self.user, media_type=MediaTypes.MOVIE.value
+        ).update(title="Friday films")
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Friday films")
+        for group in response.context["home_props"]["deferredGroups"]:
+            self.assertEqual(set(group["rowTitles"]), set(group["rowIds"]))
+            for row_id, heading in group["rowTitles"].items():
+                row = home_screen.build_home_row(self.user, int(row_id), 14)
+                if row is not None:
+                    self.assertEqual(heading["titleMain"], row["title_main"])
+                    self.assertEqual(heading["titleDetail"], row["title_detail"])
+                    self.assertEqual(heading["summaryInline"], row["summary_inline"])
+
     def test_home_row_fragment_builds_only_its_own_row(self):
         """A deferred row request must not rebuild unrelated shelves."""
         response = self.client.get(reverse("home"))
