@@ -39,8 +39,8 @@ export function SettingsAboutView({
   const { overview = {}, whatsNew = {}, install: installCopy = {}, resources = {}, specs = {},
     attributions = {}, licenses = {}, version = {} } = labels;
   // A link row is a real anchor in the browser and opens the URL natively.
-  const linkRow = (key, label, url, { detail, icon, tone } = {}) => <GroupedRow key={key} label={label}
-    detail={detail} icon={icon} tone={tone} chevron palette={palette} {...link(url)} />;
+  const linkRow = (key, label, url, { detail, icon, image, tone } = {}) => <GroupedRow key={key} label={label}
+    detail={detail} icon={icon} image={image} tone={tone} chevron palette={palette} {...link(url)} />;
 
   return <View><SettingsPage title={settingsAboutCopy.title} copy={settingsAboutCopy.copy} palette={palette} heading={heading}>
     {banner ? <RowGroup palette={palette}>
@@ -103,12 +103,12 @@ export function SettingsAboutView({
 
     <RowGroup title={attributions.title} headingLevel={3} palette={palette}>
       {about.attributions.map(item => linkRow(item.url, item.provider, item.url,
-        { detail: item.media, icon: actionIcons[item.icon] }))}
+        { detail: item.media, icon: actionIcons[item.icon], image: item.logo }))}
     </RowGroup>
 
     <RowGroup title={licenses.title} headingLevel={3} palette={palette}>
       {about.licenses.map(item => linkRow(item.url, item.subject, item.url,
-        { detail: item.terms, icon: actionIcons.scale }))}
+        { detail: item.terms, icon: actionIcons.scale, image: item.logo }))}
     </RowGroup>
 
     {cache}

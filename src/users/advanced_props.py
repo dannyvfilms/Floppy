@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.core.cache import cache
 from django.middleware.csrf import get_token
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import formats
 from django.utils.translation import gettext as _
@@ -540,24 +541,28 @@ def about_props(request) -> dict[str, object]:
                 {
                     "provider": _("The Movie Database (TMDB)"),
                     "icon": "film",
+                    "logo": static("img/tmdb-logo.png"),
                     "media": _("Movies, TV and credits"),
                     "url": "https://www.themoviedb.org/",
                 },
                 {
                     "provider": "IGDB",
                     "icon": "gamepad",
+                    "logo": static("img/igdb-logo.png"),
                     "media": _("Games and studios"),
                     "url": "https://www.igdb.com/",
                 },
                 {
                     "provider": "MusicBrainz",
                     "icon": "disc",
+                    "logo": static("img/musicbrainz-logo.png"),
                     "media": _("Music and artists"),
                     "url": "https://musicbrainz.org/",
                 },
                 {
                     "provider": _("Hardcover & Open Library"),
                     "icon": "book",
+                    "logo": static("img/hardcover-logo.png"),
                     "media": _("Books and editions"),
                     "url": "https://hardcover.app/",
                 },
@@ -576,6 +581,7 @@ def about_props(request) -> dict[str, object]:
                 {
                     "provider": "Pocket Casts",
                     "icon": "audioLines",
+                    "logo": static("img/pocketcasts-logo.svg"),
                     "media": _("Podcast feeds and artwork"),
                     "url": "https://pocketcasts.com/",
                 },
@@ -587,6 +593,7 @@ def about_props(request) -> dict[str, object]:
             "items": [
                 {
                     "subject": _("Floppy"),
+                    "logo": static("img/floppy-icon.png"),
                     "terms": "AGPL-3.0",
                     "url": (
                         "https://github.com/dannyvfilms/Floppy/blob/release/LICENSE"
