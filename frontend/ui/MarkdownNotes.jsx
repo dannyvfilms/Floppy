@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { applyMarkdownAction, normalizeSelection } from './markdown';
 import { RowGroup, GroupHeading } from './GroupedRows';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
+import { copyText } from './clipboard';
 import { systemFillColor } from './separatorColor';
 import { themePalette } from './themePalette';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -42,6 +43,8 @@ const DEFAULT_LABELS = {
   quote: 'Quote',
   bulletedList: 'Bulleted list',
   numberedList: 'Numbered list',
+  copy: 'Copy notes',
+  copied: 'Notes copied',
   emptyPreview: 'Nothing to preview yet.',
   boldPlaceholder: 'bold text',
   italicPlaceholder: 'italic text',
@@ -95,6 +98,16 @@ export function MarkdownNotes({
   const selection = useRef({ start: 0, end: 0 });
   const input = useRef(null);
   const message = errorText(error);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  async function copyNotes() {
+    if (!await copyText(String(value ?? ''))) return;
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+  }
 
   function change(next) {
     onChangeText?.(next);
@@ -201,6 +214,11 @@ export function MarkdownNotes({
               </Pressable>;
             })}
           </View>
+          <View style={styles.copy}>
+            <IconButton icon={copied ? actionIcons.check : actionIcons.copy} label={copied ? labels.copied : labels.copy}
+              disabled={!value} onPress={copyNotes} size={36} iconSize={18} shape="round"
+              palette={{ surface: 'transparent', surfaceHover: fill, text: value ? palette.textSecondary : palette.textMuted }} />
+          </View>
         </View>
         <View key="tools" style={styles.groupedTools}>
           {TOOLBAR.map(item => <IconButton key={item.action} icon={TOOL_ICONS[item.action]} label={labels[item.label]}
@@ -270,6 +288,7 @@ const styles = StyleSheet.create({
   error: { fontSize: 12, lineHeight: 17 },
   groupedControls: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   segments: { flexDirection: 'row', borderRadius: 9, padding: 2 },
+  copy: { marginLeft: 'auto' },
   segment: { borderRadius: 7, paddingHorizontal: 14, paddingVertical: 5 },
   segmentText: { fontSize: 14, fontWeight: '600' },
   // Tools get their own row under Write / Preview: all eight fit on a phone without scrolling.
