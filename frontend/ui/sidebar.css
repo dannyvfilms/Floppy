@@ -89,3 +89,13 @@ aside[data-floppy-mobile-open="true"] {
   cursor: col-resize !important;
   user-select: none !important;
 }
+
+/*
+ * Web-only: dim the page while an in-place (boosted) navigation waits for its
+ * reply, so it is clear the content on screen is about to be replaced.
+ * mountSidebar.jsx sets and clears data-nav-pending on <body>.
+ */
+body[data-nav-pending] main {
+  opacity: 0.5;
+  transition: opacity 150ms linear;
+}
