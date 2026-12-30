@@ -499,28 +499,33 @@ def about_props(request) -> dict[str, object]:
             "items": [
                 {
                     "label": _("API Reference"),
+                    "icon": "page",
                     "url": reverse("swagger-ui"),
                 },
                 {
                     "label": _("Verified API Schema"),
+                    "icon": "circleCheck",
                     "badge": "YAML",
                     "url": reverse("openapi-contract"),
                     "downloadName": "openapi.yaml",
                 },
                 {
                     "label": _("Domain Context"),
+                    "icon": "braces",
                     "badge": "JSON-LD",
                     "url": reverse("jsonld-context"),
                     "downloadName": "context.jsonld",
                 },
                 {
                     "label": _("Full API Schema"),
+                    "icon": "database",
                     "badge": _("Live"),
                     "url": reverse("schema"),
                     "downloadName": "openapi-live.yaml",
                 },
                 {
                     "label": _("Async Channels"),
+                    "icon": "pulse",
                     "badge": "AsyncAPI",
                     "url": reverse("asyncapi-contract"),
                     "downloadName": "asyncapi.json",
@@ -534,36 +539,43 @@ def about_props(request) -> dict[str, object]:
             "items": [
                 {
                     "provider": _("The Movie Database (TMDB)"),
+                    "icon": "film",
                     "media": _("Movies, TV and credits"),
                     "url": "https://www.themoviedb.org/",
                 },
                 {
                     "provider": "IGDB",
+                    "icon": "gamepad",
                     "media": _("Games and studios"),
                     "url": "https://www.igdb.com/",
                 },
                 {
                     "provider": "MusicBrainz",
+                    "icon": "disc",
                     "media": _("Music and artists"),
                     "url": "https://musicbrainz.org/",
                 },
                 {
                     "provider": _("Hardcover & Open Library"),
+                    "icon": "book",
                     "media": _("Books and editions"),
                     "url": "https://hardcover.app/",
                 },
                 {
                     "provider": "JustWatch",
+                    "icon": "monitor",
                     "media": _("Streaming availability"),
                     "url": "https://www.justwatch.com/",
                 },
                 {
                     "provider": "OpenSubtitles",
+                    "icon": "subtitles",
                     "media": _("Subtitles"),
                     "url": "https://www.opensubtitles.com/",
                 },
                 {
                     "provider": "Pocket Casts",
+                    "icon": "audioLines",
                     "media": _("Podcast feeds and artwork"),
                     "url": "https://pocketcasts.com/",
                 },

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { actionIcons } from './actionIcons';
 import { GroupedRow, RowGroup } from './GroupedRows';
 import { themePalette } from './themePalette';
 
@@ -38,6 +39,14 @@ const defaultCopy = {
   },
 };
 
+const rowIcons = {
+  registration: actionIcons.sync,
+  active: actionIcons.pulse,
+  controlled: actionIcons.circleCheck,
+  scope: actionIcons.globe,
+  caches: actionIcons.database,
+};
+
 /** Web-specific service-worker and static-cache information. The browser
  * adapter supplies the state; native callers get the honest not-applicable copy.
  */
@@ -66,8 +75,8 @@ export function CacheStatusCard({
   ] : [];
 
   return <View><RowGroup title={text.title} headingLevel={3} palette={colors} note={supported ? text.note : unsupportedCopy}>
-    {rows.map(([key, value]) => <GroupedRow key={key} label={text.labels[key]} value={value} palette={colors} />)}
-    {supported && onRefresh ? <GroupedRow key="refresh" label={text.refreshLabel} tone="accent" disabled={busy}
+    {rows.map(([key, value]) => <GroupedRow key={key} icon={rowIcons[key]} label={text.labels[key]} value={value} palette={colors} />)}
+    {supported && onRefresh ? <GroupedRow key="refresh" icon={actionIcons.refresh} label={text.refreshLabel} tone="accent" disabled={busy}
       onPress={onRefresh} palette={colors} /> : null}
   </RowGroup></View>;
 }

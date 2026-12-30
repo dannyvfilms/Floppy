@@ -2265,3 +2265,4 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Removed: `AboutSettings.jsx` and its ten cards, the server-rendered About tables and schema modal, and the per-card mounts. `mountAbout.jsx` keeps only the update-notice toast.
 - The specification preview opens in `RatingSheet`. About sits after Account in the settings menu.
 - Carve-outs: static-cache status and the install button are browser only; the in-page update row and the Utilities row are native only.
+- Every About and static-cache row has a leading icon from `actionIcons` (seven shapes added there); specification and attribution items name theirs in `about_props`.

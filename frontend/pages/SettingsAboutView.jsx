@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { actionIcons } from '../ui/actionIcons';
 import { ExpandableRow, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { SettingsPage } from './SettingsView';
 
@@ -43,43 +44,44 @@ export function SettingsAboutView({
 
   return <View><SettingsPage title={settingsAboutCopy.title} copy={settingsAboutCopy.copy} palette={palette} heading={heading}>
     {banner ? <RowGroup palette={palette}>
-      <GroupedRow label={format(banner.updated, { tag: banner.releaseTag })} value={banner.dismiss}
+      <GroupedRow icon={actionIcons.bellRinging} label={format(banner.updated, { tag: banner.releaseTag })} value={banner.dismiss}
         onPress={banner.onDismiss} palette={palette} />
     </RowGroup> : null}
 
     <RowGroup title="Floppy" headingLevel={3} palette={palette} note={overview.note}>
-      <GroupedRow label={version.version} value={about.version || version.unavailable} palette={palette} />
-      <GroupedRow label={version.commit} value={about.commit || version.unavailable} palette={palette} />
-      {linkRow('sponsor', overview.support, about.sponsorUrl, { detail: overview.supportDetail })}
+      <GroupedRow icon={actionIcons.info} label={version.version} value={about.version || version.unavailable} palette={palette} />
+      <GroupedRow icon={actionIcons.gitCommit} label={version.commit} value={about.commit || version.unavailable} palette={palette} />
+      {linkRow('sponsor', overview.support, about.sponsorUrl,
+        { detail: overview.supportDetail, icon: actionIcons.heart })}
     </RowGroup>
 
     <View nativeID="whats-new">
       <RowGroup title={whatsNew.title} headingLevel={3} palette={palette}>
-        {about.releases.map(release => <ExpandableRow key={release.tag} label={release.tag} palette={palette}
+        {about.releases.map(release => <ExpandableRow key={release.tag} icon={actionIcons.tag} label={release.tag} palette={palette}
           summary={release.installed ? whatsNew.installed : release.newer ? whatsNew.newer : release.published}>
           <Lines palette={palette} lines={release.highlights?.length
             ? release.highlights.map(item => `• ${[item.title, item.text].filter(Boolean).join(': ')}`)
             : [whatsNew.noHighlights]} />
-          {linkRow('page', whatsNew.releasePage, release.url)}
+          {linkRow('page', whatsNew.releasePage, release.url, { icon: actionIcons.externalLink })}
         </ExpandableRow>)}
-        {about.releases.length ? null : <GroupedRow label={releasesLoading ? whatsNew.loading : whatsNew.empty} palette={palette} />}
-        {linkRow('all', whatsNew.allReleases, about.releasesUrl)}
+        {about.releases.length ? null : <GroupedRow icon={actionIcons.tag} label={releasesLoading ? whatsNew.loading : whatsNew.empty} palette={palette} />}
+        {linkRow('all', whatsNew.allReleases, about.releasesUrl, { icon: actionIcons.history })}
       </RowGroup>
     </View>
 
     {install ? <RowGroup title={installCopy.title} headingLevel={3} palette={palette}
       note={install.status || installCopy.note}>
-      {install.onInstall ? <GroupedRow label={installCopy.install} tone="accent" disabled={install.busy}
+      {install.onInstall ? <GroupedRow icon={actionIcons.download} label={installCopy.install} tone="accent" disabled={install.busy}
         onPress={install.onInstall} palette={palette} /> : null}
       {install.platform === 'all' || install.platform === 'ios'
-        ? <ExpandableRow key="ios" label={installCopy.iosTitle} palette={palette}>
+        ? <ExpandableRow key="ios" icon={actionIcons.smartphone} label={installCopy.iosTitle} palette={palette}>
           <Lines palette={palette} lines={(installCopy.iosSteps || []).map((step, i) => `${i + 1}. ${step}`)} />
         </ExpandableRow> : null}
       {install.platform === 'all' || install.platform === 'android'
-        ? <ExpandableRow key="android" label={installCopy.androidTitle} palette={palette}>
+        ? <ExpandableRow key="android" icon={actionIcons.smartphone} label={installCopy.androidTitle} palette={palette}>
           <Lines palette={palette} lines={(installCopy.androidSteps || []).map((step, i) => `${i + 1}. ${step}`)} />
         </ExpandableRow> : null}
-      {linkRow('guide', installCopy.guideLink, about.guideUrl)}
+      {linkRow('guide', installCopy.guideLink, about.guideUrl, { icon: actionIcons.book })}
     </RowGroup> : null}
 
     <RowGroup title={resources.title} headingLevel={3} palette={palette}>
@@ -89,29 +91,31 @@ export function SettingsAboutView({
 
     <RowGroup title={specs.title} headingLevel={3} palette={palette}>
       {about.specs.map(spec => spec.downloadName
-        ? <ExpandableRow key={spec.label} label={spec.label} summary={spec.badge} palette={palette}>
-          <GroupedRow label={specs.preview} accessibilityLabel={format(specs.previewLabel, { label: spec.label })}
+        ? <ExpandableRow key={spec.label} icon={actionIcons[spec.icon]} label={spec.label} summary={spec.badge} palette={palette}>
+          <GroupedRow icon={actionIcons.eye} label={specs.preview} accessibilityLabel={format(specs.previewLabel, { label: spec.label })}
             onPress={() => onPreview(spec)} palette={palette} />
-          <GroupedRow label={specs.download} accessibilityLabel={format(specs.downloadLabel, { label: spec.label })}
+          <GroupedRow icon={actionIcons.download} label={specs.download} accessibilityLabel={format(specs.downloadLabel, { label: spec.label })}
             onPress={() => onDownload(spec)} palette={palette} />
-          {linkRow('open', specs.open, spec.url)}
+          {linkRow('open', specs.open, spec.url, { icon: actionIcons.externalLink })}
         </ExpandableRow>
-        : linkRow(spec.label, spec.label, spec.url))}
+        : linkRow(spec.label, spec.label, spec.url, { icon: actionIcons[spec.icon] }))}
     </RowGroup>
 
     <RowGroup title={attributions.title} headingLevel={3} palette={palette}>
-      {about.attributions.map(item => linkRow(item.url, item.provider, item.url, { detail: item.media }))}
+      {about.attributions.map(item => linkRow(item.url, item.provider, item.url,
+        { detail: item.media, icon: actionIcons[item.icon] }))}
     </RowGroup>
 
     <RowGroup title={licenses.title} headingLevel={3} palette={palette}>
-      {about.licenses.map(item => linkRow(item.url, item.subject, item.url, { detail: item.terms }))}
+      {about.licenses.map(item => linkRow(item.url, item.subject, item.url,
+        { detail: item.terms, icon: actionIcons.scale }))}
     </RowGroup>
 
     {cache}
 
     {/* Native only: clipboard and install live on their own screen there. */}
     {onOpenUtilities ? <RowGroup palette={palette}>
-      <GroupedRow label="Clipboard and install" chevron onPress={onOpenUtilities} palette={palette} />
+      <GroupedRow icon={actionIcons.copy} label="Clipboard and install" chevron onPress={onOpenUtilities} palette={palette} />
     </RowGroup> : null}
   </SettingsPage></View>;
 }
