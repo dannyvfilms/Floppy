@@ -255,6 +255,11 @@ class TrackedMediaResponseSerializer(serializers.Serializer):
     )
     status = serializers.IntegerField(allow_null=True)
     progress = serializers.FloatField(allow_null=True)
+    total_progress = serializers.FloatField(
+        allow_null=True,
+        required=False,
+        help_text="Games and board games: progress summed across the title's entries.",
+    )
     progress_volumes = serializers.IntegerField(allow_null=True)
     episodes_left = serializers.IntegerField(allow_null=True)
     total_episodes_left = serializers.IntegerField(allow_null=True)
