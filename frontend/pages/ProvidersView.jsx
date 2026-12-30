@@ -1,11 +1,12 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { ProviderDirectoryView } from '../providers/ProviderDirectoryView';
 import { SettingsPage } from './SettingsView';
 
 export const providersCopy = {
-  title: 'Providers',
-  copy: 'Find services and their available settings.',
+  title: uiText('Providers'),
+  copy: uiText('Find services and their available settings.'),
 };
 
 // Provider directory page. The shared directory owns filters, rows and empty

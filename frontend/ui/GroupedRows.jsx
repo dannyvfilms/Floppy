@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { createContext, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -144,7 +145,7 @@ export function Explanation({ style, moreColor, children, length = typeof childr
     <Text {...props} numberOfLines={long && !open ? 2 : undefined} style={style}>{children}</Text>
     {long ? <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }}
       hitSlop={10} onPress={() => setOpen(value => !value)}>
-      <Text style={[style, styles.explanationMore, { color: moreColor }]}>{open ? 'Less' : 'More'}</Text>
+      <Text style={[style, styles.explanationMore, { color: moreColor }]}>{open ? uiText('Less') : uiText('More')}</Text>
     </Pressable> : null}
   </View>;
 }
@@ -323,7 +324,7 @@ export function GroupedListRow({ icon, lock, label, value, onChangeText, palette
   const filled = names.filter(name => name.trim());
   // The count stays whole when the first name has to be cut short.
   const more = filled.length > 1 ? `+${filled.length - 1}` : '';
-  const summary = [filled[0] || 'None', more].filter(Boolean).join(' ');
+  const summary = [filled[0] || uiText('None'), more].filter(Boolean).join(' ');
   const emit = next => {
     while (next.length && !next[next.length - 1]) next.pop();
     onChangeText(next.join('\n'));
@@ -333,7 +334,7 @@ export function GroupedListRow({ icon, lock, label, value, onChangeText, palette
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${summary}, ${open ? 'collapse' : 'expand'}`}
         accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => setOpen(current => !current)}
         hitSlop={10} style={styles.listSummary}>
-        <Text numberOfLines={1} style={[styles.rowValue, styles.listSummaryText, { color: palette.textSecondary }]}>{filled[0] || 'None'}</Text>
+        <Text numberOfLines={1} style={[styles.rowValue, styles.listSummaryText, { color: palette.textSecondary }]}>{filled[0] || uiText('None')}</Text>
         {more ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{more}</Text> : null}
         <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
           <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
@@ -341,11 +342,11 @@ export function GroupedListRow({ icon, lock, label, value, onChangeText, palette
       </Pressable>
     </GroupedRow>
     {open ? [...names, ''].map((name, index) => <View key={index} style={styles.listLine}>
-      <TextInput accessibilityLabel={index < names.length ? `${label} ${index + 1}` : `Add to ${label}`}
-        value={name} placeholder="Add" placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
+      <TextInput accessibilityLabel={index < names.length ? `${label} ${index + 1}` : uiMessage('Add to %(value_1)s', label)}
+        value={name} placeholder={uiText("Add")} placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
         onChangeText={text => { const next = [...names]; next[index] = text; emit(next); }}
         style={[styles.listInput, { color: palette.textSecondary }]} />
-      {index < names.length ? <IconButton icon={actionIcons.x} label={`Remove ${name}`} size={28}
+      {index < names.length ? <IconButton icon={actionIcons.x} label={uiMessage('Remove %(value_1)s', name)} size={28}
         onPress={() => emit(names.filter((_, other) => other !== index))}
         palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null}
     </View>) : null}
@@ -365,18 +366,26 @@ export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPal
   </View>;
 }
 
-export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
+export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette,
+  variant, compact = false, children, accessibilityHint, testID }) {
   const palette = groupPalette(suppliedPalette);
   const web = groupedVariant(variant) === 'web';
+  const control = <Switch nativeID={id} accessibilityLabel={label} accessibilityHint={accessibilityHint || help}
+    value={!!value} disabled={disabled} testID={testID}
+    // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
+    trackColor={web ? { false: palette.surfaceMuted, true: palette.accentStrong } : { false: palette.surfaceStrong, true: palette.accent }}
+    thumbColor={web ? (compact && palette.thumb) || (value ? palette.accentContrast : palette.textSecondary) : '#ffffff'}
+    activeThumbColor={web ? (compact && palette.thumb) || palette.accentContrast : '#ffffff'}
+    onValueChange={onValueChange} />;
+  // Compact preferences supply their own icon, text and help. The label and
+  // switch are siblings so a pointer press cannot toggle the value twice.
+  if (compact) return <View style={[styles.compactSwitch, disabled && styles.disabled]}>
+    {children ? <Pressable accessible={false} focusable={false} disabled={disabled}
+      style={styles.switchLabel} onPress={() => onValueChange?.(!value)}>{children}</Pressable> : null}
+    {control}
+  </View>;
   const row = <GroupedRow icon={icon} label={label} tone={tone} palette={palette}>
-    <View style={styles.switchSlot}>
-      <Switch nativeID={id} accessibilityLabel={label} accessibilityHint={help} value={!!value} disabled={disabled}
-        // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
-        trackColor={web ? { false: palette.surfaceMuted, true: palette.accentStrong } : { false: palette.surfaceStrong, true: palette.accent }}
-        thumbColor={web ? (value ? palette.accentContrast : palette.textSecondary) : '#ffffff'}
-        activeThumbColor={web ? palette.accentContrast : '#ffffff'}
-        onValueChange={onValueChange} />
-    </View>
+    <View style={styles.switchSlot}>{control}</View>
   </GroupedRow>;
   if (!help) return row;
   return <View style={disabled && styles.disabled}>
@@ -409,7 +418,7 @@ export function GroupedSelectRow({ icon, label, detail, after, help, error, requ
 function FieldLock({ icon, label, locked, onPress, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   return <IconButton icon={locked ? actionIcons.lock : icon || actionIcons.unlock} toggled={locked} onPress={onPress}
-    size={20} iconSize={20} label={locked ? `Unlock ${label}` : `Lock ${label}`}
+    size={20} iconSize={20} label={locked ? uiMessage('Unlock %(value_1)s', label) : uiMessage('Lock %(value_1)s', label)}
     palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong, text: locked ? palette.accent : palette.textMuted }} />;
 }
 
@@ -453,7 +462,7 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
   const palette = groupPalette(suppliedPalette);
   return <CardSurface palette={palette} variant={variant}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
-      accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} ${label}`}
+      accessibilityLabel={`${title}, ${expanded ? uiText('collapse') : uiText('expand')} ${label}`}
       onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>
       <View style={styles.contextHeader}>
         <Text style={[styles.contextTitle, { color: palette.text }]}>{title}</Text>
@@ -523,6 +532,8 @@ const styles = StyleSheet.create({
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   disabled: { opacity: 0.65 },
   switchHelp: { fontSize: 13, lineHeight: 18, paddingBottom: 12 },
+  compactSwitch: { flexDirection: 'row', alignItems: 'center', minHeight: 24 },
+  switchLabel: { flex: 1, paddingRight: 12, justifyContent: 'center', alignSelf: 'stretch' },
   switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
   columnTrigger: { paddingLeft: 0 },
   selectTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },

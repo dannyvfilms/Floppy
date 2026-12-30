@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { DateTimePicker } from './DateTimePicker';
@@ -230,7 +231,7 @@ function Adapter({ host, props }) {
 
   function applyQuickAction(action) {
     if (action === 'start-now') {
-      setStatusForPreset('In progress');
+      setStatusForPreset(uiText('In progress'));
       const now = new Date();
       const nowValue = valueFromDate(now, trackTime);
       const runtimeMinutes = Number.parseInt(String(props.runtimeMinutes || ''), 10);

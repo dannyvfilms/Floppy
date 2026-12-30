@@ -36,7 +36,7 @@ from django.utils.dateparse import parse_date
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.utils.timezone import datetime
-from django.utils.translation import gettext
+from django.utils.translation import gettext, pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -1184,7 +1184,7 @@ def episode_details(
                 "title": (
                     episode_metadata.get("episode_title")
                     or episode.get("title")
-                    or f"Episode {episode_number}"
+                    or pgettext("episode picker", "Episode %(value_1)s") % {"value_1": episode_number}
                 ),
                 "source": source,
             },
@@ -1263,7 +1263,7 @@ def episode_details(
         if "selected_title" in episode_metadata
         else episode_metadata.get("episode_title")
         or (episode_data or {}).get("title")
-        or f"Episode {episode_number}"
+        or pgettext("episode picker", "Episode %(value_1)s") % {"value_1": episode_number}
     )
     show_title = tv_with_seasons_metadata.get("title") or title
     show_url = app_tags.media_url(show_item) or reverse(

@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText.js';
 import { expectObject } from './payloadGuard.js';
 
 // Search endpoints. Library and online results, source pills, suggestions and
@@ -11,7 +12,7 @@ const STATUS_LABELS = {
   4: 'Dropped',
 };
 
-const TYPE_LABELS = {
+const TYPE_LABELS = uiLabels({
   movie: 'Movie',
   tv: 'TV',
   book: 'Book',
@@ -23,7 +24,7 @@ const TYPE_LABELS = {
   boardgame: 'Board Game',
   podcast: 'Podcast',
   video: 'Video',
-};
+});
 
 function yearOf(value) {
   if (!value) return null;
@@ -165,16 +166,16 @@ export function createRemoteSearchActions(request, { suggestionsViaWeb = false, 
       return request('/api/v1/search/type/', { method: 'PUT', body: { media_type: mediaType } });
     },
     loadSources({ mediaType = 'all' } = {}) {
-      return request('/api/v1/search/sources/', { query: { media_type: mediaType } }).then(data => expectObject(data, 'Search'));
+      return request('/api/v1/search/sources/', { query: { media_type: mediaType } }).then(data => expectObject(data, uiText('Search')));
     },
     loadSuggestions({ query, mediaType = 'all', signal } = {}) {
       return request('/api/v1/search/suggestions/', {
         query: { q: query, media_type: mediaType, sid: boxId },
         ...(signal ? { signal } : {}),
-      }).then(data => expectObject(data, 'Search'));
+      }).then(data => expectObject(data, uiText('Search')));
     },
     loadResults(params = {}) {
-      return request('/api/v1/search/results/', { query: resultsQuery(params) }).then(data => expectObject(data, 'Search'));
+      return request('/api/v1/search/results/', { query: resultsQuery(params) }).then(data => expectObject(data, uiText('Search')));
     },
     loadParents({ kind, query, artistId } = {}) {
       return request('/api/v1/search/parents/', { query: { kind, q: query, ...(artistId ? { artist_id: artistId } : {}) } });

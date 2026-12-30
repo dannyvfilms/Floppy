@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from './Button';
@@ -17,7 +18,7 @@ const defaultPalette = themePalette([
   radius: 6,
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   showSteps: 'Show steps',
   hideSteps: 'Hide steps',
   copy: 'Copy',
@@ -25,7 +26,7 @@ const defaultLabels = {
   copyFailed: 'Could not copy',
   close: 'Close',
   method: 'Method',
-};
+});
 
 function badgePalette(colors, tone) {
   if (tone === 'warning') return { ...colors, badgeBorder: colors.warning, badgeBackground: 'rgba(245, 158, 11, 0.15)', badgeText: toneText(colors, 'warning') };

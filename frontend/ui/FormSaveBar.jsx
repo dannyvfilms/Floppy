@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -7,7 +8,9 @@ const defaultPalette = themePalette([
   'text', 'textSecondary', 'textMuted', 'border', 'surface', 'success', 'warning', 'danger',
 ]);
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
+  appearanceTitle: 'Appearance',
+  appearanceCopy: 'Changes apply after saving.',
   savedTitle: 'All changes saved',
   savedCopy: 'Your preferences are up to date.',
   dirtyTitle: 'Unsaved changes',
@@ -17,7 +20,7 @@ const defaultLabels = {
   errorTitle: 'Could not save changes',
   save: 'Save Preferences',
   saving: 'Saving…',
-};
+});
 
 /** Dirty/saving/error save bar with a polite status announcement. */
 export function FormSaveBar({
@@ -33,8 +36,8 @@ export function FormSaveBar({
 }) {
   const copy = { ...defaultLabels, ...labels };
   const colors = { ...defaultPalette, ...palette };
-  const title = error ? copy.errorTitle : appearance ? 'Appearance' : saving ? copy.savingTitle : dirty ? copy.dirtyTitle : copy.savedTitle;
-  const description = error || (appearance ? 'Changes apply after saving.' : saving ? copy.savingCopy : dirty ? copy.dirtyCopy : copy.savedCopy);
+  const title = error ? copy.errorTitle : appearance ? copy.appearanceTitle : saving ? copy.savingTitle : dirty ? copy.dirtyTitle : copy.savedTitle;
+  const description = error || (appearance ? copy.appearanceCopy : saving ? copy.savingCopy : dirty ? copy.dirtyCopy : copy.savedCopy);
   const dot = error ? colors.danger : dirty ? colors.warning : colors.success;
   return <View style={[styles.bar, { borderColor: colors.surfaceBorder || colors.border, backgroundColor: colors.surface }, appearance && { paddingHorizontal: 16, paddingVertical: 12.8, gap: 16, borderRadius: 8 }]}>
     <View style={styles.statusRow}>
@@ -45,7 +48,8 @@ export function FormSaveBar({
       </View>
     </View>
     <Button
-      label={saving ? copy.saving : (saveLabel || copy.save)}
+      label={saveLabel || copy.save}
+      pendingLabel={copy.saving}
       busy={saving}
       size={appearance ? 'lg' : 'base'}
       disabled={disabled || saving}

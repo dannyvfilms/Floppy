@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -12,20 +13,20 @@ import { RatingSheet } from './RatingSheet';
 import { exportDoneLabel, exportLabels } from './statisticsExportOptions';
 
 const toolbarLabels = {
-  range: 'Range',
-  mediaType: 'Media type',
-  compareTo: 'Compare to:',
-  refresh: 'Refresh statistics',
-  refreshing: 'Refreshing statistics',
-  close: 'Close',
-  cancel: 'Cancel',
-  apply: 'Apply range',
-  customRange: 'Custom range',
-  startDate: 'Start date',
-  endDate: 'End date',
-  allMedia: 'All media',
-  selectedTypes: 'types selected',
-  updated: 'Updated',
+  range: uiText('Range'),
+  mediaType: uiText('Media type'),
+  compareTo: uiText('Compare to:'),
+  refresh: uiText('Refresh statistics'),
+  refreshing: uiText('Refreshing statistics'),
+  close: uiText('Close'),
+  cancel: uiText('Cancel'),
+  apply: uiText('Apply range'),
+  customRange: uiText('Custom range'),
+  startDate: uiText('Start date'),
+  endDate: uiText('End date'),
+  allMedia: uiText('All media'),
+  selectedTypes: uiText('types selected'),
+  updated: uiText('Updated'),
   ...exportLabels,
 };
 

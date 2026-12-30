@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.conf import settings
+from django.utils.translation import gettext_noop
 
 import app
 from app.image_cache import is_public_image_url
@@ -90,7 +91,7 @@ class VestigoClient:
         """Verify the address is a Vestigo server and the token is accepted."""
         health = self._get("/health")
         if not isinstance(health, dict) or health.get("app") != "vestigo":
-            msg = "That address does not answer as a Vestigo server"
+            msg = gettext_noop("That address does not answer as a Vestigo server")
             raise MediaImportError(msg)
         return self._get("/games", limit=1)
 
@@ -109,7 +110,7 @@ class VestigoClient:
                 sort="added",
             )
             if not isinstance(payload, dict):
-                msg = "Vestigo returned an unreadable response for /api/v1/games"
+                msg = gettext_noop("Vestigo returned an unreadable response for /api/v1/games")
                 raise MediaImportError(msg)
             games = payload.get("items") or []
             total = payload.get("total") or 0
@@ -352,8 +353,8 @@ class VestigoImporter(ReadingServerImporter):
                 # Nothing to search with. Games Vestigo matched itself still
                 # sync; say once why the others wait.
                 self.warnings.append(
-                    "IGDB is not set up in Floppy, so Vestigo games without an "
-                    "IGDB match were skipped",
+                    gettext_noop("IGDB is not set up in Floppy, so Vestigo games without an "
+                    "IGDB match were skipped"),
                 )
                 return None
             except services.ProviderAPIError:

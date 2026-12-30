@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 import { createPoller } from './poller.mjs';
 import { pollEnvironment } from './pollEnvironment.web.js';
 
@@ -20,7 +21,7 @@ const waiting = new Map();
 
 function failure(xhr) {
   const seconds = Number(xhr?.getResponseHeader?.('Retry-After'));
-  return Object.assign(new Error('Live check failed'), {
+  return Object.assign(new Error(uiText('Live check failed')), {
     retryAfterMs: Number.isFinite(seconds) ? seconds * 1000 : 0,
   });
 }

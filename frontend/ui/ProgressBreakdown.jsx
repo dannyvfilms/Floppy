@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressBar, progressFallbackPalette } from './ProgressBar';
@@ -6,7 +7,7 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   watched: 'Watched',
   of: 'of',
   episodes: 'episodes',
@@ -31,7 +32,7 @@ const defaultLabels = {
   loading: 'Loading…',
   loadError: 'Your progress could not be loaded. Close this and try again.',
   yourProgress: 'Your progress',
-};
+});
 
 function initialOpen(model, seasons) {
   if (model?.open) return { ...model.open };

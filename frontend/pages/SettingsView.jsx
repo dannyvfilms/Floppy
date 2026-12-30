@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../ui/Icon';
@@ -10,49 +11,49 @@ import { SettingsNavLink } from './SettingsNavLink';
 export const settingsNavigation = [
   {
     id: 'general',
-    title: 'General',
+    title: uiText('General'),
     items: [
-      { id: 'account', label: 'Account', page: 'settingsAccount', icon: 'person' },
-      { id: 'preferences', label: 'Preferences', page: 'settingsPreferences', icon: 'vertical-sliders' },
-      { id: 'notifications', label: 'Notifications', page: 'settingsNotifications', icon: 'bell' },
+      { id: 'account', label: uiText('Account'), page: 'settingsAccount', icon: 'person' },
+      { id: 'preferences', label: uiText('Preferences'), page: 'settingsPreferences', icon: 'vertical-sliders' },
+      { id: 'notifications', label: uiText('Notifications'), page: 'settingsNotifications', icon: 'bell' },
     ],
   },
   {
     id: 'display',
-    title: 'Display',
+    title: uiText('Display'),
     items: [
-      { id: 'appearance', label: 'Appearance', page: 'settingsAppearance', icon: 'sun' },
-      { id: 'cards', label: 'Media Cards', page: 'settingsCards', icon: 'grid' },
-      { id: 'sidebar', label: 'Sidebar', page: 'settingsSidebar', icon: 'sidebar', availability: 'server' },
-      { id: 'home', label: 'Home Screen', page: 'settingsHome', icon: 'house' },
+      { id: 'appearance', label: uiText('Appearance'), page: 'settingsAppearance', icon: 'sun' },
+      { id: 'cards', label: uiText('Media Cards'), page: 'settingsCards', icon: 'grid' },
+      { id: 'sidebar', label: uiText('Sidebar'), page: 'settingsSidebar', icon: 'sidebar', availability: 'server' },
+      { id: 'home', label: uiText('Home Screen'), page: 'settingsHome', icon: 'house' },
     ],
   },
   {
     id: 'providers-data',
-    title: 'Providers & Data',
+    title: uiText('Providers & Data'),
     items: [
-      { id: 'access', label: 'Access', page: 'settingsAccess', icon: 'padlock' },
-      { id: 'data', label: 'Exports', page: 'settingsData', icon: 'database' },
-      { id: 'providers', label: 'Providers', page: 'providers', icon: 'database' },
+      { id: 'access', label: uiText('Access'), page: 'settingsAccess', icon: 'padlock' },
+      { id: 'data', label: uiText('Exports'), page: 'settingsData', icon: 'database' },
+      { id: 'providers', label: uiText('Providers'), page: 'providers', icon: 'database' },
     ],
   },
   {
     id: 'system',
-    title: 'System',
+    title: uiText('System'),
     items: [
-      { id: 'advanced', label: 'Advanced', page: 'settingsAdvanced', icon: 'shield-alert' },
-      { id: 'users', label: 'Users', page: 'settingsUsers', icon: 'persons', permission: 'superuser' },
-      { id: 'about', label: 'About', page: 'settingsAbout', icon: 'info' },
+      { id: 'advanced', label: uiText('Advanced'), page: 'settingsAdvanced', icon: 'shield-alert' },
+      { id: 'users', label: uiText('Users'), page: 'settingsUsers', icon: 'persons', permission: 'superuser' },
+      { id: 'about', label: uiText('About'), page: 'settingsAbout', icon: 'info' },
     ],
   },
 ];
 
 export const settingsLabels = {
-  title: 'Settings',
-  subtitle: 'Configure your account and preferences',
-  menu: 'Menu',
-  serverOnly: 'Server only',
-  current: 'Current page',
+  title: uiText('Settings'),
+  subtitle: uiText('Configure your account and preferences'),
+  menu: uiText('Menu'),
+  serverOnly: uiText('Server only'),
+  current: uiText('Current page'),
 };
 
 function canSee(item, permissions) {

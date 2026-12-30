@@ -30,7 +30,13 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from django.utils import dateformat, timezone
-from django.utils.translation import get_language_info, gettext, ngettext
+from django.utils.translation import (
+    get_language_info,
+    gettext,
+    ngettext,
+    npgettext,
+    pgettext,
+)
 
 from app import media_concepts
 from app.history_artwork import attach_list_art
@@ -57,7 +63,8 @@ from app.statistics_title_terms import assign_title_terms, group_related_terms
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
-    _format_hours_minutes,
+    format_statistics_duration,
+    format_statistics_plays,
 )
 from app.stats_utils import (
     franchise_names as _franchise_names,
@@ -3358,7 +3365,7 @@ def _format_count_phrase(count, unit, kind=None):
     if unit == "issues":
         return ngettext("%(count)s issue", "%(count)s issues", count) % {"count": count}
     if unit == "plays":
-        return ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+        return format_statistics_plays(count, kind)
     if unit == "titles":
         return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
     return ngettext("%(count)s unit", "%(count)s units", count) % {"count": count}
@@ -3941,9 +3948,9 @@ def _activity_verb(variables):
 def _activity_past_verb(variables):
     kind = variables.get("primaryKind") or ((variables.get("mediaTypes") or [None])[0])
     if kind in {"book", "comic", "manga"}:
-        return gettext("read")
+        return pgettext("statistics outcome", "read")
     if kind in {"boardgame", "game"}:
-        return gettext("played")
+        return pgettext("statistics outcome", "played")
     return gettext("logged")
 
 
@@ -3953,21 +3960,20 @@ def _titles_phrase(variables):
     if len(kinds) == 1:
         kind = kinds[0]
         mapping = {
-            "movie": ("%(count)s movie", "%(count)s movies"),
-            "tv": ("%(count)s show", "%(count)s shows"),
-            "anime": ("%(count)s anime", "%(count)s anime"),
-            "game": ("%(count)s game", "%(count)s games"),
-            "boardgame": ("%(count)s board game", "%(count)s board games"),
-            "music": ("%(count)s track", "%(count)s tracks"),
-            "podcast": ("%(count)s show", "%(count)s shows"),
-            "video": ("%(count)s video", "%(count)s videos"),
-            "book": ("%(count)s book", "%(count)s books"),
-            "comic": ("%(count)s comic", "%(count)s comics"),
-            "manga": ("%(count)s manga", "%(count)s manga"),
+            "movie": lambda: ngettext("%(count)s movie", "%(count)s movies", count),
+            "tv": lambda: ngettext("%(count)s show", "%(count)s shows", count),
+            "anime": lambda: ngettext("%(count)s anime", "%(count)s anime", count),
+            "game": lambda: ngettext("%(count)s game", "%(count)s games", count),
+            "boardgame": lambda: ngettext("%(count)s board game", "%(count)s board games", count),
+            "music": lambda: ngettext("%(count)s track", "%(count)s tracks", count),
+            "podcast": lambda: npgettext("podcast", "%(count)s show", "%(count)s shows", count),
+            "video": lambda: ngettext("%(count)s video", "%(count)s videos", count),
+            "book": lambda: ngettext("%(count)s book", "%(count)s books", count),
+            "comic": lambda: ngettext("%(count)s comic", "%(count)s comics", count),
+            "manga": lambda: ngettext("%(count)s manga", "%(count)s manga", count),
         }.get(kind)
         if mapping:
-            singular, plural = mapping
-            return ngettext(singular, plural, count) % {"count": count}
+            return mapping() % {"count": count}
     return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
 
 
@@ -3981,7 +3987,7 @@ def _amount_text(variables, duration_format):
     if variables.get("mode") == "count":
         return count_phrase
     if minutes > 0:
-        return _format_hours_minutes(minutes, duration_format)
+        return format_statistics_duration(minutes, duration_format)
     return count_phrase
 
 
@@ -4002,8 +4008,9 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         observation.get("cardSubtitleTemplate") or "duration_compact"
     )
     subject = variables.get("subject") or ""
-    period_unit = variables.get("periodUnit") or "month"
-    period_unit_title = variables.get("periodUnitTitle") or gettext("Month")
+    # A cached observation may have been written in another UI language.
+    granularity = observation.get("granularity") or variables.get("periodUnit") or "month"
+    period_unit_title, period_unit = _period_unit_words(granularity)
     count_phrase = _format_count_phrase(
         variables.get("count") or 0,
         variables.get("unit") or "plays",
@@ -4059,7 +4066,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "media_type_surge": gettext("%(period)s: More %(subjectPhrase)s Than Usual"),
         "interest_shift": gettext("%(period)s: A Shift Toward %(subject)s"),
         "interest_emerging": gettext("%(period)s: A Growing Interest in %(subject)s"),
-    "interest_seasonal": gettext("%(period)s: A Seasonal Interest in %(subject)s"),
+        "interest_seasonal": gettext("%(period)s: A Seasonal Interest in %(subject)s"),
         "interest_sustained": gettext("%(period)s: A Steady Interest in %(subject)s"),
         "interest_new_high": gettext(
             "%(period)s: A New High for %(subject)s in This Range"
@@ -4135,7 +4142,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         ),
         "temporal_seasonal_led": gettext(
             "%(subjectPhrase)s came back around the same time of year in "
-            "%(seasonalYears)s years, %(amount)s this %(periodUnit)s, led by "
+            "%(seasonalYears)s, %(amount)s this %(periodUnit)s, led by "
             "%(contributors)s."
         ),
         "temporal_sustained_led": gettext(
@@ -4221,7 +4228,10 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "titleCount": title_count,
         "inactive": inactive,
         "activeMonths": variables.get("activeMonths") or 0,
-        "seasonalYears": variables.get("seasonalYears") or 0,
+        "seasonalYears": ngettext(
+            "%(count)s year", "%(count)s years", variables.get("seasonalYears") or 0
+        )
+        % {"count": variables.get("seasonalYears") or 0},
         "observedMonths": variables.get("observedMonths") or 0,
         "media_count": media_type_count,
         "titles": titles_phrase,

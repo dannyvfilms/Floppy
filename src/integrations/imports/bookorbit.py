@@ -19,6 +19,7 @@ import requests
 from django.conf import settings
 from django.utils import timezone
 from django.utils.html import strip_tags
+from django.utils.translation import gettext_noop
 
 import app
 from app import cache_utils, local_covers
@@ -273,7 +274,7 @@ class BookOrbitImporter(ReadingServerImporter):
         except MediaImportError as error:
             self._detail_failures += 1
             logger.warning("BookOrbit book %s details failed: %s", book["id"], error)
-            self.warnings.append("Some BookOrbit covers or details could not be fetched")
+            self.warnings.append(gettext_noop("Some BookOrbit covers or details could not be fetched"))
             return
         self._detail_failures = 0
         if filled:

@@ -20,6 +20,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
@@ -85,7 +86,7 @@ def poll(user):
 def _account(user):
     account = TubeHausAccount.objects.filter(user=user).first()
     if account is None:
-        msg = "Connect a TubeHaus server first."
+        msg = gettext_noop("Connect a TubeHaus server first.")
         raise helpers.MediaImportError(msg)
     return account
 
@@ -239,7 +240,7 @@ def _store(user, watched, gains):
     )
     created = updated = 0
     for start in range(0, len(watched), BATCH_SIZE):
-        import_progress.report(start, len(watched), "TubeHaus history")
+        import_progress.report(start, len(watched), gettext_noop("TubeHaus history"))
         batch = watched[start : start + BATCH_SIZE]
         stored = {
             (play.video.item.media_id, play.external_id): play

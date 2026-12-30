@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 import { actionIcons } from './actionIcons';
 
 // Adapters from other kinds of data to the one media card. A card that looks
@@ -40,7 +41,7 @@ export function personCardModel(person = {}) {
     href: person.href,
     recommend: !person.href,
     image: image(person.imageUrl, person.imageFallback),
-    title: person.name || 'Unknown Person',
+    title: person.name || uiText('Unknown Person'),
     lines: personLines(person),
     statusChip: null,
     cornerChips: person.episodeCount
@@ -89,7 +90,7 @@ export function dlcCardModel(dlc = {}) {
     actions: {
       href: dlc.url,
       external: true,
-      items: [{ kind: 'link', tone: 'indigo', title: 'View on Steam', icon: actionIcons.externalLink, href: dlc.url }],
+      items: [{ kind: 'link', tone: 'indigo', title: uiText('View on Steam'), icon: actionIcons.externalLink, href: dlc.url }],
       ordering: null,
       clickable: false,
     },
@@ -117,30 +118,30 @@ const MONTHS = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.',
 
 function musicDate(value) {
   const [year, month, day] = String(value || '').split('-').map(Number);
-  if (!year || !month || !day) return value || 'No date';
+  if (!year || !month || !day) return value || uiText('No date');
   return `${MONTHS[month - 1]} ${day}, ${year}`;
 }
 
 const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 const group = (title, items) => ({ title, items, ordering: null, clickable: true });
 
-const trackActions = () => group('Track actions', [
-  { kind: 'action', key: 'listen', title: 'Add listen', icon: actionIcons.listAdd, tone: 'indigo' },
-  { kind: 'action', key: 'notes', title: 'Track notes', icon: actionIcons.edit, tone: 'surface' },
-  { kind: 'action', key: 'history', title: 'View your activity history', icon: actionIcons.history, tone: 'amber' },
+const trackActions = () => group(uiText('Track actions'), [
+  { kind: 'action', key: 'listen', title: uiText('Add listen'), icon: actionIcons.listAdd, tone: 'indigo' },
+  { kind: 'action', key: 'notes', title: uiText('Track notes'), icon: actionIcons.edit, tone: 'surface' },
+  { kind: 'action', key: 'history', title: uiText('View your activity history'), icon: actionIcons.history, tone: 'amber' },
 ]);
 
-const episodeActions = () => group('Episode actions', [
-  { kind: 'action', key: 'play', title: 'Add play', icon: actionIcons.listAdd, tone: 'indigo' },
-  { kind: 'action', key: 'notes', title: 'Episode notes', icon: actionIcons.edit, tone: 'surface' },
-  { kind: 'action', key: 'history', title: 'View your activity history', icon: actionIcons.history, tone: 'amber' },
+const episodeActions = () => group(uiText('Episode actions'), [
+  { kind: 'action', key: 'play', title: uiText('Add play'), icon: actionIcons.listAdd, tone: 'indigo' },
+  { kind: 'action', key: 'notes', title: uiText('Episode notes'), icon: actionIcons.edit, tone: 'surface' },
+  { kind: 'action', key: 'history', title: uiText('View your activity history'), icon: actionIcons.history, tone: 'amber' },
 ]);
 
 const scoreRating = score => ({
   label: score == null ? null : String(score),
   value: score,
   scaleMax: 10,
-  rateLabel: 'Rate',
+  rateLabel: uiText('Rate'),
 });
 
 // An album card. `labels` carries the singular and plural words (track, play, rate).
@@ -297,7 +298,7 @@ export function listCardModel(list = {}, { hideMetadata = false } = {}) {
       ? {
           href: null,
           items: [
-            { kind: 'link', tone: 'indigo', title: 'Settings', glyph: '⋯', icon: actionIcons.ellipsis, href: `${list.href}/edit` },
+            { kind: 'link', tone: 'indigo', title: uiText('Settings'), glyph: '⋯', icon: actionIcons.ellipsis, href: `${list.href}/edit` },
           ],
           ordering: null,
           modals: {},

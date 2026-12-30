@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useRef, useState } from 'react';
 import {
   ScrollView,
@@ -23,7 +24,7 @@ const DEFAULT_PALETTE = themePalette([
   focusStyle: {},
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   addTitle: 'Add an Item',
   recommendTitle: 'Recommend an Item',
   addSubtitle: 'Search for media to add directly to this list.',
@@ -71,7 +72,7 @@ const DEFAULT_LABELS = {
   adding: 'Adding…',
   cancel: 'Cancel',
   close: 'Close',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

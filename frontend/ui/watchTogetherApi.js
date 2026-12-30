@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText.js';
 // The watch-together endpoints, shared by web and native. `request(path, { method, body, query })` comes from
 // the platform (webRequest.web.js, or the signed-in native transport).
 const ROOT = '/api/v1/watch-together/';
@@ -20,11 +21,11 @@ export function createWatchTogether(request) {
 }
 
 // The names are already in the row, so the note stays one line however many people are picked (C-ROW.9).
-export const SHARED_NOTES = {
+export const SHARED_NOTES = uiLabels({
   asked: 'Asked first. Never gets your score or notes.',
   added: 'Added for them, without score or notes.',
   mixed: 'Some are asked first. No score or notes.',
-};
+});
 
 export function sharedNote(people, labels) {
   if (!people.length) return '';

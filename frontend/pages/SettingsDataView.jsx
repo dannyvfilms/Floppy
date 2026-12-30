@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { ExportHistoryCard, ExportOtherSitesCard, ExportScheduleCard, ScheduledExportsCard } from '../settings/DataSettings';
 import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { SettingsPage } from './SettingsView';
 
-export const settingsDataCopy = { title: 'Exports', copy: '' };
+export const settingsDataCopy = { title: uiText('Exports'), copy: '' };
 
 // Download now, schedules, history, other formats and the way to the RSS feed.
 export function SettingsDataView({
@@ -24,7 +25,7 @@ export function SettingsDataView({
     <ExportHistoryCard {...history} palette={palette} />
     <ExportOtherSitesCard {...sites} palette={palette} />
     <RowGroup palette={palette}>
-      <GroupedRow label="RSS feeds" chevron palette={palette} onPress={onOpenRss} />
+      <GroupedRow label={uiText('RSS feeds')} chevron palette={palette} onPress={onOpenRss} />
     </RowGroup>
   </SettingsPage></View>;
 }

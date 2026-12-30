@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
@@ -15,7 +16,7 @@ const defaultPalette = themePalette([
   'accent', 'accentStrong', 'accentText', 'warning', 'danger',
 ]);
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   mediaType: 'Media type',
   copyFrom: 'Copy from',
   choose: 'Choose',
@@ -27,7 +28,7 @@ const defaultLabels = {
   allLinesShow: 'Show lines',
   mixed: 'Custom',
   noLines: 'No lines',
-  show: 'Show',
+  show: 'Show line',
   always: 'Always',
   onHover: 'On hover',
   addLine: 'Add line',
@@ -75,7 +76,7 @@ const defaultLabels = {
   validationError: 'Some card settings need attention.',
   lineError: 'Each line needs one to three properties.',
   progressError: 'Progress must be on its own line.',
-};
+});
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));

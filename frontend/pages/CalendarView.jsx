@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,13 +10,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 // navigation capabilities.
 
 export const calendarLabels = {
-  title: 'Calendar',
-  subtitle: 'Upcoming releases and what lands next',
-  empty: 'Nothing this month. Add a show, movie, book or game to your library and its upcoming dates appear here.',
-  linksTitle: 'Calendar links',
-  linksCopy: 'Add this link to any calendar app to see upcoming releases there.',
-  loading: 'Loading calendar…',
-  retry: 'Try again',
+  title: uiText('Calendar'),
+  subtitle: uiText('Upcoming releases and what lands next'),
+  empty: uiText('Nothing this month. Add a show, movie, book or game to your library and its upcoming dates appear here.'),
+  linksTitle: uiText('Calendar links'),
+  linksCopy: uiText('Add this link to any calendar app to see upcoming releases there.'),
+  loading: uiText('Loading calendar…'),
+  retry: uiText('Try again'),
 };
 
 export function CalendarView({

@@ -10,6 +10,7 @@ from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -311,7 +312,7 @@ def retry_startup_check(request: HttpRequest) -> HttpResponse:
     """
     messages.info(
         request,
-        "Floppy has already resumed; the startup check no longer needs a retry.",
+        gettext("Floppy has already resumed; the startup check no longer needs a retry."),
     )
     return redirect(_safe_return_url(request))
 
@@ -343,7 +344,7 @@ def csrf_failure(
         else:
             messages.info(
                 request,
-                "That action needed a quick refresh - please try again.",
+                gettext("That action needed a quick refresh - please try again."),
             )
             return redirect(return_url)
 

@@ -7,6 +7,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.http import HttpResponseBadRequest
 from django.urls import reverse
+from django.utils.translation import gettext
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework import views as drf_views
@@ -131,7 +132,7 @@ class PersonSearchView(drf_views.APIView):
         except services.ProviderAPIError as exc:
             logger.warning("People search provider failed: %s", exc)
             return Response(
-                {"detail": "TMDB is currently unavailable."},
+                {"detail": gettext("TMDB is currently unavailable.")},
                 status=HTTP.BAD_GATEWAY,
             )
         return Response({"query": query, "people": people}, status=HTTP.OK)

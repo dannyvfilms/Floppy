@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { HistoryFeed } from '../ui/HistoryFeed';
@@ -9,10 +10,10 @@ import { HistoryFeed } from '../ui/HistoryFeed';
 // own page heading and month chrome as the server fallback.
 
 export const historyLabels = {
-  title: 'History',
-  subtitle: 'Everything you have watched, read and played',
-  retry: 'Try again',
-  error: 'History could not be loaded.',
+  title: uiText('History'),
+  subtitle: uiText('Everything you have watched, read and played'),
+  retry: uiText('Try again'),
+  error: uiText('History could not be loaded.'),
 };
 
 export function HistoryView({

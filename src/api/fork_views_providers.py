@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, QueryDict
 from django.urls import NoReverseMatch, Resolver404, resolve, reverse
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
@@ -252,12 +253,16 @@ def _upload_error(name, data, service, label, allowed=()):
     allowed = allowed or FILE_IMPORT_EXTENSIONS.get(service, (".csv",))
     lowered = str(name or "").lower()
     if not data:
-        return Response({"detail": f"Choose a {label} file to import." if label else "Choose a file to import."}, status=HTTP.BAD_REQUEST)
+        detail = (
+            gettext("Choose a %(label)s file to import.") % {"label": label}
+            if label else gettext("Choose a file to import.")
+        )
+        return Response({"detail": detail}, status=HTTP.BAD_REQUEST)
     if len(data) > MAX_FILE_IMPORT_BYTES:
         return Response({"detail": "This file is too large to import."}, status=HTTP.REQUEST_ENTITY_TOO_LARGE)
     if not lowered.endswith(allowed):
         kinds = ", ".join(allowed)
-        return Response({"detail": f"Choose a {kinds} file."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
+        return Response({"detail": gettext("Choose a %(kinds)s file.") % {"kinds": kinds}}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
     if lowered.endswith(".zip"):
         if not data.startswith(b"PK\x03\x04"):
             return Response({"detail": "That file is not a valid zip."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
@@ -336,7 +341,7 @@ def _page_upload(request, slug):
     try:
         card = provider_views.provider_detail(django_request, slug).get("file_import") or {}
     except Http404:
-        return Response({"detail": "This provider has no file import."}, status=HTTP.NOT_FOUND)
+        return Response({"detail": gettext("This provider has no file import.")}, status=HTTP.NOT_FOUND)
     sources = [row["model"] for row in card.get("sources", [])] or [card]
     accepts, action = {}, ""
     sent = {str(row.get("field")) for row in body["files"] if isinstance(row, dict)}
@@ -347,13 +352,13 @@ def _page_upload(request, slug):
             accepts, action, chosen = found, source["action"], source
             break
     if not action:
-        return Response({"detail": "Choose a file to import."}, status=HTTP.BAD_REQUEST)
+        return Response({"detail": gettext("Choose a file to import.")}, status=HTTP.BAD_REQUEST)
     match = resolve(urlsplit(action).path)
     denied = _demo_blocked(request, match.url_name)
     if denied:
         return denied
     if request.user.is_demo:
-        return Response({"detail": "This section is view-only for demo accounts."}, status=HTTP.FORBIDDEN)
+        return Response({"detail": gettext("This section is view-only for demo accounts.")}, status=HTTP.FORBIDDEN)
     uploads = MultiValueDict()
     for row in body["files"]:
         data, failure = _upload_bytes(row)
@@ -623,8 +628,8 @@ class ProviderTestView(drf_views.APIView):
 
             error = check_plex_account(request.user)
             if error is None:
-                return Response({"detail": "Connect this provider first."}, status=HTTP.NOT_FOUND)
-            return Response({"ok": not error, "message": error or "Connection is working."})
+                return Response({"detail": gettext("Connect this provider first.")}, status=HTTP.NOT_FOUND)
+            return Response({"ok": not error, "message": error or gettext("Connection is working.")})
         if slug not in provider_payload.TESTABLE:
             return Response({"detail": "This provider cannot be tested here."}, status=HTTP.BAD_REQUEST)
         if slug == "jellyfin":
@@ -662,7 +667,7 @@ class ProviderTestView(drf_views.APIView):
                 connection_health.record_failure(account, str(error), auth=isinstance(error, auth_errors))
                 return Response({"ok": False, "message": "The server rejected or could not answer the check."})
             connection_health.record_success(account)
-        return Response({"ok": True, "message": "Connection is working."})
+        return Response({"ok": True, "message": gettext("Connection is working.")})
 
 
 # /api/v1/providers/<slug>/sync/
@@ -1241,7 +1246,7 @@ class ProviderCatalogsView(drf_views.APIView):
         from integrations import stremio_catalog
 
         if slug != "stremio":
-            return Response({"detail": "This provider has no catalogs."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("This provider has no catalogs.")}, status=HTTP.NOT_FOUND)
         # A short cache keeps a settings visit from repeating a scan that takes seconds on a large library.
         readiness = cache.get_or_set(
             f"stremio_catalog_status_{request.user.id}",

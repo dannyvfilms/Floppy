@@ -8,6 +8,7 @@ Music rows so a failed submission never leaves an orphan artist or album.
 """
 
 from django.db import IntegrityError, transaction
+from django.utils.translation import gettext
 
 from app.models import (
     Album,
@@ -46,12 +47,12 @@ def resolve_artist(user, *, artist=None, name=""):
     """Return the selected artist or create a private manual artist."""
     if artist is not None:
         if not _visible_artists(user).filter(pk=artist.pk).exists():
-            raise ManualMusicError({"parent_artist": ["Artist not found."]})
+            raise ManualMusicError({"parent_artist": [gettext("Artist not found.")]})
         return artist
 
     name = _clean_name(name)
     if not name:
-        raise ManualMusicError({"parent_artist": ["Select or create an artist."]})
+        raise ManualMusicError({"parent_artist": [gettext("Select or create an artist.")]})
     existing = Artist.objects.filter(
         owner=user,
         source=Sources.MANUAL.value,
@@ -70,10 +71,10 @@ def resolve_album(user, *, artist, album=None, title=""):
     """Return the selected album, create a manual album, or return None."""
     if album is not None:
         if not _visible_albums(user).filter(pk=album.pk).exists():
-            raise ManualMusicError({"parent_album": ["Album not found."]})
+            raise ManualMusicError({"parent_album": [gettext("Album not found.")]})
         if album.artist_id and album.artist_id != artist.id:
             raise ManualMusicError(
-                {"parent_album": ["The album does not belong to that artist."]},
+                {"parent_album": [gettext("The album does not belong to that artist.")]},
             )
         return album
 
@@ -120,12 +121,12 @@ def _create_manual_track(
 ):
     title = _clean_name(title)
     if not title:
-        raise ManualMusicError({"title": ["Title is required for this media type."]})
+        raise ManualMusicError({"title": [gettext("Title is required for this media type.")]})
     if not _track_position_available(album, disc_number, track_number):
         raise ManualMusicError(
             {
                 "track_number": [
-                    "That track number already exists on this album.",
+                    gettext("That track number already exists on this album."),
                 ],
             },
         )
@@ -141,7 +142,7 @@ def _create_manual_track(
         )
     except IntegrityError as error:
         raise ManualMusicError(
-            {"track_number": ["That track number already exists on this album."]},
+            {"track_number": [gettext("That track number already exists on this album.")]},
         ) from error
 
 
@@ -203,7 +204,7 @@ def update_manual_music_relationships(
     """
     artist_name = _clean_name(artist_name)
     if not artist_name:
-        raise ManualMusicError({"artist_name": ["Artist is required."]})
+        raise ManualMusicError({"artist_name": [gettext("Artist is required.")]})
 
     # Keep an unchanged provider relationship. A renamed artist or album is an
     # explicit manual choice: reuse the viewer's own manual row of that name,
@@ -283,7 +284,7 @@ def update_manual_music_relationships(
             raise ManualMusicError(
                 {
                     "track_number": [
-                        "That track number already exists on this album.",
+                        gettext("That track number already exists on this album."),
                     ],
                 },
             )

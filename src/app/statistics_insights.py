@@ -6,6 +6,8 @@ recomputes anything. The web page and the API send the same shape, and
 media types are selected.
 """
 
+from django.utils.translation import gettext
+
 from app import config
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
@@ -83,6 +85,35 @@ def _history(kind, consumption):
     return {}
 
 
+def _streaks_for_display(streaks):
+    """Localize the cached group headings without touching user-supplied names."""
+    if not streaks:
+        return {}
+    groups = {
+        "track": gettext("Tracks"),
+        "album": gettext("Albums"),
+        "artist": gettext("Artists"),
+        "video": gettext("Videos"),
+        "channel": gettext("Channels"),
+    }
+    by_type = {}
+    for kind, item in (streaks.get("by_type") or {}).items():
+        if kind not in MediaTypes.values:
+            by_type[kind] = item
+            continue
+        singular = app_tags.media_type_readable(kind)
+        by_type[kind] = {
+            **item,
+            "label": app_tags.media_type_readable_plural(kind),
+            "singular_label": singular,
+            "groupings": [
+                {**group, "label": groups.get(group["id"], singular)}
+                for group in item.get("groupings") or []
+            ],
+        }
+    return {**streaks, "by_type": by_type}
+
+
 def build_insights(data, user):
     """Return the activity, rating and status figures for every media type."""
     scores = data.get("score_distribution") or {}
@@ -90,19 +121,23 @@ def build_insights(data, user):
     summary = data.get("summary_stats_by_type") or {}
     consumption = data.get("consumption_stats_by_type") or {}
     media_count = data.get("media_count") or {}
-    score_sets = {row.get("label"): row for row in scores.get("datasets") or []}
+    # Snapshots can outlive a language change. Older workers indexed media
+    # by English display labels, newer ones send stable media type keys.
+    score_sets = {
+        row.get("kind") or row.get("label"): row for row in scores.get("datasets") or []
+    }
     status_sets = statuses.get("datasets") or []
-    status_types = list(statuses.get("labels") or [])
+    status_types = list(statuses.get("kinds") or statuses.get("labels") or [])
 
     types = {}
     for kind in MediaTypes.values:
-        label = app_tags.media_type_readable(kind)
+        keys = (kind, MediaTypes(kind).label, app_tags.media_type_readable(kind))
         plural = app_tags.media_type_readable_plural(kind)
-        score = score_sets.get(label) or {}
+        score = next((score_sets[key] for key in keys if key in score_sets), {})
         row = summary.get(kind) or {}
         counts = {}
-        if label in status_types:
-            index = status_types.index(label)
+        index = next((i for i, key in enumerate(status_types) if key in keys), None)
+        if index is not None:
             counts = {
                 dataset["label"]: dataset["data"][index]
                 for dataset in status_sets
@@ -132,11 +167,16 @@ def build_insights(data, user):
         "ratingLabels": scores.get("labels") or [],
         "scaleMax": scores.get("scale_max") or user.rating_scale_max,
         "statuses": [
-            {"label": row.get("label"), "color": row.get("background_color")}
+            {
+                "label": row.get("label"),
+                # Translate the chart's sentence-case label, keeping its key for counts.
+                "displayLabel": gettext(row.get("label") or "No status"),
+                "color": row.get("background_color"),
+            }
             for row in status_sets
         ],
         "rates": _rates(consumption.get("all")),
         "readingLength": _reading_length(consumption.get("all")),
         "durationFormat": user.duration_format,
-        "streaks": data.get("streaks") or {},
+        "streaks": _streaks_for_display(data.get("streaks")),
     }

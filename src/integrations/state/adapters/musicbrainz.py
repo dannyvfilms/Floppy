@@ -11,6 +11,7 @@ from decimal import Decimal
 from xml.sax.saxutils import quoteattr
 
 from defusedxml import ElementTree
+from django.utils.translation import gettext_noop
 
 from app.models import Sources
 from integrations.state import rating_logins
@@ -111,7 +112,7 @@ class MusicBrainzRatingAdapter(HttpRatingAdapter):
 def tokens_to_secret(tokens):
     """Return what to store from a MusicBrainz token reply."""
     if not isinstance(tokens, dict) or not tokens.get("access_token"):
-        message = "MusicBrainz returned no login."
+        message = gettext_noop("MusicBrainz returned no login.")
         raise TerminalAdapterError(message)
     result = {
         "access_token": tokens["access_token"],

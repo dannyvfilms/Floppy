@@ -17,6 +17,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import helpers as app_helpers
@@ -38,7 +39,7 @@ def trakt_lists_credentials(request):
     client_secret = request.POST.get("client_secret", "").strip()
 
     if not client_id:
-        messages.error(request, "Trakt client ID is required.")
+        messages.error(request, gettext("Trakt client ID is required."))
         return redirect("lists")
 
     try:
@@ -55,10 +56,10 @@ def trakt_lists_credentials(request):
         logger.exception(
             "Failed to store Trakt credentials for user %s", request.user.username
         )
-        messages.error(request, "Failed to save Trakt credentials. Please try again.")
+        messages.error(request, gettext("Failed to save Trakt credentials. Please try again."))
         return redirect("lists")
 
-    messages.success(request, "Trakt credentials saved. You can now authorize Trakt.")
+    messages.success(request, gettext("Trakt credentials saved. You can now authorize Trakt."))
     return redirect("lists")
 
 
@@ -70,7 +71,7 @@ def trakt_lists_oauth(request):
     credentials = _get_trakt_credentials(request.user)
     if not credentials:
         messages.error(
-            request, "Add your Trakt client ID before authorizing."
+            request, gettext("Add your Trakt client ID before authorizing.")
         )
         return redirect("lists")
 
@@ -141,7 +142,7 @@ def trakt_lists_device_verify(request):
     state = _trakt_lists_device_state(request)
     if state is None:
         request.session.pop(TRAKT_LISTS_DEVICE_SESSION_KEY, None)
-        messages.error(request, "The Trakt authorization code expired. Start again.")
+        messages.error(request, gettext("The Trakt authorization code expired. Start again."))
         return redirect("lists")
 
     return render(
@@ -172,14 +173,14 @@ def trakt_lists_device_poll(request):
     state = _trakt_lists_device_state(request)
     if state is None:
         request.session.pop(TRAKT_LISTS_DEVICE_SESSION_KEY, None)
-        messages.error(request, "The Trakt authorization code expired. Start again.")
+        messages.error(request, gettext("The Trakt authorization code expired. Start again."))
         return _lists_htmx_redirect()
 
     credentials = _get_trakt_credentials(request.user)
     if not credentials:
         request.session.pop(TRAKT_LISTS_DEVICE_SESSION_KEY, None)
         messages.error(
-            request, "Trakt credentials are missing. Please add them and try again."
+            request, gettext("Trakt credentials are missing. Please add them and try again.")
         )
         return _lists_htmx_redirect()
 
@@ -207,7 +208,7 @@ def trakt_lists_device_poll(request):
     )
     messages.info(
         request,
-        "Trakt authorization successful. Your lists are being imported in the background.",
+        gettext("Trakt authorization successful. Your lists are being imported in the background."),
     )
     return _lists_htmx_redirect()
 
@@ -221,7 +222,7 @@ def trakt_lists_callback(request):
     if not state_token:
         logger.error("Trakt OAuth callback missing state parameter")
         messages.error(
-            request, "Invalid Trakt authorization request. Missing state parameter."
+            request, gettext("Invalid Trakt authorization request. Missing state parameter.")
         )
         return redirect("lists")
 
@@ -233,14 +234,14 @@ def trakt_lists_callback(request):
         )
         messages.error(
             request,
-            "Invalid or expired Trakt authorization request. Please try again - make sure to complete the authorization process without closing your browser.",
+            gettext("Invalid or expired Trakt authorization request. Please try again - make sure to complete the authorization process without closing your browser."),
         )
         return redirect("lists")
 
     credentials = _get_trakt_credentials(request.user)
     if not credentials:
         messages.error(
-            request, "Trakt credentials are missing. Please add them and try again."
+            request, gettext("Trakt credentials are missing. Please add them and try again.")
         )
         return redirect("lists")
 
@@ -262,10 +263,10 @@ def trakt_lists_callback(request):
         )
         messages.info(
             request,
-            "Trakt authorization successful. Your lists are being imported in the background.",
+            gettext("Trakt authorization successful. Your lists are being imported in the background."),
         )
     except import_helpers.MediaImportError as error:
-        messages.error(request, f"Trakt list import failed: {error}")
+        messages.error(request, gettext("Trakt list import failed: %(value_1)s") % {"value_1": error})
         return redirect("lists")
 
     return redirect("lists")

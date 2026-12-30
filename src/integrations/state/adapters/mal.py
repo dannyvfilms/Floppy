@@ -4,6 +4,8 @@ Sending stays with the existing MyAnimeList sync (``integrations.mal_sync``),
 which already writes each score as it is edited. A second writer would fight it.
 """
 
+from django.utils.translation import gettext_noop
+
 from app.models import Sources
 from integrations import mal_sync
 from integrations.models import CAPABILITY_RATING_PULL
@@ -74,7 +76,7 @@ class MALRatingAdapter(HttpRatingAdapter):
 
     def write_rating(self, external_id, *, score):
         """Never called: this adapter does not offer sending."""
-        message = "Send ratings through the MyAnimeList sync."
+        message = gettext_noop("Send ratings through the MyAnimeList sync.")
         raise TerminalAdapterError(message)
 
 

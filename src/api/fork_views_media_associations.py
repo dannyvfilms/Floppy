@@ -7,6 +7,7 @@ live beside ``VideoGameLink`` without feeding it.
 
 from http import HTTPStatus as HTTP  # noqa: N814
 
+from django.utils.translation import gettext
 from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,7 +20,7 @@ from .fork_views_video import _tracked_video
 
 def _forbidden(request):
     return Response(
-        {"detail": "This section is view-only for demo accounts."}, status=HTTP.FORBIDDEN
+        {"detail": gettext("This section is view-only for demo accounts.")}, status=HTTP.FORBIDDEN
     )
 
 
@@ -50,7 +51,7 @@ class VideoAssociationCandidatesView(APIView):
             results = service.candidate_people(query)
         else:
             return Response(
-                {"detail": "target_type must be 'item' or 'person'."}, status=HTTP.BAD_REQUEST
+                {"detail": gettext("target_type must be 'item' or 'person'.")}, status=HTTP.BAD_REQUEST
             )
         return Response({"results": results})
 
@@ -63,7 +64,7 @@ class VideoAssociationsView(APIView):
         """List the caller's associations for this tracked video."""
         item = _source_item(request, source, media_id, media_type)
         if item is None:
-            return Response({"detail": "Media not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Media not found")}, status=HTTP.NOT_FOUND)
         rows = service.associations_for_source(request.user, item)
         return Response({"results": [service.association_payload(row) for row in rows]})
 
@@ -74,7 +75,7 @@ class VideoAssociationsView(APIView):
             return _forbidden(request)
         item = _source_item(request, source, media_id, media_type)
         if item is None:
-            return Response({"detail": "Media not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Media not found")}, status=HTTP.NOT_FOUND)
         data = request.data if isinstance(request.data, dict) else {}
         target_type = str(data.get("target_type") or "").strip()
         target_item = target_person = None
@@ -87,7 +88,7 @@ class VideoAssociationsView(APIView):
             if target_source and target_media_id:
                 target_item = service.find_item(target_source, target_media_id, target_media_type, user=request.user)
             if target_item is None:
-                return Response({"detail": "Target title not found"}, status=HTTP.NOT_FOUND)
+                return Response({"detail": gettext("Target title not found")}, status=HTTP.NOT_FOUND)
         elif target_type == MediaAssociation.TargetKind.PERSON:
             person_source = str(
                 data.get("person_source") or data.get("target_source") or data.get("source") or ""
@@ -98,7 +99,7 @@ class VideoAssociationsView(APIView):
             if person_source and person_id:
                 target_person = service.find_person(person_source, person_id)
             if target_person is None:
-                return Response({"detail": "Target person not found"}, status=HTTP.NOT_FOUND)
+                return Response({"detail": gettext("Target person not found")}, status=HTTP.NOT_FOUND)
         try:
             row = service.add_association(
                 request.user,
@@ -129,12 +130,12 @@ class VideoAssociationDetailView(APIView):
             return _forbidden(request)
         item = _source_item(request, source, media_id, media_type)
         if item is None:
-            return Response({"detail": "Media not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Media not found")}, status=HTTP.NOT_FOUND)
         removed = MediaAssociation.objects.filter(
             user=request.user, source_item=item, pk=association_id
         ).delete()[0]
         if not removed:
-            return Response({"detail": "Association not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Association not found")}, status=HTTP.NOT_FOUND)
         return Response(status=HTTP.NO_CONTENT)
 
 
@@ -167,6 +168,6 @@ class PersonalMediaView(APIView):
             rows = service.associations_for_target_person(request.user, target)
         else:
             return Response(
-                {"detail": "target_type must be 'item' or 'person'."}, status=HTTP.BAD_REQUEST
+                {"detail": gettext("target_type must be 'item' or 'person'.")}, status=HTTP.BAD_REQUEST
             )
         return Response({"results": service.personal_media_payloads(rows, request.user)})

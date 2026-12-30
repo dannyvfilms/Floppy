@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import { ModalCloseButton } from './Modal';
 import { Title } from './Title';
 import React, { useEffect } from 'react';
@@ -159,7 +160,7 @@ export function FormStatus({ message, tone = 'muted', palette }) {
  * @param duration milliseconds before `onDismiss`; leave it out when the caller owns the timer
  * @param style where the caller floats it
  */
-export function Toast({ message, palette, duration, dismissLabel = 'Dismiss', onDismiss, children, style }) {
+export function Toast({ message, palette, duration, dismissLabel = uiText('Dismiss'), onDismiss, children, style }) {
   useEffect(() => {
     if (!message || !duration) return undefined;
     const timer = setTimeout(() => onDismiss?.(), duration);

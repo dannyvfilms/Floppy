@@ -1,3 +1,4 @@
+import { uiCount, uiMessage, uiText } from './uiText';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { StatisticsView } from '../pages/StatisticsView';
@@ -102,7 +103,7 @@ function ToolbarAdapter({ host }) {
     deliver: deliverExport,
     load: async option => {
       const response = await fetch(`${state.exportUrl(option.format)}&download=1`, { credentials: 'same-origin' });
-      if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+      if (!response.ok) throw new Error(uiMessage('The server answered %(value_1)s.', response.status));
       const filename = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1];
       const content = await response.text();
       return {
@@ -187,6 +188,18 @@ function PreferencesAdapter({ host }) {
   </>;
 }
 
+// Single-type summaries are translated by Django. A combined selection has
+// its own count, so choose the plural again after adding up the selected rows.
+function mergedSummary(rows) {
+  const summary = mergeSummary(rows);
+  return {
+    ...summary,
+    typeLabel: uiCount('title', 'titles', summary.total ?? 0),
+    typeFlavor: uiText('stories, ideas, and worlds'),
+    mostActiveDayLabel: summary.mostActiveDay ? uiText(summary.mostActiveDay) : '',
+  };
+}
+
 function Adapter({ props }) {
   const palette = useStatisticsPalette();
   const highlightCardWidth = useShelfCardWidth();
@@ -224,7 +237,7 @@ function Adapter({ props }) {
     const summary = single
       ? props.types?.[single] || props.all
       : selectedTypes.length > 1
-        ? mergeSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
+        ? mergedSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
         : props.all;
     return {
       summary: summary || {},
@@ -267,7 +280,7 @@ function Adapter({ props }) {
       headers: { 'X-CSRFToken': form.csrf },
       body: new URLSearchParams({ [key]: value }),
       keepalive: true,
-    }).catch(failure => console.warn('Statistics choice could not be saved', failure));
+    }).catch(failure => console.warn(uiText('Statistics choice could not be saved'), failure));
   }
   return <StatisticsView
     title=""

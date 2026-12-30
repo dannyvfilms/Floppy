@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -7,16 +8,16 @@ import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { textRoles } from './textRoles';
 
-const LABELS = {
+const LABELS = uiLabels({
   watched: 'Watched',
   unknown: 'Unknown',
   position: 'YouTube position',
   positions: 'YouTube positions',
-  updates: count => `${count} updates`,
-  instance: number => `Entry ${number}`,
+  updates: count => uiCount('%(count)s update', '%(count)s updates', count),
+  instance: number => uiMessage('Entry %(value_1)s', number),
   tracking: 'Tracking',
   remove: 'Remove',
-};
+});
 
 function positionItems(positions) {
   return positions.map((position, index) => ({ key: index, label: position.time, value: position.value, swatch: false }));

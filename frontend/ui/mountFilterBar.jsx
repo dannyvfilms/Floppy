@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
@@ -223,7 +224,7 @@ function Adapter({ host, props }) {
           smartRule: data.smart_rule,
         });
       }).catch((error) => {
-        console.error('Could not save the default sort.', error);
+        console.error(uiText('Could not save the default sort.'), error);
       });
       return;
     }

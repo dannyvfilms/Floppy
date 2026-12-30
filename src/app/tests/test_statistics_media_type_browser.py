@@ -30,6 +30,7 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
 
     def setUp(self):
         user = get_user_model().objects.create_user(username="stats-types")
+        self.user = user
         self.client.force_login(user)
         now = timezone.now()
         for index in range(2):
@@ -141,7 +142,20 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
 
         page = self.open_statistics("?media-type=game")
         expect(self.trigger(page)).to_have_accessible_name("Media type: Games")
-        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("1 games")
+        expect(page.get_by_test_id("stats-hero-count")).to_have_text("with 1 game.")
+
+    def test_russian_counts_follow_the_selected_types(self):
+        """Use the current count for server summaries and client-side merges."""
+        self.user.ui_language = "ru"
+        self.user.save(update_fields=["ui_language"])
+        page = self.open_statistics("?media-type=game")
+        headline = page.get_by_test_id("stats-hero-count")
+        prefix = "Всего —"  # noqa: RUF001 — expected Cyrillic text
+        expect(headline).to_have_text(f"{prefix} 1 игра.")
+        self.pick(page, "Фильмы")
+        expect(headline).to_have_text(f"{prefix} 3 записи.")
+        self.pick(page, "Игры")
+        expect(headline).to_have_text(f"{prefix} 2 фильма.")
 
     def test_selection_is_remembered_for_the_next_visit(self):
         page = self.open_statistics()

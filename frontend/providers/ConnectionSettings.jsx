@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { RatingSheet } from '../ui/RatingSheet';
@@ -16,7 +17,7 @@ const defaultPalette = themePalette([
   radius: 6,
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   save: 'Save',
   saving: 'Saving…',
   saved: 'Credentials saved',
@@ -45,7 +46,7 @@ const defaultLabels = {
   cancel: 'Cancel',
   defaultsTitle: 'Make this the default provider for',
   accessTitle: 'Instance credential access',
-};
+});
 
 function statusPalette(colors, tone) {
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -152,7 +153,7 @@ export function ConnectionSettings({ renderSheet,
     }
   }
 
-  const keyLabel = (model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || 'the provider');
+  const keyLabel = (model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'));
 
   return <View style={styles.settings}>
     {/* The key link is its own row above both groups, not a chip over the status chip (C-LABEL), and
@@ -170,7 +171,7 @@ export function ConnectionSettings({ renderSheet,
     </RowGroup> : null}
     <View style={styles.cardGrid}>
     <View style={styles.cardColumn}>
-      <RowGroup title={model.title || 'Provider credentials'} palette={colors}
+      <RowGroup title={model.title || uiText('Provider credentials')} palette={colors}
         accessory={<Chip label={status} palette={badge} testID="settings-card-badge"
           onPress={!editable ? () => setHelpOpen(true) : undefined}
           accessibilityLabel={!editable ? labels.readOnlyHelp : undefined}
@@ -191,9 +192,9 @@ export function ConnectionSettings({ renderSheet,
       {error?.kind === 'instance' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
     </View>
     {model.personalFields?.length ? <View style={styles.cardColumn}>
-      <RowGroup title={model.personalTitle || 'Personal credentials'} palette={colors} note={labels.personalHelp}>
+      <RowGroup title={model.personalTitle || uiText('Personal credentials')} palette={colors} note={labels.personalHelp}>
         {model.personalFields.map(field => <FieldRow key={field.name}
-          field={{ ...field, label: `${labels.your || 'Your'} ${field.label}`, disabled: false,
+          field={{ ...field, label: `${labels.your || defaultLabels.your} ${field.label}`, disabled: false,
             environment: false, usingDefault: false, fallback: false,
             placeholder: field.placeholder === labels.fallback ? undefined : field.placeholder }}
           value={personalValues[field.name]} disabled={false}

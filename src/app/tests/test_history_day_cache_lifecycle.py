@@ -27,6 +27,7 @@ def _item(media_id, media_type=MediaTypes.MOVIE.value):
 class HistoryDayCacheTestCase(TestCase):
     def setUp(self):
         cache.clear()
+        self.addCleanup(cache.clear)
         self.user = get_user_model().objects.create_user(username="watcher")
         now = timezone.now()
         self.watched = Movie.objects.create(

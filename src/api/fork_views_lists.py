@@ -6,6 +6,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
@@ -430,7 +431,7 @@ class ListCoverView(drf_views.APIView):
     def post(self, request, list_id):
         """Store an uploaded file or a linked image as the list's cover."""
         too_large = body_too_large_response(
-            request, local_covers.MAX_COVER_BYTES, "That image is larger than 10 MB.",
+            request, local_covers.MAX_COVER_BYTES, gettext("That image is larger than 10 MB."),
         )
         if too_large is not None:
             return too_large

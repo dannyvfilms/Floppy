@@ -8,6 +8,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.conf import settings
 from django.db.models import Q
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -516,12 +517,12 @@ def _album_merge_denied(request):
     """
     if getattr(request.user, "is_demo", False):
         return Response(
-            {"detail": "Album merging is view-only for demo accounts."},
+            {"detail": gettext("Album merging is view-only for demo accounts.")},
             status=HTTP.FORBIDDEN,
         )
     if not request.user.is_superuser:
         return Response(
-            {"detail": "Superuser access is required."},
+            {"detail": gettext("Superuser access is required.")},
             status=HTTP.FORBIDDEN,
         )
     return None
@@ -541,12 +542,12 @@ def _album_merge_pair(artist, data):
         survivor_id = int(data.get("survivor_album_id"))
     except (TypeError, ValueError):
         return None, None, Response(
-            {"detail": "source_album_id and survivor_album_id are required."},
+            {"detail": gettext("source_album_id and survivor_album_id are required.")},
             status=HTTP.BAD_REQUEST,
         )
     if source_id == survivor_id:
         return None, None, Response(
-            {"detail": "Source and survivor must be different albums."},
+            {"detail": gettext("Source and survivor must be different albums.")},
             status=HTTP.BAD_REQUEST,
         )
     albums = {
@@ -558,7 +559,7 @@ def _album_merge_pair(artist, data):
     }
     if source_id not in albums or survivor_id not in albums:
         return None, None, Response(
-            {"detail": "Album not found for this artist."},
+            {"detail": gettext("Album not found for this artist.")},
             status=HTTP.NOT_FOUND,
         )
     return albums[source_id], albums[survivor_id], None
@@ -579,7 +580,7 @@ class MusicArtistAlbumMergeCandidatesView(drf_views.APIView):
             return denied
         artist = Artist.objects.filter(id=artist_id).first()
         if artist is None:
-            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Artist not found.")}, status=HTTP.NOT_FOUND)
         from app.services.album_merge import duplicate_album_groups
 
         payload = [
@@ -604,7 +605,7 @@ class MusicArtistAlbumMergePreviewView(drf_views.APIView):
             return denied
         artist = Artist.objects.filter(id=artist_id).first()
         if artist is None:
-            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Artist not found.")}, status=HTTP.NOT_FOUND)
         source, survivor, error = _album_merge_pair(artist, request.data)
         if error:
             return error
@@ -626,7 +627,7 @@ class MusicArtistAlbumMergesView(drf_views.APIView):
             return denied
         artist = Artist.objects.filter(id=artist_id).first()
         if artist is None:
-            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Artist not found.")}, status=HTTP.NOT_FOUND)
         source, survivor, error = _album_merge_pair(artist, request.data)
         if error:
             return error
@@ -645,7 +646,7 @@ class MusicArtistAlbumMergesView(drf_views.APIView):
         except AlbumMergeBlockedError as exc:
             return Response(
                 {
-                    "detail": "This merge is blocked.",
+                    "detail": gettext("This merge is blocked."),
                     "blocked_reasons": exc.reasons,
                 },
                 status=HTTP.CONFLICT,
@@ -978,7 +979,7 @@ class MusicAlbumSyncView(drf_views.APIView):
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
         if album.source == "manual":
             return Response(
-                {"detail": "Manual albums are not matched to MusicBrainz."},
+                {"detail": gettext("Manual albums are not matched to MusicBrainz.")},
                 status=HTTP.BAD_REQUEST,
             )
 
@@ -1279,7 +1280,7 @@ class MusicTrackPlaysView(drf_views.APIView):
             request.user,
         ).filter(id=track_id).first()
         if track is None:
-            return Response({"detail": "Track not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Track not found.")}, status=HTTP.NOT_FOUND)
         end_date = None
         raw_end_date = request.data.get("end_date")
         if raw_end_date not in (None, ""):
@@ -1287,7 +1288,7 @@ class MusicTrackPlaysView(drf_views.APIView):
                 end_date = try_parse_datetime_input(raw_end_date)
             except (TypeError, ValueError):
                 return Response(
-                    {"detail": "Invalid end_date format."},
+                    {"detail": gettext("Invalid end_date format.")},
                     status=HTTP.BAD_REQUEST,
                 )
         music = fork_services_music.record_song_play(

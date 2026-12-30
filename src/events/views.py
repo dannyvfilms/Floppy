@@ -359,7 +359,7 @@ def calendar(request):
         "today": today,
         "view_type": view_type,
         "available_media_types": available_media_types,
-        "release_type_choices": ReleaseTypes.choices,
+        "release_type_choices": [(key, gettext(label)) for key, label in ReleaseTypes.choices],
         "available_release_types": available_release_types,
         "region_unset": request.user.watch_provider_region == "UNSET",
         "available_statuses_by_type": available_statuses_by_type,
@@ -668,7 +668,7 @@ def _release_props(request, release):
 def reload_calendar(request):
     """Refresh the calendar with the latest dates."""
     tasks.reload_calendar.delay(user_id=request.user.id)
-    messages.info(request, "The task to refresh upcoming releases has been queued.")
+    messages.info(request, gettext("The task to refresh upcoming releases has been queued."))
     return redirect("calendar")
 
 

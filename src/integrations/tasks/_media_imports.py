@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 import events
 from app import backfill_queue, cache_safety, cache_utils, statistics_sync
@@ -226,7 +227,7 @@ def import_media(
         if import_run is None and ImportRun.objects.filter(
             user=user, source=source, status__in=[ImportRun.Status.FAILED, ImportRun.Status.RUNNING],
         ).exclude(prepared_digest="").exclude(phase="complete").exists():
-            message = "An interrupted Trakt import must resume with its original identity, mode and media types before starting another."
+            message = gettext_noop("An interrupted Trakt import must resume with its original identity, mode and media types before starting another.")
             raise helpers.MediaImportError(message)
     if import_run is None:
         import_run = ImportRun.objects.create(user=user, source=source, task_id=task_id, prepared_state=state)
@@ -530,7 +531,7 @@ def import_yamtrack(file, user_id, mode, media_types=None):
     return _run_file_import(yamtrack.importer, file, user_id, mode, media_types=media_types)
 
 
-@shared_task(name="Import from Calibre")
+@shared_task(name=gettext_noop("Import from Calibre"))
 def import_calibre(file, user_id, mode, rating_status=None):
     """Celery task for importing a Calibre catalog CSV."""
     return _run_file_import(
@@ -1365,32 +1366,32 @@ def import_bookorbit_recurring(user_id):
     return import_media(bookorbit.importer, None, user_id, "new")
 
 
-@shared_task(name="Import from RomM")
+@shared_task(name=gettext_noop("Import from RomM"))
 def import_romm(user_id, mode="new"):
     """Celery task for importing games and play sessions from RomM."""
     return import_media(romm.importer, None, user_id, mode)
 
 
-@shared_task(name="Import from RomM (Recurring)")
+@shared_task(name=gettext_noop("Import from RomM (Recurring)"))
 def import_romm_recurring(user_id):
     """Recurring import task for RomM."""
     return import_media(romm.importer, None, user_id, "new")
 
 
-@shared_task(name="Import from TubeHaus")
+@shared_task(name=gettext_noop("Import from TubeHaus"))
 def import_tubehaus(user_id, mode="new"):
     """Celery task for importing watch history from TubeHaus."""
     return import_media(tubehaus.importer, None, user_id, mode)
 
 
-@shared_task(name="Import from TubeHaus (Recurring)")
+@shared_task(name=gettext_noop("Import from TubeHaus (Recurring)"))
 def import_tubehaus_recurring(user_id):
     """Pick up what was watched since the last TubeHaus sync."""
     account = TubeHausAccount.objects.filter(user_id=user_id).first()
     if account is None:
-        return "No TubeHaus server is connected."
+        return gettext_noop("No TubeHaus server is connected.")
     if not connection_health.due_for_probe(account):
-        return "Waiting for TubeHaus to be reconnected."
+        return gettext_noop("Waiting for TubeHaus to be reconnected.")
     # The first reading is a normal import. Later polls run every minute, so
     # they skip the import history to keep it readable.
     if not account.last_sync_at:

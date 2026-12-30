@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from celery.exceptions import SoftTimeLimitExceeded
+from django.utils.translation import gettext, gettext_noop
 
 from app.models import Item, MediaTypes, Sources, WatchState
 from integrations import external_references
@@ -75,8 +76,8 @@ def describe_error(error):
     if isinstance(error, PlexPushError):
         return str(error)
     if isinstance(error, plex_api.PlexAuthError):
-        return "Plex refused access. Check the PIN, or reconnect Plex."
-    return "Plex could not be reached. Try again."
+        return gettext_noop("Plex refused access. Check the PIN, or reconnect Plex.")
+    return gettext_noop("Plex could not be reached. Try again.")
 
 
 @dataclass(frozen=True)
@@ -145,20 +146,20 @@ def open_session(account, user_uuid, machine_identifier, pin=None):
     users, servers = list_targets(account)
     target = next((user for user in users if user.uuid == user_uuid), None)
     if target is None:
-        msg = "That Plex user is not part of this account's Plex Home"
+        msg = gettext_noop("That Plex user is not part of this account's Plex Home")
         raise PlexPushError(msg)
     server = next(
         (s for s in servers if s.machine_identifier == machine_identifier),
         None,
     )
     if server is None:
-        msg = "That Plex server is not owned by this account"
+        msg = gettext_noop("That Plex server is not owned by this account")
         raise PlexPushError(msg)
 
     user_token = account.plex_token
     if not target.is_owner:
         if target.protected and not pin:
-            msg = f"{target.title} needs their Plex PIN"
+            msg = gettext("%(name)s needs their Plex PIN") % {"name": target.title}
             raise PinRequiredError(msg)
         user_token = plex_api.switch_home_user(account.plex_token, user_uuid, pin)
 
@@ -173,12 +174,15 @@ def open_session(account, user_uuid, machine_identifier, pin=None):
         None,
     )
     if resource is None or not resource.get("access_token"):
-        msg = f"{target.title} has no access to {server.name}"
+        msg = gettext("%(name)s has no access to %(server)s") % {
+            "name": target.title,
+            "server": server.name,
+        }
         raise PlexPushError(msg)
 
     section = plex_api.find_cached_section(account.sections, machine_identifier)
     if not section:
-        msg = "Refresh your Plex libraries in Floppy first"
+        msg = gettext_noop("Refresh your Plex libraries in Floppy first")
         raise PlexPushError(msg)
 
     return PushSession(
@@ -258,11 +262,15 @@ def send(user, account, session, selected, progress=None):
             current is None
             or current.get("type") != _PLEX_TYPE_BY_MEDIA_TYPE[write.media_type]
         ):
-            result.skipped.append((write.plex_title, "No longer found in Plex"))
+            result.skipped.append(
+                (write.plex_title, gettext_noop("No longer found in Plex"))
+            )
             return
         if _is_watched(current):
             if last_try:
-                result.skipped.append((write.plex_title, "Already watched in Plex"))
+                result.skipped.append(
+                    (write.plex_title, gettext_noop("Already watched in Plex"))
+                )
             else:
                 recheck.append(write)
             return
@@ -287,12 +295,18 @@ def send(user, account, session, selected, progress=None):
             )
         except SoftTimeLimitExceeded:
             result.skipped.append(
-                (write.plex_title, "Sent, but not read back: the send ran out of time"),
+                (
+                    write.plex_title,
+                    gettext_noop("Sent, but not read back: the send ran out of time"),
+                ),
             )
             raise
         if readback is None or not _is_watched(readback):
             result.skipped.append(
-                (write.plex_title, "Sent, but Plex does not show it as watched"),
+                (
+                    write.plex_title,
+                    gettext_noop("Sent, but Plex does not show it as watched"),
+                ),
             )
             return
         result.sent.append(write.plex_title)
@@ -304,13 +318,17 @@ def send(user, account, session, selected, progress=None):
             try:
                 attempt(write, last_try=last_try)
             except plex_api.PlexAuthError:
-                result.stopped = "Plex refused access. Nothing after this item was sent."
+                result.stopped = gettext_noop(
+                    "Plex refused access. Nothing after this item was sent."
+                )
             except (plex_api.PlexClientError, UnsafeUrlError):
-                result.stopped = (
-                    "Plex stopped responding. Nothing after this item was sent."
+                result.stopped = gettext_noop(
+                    "Plex stopped responding. Nothing after this item was sent.",
                 )
             except SoftTimeLimitExceeded:
-                result.stopped = "The send ran out of time. Check again to send the rest."
+                result.stopped = gettext_noop(
+                    "The send ran out of time. Check again to send the rest."
+                )
             if result.stopped:
                 return
 
@@ -319,12 +337,14 @@ def send(user, account, session, selected, progress=None):
         try:
             time.sleep(RECHECK_DELAY_SECONDS)
         except SoftTimeLimitExceeded:
-            result.stopped = "The send ran out of time. Check again to send the rest."
+            result.stopped = gettext_noop(
+                "The send ran out of time. Check again to send the rest."
+            )
     if recheck and not result.stopped:
         run(recheck, last_try=True)
     elif recheck:
         result.skipped.extend(
-            (write.plex_title, "Not checked again: the send stopped")
+            (write.plex_title, gettext_noop("Not checked again: the send stopped"))
             for write in recheck
         )
     return result
@@ -574,7 +594,10 @@ def _plan_episodes(plan, session, section, library, watched, references):
             # Plex and Floppy may number these differently; only a saved
             # episode-level decision is precise enough to write to.
             plan.not_matched.append(
-                (plex_title, "Anime or custom episode order: numbering may differ"),
+                (
+                    plex_title,
+                    gettext_noop("Anime or custom episode order: numbering may differ"),
+                ),
             )
             continue
 
@@ -609,4 +632,4 @@ def _title_warning(item, entry):
         return ""
     if plex_key in floppy_keys:
         return ""
-    return "Episode titles differ between Floppy and Plex"
+    return gettext_noop("Episode titles differ between Floppy and Plex")

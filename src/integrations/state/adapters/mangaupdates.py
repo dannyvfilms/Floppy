@@ -5,6 +5,8 @@ There is no list of a user's ratings, so each tracked series is read on its own.
 
 from decimal import Decimal
 
+from django.utils.translation import gettext_noop
+
 from app.models import Sources
 from integrations.state import rating_logins
 from integrations.state.adapters.base import RemoteRating, TerminalAdapterError
@@ -22,7 +24,7 @@ def log_in(adapter, username, password):
     )
     token = ((data or {}).get("context") or {}).get("session_token")
     if not token:
-        message = "MangaUpdates did not accept that login."
+        message = gettext_noop("MangaUpdates did not accept that login.")
         raise TerminalAdapterError(message)
     return token
 

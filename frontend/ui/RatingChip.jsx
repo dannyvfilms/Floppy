@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DropdownMenu, DropdownSeparator } from './DropdownMenu';
@@ -43,7 +44,7 @@ const fallbackPalette = themePalette([
   popupPadding: 12,
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   yourScore: 'Your score',
   derivedRating: 'Derived rating',
   editRating: 'Edit rating',
@@ -56,7 +57,7 @@ const defaultLabels = {
   favorite: 'Add to favorites',
   unfavorite: 'Remove from favorites',
   favoriteRow: 'Favorite',
-};
+});
 
 /**
  * The personal score chip and its rating popup.

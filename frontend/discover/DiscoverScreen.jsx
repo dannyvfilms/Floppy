@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Chip } from '../settings/Chip';
@@ -25,7 +26,7 @@ const defaultPalette = themePalette([
   radius: 8,
 });
 
-export const defaultLabels = {
+export const defaultLabels = uiLabels({
   mediaType: 'Media type',
   showMore: 'Show More Rows',
   showFewer: 'Show Fewer Rows',
@@ -58,7 +59,7 @@ export const defaultLabels = {
   retry: 'Try again',
   error: 'Discover could not be loaded',
   actionFailed: 'That did not work. Try again.',
-};
+});
 
 function resolvePalette(palette) {
   return { ...defaultPalette, ...(palette || {}) };

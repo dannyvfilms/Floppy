@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from './root';
@@ -41,7 +42,7 @@ async function postJson(url, csrfToken, fields = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || data.error || 'The request failed.');
+    throw new Error(data.message || data.error || uiText('The request failed.'));
   }
   return data;
 }

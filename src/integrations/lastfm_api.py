@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import requests
+from django.utils.translation import gettext_noop
 
 from app.providers import credentials
 
@@ -20,7 +21,7 @@ LASTFM_ERROR_RATE_LIMIT_EXCEEDED = 29
 LASTFM_ERROR_INVALID_USER = 6
 # Invalid API key, suspended API key.
 LASTFM_AUTH_ERROR_CODES = {10, 26}
-LASTFM_AUTH_MESSAGE = (
+LASTFM_AUTH_MESSAGE = gettext_noop(
     "Last.fm did not accept an API key. Last.fm requires a key whose owner has "
     "Last.fm Pro."
 )

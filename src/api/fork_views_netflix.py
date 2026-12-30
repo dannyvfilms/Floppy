@@ -4,6 +4,7 @@ Thin wrappers over ``integrations.netflix_triage``, which the web review page
 uses too, so the apps and the browser follow the same rules.
 """
 
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
@@ -68,7 +69,7 @@ class NetflixPreviewView(drf_views.APIView):
         """Preview ``group`` against ``tmdb_id``."""
         result = netflix_triage.preview_group(request.user, _body(request))
         if result is None:
-            return Response({"detail": "Unknown group or show."}, status=400)
+            return Response({"detail": gettext("Unknown group or show.")}, status=400)
         return Response(result)
 
 

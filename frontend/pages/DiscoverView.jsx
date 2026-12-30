@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { defaultLabels, DiscoverHeader, DiscoverScreen } from '../discover/DiscoverScreen';
@@ -9,8 +10,8 @@ import { RefreshNotice } from '../ui/RefreshNotice';
 // result toast floats, so each adapter places it.
 
 export const discoverLabels = {
-  title: 'Discover',
-  subtitle: "What to try next, based on what you track and what's popular",
+  title: uiText('Discover'),
+  subtitle: uiText("What to try next, based on what you track and what's popular"),
   retry: defaultLabels.retry,
   error: defaultLabels.error,
 };

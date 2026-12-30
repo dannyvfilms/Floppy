@@ -1,11 +1,12 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiDocs } from '../errors/ApiDocs';
 import { ErrorRecovery, ErrorStatusSelector } from '../errors/ErrorRecovery';
 
 export const errorsLabels = {
-  apiDocs: 'API documentation',
-  statusSelector: 'Choose an error page example',
+  apiDocs: uiText('API documentation'),
+  statusSelector: uiText('Choose an error page example'),
 };
 
 // Error-page composition: status examples, recovery checks and copyable

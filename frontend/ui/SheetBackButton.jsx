@@ -1,3 +1,4 @@
+import { uiMessage } from './uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -9,7 +10,7 @@ import { Icon } from './Icon';
 // platform. The parent's title stays in the accessible name. The slot keeps the 44 pt row.
 export function SheetBackButton({ label, onPress, color, Control }) {
   return <View style={styles.slot}>
-    <Control accessibilityRole="button" accessibilityLabel={`Back to ${label}`} onPress={onPress} color={color}
+    <Control accessibilityRole="button" accessibilityLabel={uiMessage('Back to %(value_1)s', label)} onPress={onPress} color={color}
       style={styles.control}>
       <Icon spec={actionIcons.chevronLeft} color={color} size={22} />
     </Control>

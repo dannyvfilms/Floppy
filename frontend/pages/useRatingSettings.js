@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText.js';
 import { useCallback, useEffect, useState } from 'react';
 import { draftFromScale, draftPayload, newDraft } from '../ui/ratingScaleModel';
 import { setRatingDecimals } from '../ui/ratingPrecision';
@@ -10,10 +11,10 @@ const SCALES = '/api/v1/user/rating-scales/';
 
 // The two ways stars can be read, as the settings menu groups them.
 export const ratingPresets = [
-  { heading: 'Stars', options: [{ value: '10', label: '1-10 (Stars)' }, { value: '5', label: '1-5 (Stars)' }] },
-  { heading: 'Decimals', options: [{ value: '10d', label: '1-10 (Decimals)' }, { value: '5d', label: '1-5 (Decimals)' }] },
+  { heading: uiText('Stars'), options: [{ value: '10', label: uiText('1-10 (Stars)') }, { value: '5', label: uiText('1-5 (Stars)') }] },
+  { heading: uiText('Decimals'), options: [{ value: '10d', label: uiText('1-10 (Decimals)') }, { value: '5d', label: uiText('1-5 (Decimals)') }] },
 ];
-export const ratingsOff = { value: '0', label: 'Disabled' };
+export const ratingsOff = { value: '0', label: uiText('Disabled') };
 
 export function selectedScale(preferences) {
   if (!preferences) return '';
@@ -51,7 +52,7 @@ export function useRatingSettings({ request, onChange }) {
       await load();
       onChange?.();
     } catch (cause) {
-      setError(cause?.message || 'Your rating scale could not be saved.');
+      setError(cause?.message || uiText('Your rating scale could not be saved.'));
     }
   }, [request, load, onChange]);
 
@@ -97,9 +98,9 @@ export function useRatingSettings({ request, onChange }) {
           { method: next.id ? 'PUT' : 'POST', body: draftPayload(next) });
         // A newly created scale becomes the one in use.
         if (!next.id) await request(PREFERENCES, { method: 'PATCH', body: { custom_rating_scale: saved.id } });
-      }, 'The rating scale could not be saved.'),
+      }, uiText('The rating scale could not be saved.')),
       onDelete: () => change('delete', () => request(`${SCALES}${draft.id}/`, { method: 'DELETE' }),
-        'The rating scale could not be deleted.'),
+        uiText('The rating scale could not be deleted.')),
     },
   };
 }

@@ -1476,7 +1476,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} quickPalette={{ ...palette, accent: favoriteColor(palette) }} inlineAt={isEpisode ? 640 : 768} />,
     ratingInScoreRow: Boolean(ratingSlot),
     scoreSlot: chips.length || progressSlot || ratingSlot
-      ? <DetailScoreRow chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}
+      ? <DetailScoreRow renderSheet={renderBrowseSheet} chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}
         progressSlot={progressSlot} palette={palette} compact={isEpisode}>{ratingSlot}</DetailScoreRow> : null,
     sectionSlots,
     // A game's collected platform leads the Platforms row on the Details card.

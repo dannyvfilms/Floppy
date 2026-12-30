@@ -306,6 +306,41 @@ Sidebar width (#2468): the shared `Sidebar` takes an optional `edge` and draws a
 
 ### FORM-CONTROLS — Fields, popovers, dialogs and feedback
 
+- `DialogHost` keeps one platform modal per `Dialog`. It passes close requests
+  through the busy guard and uses the existing browser Escape and native rail
+  hosts. The shared content covers provider permissions, documentation,
+  confirmation, artwork and series graphs. `ConfirmDialog` retains the typed
+  phrase and retry state. The browser tag adapter submits only on confirmation.
+- `CheckboxField` and `ChoiceSegments` in `SelectField` own checkbox and exclusive
+  selection semantics for custom fields, sort order and filters. `GroupedSwitchRow`
+  accepts compact labels and accessibility hints in `ToggleChip`. The measured
+  `Button` trigger preserves the selection anchor, checked state and keyboard focus.
+- `BulkActionBar` reports the number of selected items with the full plural
+  message. Chromium tests check the English singular and three Russian forms.
+- `TextField` owns list search in the home screen editor, the global search
+  field and the device, phrase and colour inputs. The editor cancels any
+  pending close before scheduling a new one when focus moves through a menu.
+  `DropdownItem` carries the search option id and shortcut. The web adapter
+  `mountSettingsField` uses `TextField` and `SelectField` for token/device names,
+  token lifetime and sync direction. The server fallback keeps ordinary form
+  submission and the original option values. `CopyField` retains the original
+  credential input. The secret never enters the component props.
+- `EditorActions` and `FormSaveBar` own staged actions in onboarding, provider
+  linking, device approval and mapping. `DetailActionBar` owns music commands.
+  The shared button and icon controls serve retry, loading, rating bounds,
+  server help, artwork previews and pinning. Existing Django buttons, labels
+  and form fallbacks coexist until all hosts use the shared renderer.
+- Browser checks cover Chromium with a keyboard and narrow / wide windows.
+  React rendering tests cover the shared code. No iOS or Android runtime
+  acceptance is claimed for this localization.
+
+- `uiText`, `uiLabels`, `uiMessage` and `uiCount` in `frontend/ui/uiText.js` translate
+  fixed interface labels and counted messages with the active catalog. Components
+  keep the caller's labels and fall back to their English defaults when gettext
+  is unavailable. Identifiers, media titles and user input pass through unchanged.
+  Activity charts use the same catalog for menu options, time units and chart
+  descriptions. They keep the internal period and media keys for filtering.
+
 - `InteractionGallery` shows each shared family live in the Expo development route and in the dashboard's Components tab (mounted by `mountInteractionGallery`). It passes values and the theme only. Beside it the tab lists the family's design contract and the uses that still set their own look (`scripts/ui_library.mjs`). Extend it when a registered family has no live example.
 
 - `DropdownItem` exposes its checked state to accessibility for checkbox rows, including Calendar and existing multi-select consumers. Browser Calendar filter inspected; iOS and Android runtime verification pending.
@@ -316,7 +351,7 @@ Sidebar width (#2468): the shared `Sidebar` takes an optional `edge` and draws a
 - The iOS sheet close control uses a 48-point glass target to align with Duo rail controls; Android and web retain their 44-point controls. Verify each platform independently when changing this platform-specific sizing. Both `SheetCloseButton` files also draw the sheet's Back chevron; the Android and Expo Web one now renders the shared `Button` in its `surface` tone (`Button` gained `diameter` for this), so its circle moved from `#333` to the surface grey.
 - `SheetBackButton` is now a chevron with no text, drawn with the presenter's own Close control; the parent title is only the accessible name (C-SHEET-NAV). It affects the Activity, Average Rating and Streak drill-downs.
 - The sheet header centers its title and close control vertically in an 80-point row, lowering both beneath the grabber. The updated iOS layout was inspected on a physical Duo; Android and web rendering remain unverified. On an iOS vertical rail the system draws the close button at the sheet's top inset, 16 pt above the row's centre, so the title is lifted by `NATIVE_CLOSE_LIFT` (16) to share its centre line; measured on the iPhone Duo simulator against a reference sheet (cap-height centre equals the button centre).
-- `SheetBackButton` (`frontend/ui/SheetBackButton.jsx`, new, universal react-native) is the leading Back action of a sheet that has been navigated into (C-SHEET-NAV): a ghost `Button` with a chevron, named after the screen it returns to, in a 44 pt slot. `SheetCard` (`frontend/ui/SheetCard.jsx`, new, universal react-native) is the browser's read-only sheet card, presented through `ModalSheet` (added to `Modal.jsx`, `Modal.web.jsx` and `Modal.native.jsx`); it replaces the card `RatingSheet` drew inline and adds Back, title and scroll-restoring navigation. Expo draws the same header slots in `AdaptivePresentationSheet` (`back`). Web is Runtime-verified in Chromium; the iOS Duo simulator shows the Expo header; Android is not yet verified. Legacy/coexisting: `RatingSheet` stays the editor frame; its read-only card is now `SheetCard`.
+- `SheetBackButton` (`frontend/ui/SheetBackButton.jsx`, new, universal react-native) is the leading Back action of a sheet that has been navigated into (C-SHEET-NAV): a ghost `Button` with a chevron, named after the screen it returns to, in a 44 pt slot. `SheetCard` (`frontend/ui/SheetCard.jsx`, new, universal react-native) is the browser's read-only sheet card, presented through `ModalSheet` (added to `Modal.jsx`, `Modal.web.jsx` and `Modal.native.jsx`); it replaces the card `RatingSheet` drew inline and adds Back, title and scroll-restoring navigation. Expo draws the same header slots in `AdaptivePresentationSheet` (`back`). Web is Runtime-verified in Chromium; the iOS Duo simulator shows the Expo header; Android is not yet verified. Legacy/coexisting: `RatingSheet` stays the editor frame; its read-only card is now `SheetCard`. The web label uses a translated sentence with the destination title as a placeholder so screen readers announce the same destination as the visible Back control.
 - Statistics Average Rating and Top Interests share `InterestSection` and `RankedRows` in `StatisticsRankings.jsx`; Activity Trends and Rating Distribution share `TrendBars` in `StatisticsActivity.jsx`. These are React owned on the PWA and Expo Statistics screens. Rating drill-down uses `NavigableSheetScrollView` from `SheetCard.jsx` and the existing sheet header and media navigation. The iOS navigable sheet uses a React Native scroll view because SwiftUI does not expose the scroll offset needed to restore the ranking; other sheets retain their system scrolling. The server summary remains the first paint fallback until the Statistics island mounts. No separate rating controls remain to retire.
   Verification: Chromium desktop and phone exercised the chart, selector, drill-down and scroll restoration. Expo Go on iPhone 16 and Android API 35 rendered the rating sheet and exercised the platform selector and Back navigation.
 - `Title` (`frontend/ui/Title.jsx`, new, universal react-native) is the one title for sheets, dialogs, form bars and pages. Size follows role: `compact` 16 (`SelectField` picker), `dialog` 18 (`controls/Dialog`, `FormHeader`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `MusicParts` and `SmartRules` dialogs), `sheet` 20 (presentation sheet, `TagManagement`, `ListDetailScreen` dialog, barcode scanner), `bar` 24 (`TrackForm` bar, Statistics overview), all 600 weight; `heading` 24 (`ListHeader`, `ListRecommendationsView`, `DeviceConnect`) and `page` 28 (`Screen`), both 700. No visible change: presentation sheet, `controls/Dialog`, `SelectField`, `Screen`, `ListHeader`, `ListRecommendationsView`, `DeviceConnect`, Statistics overview. Weight 700 to 600: `FormHeader`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `TagManagement`, `ListDetailScreen`, `TrackForm` bar, `SmartRules`. Size and weight: `MusicParts` 17 to 18, `SmartRules` 17 to 18, barcode scanner 22 to 20. Still unique, with reasons: `DeviceApproval` (30 pt page title), hero and detail headings (`People`, `DetailSecondary`), Home row titles (`RailTitle`), and section labels. Verification: iOS: Expo Go on the iPhone Duo simulator (sheet preview route and an old-versus-new title comparison). Web: not run. Android: not run. Consumers' dialogs were not opened.

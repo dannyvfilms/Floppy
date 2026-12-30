@@ -3,13 +3,13 @@
 {% load user_tags %}
 {# Season picker island. The shared React picker replaces this on load; the links are its options and the no-script fallback. #}
 <span data-detail-season-picker-root
-      data-label="{{ media.season_header_title|default:media.title }}"
+      data-label="{{ media.season_header_title|default:media.title|season_display_title:season_number }}"
       data-select-label="{% translate "Select season" %}"
       data-close-label="{% translate "Close" %}"
       class="inline-flex shrink-0">
   <details class="relative">
     <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]" aria-label="{% translate "Select season" %}">
-      <span>{{ media.season_header_title|default:media.title }}</span>
+      <span>{{ media.season_header_title|default:media.title|season_display_title:season_number }}</span>
       <span class="h-4 w-4">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
     </summary>
     <div class="absolute left-0 top-full z-10 mt-2 max-h-[300px] w-64 overflow-y-auto rounded-md bg-[var(--color-surface)] shadow-lg">
@@ -21,10 +21,10 @@
            data-season-option
            data-key="{{ tv_season.season_number }}"
            data-number="{{ tv_season.season_number }}"
-           data-title="{{ tv_season.season_title|default:tv_season.title }}"
+           data-title="{{ tv_season.season_title|default:tv_season.title|season_display_title:tv_season.season_number }}"
            data-detail="{{ episodes_label }}{% if tv_season.first_air_date %} • {{ tv_season.first_air_date|user_date_format:user }}{% endif %}"
            data-current="{% if tv_season.season_number == media.season_number %}true{% else %}false{% endif %}"
-           class="block px-4 py-3 text-sm hover:bg-[var(--color-surface-hover)]">{{ tv_season.season_title|default:tv_season.title }}</a>
+           class="block px-4 py-3 text-sm hover:bg-[var(--color-surface-hover)]">{{ tv_season.season_title|default:tv_season.title|season_display_title:tv_season.season_number }}</a>
       {% endfor %}
     </div>
   </details>

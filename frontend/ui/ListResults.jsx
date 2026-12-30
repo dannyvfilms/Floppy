@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useState } from 'react';
 import {
   Pressable,
@@ -19,7 +20,7 @@ const FALLBACK_PALETTE = themePalette([
   'accentStrong', 'success', 'danger',
 ]);
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   selectItem: 'Select',
   selectItems: 'Select Items',
   cancelSelect: 'Cancel Select',
@@ -62,7 +63,7 @@ const defaultLabels = {
   showColumn: 'Show column',
   resetColumns: 'Reset to defaults',
   alwaysShown: 'Always shown',
-};
+});
 
 const TABLE_COLUMNS = [
   { key: 'title', label: 'title', wide: true },
@@ -316,7 +317,7 @@ export function ListBulkBar({
     }
     onAction?.(action.kind);
   }
-  return <View accessible accessibilityLabel="Bulk actions"
+  return <View accessible accessibilityLabel={uiText("Bulk actions")}
     style={[styles.bulkBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={styles.bulkHeader}>
       <Text style={[styles.bulkCount, { color: colors.text }]}>

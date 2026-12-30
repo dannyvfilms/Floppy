@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageHeading, PageState } from '../pages/PageChrome';
@@ -16,7 +17,7 @@ import { useInlineNumbers } from './inlineNumbers';
 import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
 import { COMPARE_GAP, COMPARE_MIDDLE, comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
 
-export const ratingSessionLabels = {
+export const ratingSessionLabels = uiLabels({
   back: 'Back',
   direct: 'Rate',
   compare: 'Compare',
@@ -34,7 +35,7 @@ export const ratingSessionLabels = {
   less: 'That one',
   same: 'About the same',
   forget: "Don't remember",
-};
+});
 
 const REFERENCE_WIDTH = 110;
 const SIDE_BY_SIDE = 760;
@@ -43,11 +44,9 @@ const STAR = 28;
 // Room for the facts and the overall score beside the parts.
 const SUMMARY_WIDTH = 170;
 
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-
 function dayLabel(value) {
   const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(uiText('en-US'), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function facts(row) {
@@ -181,11 +180,13 @@ function References({ state, palette, Rail, newTab, onOpen }) {
   const { similar, scale, score, row } = state;
   const near = scoreLabel(similar.score ?? score, scale);
   // One line stands in for the row while there is nothing to show, at the same height, so rating never moves the buttons.
-  const note = score == null ? `${state.mode === 'compare' ? 'Answer' : 'Pick a rating'} to see what else you rated around it.`
-    : similar.status === 'error' ? 'Your similar ratings could not load.'
-      : similar.status === 'ready' && !similar.rows.length ? `You have not rated anything else around ${near} yet.` : null;
+  const note = score == null ? (state.mode === 'compare'
+    ? uiText('Answer to see what else you rated around it.')
+    : uiText('Pick a rating to see what else you rated around it.'))
+    : similar.status === 'error' ? uiText('Your similar ratings could not load.')
+      : similar.status === 'ready' && !similar.rows.length ? uiMessage('You have not rated anything else around %(value_1)s yet.', near) : null;
   return <View style={styles.references}>
-    {similar.rows.length && !note ? <Rail title={`You also rated around ${near}`} items={similar.rows}
+    {similar.rows.length && !note ? <Rail title={uiMessage('You also rated around %(value_1)s', near)} items={similar.rows}
       itemWidth={REFERENCE_WIDTH} itemGap={12} palette={palette} key={row.id}
       renderItem={item => <MediaCard variant="grid" readOnly width={REFERENCE_WIDTH} palette={palette}
         model={ratingCardModel(item, { scoreText: scoreLabel(item.score, scale), newTab })}
@@ -208,31 +209,33 @@ export function RatingSession({
   const back = <PageBack label={text.back} compact palette={palette} onPress={state.end} />;
   const failed = state.failures.length ? <View accessibilityRole="alert" style={[styles.failure, { borderColor: palette.danger }]}>
     <Text style={[styles.copy, styles.failureText, { color: palette.text }]}>
-      {state.failures.length === 1 ? `Your rating for ${[state.failures[0].row.title, state.failures[0].row.subtitle].filter(Boolean).join(', ')} was not saved.`
-        : `${state.failures.length} ratings were not saved.`}
+      {state.failures.length === 1 ? uiMessage('Your rating for %(value_1)s was not saved.', [state.failures[0].row.title, state.failures[0].row.subtitle].filter(Boolean).join(', '))
+        : uiCount('%(count)s rating was not saved.', '%(count)s ratings were not saved.', state.failures.length)}
     </Text>
-    <Button label="Try again" tone="surface" onPress={state.retry} />
+    <Button label={uiText("Try again")} tone="surface" onPress={state.retry} />
   </View> : null;
   // Alternatives stay quiet so the one commit of the step stands alone at the trailing edge (C-ACTION.2).
   const aside = (label, onPress, disabled) => <Button label={label} tone="text-quiet" size="lg" paddingX={12} disabled={disabled} onPress={onPress} />;
   const undo = aside(text.undo, state.undo, !state.canUndo);
 
   if (!row) {
-    const finished = [state.rated && `rated ${plural(state.rated, 'title', 'titles')}`,
-      state.kept && `kept ${plural(state.kept, 'rating', 'ratings')}`,
-      state.skipped && `skipped ${state.skipped}`].filter(Boolean).join(', ');
+    const finished = [state.rated && uiCount('rated %(count)s title', 'rated %(count)s titles', state.rated),
+      state.kept && uiCount('kept %(count)s rating', 'kept %(count)s ratings', state.kept),
+      state.skipped && uiMessage('skipped %(value_1)s', state.skipped)].filter(Boolean).join(', ');
     return <View style={styles.root}>
       <View style={styles.bar}>{back}{state.canUndo ? undo : null}</View>
       {failed}
       <PageState state={state.status === 'done' ? 'empty' : state.status} palette={palette}
-        labels={{ loading: 'Loading more titles…' }}
-        empty={{ title: 'That is everything', body: finished ? `You ${finished}.` : undefined, actionLabel: 'Back to Ratings' }}
-        error={{ title: 'More titles could not load' }} onRetry={state.loadMore} onEmptyAction={state.end} />
+        labels={{ loading: uiText('Loading more titles…') }}
+        empty={{ title: uiText('That is everything'), body: finished ? uiMessage('You %(value_1)s.', finished) : undefined, actionLabel: uiText('Back to Ratings') }}
+        error={{ title: uiText('More titles could not load') }} onRetry={state.loadMore} onEmptyAction={state.end} />
     </View>;
   }
 
-  const detail = [facts(row), row.consumed_at && `Finished ${dayLabel(row.consumed_at)}`,
-    row.score != null && `Rated ${scoreLabel(row.score, scale)}${row.rated_at ? ` on ${dayLabel(row.rated_at)}` : ''}`].filter(Boolean);
+  const detail = [facts(row), row.consumed_at && uiMessage('Finished %(value_1)s', dayLabel(row.consumed_at)),
+    row.score != null && (row.rated_at
+      ? uiMessage('Rated %(value_1)s on %(value_2)s', scoreLabel(row.score, scale), dayLabel(row.rated_at))
+      : uiMessage('Rated %(value_1)s', scoreLabel(row.score, scale)))].filter(Boolean);
   const beside = wide && Boolean(scale.custom);
   const room = Math.min((available || viewport) - artWidth - 28, WIDE_BODY);
   const columns = beside && scale.custom.criteria.length > 1 && room >= partsWidth(scale.custom.criteria) + SUMMARY_WIDTH + 28;
@@ -281,7 +284,7 @@ export function RatingSession({
       </View>
       <View style={[styles.place, { borderBottomColor: palette.border }]}>
         <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.textMuted }]}>
-          {`${state.index + 1} of ${state.total}`}
+          {uiMessage('%(value_1)s of %(value_2)s', state.index + 1, state.total)}
         </Text>
       </View>
     </View>

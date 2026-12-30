@@ -7,13 +7,15 @@ cannot offer something on one platform and not on the other. No saved secret is 
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, ngettext
+from django.utils.translation import gettext_lazy, ngettext, pgettext
 
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
+from integrations import listenbrainz_api
 from integrations.imports import media_types
+from integrations.messages import translate_integration_message
 from integrations.rating_services import SERVICES
-from users.templatetags.user_tags import user_datetime_format
+from users.templatetags.user_tags import translate_import_summary, user_datetime_format
 
 # Providers whose account is linked through a browser or device-code hand-off.
 BROWSER_HANDOFF = frozenset({"plex", "trakt", "simkl", "mal", "anilist", "wetrakr", "tmdb", "storyteller"})
@@ -111,7 +113,7 @@ def activity_rows(data):
             "source": entry.get("source"),
             "status": entry.get("status"),
             "date": entry.get("date"),
-            "summary": redact_secrets(str(entry.get("summary") or "")),
+            "summary": redact_secrets(str(translate_import_summary(entry.get("summary")) or "")),
         }
         for entry in data.get("results", [])[:20]
     ]
@@ -169,6 +171,14 @@ def import_review(user):
     return {"label": label, "url": reverse("netflix_pending")}
 
 
+def account_error(slug, message):
+    """Format stored service errors in the viewer's language without saving them."""
+    message = redact_secrets(message or "")
+    if slug == "listenbrainz" and message:
+        return listenbrainz_api.translate_error(message)
+    return translate_integration_message(message)
+
+
 def account_import(request, slug, context):
     """Describe a saved account's import: what it brings in, when it last ran and what failed."""
     if slug not in SYNC_NOW:
@@ -192,9 +202,9 @@ def account_import(request, slug, context):
                 model["facts"].append({"label": _("Account"), "value": name})
             if getattr(account, "last_sync_at", None):
                 model["facts"].append({"label": _("Last sync"), "value": when(account.last_sync_at)})
-            model["error"] = redact_secrets(getattr(account, "last_error_message", "") or "")
+            model["error"] = account_error(slug, getattr(account, "last_error_message", ""))
         if slug in {"lastfm", "koito", "listenbrainz"} and account:
-            status = str(context.get(f"{slug}_history_status_label") or "")
+            status = _(context.get(f"{slug}_history_status_label") or "")
             total = context.get(f"{slug}_history_total_pages")
             if total and context.get(f"{slug}_history_current_page"):
                 status += " " + _("(page %(page)s of %(total)s)") % {"page": context[f"{slug}_history_current_page"], "total": total}
@@ -202,7 +212,7 @@ def account_import(request, slug, context):
             if account.history_import_completed_at:
                 model["facts"].append({"label": _("Finished"), "value": when(account.history_import_completed_at)})
             if account.history_import_status == "failed" and account.history_import_last_error_message:
-                model["error"] = redact_secrets(account.history_import_last_error_message)
+                model["error"] = account_error(slug, account.history_import_last_error_message)
         if slug == "psn":
             # Its form below starts the sync, because it also asks about playtime.
             model["syncLabel"] = ""
@@ -228,8 +238,11 @@ def _delivery_rows(status):
                                ("failed", _("Failed")), ("skipped", _("Skipped")))]
     recent = [{
         "label": str(delivery.item),
-        "detail": " • ".join(filter(None, [str(delivery.get_operation_display() or ""), redact_secrets(delivery.last_error_message or "")])),
-        "value": str(delivery.get_status_display()),
+        "detail": " • ".join(filter(None, [
+            _(delivery.get_operation_display() or ""),
+            translate_integration_message(redact_secrets(delivery.last_error_message or "")),
+        ])),
+        "value": _(delivery.get_status_display()),
     } for delivery in status.get("recent") or []]
     return rows, recent
 
@@ -257,7 +270,7 @@ def _match_row(reference, *, saved):
     item = (reference.corrected_item or reference.matched_item) if saved else reference.matched_item
     row = {
         "label": str(reference.metadata.get("title") or reference.external_identity),
-        "detail": str(reference.get_review_status_display()) if saved else "",
+        "detail": _(reference.get_review_status_display()) if saved else "",
         "action": {"url": reverse("match_reference_status", args=[reference.pk, "remove" if saved else "ignored"]),
                    "label": _("Remove") if saved else _("Ignore")},
     }
@@ -362,6 +375,12 @@ def build(request, slug, item, context, *, session, embedded=False):
     copy_values = context.get("guide_copy") or {}
     withheld = bool(copy_values) and slug in CREDENTIAL_GUIDES and not session
     forms = context.get("provider_forms") or {}
+    upload = import_card(request, slug, context)
+    account = account_import(request, slug, context) if tab == "import" else None
+    if upload and account:
+        # Translators can distinguish adjacent cards with the same English heading.
+        account["cardTitle"] = pgettext("account import", "Import options")
+        upload = {**upload, "cardTitle": pgettext("file import", "Import options")}
     # The page reads its activity from /imports/activity/; these short lists stay for API clients.
     data = {} if embedded else import_tasks(request.user, slug)
     web = {"web": {"csrf": page["csrf"], "next": page["next"], "preferencesUrl": reverse("save_import_settings")}} if embedded else {}
@@ -380,11 +399,11 @@ def build(request, slug, item, context, *, session, embedded=False):
         "forms": _short_hints(clean(forms)),
         "trackerSync": clean(context.get("tracker_sync")),
         "importPreferences": clean(context.get("import_preferences")),
-        "fileImport": _short_hints(clean(import_card(request, slug, context))),
+        "fileImport": _short_hints(clean(upload)),
         "fileImports": clean(context.get("jellyfin_file_imports") or []),
         "checkOnOpen": bool(slug == "plex" and tab == "import" and context.get("plex_account") and not request.user.is_demo),
         "importReview": import_review(request.user) if slug == "netflix" and tab == "import" else None,
-        "accountImport": clean(account_import(request, slug, context)) if tab == "import" else None,
+        "accountImport": clean(account),
         "statusGroups": clean(status_groups(request, slug, tab, context)),
         **({} if embedded else {"schedules": clean(schedule_rows(data)), "activity": clean(activity_rows(data))}),
         "readOnly": bool(request.user.is_demo),

@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText.js';
 import { parseTrackDurationMinutes } from './trackDuration.js';
 import { formatDisplayText, parseDateValue, valueFromDate } from './dateTime.js';
 
@@ -9,7 +10,7 @@ import { formatDisplayText, parseDateValue, valueFromDate } from './dateTime.js'
 const SITTING_TYPES = new Set(['movie', 'episode', 'podcast', 'video', 'comicissue', 'music', 'boardgame']);
 const FINISHING = new Set(['done', 'played']);
 
-export const WHEN_LABELS = {
+export const WHEN_LABELS = uiLabels({
   when: 'When',
   done: 'Just finished',
   finishedGame: 'Finished the game',
@@ -32,7 +33,7 @@ export const WHEN_LABELS = {
     session: 'Adds a session. The game stays in progress.',
     progress: 'End is filled in when you finish.',
   },
-};
+});
 
 // Two drafts with the same key hold the same answers: a cleared field equals one never filled in.
 export function draftKey(values) {

@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { applicationsFromPayload, tokensFromPayload } from './settingsTransportCore.js';
@@ -21,8 +22,8 @@ export function AccessController({ transport, data, page = 'access', onOpenAppli
   async function regenerate() {
     const result = await runToken(
       () => transport.regenerateAccountToken(),
-      'Token regenerated successfully.',
-      'Could not regenerate the token.',
+      uiText('Token regenerated successfully.'),
+      uiText('Could not regenerate the token.'),
     );
     setToken(result?.token || '');
   }
@@ -30,8 +31,8 @@ export function AccessController({ transport, data, page = 'access', onOpenAppli
   async function createToken({ name, expiresInDays, scopes }) {
     const created = await runApp(
       () => transport.createAppToken({ name, expiresInDays, scopes }),
-      result => `Created token '${result.name}'. Copy the secret now.`,
-      'Could not create the token.',
+      result => uiMessage("Created token '%(value_1)s'. Copy the secret now.", result.name),
+      uiText('Could not create the token.'),
     );
     secretRef.current = created.secret;
     setOneTimeSecret({ id: created.id, name: created.name, preview: `${created.prefix}…` });
@@ -40,7 +41,7 @@ export function AccessController({ transport, data, page = 'access', onOpenAppli
   }
 
   async function revokeToken(item) {
-    await runApp(() => transport.revokeAppToken({ id: item.id }), `Revoked token '${item.name}'.`, 'Could not revoke the token.');
+    await runApp(() => transport.revokeAppToken({ id: item.id }), uiMessage("Revoked token '%(value_1)s'.", item.name), uiText('Could not revoke the token.'));
     setAppTokens(current => ({ ...current, tokens: current.tokens.filter(entry => entry.id !== item.id) }));
     if (oneTimeSecret?.id === item.id) {
       secretRef.current = null;
@@ -51,8 +52,8 @@ export function AccessController({ transport, data, page = 'access', onOpenAppli
   async function revokeApplication(application) {
     await runApplication(
       () => transport.revokeApplication({ clientId: application.clientId }),
-      `Access for '${application.name}' revoked.`,
-      'Could not revoke access.',
+      uiMessage("Access for '%(value_1)s' revoked.", application.name),
+      uiText('Could not revoke access.'),
     );
     setApplications(current => current.filter(entry => entry.id !== application.id));
   }
@@ -67,11 +68,11 @@ export function AccessController({ transport, data, page = 'access', onOpenAppli
       applicationsOnly={page === 'applications'} onOpenApplications={onOpenApplications}
       accountToken={{
         sessionRequired: !transport.canManageCredentials,
-        tokenSlot: token ? <View style={{ flex: 1, minWidth: 0 }}>{value(token, 'API token')}</View> : null,
-        maskedToken: 'No token yet', ...tokenStatus, onRegenerate: regenerate,
+        tokenSlot: token ? <View style={{ flex: 1, minWidth: 0 }}>{value(token, uiText('API token'))}</View> : null,
+        maskedToken: uiText('No token yet'), ...tokenStatus, onRegenerate: regenerate,
       }}
       appTokens={{
-        secretSlot: oneTimeSecret ? <View style={{ flex: 1, minWidth: 0 }}>{value(secretRef.current, 'New token secret')}</View> : null,
+        secretSlot: oneTimeSecret ? <View style={{ flex: 1, minWidth: 0 }}>{value(secretRef.current, uiText('New token secret'))}</View> : null,
         model: { sessionRequired: !transport.canManageCredentials, tokens: appTokens.tokens, scopes: appTokens.scopes, presetScopes: appTokens.presetScopes, oneTimeSecret, collapsible: true },
         ...appStatus, onCreate: createToken, onRevoke: revokeToken,
       }}

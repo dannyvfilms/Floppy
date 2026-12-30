@@ -58,11 +58,16 @@ def _media_type_label(media_type):
     return app_tags.media_type_readable(media_type)
 
 
-def _filter_type_chart(chart, label):
-    """Keep the column for ``label`` in a chart whose labels are media types."""
+def _filter_type_chart(chart, media_type, label):
+    """Keep the selected column, including its type key, data and color."""
     chart = chart or {}
-    labels = list(chart.get("labels") or [])
-    columns = [index for index, value in enumerate(labels) if value == label]
+    kinds = chart.get("kinds")
+    if kinds:
+        columns = [index for index, kind in enumerate(kinds) if kind == media_type]
+    else:
+        # Legacy snapshots only stored display labels.
+        names = {label, MediaTypes(media_type).label}
+        columns = [index for index, value in enumerate(chart.get("labels") or []) if value in names]
     datasets = []
     for dataset in chart.get("datasets") or []:
         values = dataset.get("data") or []
@@ -75,6 +80,8 @@ def _filter_type_chart(chart, label):
             ]
         datasets.append(filtered)
     scoped = dict(chart)
+    if kinds:
+        scoped["kinds"] = [kinds[index] for index in columns]
     scoped["labels"] = [label for _column in columns]
     scoped["datasets"] = datasets
     return scoped
@@ -95,13 +102,14 @@ def _status_pie_chart(status_chart):
     return {"labels": labels, "datasets": [{"data": values, "backgroundColor": colors}]}
 
 
-def _scope_score_distribution(chart, label):
+def _scope_score_distribution(chart, media_type, label):
     """Keep one type's score dataset and recompute the combined average."""
     chart = chart or {}
+    keys = {media_type, label, MediaTypes(media_type).label}
     datasets = [
-        dict(dataset)
+        {**dataset, "label": label}
         for dataset in chart.get("datasets") or []
-        if dataset.get("label") == label
+        if (dataset.get("kind") or dataset.get("label")) in keys
     ]
     score_sum = sum(float(dataset.get("score_sum") or 0) for dataset in datasets)
     total_scored = sum(int(dataset.get("score_count") or 0) for dataset in datasets)
@@ -338,7 +346,7 @@ def scope_statistics_data(data, media_type):
         filtered_count[media_type] = count
     scoped["media_count"] = filtered_count
 
-    status_chart = _filter_type_chart(data.get("status_distribution"), label)
+    status_chart = _filter_type_chart(data.get("status_distribution"), media_type, label)
     status_completed = 0
     for dataset in status_chart.get("datasets") or []:
         value = int((dataset.get("data") or [0])[0] or 0)
@@ -349,10 +357,10 @@ def scope_statistics_data(data, media_type):
     scoped["status_distribution"] = status_chart
     scoped["status_pie_chart_data"] = _status_pie_chart(status_chart)
 
-    score_chart = _scope_score_distribution(data.get("score_distribution"), label)
+    score_chart = _scope_score_distribution(data.get("score_distribution"), media_type, label)
     scoped["score_distribution"] = score_chart
     scoped["media_type_distribution"] = _filter_type_chart(
-        data.get("media_type_distribution"), label
+        data.get("media_type_distribution"), media_type, label
     )
 
     minutes = (data.get("minutes_per_media_type") or {}).get(media_type)

@@ -158,7 +158,7 @@
       <span class="truncate">{{ episode.title }}</span>
       {% if episode.collection_entry %}
         <span class="text-[var(--color-link)] shrink-0"
-              title="Collected{% if episode.collection_entry.resolution %} • {{ episode.collection_entry.resolution }}{% endif %}">
+              title="{% translate 'Collected' %}{% if episode.collection_entry.resolution %} • {{ episode.collection_entry.resolution }}{% endif %}">
           {% include "app/icons/cube.svg" with classes="w-3.5 h-3.5" %}
         </span>
       {% endif %}

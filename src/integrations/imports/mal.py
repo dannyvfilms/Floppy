@@ -7,6 +7,7 @@ from django.apps import apps
 from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext_noop
 
 import app
 import app.providers.mal
@@ -112,10 +113,10 @@ class MyAnimeListImporter:
             try:
                 mal_account = user.mal_account
             except MALAccount.DoesNotExist as error:
-                msg = "Connect your MyAnimeList account before importing its private list."
+                msg = gettext_noop("Connect your MyAnimeList account before importing its private list.")
                 raise MediaImportError(msg) from error
             if not mal_account.is_connected:
-                msg = "Reconnect your MyAnimeList account before importing its private list."
+                msg = gettext_noop("Reconnect your MyAnimeList account before importing its private list.")
                 raise MediaImportError(msg)
             self.access_token = mal_sync.get_valid_access_token(mal_account)
             self.username = "@me"

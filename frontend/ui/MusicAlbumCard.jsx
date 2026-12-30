@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard';
@@ -17,14 +18,14 @@ const PALETTE = themePalette(['card', 'text', 'textSecondary', 'textMuted', 'bor
   rating: themePalette(['unlit', 'muted'], { lit: '#f59e0b', focusStyle: {} }),
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   rate: 'Rate',
   close: 'Close',
   track: 'track',
   tracks: 'tracks',
   play: 'play',
   plays: 'plays',
-};
+});
 
 function mergePalette(palette) {
   return {

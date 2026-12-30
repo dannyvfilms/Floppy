@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
@@ -21,7 +22,7 @@ const DEFAULT_PALETTE = themePalette([
   radius: 6,
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   loading: 'Loading import activity…',
   loadError: 'Could not load import activity.',
   retry: 'Retry',
@@ -65,7 +66,7 @@ const DEFAULT_LABELS = {
   deleteAllConfirm: 'Permanently delete all items of this media type imported from this source? This cannot be undone.',
   detailsTitle: 'Import details',
   close: 'Close',
-};
+});
 
 function resolveLabels(defaults, model, labels, t) {
   const translate = typeof t === 'function' ? t : text => model?.labels?.[text] ?? text;
@@ -183,7 +184,7 @@ export function ProviderActivityView({ renderSheet,
     try {
       const next = await loader({ page, signal: controller.signal });
       if (!isCurrent()) return false;
-      if (!next) throw new Error('Activity response missing');
+      if (!next) throw new Error(uiText('Activity response missing'));
       setData(next);
       setError(false);
       return !!next.active;
@@ -230,7 +231,7 @@ export function ProviderActivityView({ renderSheet,
 
   async function copyDetails(result) {
     try {
-      if (typeof onCopy !== 'function') throw new Error('Clipboard adapter missing');
+      if (typeof onCopy !== 'function') throw new Error(uiText('Clipboard adapter missing'));
       await onCopy(result.errors);
       setCopied(result.id);
       clearTimeout(copyTimer.current);

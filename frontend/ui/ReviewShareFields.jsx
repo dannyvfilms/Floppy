@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 // Who can read a note (#2449). One grouped section for every place a note is
 // written: the tracking form (web and Expo), the Expo quick notes dialog and the
 // review page's owner controls.
@@ -6,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { GroupedRow, GroupedSelectRow, GroupedSwitchRow, RowGroup } from './GroupedRows';
 
 const VISIBILITIES = ['private', 'unlisted', 'public'];
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Sharing',
   visibility: 'Visibility',
   private: 'Private',
@@ -18,7 +19,7 @@ const DEFAULT_LABELS = {
   unlistedHelp: 'Anyone with the link can read it.',
   publicHelp: 'Anyone with the link can read it. It also appears on your profile.',
   emptyHelp: 'Write a note to share it.',
-};
+});
 
 export function reviewLabels(labels) {
   return { ...DEFAULT_LABELS, ...labels };

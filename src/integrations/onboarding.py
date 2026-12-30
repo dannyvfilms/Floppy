@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from django.utils.translation import gettext_noop
+
 from app.models.choices import MediaTypes
 
 MOVIE = MediaTypes.MOVIE.value
@@ -153,7 +155,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "audiobookshelf_account",
         tags=("reading", "podcasts"),
         connect_url_name="audiobookshelf_connect",
-        connect_fields=(("base_url", "Server URL", "url"), ("api_token", "API Token", "password")),
+        connect_fields=(("base_url", "Server URL", "url"), ("api_token", gettext_noop("API Token"), "password")),
     ),
     OnboardingSource(
         "kavita",
@@ -263,7 +265,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("anime_manga",),
         # Not actually OAuth: MAL has no token exchange, just a public username.
         connect_url_name="import_mal",
-        connect_fields=(("user", "MyAnimeList Username", "text"),),
+        connect_fields=(("user", gettext_noop("MyAnimeList Username"), "text"),),
     ),
     OnboardingSource(
         "anilist",
@@ -279,7 +281,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "credentials",
         tags=("anime_manga",),
         connect_url_name="import_kitsu",
-        connect_fields=(("user", "Kitsu User ID", "text"),),
+        connect_fields=(("user", gettext_noop("Kitsu User ID"), "text"),),
     ),
     OnboardingSource(
         "mangabaka",
@@ -299,7 +301,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "romm_account",
         tags=("games",),
         connect_url_name="romm_connect",
-        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", gettext_noop("API Token"), "password")),
     ),
     OnboardingSource(
         "vestigo",
@@ -308,7 +310,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "vestigo_account",
         tags=("games",),
         connect_url_name="vestigo_connect",
-        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", gettext_noop("API Token"), "password")),
     ),
     OnboardingSource(
         "tubehaus",
@@ -353,7 +355,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "credentials",
         tags=("games",),
         connect_url_name="import_steam",
-        connect_fields=(("user", "Steam ID", "text"),),
+        connect_fields=(("user", gettext_noop("Steam ID"), "text"),),
     ),
     OnboardingSource(
         "letterboxd",

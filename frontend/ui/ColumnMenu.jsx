@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
@@ -9,7 +10,7 @@ const FALLBACK_PALETTE = themePalette([
   'accentContrast:onAccentStrong', 'link',
 ]);
 
-const FALLBACK_LABELS = {
+const FALLBACK_LABELS = uiLabels({
   configure: 'Configure Table Columns',
   columns: 'Columns',
   moveUp: 'Move up',
@@ -19,7 +20,7 @@ const FALLBACK_LABELS = {
   reset: 'Reset to defaults',
   alwaysShown: 'Always shown',
   close: 'Close',
-};
+});
 
 function mergePalette(palette) {
   return { ...FALLBACK_PALETTE, ...(palette || {}) };

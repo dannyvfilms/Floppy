@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { RowGroup } from './GroupedRows';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -25,7 +26,7 @@ const DEFAULT_PALETTE = themePalette([
   rating: themePalette(['lit:star', 'unlit', 'muted'], { focusStyle: {} }),
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   seasons: 'Seasons',
   episodes: 'Episodes',
   issues: 'Issues',
@@ -52,7 +53,7 @@ const DEFAULT_LABELS = {
   track: 'Track',
   lists: 'Lists',
   collection: 'Collection',
-};
+});
 
 const BUTTON_TONES = {
   watch: 'primary',

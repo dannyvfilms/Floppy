@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArtworkImage } from './ArtworkImage';
@@ -764,7 +765,7 @@ export const MediaCard = React.memo(function MediaCard({
         onMouseEnter={() => setQuickActive(true)} onMouseLeave={() => setQuickActive(false)}
         onFocus={() => setQuickActive(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQuickActive(false); }}>
         <span className={`${focusClass} media-quick-status-button cursor-pointer`}>
-        <IconButton label={`Change status: ${quick.status || 'Not tracked'}`} expanded={quickOpen}
+        <IconButton label={uiMessage("Change status: %(value_1)s", uiText(quick.status || 'Not tracked'))} expanded={quickOpen}
           size={24} palette={clearControl} hitSlop={0} disabled={quickBusy} style={{ width: 'auto', height: 24, flexDirection: 'row' }}
           onPress={event => {
             if (quickBusy) return;
@@ -774,12 +775,12 @@ export const MediaCard = React.memo(function MediaCard({
           }}>
           <span className={`media-quick-status-icon ${quickStatusColors[quick.status] || ''}`} aria-hidden="true">{quick.status && statusIcons[quick.status]
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{statusIcons[quick.status]}</svg> : '+'}</span>
-          <span className="media-quick-status-label">{quick.status || 'Add to tracker'}</span>
+          <span className="media-quick-status-label">{uiText(quick.status || 'Add to tracker')}</span>
         </IconButton>
         </span>
         <DropdownMenu open={quickOpen} onClose={() => setQuickOpen(false)} anchor={quickAnchor} align="start"
-          closeLabel="Close status menu" palette={quickPalette} estimatedHeight={208}>
-          {quickStatuses.map(status => <DropdownItem key={status} label={status} palette={quickPalette}
+          closeLabel={uiText("Close status menu")} palette={quickPalette} estimatedHeight={208}>
+          {quickStatuses.map(status => <DropdownItem key={status} label={uiText(status)} palette={quickPalette}
             selectionGutter checked={quick.status === status} selected={quick.status === status}
             accessibilityRole="radio" onPress={() => chooseStatus(status)} />)}
         </DropdownMenu>

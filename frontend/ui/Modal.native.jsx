@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SheetCard } from './SheetCard';
 import { Modal as NativeModal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { DialogHost as SharedDialogHost } from './Modal.jsx';
 
 const RailModalContext = createContext(null);
 const RailModalActiveContext = createContext(null);
@@ -55,6 +56,9 @@ export function Modal({ visible = true, children, onRequestClose, onShow, ...pro
   return enabled ? null : <NativeModal {...props} visible={visible} onRequestClose={onRequestClose} onShow={onShow}>{children}</NativeModal>;
 }
 
+export function DialogHost(props) {
+  return <SharedDialogHost {...props} presentation={Modal} />;
+}
 // Navigation must start below Android's status bar.
 export function NavigationModal(props) { return <Modal {...props} statusBarTranslucent={false} />; }
 

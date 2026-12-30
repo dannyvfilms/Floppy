@@ -20,6 +20,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext, gettext_noop
 from django.views.decorators.http import require_POST
 
 from app import cache_utils, helpers, history_cache
@@ -112,9 +113,9 @@ RECENTLY_NOT_RATED_DAYS = 7
 
 
 GAME_GROUP_BY_CHOICES = (
-    ("item", "Item"),
-    ("series", "Collection/Series"),
-    ("franchise", "Franchise"),
+    ("item", gettext_noop("Item")),
+    ("series", gettext_noop("Collection/Series")),
+    ("franchise", gettext_noop("Franchise")),
 )
 
 
@@ -142,13 +143,13 @@ def _game_group_name_for_item(item, group_by):
 
 GAME_ONLY_GROUP_BY_VALUES = frozenset({"series", "franchise"})
 GENERIC_GROUP_BY_CHOICES = (
-    ("genre", "Genre"),
-    ("status", "Status"),
+    ("genre", gettext_noop("Genre")),
+    ("status", gettext_noop("Status")),
 )
-AUTHOR_GROUP_BY_CHOICE = ("author", "Author")
+AUTHOR_GROUP_BY_CHOICE = ("author", gettext_noop("Author"))
 GROUP_STYLE_CHOICES = (
-    ("lanes", "Lanes"),
-    ("tiles", "Tiles"),
+    ("lanes", gettext_noop("Lanes")),
+    ("tiles", gettext_noop("Tiles")),
 )
 # A lane shows this many titles, then a "See all" link to the group's page.
 GROUP_LANE_LIMIT = 20
@@ -180,7 +181,7 @@ def _entry_status(entry):
 def _status_label(status):
     """Return the display label for one stored status value."""
     try:
-        return str(Status(status).label)
+        return gettext(Status(status).label)
     except ValueError:
         return str(status)
 
@@ -250,7 +251,7 @@ def _iter_group_memberships(entries, group_by):
     for entry in entries:
         memberships = _group_keys_for_entry(entry, group_by)
         if not memberships:
-            yield entry, "__ungrouped__", "Ungrouped", True
+            yield entry, "__ungrouped__", gettext("Ungrouped"), True
             continue
         for key, name in memberships:
             yield entry, key, name, False
@@ -265,7 +266,7 @@ def _build_game_groups(entries, group_by, *, sort_key, direction):
             key,
             {
                 "key": key,
-                "name": "Ungrouped" if ungrouped else name,
+                "name": gettext("Ungrouped") if ungrouped else name,
                 "ungrouped": ungrouped,
                 "entries": [],
                 "played_count": 0,
@@ -2945,7 +2946,7 @@ def media_list(request, media_type):
                     for entry in media_list
                     if not _group_keys_for_entry(entry, group_by)
                 ]
-                group_names[game_group] = "Ungrouped"
+                group_names[game_group] = gettext("Ungrouped")
             else:
                 media_list = [
                     entry
@@ -3625,7 +3626,7 @@ def media_list(request, media_type):
         "current_game_group_name": current_game_group_name,
         "group_back_href": group_back_href,
         "group_by_choices": group_by_choices,
-        "group_by_label": dict(group_by_choices).get(group_by, ""),
+        "group_by_label": gettext(dict(group_by_choices).get(group_by, "")),
         "media_groups": media_groups,
         "ungrouped_page": ungrouped_page,
         "ungrouped_next_url": ungrouped_next_url,
@@ -4082,7 +4083,7 @@ def media_list(request, media_type):
             context["is_artist_list"] = False
             context["is_album_list"] = True
             context["filter_data"] = filter_data
-            context["media_type_plural"] = "albums"
+            context["media_type_plural"] = gettext("Albums").lower()
             context["alphabet_other_initial"] = first_other_initial(
                 AlbumTracker.objects.filter(user=request.user), name_field="album__title"
             )
@@ -4090,7 +4091,7 @@ def media_list(request, media_type):
         elif music_subview == "tracks":
             context["is_artist_list"] = False
             context["is_album_list"] = False
-            context["media_type_plural"] = "tracks"
+            context["media_type_plural"] = gettext("Tracks").lower()
 
         if music_subview == "artists":
             context.update(

@@ -1,3 +1,4 @@
+import { uiText } from '../uiText';
 import { ModalPopover } from '../Modal';
 import { IconButton } from '../IconButton';
 import { actionIcons } from '../actionIcons';
@@ -50,7 +51,7 @@ export function Tooltip({
   placement = 'top',
   palette,
   textSize = 16,
-  closeLabel = 'Close',
+  closeLabel = uiText('Close'),
   inline = false,
 }) {
   const viewport = useWindowDimensions();

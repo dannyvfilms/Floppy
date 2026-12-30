@@ -9,6 +9,7 @@ from django import forms
 from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 
 from app import config
 from app.helpers import minutes_to_hhmm, seconds_to_clock
@@ -499,7 +500,7 @@ class PodcastEpisodeForm(forms.ModelForm):
         labels = {
             "title": _("Episode title"),
             "description": _("Description"),
-            "episode_number": _("Episode number"),
+            "episode_number": pgettext_lazy("podcast", "Episode number"),
             "season_number": _("Season number"),
             "published": _("Publication date"),
             "audio_url": _("Audio URL"),
@@ -787,7 +788,7 @@ class MangaForm(ReadingForm):
         widgets = {
             **ReadingForm.Meta.widgets,
             "progress_volumes": forms.NumberInput(
-                attrs={"min": 0, "placeholder": "Volumes"},
+                attrs={"min": 0, "placeholder": _("Volumes")},
             ),
         }
 

@@ -17,4 +17,3 @@ export function useCardStatus() {
   }
   return [status, run, setStatus];
 }
-

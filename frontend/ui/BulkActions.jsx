@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import { Modal } from './Modal';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,7 +15,7 @@ const FALLBACK_PALETTE = themePalette([
   focusStyle: {},
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   selected: 'selected',
   clear: 'Clear',
   cancel: 'Cancel Select',
@@ -43,9 +44,11 @@ const defaultLabels = {
   discard: 'Discard',
   more: 'more',
   couldNotUse: 'could not be used',
-};
+});
 
-const pluralize = (count, word) => `${Number(count || 0).toLocaleString()} ${word}${Number(count) === 1 ? '' : 's'}`;
+const pluralize = (count, word) => uiCount(
+  "%(count)s " + word, "%(count)s " + word + 's', Number(count || 0),
+);
 
 function mergePalette(palette) {
   return { ...FALLBACK_PALETTE, ...(palette || {}) };
@@ -178,7 +181,7 @@ export function BulkActionDialog({
   </Modal>;
 }
 
-export function BulkGameDialog({ count = 1, title = 'Assign game', description, palette, onSearch, onAssign, onClose }) {
+export function BulkGameDialog({ count = 1, title = uiText('Assign game'), description, palette, onSearch, onAssign, onClose }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState(null);
   const [choice, setChoice] = useState(null);
@@ -193,7 +196,7 @@ export function BulkGameDialog({ count = 1, title = 'Assign game', description, 
         const results = await onSearch(term);
         if (active) setMatches(results);
       } catch (cause) {
-        if (active) setError(cause?.message || 'Could not search for games.');
+        if (active) setError(cause?.message || uiText('Could not search for games.'));
       }
     }, 250);
     return () => { active = false; clearTimeout(timer); };
@@ -206,7 +209,7 @@ export function BulkGameDialog({ count = 1, title = 'Assign game', description, 
     try {
       await onAssign(choice.id, choice);
     } catch (cause) {
-      setError(cause?.message || 'Could not assign the game.');
+      setError(cause?.message || uiText('Could not assign the game.'));
     } finally {
       setBusy(false);
     }
@@ -214,10 +217,10 @@ export function BulkGameDialog({ count = 1, title = 'Assign game', description, 
 
   const colors = mergePalette(palette);
   return <BulkActionDialog open title={title} confirmLabel={title}
-    description={description || `Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
+    description={description || uiMessage("Choose the game that should receive watch time from %(value_1)s.", pluralize(count, 'selected video'))}
     confirmDisabled={!count || !choice} busy={busy} palette={palette}
     onConfirm={assign} onClose={busy ? undefined : onClose}>
-    <TextField label="Search for a game" placeholder="Search known games" value={query} maxLength={120}
+    <TextField label={uiText("Search for a game")} placeholder={uiText("Search known games")} value={query} maxLength={120}
       disabled={busy} palette={palette} onChangeText={value => {
         if (value.trim() !== term) {
           setMatches(null);
@@ -228,11 +231,11 @@ export function BulkGameDialog({ count = 1, title = 'Assign game', description, 
       }} />
     {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
     {term.length >= 2 && !error && !matches ? <Text accessibilityLiveRegion="polite"
-      style={{ color: colors.textMuted }}>Searching…</Text> : null}
+      style={{ color: colors.textMuted }}>{uiText("Searching…")}</Text> : null}
     {matches?.length === 0 ? <Text accessibilityLiveRegion="polite"
-      style={{ color: colors.textMuted }}>No known games match.</Text> : null}
+      style={{ color: colors.textMuted }}>{uiText("No known games match.")}</Text> : null}
     {matches?.map(game => <BulkOptionRow key={game.id} label={game.title}
-      detail={[game.year, game.watch_time_label && `${game.watch_time_label} watched`].filter(Boolean).join(' · ')}
+      detail={[game.year, game.watch_time_label && uiMessage("%(value_1)s watched", game.watch_time_label)].filter(Boolean).join(' · ')}
       selected={choice?.id === game.id} disabled={busy} palette={palette} onPress={() => setChoice(game)} />)}
   </BulkActionDialog>;
 }
@@ -242,7 +245,7 @@ export function BulkJobProgress({ label, done, total = 0, palette, labels }) {
   const copy = mergeLabels(labels);
   const known = total > 0 && Number.isFinite(done);
   const percent = known ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
-  const text = known ? `${label} ${done.toLocaleString()} of ${pluralize(total, copy.show)}` : label;
+  const text = known ? uiMessage('%(value_1)s %(value_2)s of %(value_3)s', label, done.toLocaleString(), pluralize(total, 'show')) : label;
   return <View accessibilityRole="progressbar" accessibilityLabel={text}
     accessibilityValue={known ? { min: 0, max: total, now: done } : undefined}
     style={styles.progress}>
@@ -262,13 +265,13 @@ export function BulkJobSummary({ totals = {}, samples = [], notes = [], palette,
   return <View style={styles.jobBody}>
     <Text style={[styles.jobText, { color: colors.textSecondary }]}>
       <Text style={[styles.jobStrong, { color: colors.text }]}>
-        {pluralize(totals.plays, copy.play)}
+        {pluralize(totals.plays, 'play')}
       </Text>
-      {` across ${pluralize(totals.shows, copy.show)}.`}
+      {uiMessage(" across %(value_1)s.", pluralize(totals.shows, 'show'))}
     </Text>
     {samples.length > 0 ? <View style={styles.jobList}>
       {samples.map(sample => <Text key={sample.title} style={[styles.jobItem, { color: colors.textMuted }]}>
-        {sample.title}: {pluralize(sample.add, copy.play)}
+        {sample.title}: {pluralize(sample.add, 'play')}
       </Text>)}
     </View> : null}
     {notes.length > 0 ? <View style={styles.jobList}>
@@ -284,7 +287,7 @@ export function BulkJobProblems({ count = 0, problems = [], palette, labels }) {
   const remaining = count - problems.length;
   return <View style={styles.jobProblems}>
     <Text style={[styles.jobProblemTitle, { color: colors.warning }]}>
-      {pluralize(count, copy.show)} {copy.couldNotUse}
+      {pluralize(count, 'show')} {copy.couldNotUse}
     </Text>
     {problems.map((problem, index) => <Text key={index} style={[styles.jobItem, { color: colors.textMuted }]}>
       {problem.title}: {problem.reason}

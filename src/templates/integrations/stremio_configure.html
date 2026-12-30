@@ -1,13 +1,14 @@
-{% load static app_tags %}<!DOCTYPE html>
-<html lang="en"
+{% load static app_tags i18n %}{% get_current_language as LANGUAGE_CODE %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}"
       class="{% if user.is_authenticated and user.theme == 'light' %}light{% elif user.is_authenticated and user.theme == 'dark' %}dark{% endif %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Configure Floppy for Stremio</title>
+  <title>{% translate "Configure Floppy for Stremio" %}</title>
   <link rel="icon" href="{% static 'favicon/favicon-32x32.png' %}">
   <link rel="stylesheet" href="{% static 'css/main.css' %}{% get_static_file_mtime 'css/main.css' %}">
   <link rel="stylesheet" href="{% static 'ui/settings-islands.css' %}{% get_static_file_mtime 'ui/settings-islands.css' %}">
+  <script src="{% url 'javascript-catalog' %}"></script>
   <script type="module" src="{% static 'ui/settings-islands.js' %}{% get_static_file_mtime 'ui/settings-islands.js' %}"></script>
   <style>
     body {
@@ -86,8 +87,8 @@
            alt="Floppy">
     {% endif %}
   </div>
-  <h1>Configure Floppy for Stremio</h1>
-  <p class="lede">Choose which catalogs this addon publishes and the order they appear in. Reinstall the addon in Stremio for changes to take effect.</p>
+  <h1>{% translate "Configure Floppy for Stremio" %}</h1>
+  <p class="lede">{% translate "Choose which catalogs this addon publishes and the order they appear in. Reinstall the addon in Stremio for changes to take effect." %}</p>
 
   {{ catalog_options|json_script:"catalog-options" }}
   {{ selected_ids|json_script:"selected-ids" }}
@@ -95,23 +96,31 @@
   <div data-stremio-config-root data-props-id="stremio-config-props">
     <div data-stremio-config-fallback>
       <fieldset>
-        <legend>Catalogs</legend>
+        <legend>{% translate "Catalogs" %}</legend>
         <ul id="catalog-list"></ul>
       </fieldset>
 
-      <p class="hint">Use the URL below &mdash; not the address of this page. It works in Stremio directly, or in an addon manager such as AIOStreams or AIOMetadata.</p>
+      <p class="hint">{% translate "Use the URL below, not the address of this page. It works in Stremio directly, or in an addon manager such as AIOStreams or AIOMetadata." %}</p>
 
+      <label class="sr-only" for="install-url">{% translate "Install URL" %}</label>
       <textarea class="url" id="install-url" rows="3" readonly></textarea>
 
       <div class="actions">
-        <a class="btn" id="install" href="#">Install in Stremio</a>
-        <button class="btn secondary" id="copy" type="button">Copy URL</button>
+        <a class="btn" id="install" href="#">{% translate "Install in Stremio" %}</a>
+        <button class="btn secondary" id="copy" type="button">{% translate "Copy URL" %}</button>
       </div>
       <p class="warn" id="warn"></p>
     </div>
   </div>
 </main>
 
+  {% blocktranslate with label="__CATALOG__" asvar publish_label %}Publish {{ label }}{% endblocktranslate %}
+  {% blocktranslate with label="__CATALOG__" asvar move_up_label %}Move {{ label }} up{% endblocktranslate %}
+  {% blocktranslate with label="__CATALOG__" asvar move_down_label %}Move {{ label }} down{% endblocktranslate %}
+  {% translate "Movie" as movie_label %}
+  {% translate "TV Show" as series_label %}
+  {% translate "Nothing selected. The default catalogs will be used." as no_catalogs %}
+  {% translate "Copied." as copied %}
 <script>
   (function () {
     var options = JSON.parse(document.getElementById("catalog-options").textContent);
@@ -150,6 +159,10 @@
       render();
     }
 
+    function catalogLabel(template, label) {
+      return template.replace("__CATALOG__", function () { return label; });
+    }
+
     function row(id, index) {
       var option = byId[id];
       var li = document.createElement("li");
@@ -158,7 +171,7 @@
       var box = document.createElement("input");
       box.type = "checkbox";
       box.checked = checked[id];
-      box.setAttribute("aria-label", "Publish " + option.label);
+      box.setAttribute("aria-label", catalogLabel("{{ publish_label|escapejs }}", option.label));
       box.addEventListener("change", function () {
         checked[id] = box.checked;
         render();
@@ -170,13 +183,14 @@
 
       var type = document.createElement("span");
       type.className = "type";
-      type.textContent = option.stremio_type;
+      type.textContent = option.stremio_type === "movie" ? "{{ movie_label|escapejs }}"
+        : option.stremio_type === "series" ? "{{ series_label|escapejs }}" : option.stremio_type;
 
       var up = document.createElement("button");
       up.type = "button";
       up.className = "move";
       up.textContent = "\u2191";
-      up.setAttribute("aria-label", "Move " + option.label + " up");
+      up.setAttribute("aria-label", catalogLabel("{{ move_up_label|escapejs }}", option.label));
       up.disabled = index === 0;
       up.addEventListener("click", function () { move(index, -1); });
 
@@ -184,7 +198,7 @@
       down.type = "button";
       down.className = "move";
       down.textContent = "\u2193";
-      down.setAttribute("aria-label", "Move " + option.label + " down");
+      down.setAttribute("aria-label", catalogLabel("{{ move_down_label|escapejs }}", option.label));
       down.disabled = index === order.length - 1;
       down.addEventListener("click", function () { move(index, 1); });
 
@@ -208,13 +222,13 @@
       installLink.href = url.replace(/^https?:/, "stremio:");
       warn.textContent = chosen.length
         ? ""
-        : "Nothing selected \u2014 the default catalogs will be used.";
+        : "{{ no_catalogs|escapejs }}";
     }
 
     document.getElementById("copy").addEventListener("click", function () {
       urlField.select();
       navigator.clipboard.writeText(urlField.value).then(function () {
-        warn.textContent = "Copied.";
+        warn.textContent = "{{ copied|escapejs }}";
       });
     });
 

@@ -673,7 +673,7 @@ def discover_action(request):
         )
         _announce_discover_action(
             response,
-            {"action": "undo", "message": "Discover action undone."},
+            {"action": "undo", "message": gettext("Discover action undone.")},
         )
         logger.info(
             "discover_action_complete request_id=%s user_id=%s action=undo active_media_type=%s "

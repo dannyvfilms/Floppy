@@ -14,6 +14,7 @@ from celery import shared_task
 from django.core.cache import cache
 from django.db import OperationalError
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 from app.log_safety import exception_summary
 from app.services import music_scrobble
@@ -162,13 +163,13 @@ def sync_new_listens(account):
 
 def _poll(account):
     if not getattr(account.user, "music_enabled", False):
-        return {"processed": 0, "errors": 0, "message": "Music tracking is disabled."}
+        return {"processed": 0, "errors": 0, "message": gettext_noop("Music tracking is disabled.")}
     if account.history_import_is_active and account.history_import_stage == "importing":
         # The checkpoint does not move, so the next run reads what was missed.
-        return {"processed": 0, "errors": 0, "message": "History import running."}
+        return {"processed": 0, "errors": 0, "message": gettext_noop("History import running.")}
     lock_key = f"listenbrainz_poll:{account.user_id}"
     if not cache.add(lock_key, 1, timeout=POLL_LOCK_SECONDS):
-        return {"processed": 0, "errors": 0, "message": "Already checking."}
+        return {"processed": 0, "errors": 0, "message": gettext_noop("Already checking.")}
     try:
         with importing_watch_state():
             totals = sync_new_listens(account)
@@ -177,7 +178,7 @@ def _poll(account):
         known = isinstance(
             error, (listenbrainz_api.ListenBrainzAPIError, helpers.MediaImportError)
         )
-        message = str(error) if known else "Unexpected ListenBrainz sync error."
+        message = str(error) if known else gettext_noop("Unexpected ListenBrainz sync error.")
         logger.warning(
             "ListenBrainz sync failed for user %s: %s",
             account.user_id,
@@ -201,11 +202,11 @@ def poll_listenbrainz_for_user(user_id, manual=False):  # Celery kwargs
     """Read new listens for one user. A schedule respects the auto-sync switch."""
     account = _account(user_id)
     if account is None or not account.username:
-        return {"processed": 0, "errors": 0, "message": "No connected account."}
+        return {"processed": 0, "errors": 0, "message": gettext_noop("No connected account.")}
     if not manual and not (
         account.auto_sync and connection_health.due_for_probe(account)
     ):
-        return {"processed": 0, "errors": 0, "message": "Automatic updates are off."}
+        return {"processed": 0, "errors": 0, "message": gettext_noop("Automatic updates are off.")}
     return _poll(account)
 
 
@@ -243,7 +244,7 @@ def cancel_history_import(account):
         history_import_status=LastFMHistoryImportStatus.FAILED,
         history_import_token="",
         history_import_stage="",
-        history_import_last_error_message="Cancelled by user.",
+        history_import_last_error_message=gettext_noop("Cancelled by user."),
     )
 
 
@@ -301,7 +302,7 @@ def _fail_history(user_id, run_token, error):
         history_import_status=LastFMHistoryImportStatus.FAILED,
         history_import_stage="",
         history_import_last_error_message=(
-            str(error)[:500] if known else "The history import failed."
+            str(error)[:500] if known else gettext_noop("The history import failed.")
         ),
     )
     account = _account(user_id)
@@ -322,7 +323,7 @@ def _owned_account(user_id, run_token):
 
 def _require_music(user):
     if not getattr(user, "music_enabled", False):
-        msg = "Turn on music tracking before importing ListenBrainz history."
+        msg = gettext_noop("Turn on music tracking before importing ListenBrainz history.")
         raise helpers.MediaImportError(msg)
 
 
@@ -330,10 +331,10 @@ def _check_export(export, checks):
     """Return the export's status, or raise when waiting cannot help."""
     status = export.get("status")
     if status == "failed":
-        msg = "ListenBrainz could not prepare the export. Try again later."
+        msg = gettext_noop("ListenBrainz could not prepare the export. Try again later.")
         raise listenbrainz_api.ListenBrainzAPIError(msg)
     if status != "completed" and checks >= EXPORT_MAX_CHECKS:
-        msg = "ListenBrainz did not finish the export in a day. Try again later."
+        msg = gettext_noop("ListenBrainz did not finish the export in a day. Try again later.")
         raise listenbrainz_api.ListenBrainzAPIError(msg)
     return status
 
@@ -346,7 +347,7 @@ def prepare_listenbrainz_history(user_id, run_token, checks=0):
     """
     account = _owned_account(user_id, run_token)
     if account is None:
-        return "ListenBrainz history import cancelled."
+        return gettext_noop("ListenBrainz history import cancelled.")
 
     try:
         _require_music(account.user)
@@ -365,17 +366,17 @@ def prepare_listenbrainz_history(user_id, run_token, checks=0):
         history_import_heartbeat_at=timezone.now(),
     )
     if not owned:
-        return "ListenBrainz history import cancelled."
+        return gettext_noop("ListenBrainz history import cancelled.")
     if status == "completed":
         import_listenbrainz_history.delay(user_id=user_id, run_token=run_token)
-        return "ListenBrainz export ready."
+        return gettext_noop("ListenBrainz export ready.")
     prepare_listenbrainz_history.apply_async(
         kwargs={"user_id": user_id, "run_token": run_token, "checks": checks + 1},
         countdown=min(
             EXPORT_FIRST_WAIT_SECONDS * (checks + 1), EXPORT_MAX_WAIT_SECONDS
         ),
     )
-    return "Waiting for ListenBrainz to prepare the export."
+    return gettext_noop("Waiting for ListenBrainz to prepare the export.")
 
 
 def _import_export(account, run_token):
@@ -397,7 +398,7 @@ def _import_export(account, run_token):
     with tempfile.NamedTemporaryFile(suffix=".zip") as archive:
         listenbrainz_api.download_export(token, account.history_export_id, archive)
         if not zipfile.is_zipfile(archive):
-            msg = "The export download was incomplete. Import again to retry."
+            msg = gettext_noop("The export download was incomplete. Import again to retry.")
             raise listenbrainz_api.ListenBrainzAPIError(msg)
         archive.seek(0)
         # A cancel during the download must not start the import.
@@ -407,7 +408,7 @@ def _import_export(account, run_token):
             history_import_stage="importing",
             history_import_heartbeat_at=timezone.now(),
         ):
-            return "ListenBrainz history import cancelled."
+            return gettext_noop("ListenBrainz history import cancelled.")
 
         def cancelled():
             # Writing the heartbeat also asks whether this run still owns the
@@ -449,7 +450,7 @@ def import_listenbrainz_history(user_id, run_token):
     """Download a prepared ListenBrainz export and import its listens."""
     account = _owned_account(user_id, run_token)
     if account is None or not account.history_export_id:
-        return "ListenBrainz history import cancelled."
+        return gettext_noop("ListenBrainz history import cancelled.")
     try:
         return _import_export(account, run_token)
     except Exception as error:

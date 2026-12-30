@@ -1,4 +1,4 @@
-{% load user_tags %}
+{% load i18n user_tags %}
 <form method="post"
       action="{% url current_source.connect_url_name %}"
       x-data="{ connecting: false }"
@@ -11,7 +11,7 @@
   <input type="hidden" name="next" value="{% url 'onboarding_service_setup' %}">
   {% for field_name, field_label, field_type in current_source.connect_fields %}
     <div class="text-left">
-      <label class="block text-xs text-[var(--color-text-muted)] mb-1">{{ field_label }}</label>
+      <label class="block text-xs text-[var(--color-text-muted)] mb-1">{% translate field_label %}</label>
       <input type="{{ field_type }}"
              name="{{ field_name }}"
              class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50">

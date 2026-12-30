@@ -1,7 +1,10 @@
+import { uiLabels, uiMessage } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { themePalette } from './themePalette';
+
+const mediaLabels = uiLabels({ movie: 'Movie', series: 'TV Show' });
 
 const DEFAULT_PALETTE = themePalette([
   'panel', 'surfaceDim', 'surfaceStrong', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted',
@@ -12,9 +15,10 @@ const DEFAULT_PALETTE = themePalette([
   focusStyle: {},
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   catalogs: 'Catalogs',
   hint: 'Use the URL below, not the address of this page. It works in Stremio directly, or in an addon manager such as AIOStreams or AIOMetadata.',
+  address: 'Install URL',
   copy: 'Copy URL',
   copied: 'Copied.',
   install: 'Install in Stremio',
@@ -25,7 +29,7 @@ const DEFAULT_LABELS = {
   moveUpSuffix: ' up',
   moveDownPrefix: 'Move ',
   moveDownSuffix: ' down',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -76,9 +80,9 @@ function CatalogRow({
       </View>
     </Pressable>
     <Text numberOfLines={1} style={[styles.name, { color: checked ? colors.text : colors.textMuted }]}>
-      {`Floppy: ${option.label}`}
+      {uiMessage("Floppy: %(value_1)s", option.label)}
     </Text>
-    <Text style={[styles.type, { color: colors.textMuted }]}>{option.stremio_type}</Text>
+    <Text style={[styles.type, { color: colors.textMuted }]}>{mediaLabels[option.stremio_type] || option.stremio_type}</Text>
     <Pressable accessibilityRole="button"
       accessibilityLabel={`${copy.moveUpPrefix}${option.label}${copy.moveUpSuffix}`}
       accessibilityState={{ disabled: index === 0 }}
@@ -171,7 +175,7 @@ export function StremioAddonConfigurator({
 
     <Text style={[styles.hint, { color: colors.textMuted }]}>{copy.hint}</Text>
     <View style={[styles.urlBox, { borderColor: colors.border, backgroundColor: colors.surfaceDim }]}>
-      <Text selectable accessibilityLabel={copy.copy} style={[styles.url, { color: colors.textSecondary }]}>{url}</Text>
+      <Text selectable accessibilityLabel={copy.address} style={[styles.url, { color: colors.textSecondary }]}>{url}</Text>
     </View>
 
     {chosen.length ? null : <Text style={[styles.warning, { color: colors.warning }]}>{copy.noneSelected}</Text>}

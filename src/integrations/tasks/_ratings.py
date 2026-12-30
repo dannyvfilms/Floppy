@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 from app.models import Item
 from integrations.models import (
@@ -22,13 +23,13 @@ from integrations.state.rating_pull import latest_rating
 EXPORT_BATCH_SIZE = 100
 
 
-@shared_task(name="Export TMDb ratings", queue="celery")
+@shared_task(name=gettext_noop("Export TMDb ratings"), queue="celery")
 def export_tmdb_ratings(user_id):
     """Run an export queued under the task name used before other services."""
     return export_ratings(user_id, "tmdb")
 
 
-@shared_task(name="Export ratings", queue="celery")
+@shared_task(name=gettext_noop("Export ratings"), queue="celery")
 def export_ratings(user_id, slug):
     """Export one item per destination, re-reading under the direct-edit lock."""
     user = get_user_model().objects.filter(pk=user_id).first()
@@ -73,7 +74,7 @@ def export_ratings(user_id, slug):
     return exported
 
 
-@shared_task(name="Sync incoming ratings", queue="celery")
+@shared_task(name=gettext_noop("Sync incoming ratings"), queue="celery")
 def sync_incoming_ratings(binding_id, mode):
     """Run one comparison for one connected profile and save what happened."""
     binding = SyncBinding.objects.select_related("user").filter(pk=binding_id).first()

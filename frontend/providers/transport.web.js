@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText.js';
 // Browser transport for the universal provider views. The universal components
 // never touch the DOM, so this adapter owns POSTs, redirects, clipboard access
 // and confirmations. Native screens supply their own transport instead.
@@ -46,7 +47,7 @@ function appendValues(form, values) {
  * and it is the only place provider credentials touch a POST body.
  */
 export function submitNativeForm({ action, csrf, returnTo, values, encType }) {
-  if (!action) throw new Error('This action is not configured.');
+  if (!action) throw new Error(uiText('This action is not configured.'));
   const form = document.createElement('form');
   form.method = 'post';
   form.action = action;
@@ -75,7 +76,7 @@ export function submitNativeForm({ action, csrf, returnTo, values, encType }) {
 
 /** Save import preferences the way the legacy card did: 204, no navigation. */
 export async function savePreferenceValues({ url, csrf, values }) {
-  if (!url) throw new Error('This action is not configured.');
+  if (!url) throw new Error(uiText('This action is not configured.'));
   const body = new URLSearchParams({
     import_frequency: values.frequency || '',
     import_time: values.time || '',
@@ -92,23 +93,23 @@ export async function savePreferenceValues({ url, csrf, values }) {
     headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json' },
     body,
   });
-  if (response.status !== 204 && !response.ok) throw new Error('Could not save preferences. Try again.');
+  if (response.status !== 204 && !response.ok) throw new Error(uiText('Could not save preferences. Try again.'));
 }
 
 // A connection's on/off schedule: the field is posted only when it is on.
 export async function saveConnectionChoice({ url, csrf, post, values }) {
-  if (!url) throw new Error('This action is not configured.');
+  if (!url) throw new Error(uiText('This action is not configured.'));
   const body = new URLSearchParams({ ...post.hidden, csrfmiddlewaretoken: csrf || '' });
   if (values.frequency === post.onValue) body.set(post.field, 'on');
   const response = await fetch(url, {
     method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf || '' }, body,
   });
-  if (!response.ok) throw new Error('Could not save preferences. Try again.');
+  if (!response.ok) throw new Error(uiText('Could not save preferences. Try again.'));
 }
 
 export async function copyText(text) {
   if (!text) return;
-  if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+  if (!navigator.clipboard?.writeText) throw new Error(uiText('Clipboard unavailable'));
   await navigator.clipboard.writeText(text);
 }
 
@@ -174,7 +175,7 @@ export function readThemePalette() {
 
 /** Call the app's own JSON API with the signed-in session, as the device-code link flow does. */
 export async function linkRequest({ url, method = 'POST', csrf, values }) {
-  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error(uiText('This action must use the same Floppy server.'));
   const response = await fetch(url, {
     method,
     credentials: 'same-origin',
@@ -183,7 +184,7 @@ export async function linkRequest({ url, method = 'POST', csrf, values }) {
   });
   let body = {};
   try { body = await response.json(); } catch { /* an empty reply is handled below */ }
-  if (!response.ok) throw new Error(body.detail || body.error || 'Something went wrong. Try again.');
+  if (!response.ok) throw new Error(body.detail || body.error || uiText('Something went wrong. Try again.'));
   return body;
 }
 
@@ -196,7 +197,7 @@ export const sessionRequest = csrf => (path, { method = 'GET', body, query } = {
 /** A session view that answers JSON: POST the values as a form, or GET with none. Lists repeat their name. */
 export async function formRequest({ url, csrf, values, query }) {
   const target = new URL(url, window.location.href);
-  if (target.origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  if (target.origin !== window.location.origin) throw new Error(uiText('This action must use the same Floppy server.'));
   Object.entries(query || {}).forEach(([name, value]) => target.searchParams.set(name, value));
   const response = await fetch(target, {
     method: values ? 'POST' : 'GET',

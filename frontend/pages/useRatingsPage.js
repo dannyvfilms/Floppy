@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setRatingDecimals } from '../ui/ratingPrecision';
 import { fromDisplay } from '../ui/ratingSessionModel';
@@ -8,31 +9,31 @@ import { fromDisplay } from '../ui/ratingSessionModel';
 
 export const DEFAULT_RANGE = 'Last 12 Months';
 export const ratingTabs = [
-  { key: 'rate', label: 'To Rate' },
-  { key: 'mine', label: 'My Ratings' },
-  { key: 'agreement', label: 'Agreement' },
+  { key: 'rate', label: uiText('To Rate') },
+  { key: 'mine', label: uiText('My Ratings') },
+  { key: 'agreement', label: uiText('Agreement') },
 ];
 export const agreementSides = [
-  { key: 'audience', label: 'Audiences' },
-  { key: 'critics', label: 'Critics' },
+  { key: 'audience', label: uiText('Audiences') },
+  { key: 'critics', label: uiText('Critics') },
 ];
 
 // Whose curves Agreement draws. Averages always stay on titles both sides rated.
 export const agreementTitles = [
-  { key: 'rated', label: 'Rated only' },
-  { key: 'finished', label: 'All finished' },
+  { key: 'rated', label: uiText('Rated only') },
+  { key: 'finished', label: uiText('All finished') },
 ];
 
 const statuses = [
-  { value: 'Completed', label: 'Completed' },
-  { value: 'In progress', label: 'In Progress' },
-  { value: 'Paused', label: 'Paused' },
-  { value: 'Dropped', label: 'Dropped' },
+  { value: 'Completed', label: uiText('Completed') },
+  { value: 'In progress', label: uiText('In Progress') },
+  { value: 'Paused', label: uiText('Paused') },
+  { value: 'Dropped', label: uiText('Dropped') },
 ];
 const tvLevels = [
-  { value: 'tv', label: 'Shows' },
-  { value: 'season', label: 'Seasons' },
-  { value: 'episode', label: 'Episodes' },
+  { value: 'tv', label: uiText('Shows') },
+  { value: 'season', label: uiText('Seasons') },
+  { value: 'episode', label: uiText('Episodes') },
 ];
 const TV_TYPES = ['tv', 'anime'];
 
@@ -277,20 +278,20 @@ export function useRatingsPage({ request, initial }) {
     const sections = [];
     if (listTab === 'mine') {
       const max = scale?.max || 10;
-      sections.push({ key: 'score', label: 'Rating', options: Array.from({ length: max }, (_, index) => {
+      sections.push({ key: 'score', label: uiText('Rating'), options: Array.from({ length: max }, (_, index) => {
         const value = String(max - index);
         return { value, label: value };
       }) });
     }
-    if (hasTv) sections.push({ key: 'tvLevel', label: 'Rate TV by', options: tvLevels, clearValue: 'tv' });
+    if (hasTv) sections.push({ key: 'tvLevel', label: uiText('Rate TV by'), options: tvLevels, clearValue: 'tv' });
     if (hasTv && scope.tvLevel === 'episode' && list.filters?.shows?.length) {
-      sections.push({ key: 'show', label: 'Show', options: list.filters.shows, searchable: true });
-      if (list.filters.seasons?.length) sections.push({ key: 'season', label: 'Season', options: list.filters.seasons });
+      sections.push({ key: 'show', label: uiText('Show'), options: list.filters.shows, searchable: true });
+      if (list.filters.seasons?.length) sections.push({ key: 'season', label: uiText('Season'), options: list.filters.seasons });
     }
-    const sorts = [{ value: 'consumed', label: 'Date finished' }, { value: 'title', label: 'Title' }];
-    if (listTab === 'mine') sorts.unshift({ value: 'rated', label: 'Date rated' }, { value: 'score', label: 'Rating' });
-    if (scope.tvLevel === 'episode') sorts.push({ value: 'episode', label: 'Episode order' });
-    sorts.push({ value: 'random', label: 'Random' });
+    const sorts = [{ value: 'consumed', label: uiText('Date finished') }, { value: 'title', label: uiText('Title') }];
+    if (listTab === 'mine') sorts.unshift({ value: 'rated', label: uiText('Date rated') }, { value: 'score', label: uiText('Rating') });
+    if (scope.tvLevel === 'episode') sorts.push({ value: 'episode', label: uiText('Episode order') });
+    sorts.push({ value: 'random', label: uiText('Random') });
     return { sections, statuses, sorts, filters: sections.length > 0 };
   }, [listTab, scale, hasTv, scope.tvLevel, list.filters]);
 
@@ -300,7 +301,7 @@ export function useRatingsPage({ request, initial }) {
       range: {
         selected: scope.startDate || scope.endDate ? 'custom' : scope.range,
         label: scope.startDate || scope.endDate ? `${scope.startDate} – ${scope.endDate}`
-          : coverage?.ranges?.find(item => item.value === scope.range)?.label || scope.range,
+          : coverage?.ranges?.find(item => item.value === scope.range)?.label || (scope.range === DEFAULT_RANGE ? uiText('Last 12 Months') : scope.range),
         options: coverage?.ranges || [], startDate: scope.startDate, endDate: scope.endDate,
       },
       mediaTypes: { options: coverage?.media_types || [], selected: scope.mediaTypes },

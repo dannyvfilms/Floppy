@@ -1,9 +1,9 @@
+import { uiText } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { GroupedRow, separatorStyle } from './GroupedRows';
-import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
 import { TrackCalendar } from './TrackCalendar';
@@ -38,7 +38,7 @@ export function TrackDateRow({
   // One picker is open at a time; the form owns which, so opening another row closes this one.
   const toggle = which => onModeChange(mode === which ? null : which);
   const [width, setWidth] = useState(0);
-  const dateText = parts ? formatDisplayText(parts, false, false) : (labels.notSet || 'Not set');
+  const dateText = parts ? formatDisplayText(parts, false, false) : (labels.notSet || uiText('Not set'));
   const layout = dateRowLayout({
     width, label, icon: Boolean(icon), dateText,
     numericText: parts ? numericDateText(parts) : dateText,
@@ -60,7 +60,7 @@ export function TrackDateRow({
   // The group's hairline, indented past the icon like its other dividers, between the row and its panel.
   const divider = <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />;
   const clear = mode && parts ? <IconButton icon={actionIcons.x} iconSize={14} size={30}
-    label={`${label}: ${labels.clear || 'Clear'}`} onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
+    label={`${label}: ${labels.clear || uiText('Clear')}`} onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
     palette={{ ...palette, surface: fill, surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null;
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     <GroupedRow icon={icon} label={label} palette={palette}>

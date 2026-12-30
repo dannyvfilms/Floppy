@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 import app
 from app.image_cache import is_public_image_url
@@ -70,7 +71,7 @@ class RommClient:
         timeout = SELF_HOSTED_CHECK_TIMEOUT
         heartbeat = self._get("/heartbeat", timeout=timeout)
         if not isinstance(heartbeat, dict) or "SYSTEM" not in heartbeat:
-            msg = "That address does not answer as a RomM server"
+            msg = gettext_noop("That address does not answer as a RomM server")
             raise MediaImportError(msg)
         self._get("/roms", limit=1, timeout=timeout)
         self._get("/play-sessions", limit=1, timeout=timeout)
@@ -354,8 +355,10 @@ class RommImporter(ReadingServerImporter):
                 ).get("results", [])
             except services.ProviderNotConfiguredError:
                 self.warnings.append(
-                    "IGDB is not set up in Floppy, so RomM games without an "
-                    "IGDB match were skipped",
+                    gettext_noop(
+                        "IGDB is not set up in Floppy, so RomM games without an "
+                        "IGDB match were skipped"
+                    ),
                 )
                 return None
             except services.ProviderAPIError:

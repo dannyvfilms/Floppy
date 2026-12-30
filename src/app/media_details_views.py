@@ -14,7 +14,7 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import ngettext
+from django.utils.translation import gettext, ngettext
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET
 
@@ -661,7 +661,7 @@ def media_details(
                     "Failed to enrich podcast from provider metadata: %s",
                     exception_summary(e),  # noqa: TRY401  # exception_summary() is the project's sanitised rendering
                 )
-                messages.error(request, f"Failed to load podcast details: {e}")
+                messages.error(request, gettext("Failed to load podcast details: %(value_1)s") % {"value_1": e})
                 # Fall through to empty metadata
 
         if show:

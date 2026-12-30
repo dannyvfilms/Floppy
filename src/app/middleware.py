@@ -725,5 +725,5 @@ class ManualTitleAccessMiddleware:
                 },
             )
         ):
-            msg = "Title not found."
+            msg = translation.gettext("Title not found.")
             raise Http404(msg)

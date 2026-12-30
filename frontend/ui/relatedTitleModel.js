@@ -1,3 +1,5 @@
+import { uiLabels, uiText } from './uiText.js';
+
 // Pure Related Titles display-mode logic (#2335), shared by web and native.
 // The server tags each section with a stable category; sections without one
 // fall back to deriving it from their id so older payloads keep working.
@@ -9,7 +11,7 @@ export const RELATED_CATEGORY_ORDER = [
   'related_manga', 'related_games',
 ];
 
-export const RELATED_CATEGORY_LABELS = {
+export const RELATED_CATEGORY_LABELS = uiLabels({
   series: 'Series',
   other_editions: 'Other Editions',
   collections: 'Collections',
@@ -28,7 +30,7 @@ export const RELATED_CATEGORY_LABELS = {
   related_anime: 'Related anime',
   related_manga: 'Related manga',
   related_games: 'Related games',
-};
+});
 
 const KNOWN = new Set([...RELATED_CATEGORY_ORDER, 'recommendations']);
 
@@ -81,6 +83,6 @@ export function selectSteamDlcs(steamDlcs = [], mode) {
 }
 
 export function relatedModeLabel(mode, labels) {
-  if (!mode || mode === 'all') return labels?.relatedAll || 'All';
+  if (!mode || mode === 'all') return labels?.relatedAll || uiText('All');
   return labels?.relatedCategories?.[mode] || RELATED_CATEGORY_LABELS[mode] || mode;
 }

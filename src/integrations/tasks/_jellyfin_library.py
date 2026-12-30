@@ -16,6 +16,7 @@ import time
 from celery import shared_task
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.utils.translation import gettext_noop
 
 import events
 from app.mixins import disable_fetch_releases
@@ -60,7 +61,7 @@ def import_jellyfin_library(self, user_id, account_id, start_index=0, counts=Non
     owner = self.request.id or "direct"
     # A continuation carries the first run's counts, and takes over its claim.
     if counts is None and not cache.add(lock_key, owner, IMPORT_LOCK_SECONDS):
-        return "Skipped: a library import is already running for this connection."
+        return gettext_noop("Skipped: a library import is already running for this connection.")
     cache.set(lock_key, owner, IMPORT_LOCK_SECONDS)
     counts = {key: (counts or {}).get(key, 0) for key in COUNT_KEYS}
 
@@ -100,7 +101,7 @@ def _run(task, user, account, start_index, counts):
             error_field=ERROR_FIELD,
             client=client,
         ):
-            msg = "Jellyfin rejected the API key. Reconnect Jellyfin."
+            msg = gettext_noop("Jellyfin rejected the API key. Reconnect Jellyfin.")
             raise MediaImportError(msg)
 
         logger.info(
@@ -132,7 +133,7 @@ def _run(task, user, account, start_index, counts):
                     return read
     except JellyfinAuthError as exc:
         record_failure(account, exc, auth=True, error_field=ERROR_FIELD)
-        msg = "Jellyfin rejected the API key. Reconnect Jellyfin."
+        msg = gettext_noop("Jellyfin rejected the API key. Reconnect Jellyfin.")
         raise MediaImportError(msg) from exc
     except JellyfinClientError as exc:
         msg = (

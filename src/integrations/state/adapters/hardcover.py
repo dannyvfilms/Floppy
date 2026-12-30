@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+from django.utils.translation import gettext_noop
+
 from app.models import Sources
 from app.providers import hardcover
 from integrations.state.adapters.base import (
@@ -52,7 +54,7 @@ class HardcoverRatingAdapter(HttpRatingAdapter):
             json={"query": query, "variables": variables},
         )
         if not isinstance(data, dict) or data.get("errors"):
-            message = "Hardcover could not answer. Floppy will try again."
+            message = gettext_noop("Hardcover could not answer. Floppy will try again.")
             raise TransientAdapterError(message)
         return data["data"]
 
@@ -89,7 +91,7 @@ class HardcoverRatingAdapter(HttpRatingAdapter):
         """Change the rating of an existing entry; never add a book."""
         rows = self._books(ONE_QUERY, {"book": int(external_id)})
         if not rows:
-            message = "Not in your Hardcover library."
+            message = gettext_noop("Not in your Hardcover library.")
             raise TerminalAdapterError(message)
         result = self._graphql(
             UPDATE,
@@ -99,7 +101,7 @@ class HardcoverRatingAdapter(HttpRatingAdapter):
             },
         )
         if (result.get("update_user_book") or {}).get("error"):
-            message = "Hardcover refused the rating."
+            message = gettext_noop("Hardcover refused the rating.")
             raise TerminalAdapterError(message)
 
 

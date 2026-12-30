@@ -10,6 +10,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from django.views.decorators.http import require_GET, require_POST
 
 from app.log_safety import redact_secrets
@@ -161,60 +162,60 @@ FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | provider_forms.ACCOUNT_IMPORT
     "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
 } | frozenset(SERVICES)
 INSTANCE_CONNECTIONS = {
-    "radarr": ("Radarr", "Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex.",
+    "radarr": ("Radarr", gettext_noop("Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex."),
                "Connect %(name)s using your server URL and API key.", "Connect another %(name)s instance.",
-               "https://radarr.local:7878", "Radarr API key"),
-    "sonarr": ("Sonarr", "Sync owned TV collection from Sonarr every 2 hours and reconcile ownership with Plex.",
+               "https://radarr.local:7878", gettext_noop("Radarr API key")),
+    "sonarr": ("Sonarr", gettext_noop("Sync owned TV collection from Sonarr every 2 hours and reconcile ownership with Plex."),
                "Connect %(name)s using your server URL and API key.", "Connect another %(name)s instance.",
-               "https://sonarr.local:8989", "Sonarr API key"),
-    "mylar": ("Mylar3", "Sync the comic issues Mylar3 has downloaded every 2 hours and mark them as owned in your collection.",
+               "https://sonarr.local:8989", gettext_noop("Sonarr API key")),
+    "mylar": ("Mylar3", gettext_noop("Sync the comic issues Mylar3 has downloaded every 2 hours and mark them as owned in your collection."),
               "Connect %(name)s using your server URL and API key (Mylar3 Settings, Web Interface, API).", "Connect another %(name)s instance.",
-              "https://mylar.local:8090", "Mylar3 API key"),
-    "kapowarr": ("Kapowarr", "Sync the comic issues Kapowarr has downloaded every 2 hours and mark them as owned in your collection.",
+              "https://mylar.local:8090", gettext_noop("Mylar3 API key")),
+    "kapowarr": ("Kapowarr", gettext_noop("Sync the comic issues Kapowarr has downloaded every 2 hours and mark them as owned in your collection."),
                  "Connect %(name)s using your server URL and API key (Kapowarr Settings, General, Security).", "Connect another %(name)s instance.",
-                 "https://kapowarr.local:5656", "Kapowarr API key"),
+                 "https://kapowarr.local:5656", gettext_noop("Kapowarr API key")),
 }
 
 
-SYNC_INTERVALS = (("5", "5 minutes"), ("15", "15 minutes"), ("30", "30 minutes"), ("60", "60 minutes"))
+SYNC_INTERVALS = (("5", gettext_noop("5 minutes")), ("15", gettext_noop("15 minutes")), ("30", gettext_noop("30 minutes")), ("60", gettext_noop("60 minutes")))
 
 # slug: (button label, fields as (name, label, input type, placeholder, required[, select options])).
 ACCOUNT_CONNECTIONS = {
-    "pocketcasts": ("Connect Pocket Casts", (("email", "Email", "email", "Your Pocket Casts email", True),
-                                              ("password", "Password", "password", "Your Pocket Casts password", True))),
+    "pocketcasts": (gettext_noop("Connect Pocket Casts"), (("email", "Email", "email", "Your Pocket Casts email", True),
+                                              ("password", "Password", "password", gettext_noop("Your Pocket Casts password"), True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
-    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "Paste the copied cURL command", True),)),
-    "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
-                                ("api_key", "API Key", "password", "Koito API key", True))),
-    "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
-    "listenbrainz": ("Connect ListenBrainz", (("username", "ListenBrainz username", "text", "Your ListenBrainz username", False),
-                                             ("token", "User token (needed for full history)", "password", "User token", False))),
-    "psn": ("Connect PlayStation", (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
-    "storyteller": ("Connect Storyteller", (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", gettext_noop("Paste the copied cURL command"), True),)),
+    "koito": (gettext_noop("Connect Koito"), (("base_url", gettext_noop("Koito Server URL"), "url", "https://koito.example.com", True),
+                                ("api_key", "API Key", "password", gettext_noop("Koito API key"), True))),
+    "lastfm": (gettext_noop("Connect Last.fm"), (("lastfm_username", gettext_noop("Last.fm Username"), "text", "Your Last.fm username", True),)),
+    "listenbrainz": (gettext_noop("Connect ListenBrainz"), (("username", gettext_noop("ListenBrainz username"), "text", gettext_noop("Your ListenBrainz username"), False),
+                                             ("token", gettext_noop("User token (needed for full history)"), "password", gettext_noop("User token"), False))),
+    "psn": (gettext_noop("Connect PlayStation"), (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
+    "storyteller": (gettext_noop("Connect Storyteller"), (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
-                                  ("api_key", "API Key", "password", "Kavita API key", True),
-                                  ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+                                  ("api_key", "API Key", "password", gettext_noop("Kavita API key"), True),
+                                  ("sync_interval_minutes", gettext_noop("Sync every"), "select", "", True, SYNC_INTERVALS))),
     "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
                                         ("api_key", "API Key", "password", "bok_...", True),
-                                        ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
-    "romm": ("Connect RomM", (("base_url", "Server URL", "url", "http://romm.local:8080", True),
-                              ("api_key", "API Token", "password", "rmm_...", True),
-                              ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
-    "tubehaus": ("Connect TubeHaus", (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
-                                      ("username", "Username", "text", "Your TubeHaus username", False),
-                                      ("password", "Password", "password", "Your TubeHaus password", False))),
-    "vestigo": ("Connect Vestigo", (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
-                                    ("api_key", "API Token", "password", "vg_...", True),
-                                    ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+                                        ("sync_interval_minutes", gettext_noop("Sync every"), "select", "", True, SYNC_INTERVALS))),
+    "romm": (gettext_noop("Connect RomM"), (("base_url", "Server URL", "url", "http://romm.local:8080", True),
+                              ("api_key", gettext_noop("API Token"), "password", "rmm_...", True),
+                              ("sync_interval_minutes", gettext_noop("Sync every"), "select", "", True, SYNC_INTERVALS))),
+    "tubehaus": (gettext_noop("Connect TubeHaus"), (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
+                                      ("username", "Username", "text", gettext_noop("Your TubeHaus username"), False),
+                                      ("password", "Password", "password", gettext_noop("Your TubeHaus password"), False))),
+    "vestigo": (gettext_noop("Connect Vestigo"), (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
+                                    ("api_key", gettext_noop("API Token"), "password", "vg_...", True),
+                                    ("sync_interval_minutes", gettext_noop("Sync every"), "select", "", True, SYNC_INTERVALS))),
     "komga": ("Connect Komga", (("base_url", "Server URL", "url", "https://komga.example.com", True),
-                                ("api_key", "API Key", "password", "Komga API key", True),
-                                ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
-    "xbox": ("Connect Xbox", (("api_key", "OpenXBL API key", "password", "OpenXBL API key", False),)),
+                                ("api_key", "API Key", "password", gettext_noop("Komga API key"), True),
+                                ("sync_interval_minutes", gettext_noop("Sync every"), "select", "", True, SYNC_INTERVALS))),
+    "xbox": (gettext_noop("Connect Xbox"), (("api_key", gettext_noop("OpenXBL API key"), "password", gettext_noop("OpenXBL API key"), False),)),
     "mangabaka": ("Connect MangaBaka", (("api_token", "MangaBaka API Token", "password", "mb-...", True),)),
-    "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
-                                    ("password", "Password", "password", "Stremio password", False),
-                                    ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
+    "stremio": (gettext_noop("Connect Stremio"), (("email", "Email", "email", gettext_noop("Stremio email"), False),
+                                    ("password", "Password", "password", gettext_noop("Stremio password"), False),
+                                    ("auth_key", "Auth key (optional)", "password", gettext_noop("Stremio auth key"), False))),
 }
 
 
@@ -230,17 +231,17 @@ CONNECTION_HELP = {
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
     },
     "romm": {
-        "disconnected": "In RomM, open Administration, Client API Tokens, and create a token with the me.read, roms.read, roms.user.read and devices.read scopes.",
-        "attention": "RomM rejected the token. It may have expired or be missing a scope. Enter a new token to reconnect.",
+        "disconnected": gettext_noop("In RomM, open Administration, Client API Tokens, and create a token with the me.read, roms.read, roms.user.read and devices.read scopes."),
+        "attention": gettext_noop("RomM rejected the token. It may have expired or be missing a scope. Enter a new token to reconnect."),
     },
     "tubehaus": {
-        "disconnected": "Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none.",
-        "connected": "Your watch history syncs every 15 minutes.",
-        "attention": "TubeHaus rejected the sign-in. Enter the current one to reconnect.",
+        "disconnected": gettext_noop("Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none."),
+        "connected": gettext_noop("Your watch history syncs every 15 minutes."),
+        "attention": gettext_noop("TubeHaus rejected the sign-in. Enter the current one to reconnect."),
     },
     "vestigo": {
-        "disconnected": "In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below.",
-        "attention": "Vestigo rejected the token. It may have been revoked, and changing the Vestigo password removes full-access tokens. Enter a new token to reconnect.",
+        "disconnected": gettext_noop("In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below."),
+        "attention": gettext_noop("Vestigo rejected the token. It may have been revoked, and changing the Vestigo password removes full-access tokens. Enter a new token to reconnect."),
     },
 }
 
@@ -278,7 +279,7 @@ def provider_detail(request, slug):
         "provider_tab": tab,
         "public_access": {"description": _(provider["public_access"]["description"])} if provider.get("public_access") else None,
         "capability_rows": [
-            {"key": key, "label": key.title(), "state": state}
+            {"key": key, "label": provider_ui.tab_label(key), "state": state}
             for key, state in provider["state"]["capabilities"].items()
         ],
     }
@@ -327,7 +328,7 @@ def provider_detail(request, slug):
             attention=any(row.last_error_message for row in instances),
             fields=[{"name": "name", "label": _("Label"), "type": "text", "placeholder": _("Optional"), "required": False},
                     {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": url_hint},
-                    {"name": "api_key", "label": key_label, "type": "password", "placeholder": key_label}],
+                    {"name": "api_key", "label": _(key_label), "type": "password", "placeholder": _(key_label)}],
             messages={"disconnected": _(first) % {"name": label}, "connected": _(another) % {"name": label},
                       "attention": _(another) % {"name": label}},
             follow_up=None, connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
@@ -348,7 +349,7 @@ def provider_detail(request, slug):
                     for row in rows] + (_playtime_fields(account) if slug == "psn" else []),
             summary={"url": getattr(account, "base_url", "") or getattr(account, "server_url", ""),
                      "lastSync": user_datetime_format(account.last_sync_at, request.user) if getattr(account, "last_sync_at", None) else "",
-                     "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,
+                     "error": provider_payload.account_error(slug, getattr(account, "last_error_message", ""))} if account else None,
             messages={"disconnected": _("Connect your account to enable imports."),
                       "connected": _("Your account is connected and imports run automatically."),
                       "attention": _("Reconnect to restore automatic imports."),

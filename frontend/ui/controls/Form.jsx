@@ -1,3 +1,4 @@
+import { uiText } from '../uiText';
 import React, {
   createContext,
   useCallback,
@@ -227,7 +228,7 @@ export function FormProvider({
 export function useForm() {
   const context = useContext(FormContext);
   if (!context) {
-    throw new Error('useForm must be used inside a Form or FormProvider.');
+    throw new Error(uiText('useForm must be used inside a Form or FormProvider.'));
   }
   return context;
 }

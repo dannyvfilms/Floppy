@@ -1,6 +1,6 @@
 from django.apps import apps
 from django.template.defaultfilters import pluralize
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from app import config, helpers
 from app.helpers import seconds_to_clock
@@ -41,9 +41,12 @@ def _watch_duration(seconds):
     """Format a watch time to the second, such as "1h 9m 5s"."""
     minutes, seconds = divmod(max(0, int(seconds)), 60)
     hours, minutes = divmod(minutes, 60)
-    parts = [f"{hours}h" if hours else "", f"{minutes}m" if minutes else ""]
+    parts = [
+        gettext("%(value)sh") % {"value": hours} if hours else "",
+        gettext("%(value)sm") % {"value": minutes} if minutes else "",
+    ]
     if seconds or not (hours or minutes):
-        parts.append(f"{seconds}s")
+        parts.append(gettext("%(value)ss") % {"value": seconds})
     return " ".join(filter(None, parts))
 
 
@@ -138,7 +141,11 @@ def attach_video_evidence(history_days, user):
             entry["watch_evidence"] = {
                 "reason": watch["reason"],
                 "positions": watch["positions"],
-                "summary": gettext("%(count)s positions from YouTube") % {"count": len(watch["positions"])},
+                "summary": ngettext(
+                    "%(count)s position from YouTube",
+                    "%(count)s positions from YouTube",
+                    len(watch["positions"]),
+                ) % {"count": len(watch["positions"])},
             }
 
 
@@ -429,11 +436,11 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
             return f"Rated {display_score}/{rating_scale_max}"
 
         if field_name == "progress" and media_type:
+            if media_type == MediaTypes.VIDEO.value:
+                return gettext("Watched up to %(position)s") % {"position": seconds_to_clock(new_value)}
             verb = config.get_verb(media_type, past_tense=True).title()
             if media_type == MediaTypes.GAME.value:
                 return f"{verb} for {helpers.minutes_to_hhmm(new_value)}"
-            if media_type == MediaTypes.VIDEO.value:
-                return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
             unit = config.get_unit(media_type, short=False).lower()
             return f"{verb} up to {unit} {new_value}"
 
@@ -491,8 +498,7 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
 
     if field_name == "progress":
         if media_type == MediaTypes.VIDEO.value:
-            verb = config.get_verb(media_type, past_tense=True).title()
-            return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
+            return gettext("Watched up to %(position)s") % {"position": seconds_to_clock(new_value)}
 
         diff = new_value - old_value
         diff_abs = abs(diff)

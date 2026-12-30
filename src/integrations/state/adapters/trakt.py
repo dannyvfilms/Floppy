@@ -2,6 +2,8 @@
 
 import time
 
+from django.utils.translation import gettext_noop
+
 from app.models import Sources
 from app.providers import credentials
 from integrations.state import rating_logins
@@ -44,7 +46,7 @@ class TraktRatingAdapter(HttpRatingAdapter):
             "refresh_token"
         )
         if not refresh_token:
-            message = "Connect Trakt again."
+            message = gettext_noop("Connect Trakt again.")
             raise TerminalAdapterError(message)
         tokens = self.json(
             "POST",
@@ -98,7 +100,7 @@ class TraktRatingAdapter(HttpRatingAdapter):
                 if not isinstance(rows, list) or not total.isdigit():
                     raise self.unreadable()
                 if int(total) > MAX_PAGES:
-                    message = "Your Trakt rating list is too large to compare safely."
+                    message = gettext_noop("Your Trakt rating list is too large to compare safely.")
                     raise TerminalAdapterError(message)
                 for row in rows:
                     self._add(ratings, aliases, row)
@@ -164,7 +166,7 @@ class TraktRatingAdapter(HttpRatingAdapter):
 def tokens_to_secret(tokens):
     """Return what to store from a Trakt token reply."""
     if not isinstance(tokens, dict) or not tokens.get("access_token"):
-        message = "Trakt returned no login."
+        message = gettext_noop("Trakt returned no login.")
         raise TerminalAdapterError(message)
     return {
         "access_token": tokens["access_token"],

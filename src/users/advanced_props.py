@@ -10,6 +10,7 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils import formats
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 
 from app.icon_specs import file_icon
 from users import release_notes
@@ -177,7 +178,7 @@ def _server_port_labels(can_manage: bool) -> dict[str, object]:
     labels: dict[str, object] = {
         "title": _("Server port"),
         "introReadOnly": _("An administrator can change this."),
-        "runningListener": _("Running"),
+        "runningListener": pgettext("server port", "Running"),
         "configuredPort": _("Configured"),
         "savedFallback": _("Saved"),
         "notReported": _("Not reported"),

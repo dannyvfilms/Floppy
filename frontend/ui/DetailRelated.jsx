@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Rail } from './Rail';
@@ -12,7 +13,7 @@ import {
 import { RECOMMENDATION_SOURCES } from './recommendationSources';
 import { themePalette } from './themePalette';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   showMore: 'Show more',
   showLess: 'Show less',
   dlcs: 'DLCs',
@@ -22,12 +23,12 @@ const DEFAULT_LABELS = {
   nextEpisode: 'Jump to next episode',
   noStatus: 'No Status',
   rate: 'Rate',
-  close: 'Close',
+  close: uiText('Close'),
   relatedTitle: 'Related titles',
   relatedAll: 'All',
   relatedNone: 'Nothing in this category for this title.',
   relatedCategories: {},
-};
+});
 
 const DEFAULT_PALETTE = themePalette([
   'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder',
@@ -120,7 +121,7 @@ function SteamDlcSection({ dlcs, cardWidth, labels, palette, railPalette, RailCo
 
 // The same header dropdown Related Titles uses. iOS passes its Liquid Glass `Menu`.
 export function RecommendationSourceMenu({ sources = RECOMMENDATION_SOURCES, selected, onSelect,
-  label, closeLabel = 'Close', palette, Menu = ToolbarMenu }) {
+  label, closeLabel = uiText('Close'), palette, Menu = ToolbarMenu }) {
   const current = sources.find(source => source.value === selected) || sources[0];
   return <Menu id="recommendation-source" label={current.label}
     accessibilityLabel={`${label}: ${current.label}`} compact align="end"

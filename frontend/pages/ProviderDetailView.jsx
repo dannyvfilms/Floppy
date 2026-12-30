@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ProviderActivityView } from '../providers/ProviderActivityView';
@@ -18,28 +19,29 @@ import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Button } from '../ui/Button';
 import { SetupGuide } from '../ui/SetupGuide';
 
-export const providerDetailCopy = {
-  testTitle: 'Test connection',
-  testCopy: 'Check the saved server',
-  testAction: 'Test',
-  testFailed: 'The check failed. Try again.',
-  noTracking: 'Connect your account to set up tracking.',
-  openConnection: 'Open Connection',
-  guidesSession: 'Sign in with your username and password to manage this.',
-  catalogTitle: 'Catalog status',
-  catalogLoading: 'Counting titles…',
-  catalogFailed: 'Could not count the titles.',
-  catalogEmpty: 'No titles to show yet.',
-  importOptions: 'Import options',
-  blocked: 'This import mode is not supported by this provider.',
-  formSaved: 'Saved.',
-  formFailed: 'Could not save these settings.',
-  importQueued: 'Import queued. Progress appears under Activity.',
-  uploading: 'Uploading',
-  viewActivity: 'View activity',
-  importFailed: 'Could not start the import.',
-  readOnly: 'This account is view-only, so provider settings cannot be changed.',
-};
+const providerLabels = t => ({
+  testTitle: t('Test connection'),
+  testCopy: t('Check the saved server'),
+  testAction: t('Test'),
+  testFailed: t('The check failed. Try again.'),
+  noTracking: t('Connect your account to set up tracking.'),
+  openConnection: t('Open Connection'),
+  guidesSession: t('Sign in with your username and password to manage this.'),
+  catalogTitle: t('Catalog status'),
+  catalogLoading: t('Counting titles…'),
+  catalogFailed: t('Could not count the titles.'),
+  catalogEmpty: t('No titles to show yet.'),
+  importOptions: t('Import options'),
+  blocked: t('This import mode is not supported by this provider.'),
+  formSaved: t('Saved.'),
+  formFailed: t('Could not save these settings.'),
+  importQueued: t('Import queued. Progress appears under Activity.'),
+  uploading: t('Uploading'),
+  viewActivity: t('View activity'),
+  importFailed: t('Could not start the import.'),
+  readOnly: t('This account is view-only, so provider settings cannot be changed.'),
+});
+export const providerDetailCopy = providerLabels(uiText);
 
 // Titles for forms that carry none of their own. A form says which tab it belongs to (`tab`); these do not.
 const FORMS_BY_TAB = {
@@ -47,12 +49,12 @@ const FORMS_BY_TAB = {
   tracking: ['jellyfin_events', 'plex_usernames', 'seerr_settings', 'group_scrobbled_anime'],
 };
 const FORM_TITLES = {
-  jellyfin_events: 'Jellyfin Webhook Events',
-  plex_usernames: 'Plex Webhook Filter',
-  plex_mark_watched: 'Plex Watched Changes',
-  koreader: 'KOReader',
-  seerr_settings: 'Seerr Settings',
-  group_scrobbled_anime: 'Media Server Scrobbles',
+  jellyfin_events: t => t('Jellyfin Webhook Events'),
+  plex_usernames: t => t('Plex Webhook Filter'),
+  plex_mark_watched: t => t('Plex Watched Changes'),
+  koreader: t => t('KOReader'),
+  seerr_settings: t => t('Seerr Settings'),
+  group_scrobbled_anime: t => t('Media Server Scrobbles'),
 };
 
 const messageOf = result => {
@@ -78,7 +80,7 @@ function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, pl
   return <View style={styles.stack}>
     {/* The form keeps what is typed; new saved values from the server start it again. */}
     <ProviderSettingsFormView key={JSON.stringify([form.fields, form.submit, attempt])} instantSwitches form={form}
-      title={plain ? undefined : form.title || (FORM_TITLES[formKey] && t(FORM_TITLES[formKey]))}
+      title={plain ? undefined : form.title || FORM_TITLES[formKey]?.(t)}
       preferences={preferences} palette={palette} onSubmit={save} onOpenUrl={onOpenUrl} labels={{ blocked: copy.blocked }}
       onConfirm={message => new Promise(resolve => { setQuestion({ message, resolve }); })}
       onSubmitError={reason => setStatus({ message: reason?.message || copy.formFailed, ok: false })} />
@@ -132,8 +134,7 @@ function CatalogStatus({ onLoad, copy, palette }) {
 
 // The shared import-preference card, fed the same options the web island builds.
 function importPreferencesModel(initial) {
-  const t = text => initial.labels?.[text] ?? text;
-  const options = list => list.map(option => ({ ...option, label: t(option.label) }));
+  const t = text => initial.labels?.[text] ?? uiText(text);
   return {
     title: initial.title || t('Import preferences'),
     profile: initial.profile,
@@ -147,11 +148,11 @@ function importPreferencesModel(initial) {
     tagNames: initial.tagNames || [],
     hideTime: initial.hideTime,
     note: initial.note,
-    modeOptions: initial.modeOptions || options([{ value: 'history', label: 'History' }, { value: 'watchlist', label: 'Watchlist' },
-      { value: 'update_collection', label: 'Collection' }]),
-    overrideOptions: initial.overrideOptions || options([{ value: 'new', label: 'New Items Only' }, { value: 'overwrite', label: 'Overwrite Existing' }]),
-    frequencyOptions: initial.frequencyOptions || options([{ value: 'once', label: 'One Time Import' }, { value: 'daily', label: 'Every Day' },
-      { value: '2days', label: 'Every 2 Days' }]),
+    modeOptions: initial.modeOptions || [{ value: 'history', label: t('History') }, { value: 'watchlist', label: t('Watchlist') },
+      { value: 'update_collection', label: t('Collection') }],
+    overrideOptions: initial.overrideOptions || [{ value: 'new', label: t('New Items Only') }, { value: 'overwrite', label: t('Overwrite Existing') }],
+    frequencyOptions: initial.frequencyOptions || [{ value: 'once', label: t('One Time Import') }, { value: 'daily', label: t('Every Day') },
+      { value: '2days', label: t('Every 2 Days') }],
     labels: initial.labels || {},
   };
 }
@@ -179,8 +180,8 @@ function MetadataActions({ model, copy, onSaveSource, onLoadFieldPreferences, on
 
 function formatSize(size) {
   if (!Number.isFinite(size) || size <= 0) return '';
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 * 1024) return uiMessage("%(value_1)s KB", Math.max(1, Math.round(size / 1024)));
+  return uiMessage("%(value_1)s MB", (size / (1024 * 1024)).toFixed(1));
 }
 
 function FileImportCard({ model, copy, preferences, onImportFile, onUpload, onPostImport, onSaveForm, onImport, onTab, pickFiles, onOpenUrl, onOpenActivity, palette }) {
@@ -334,8 +335,8 @@ export function ProviderDetailView({
   onReview,
 }) {
   const { page, connection, settingsModel, readOnly, slug } = detail;
-  const t = text => page.labels?.[text] ?? text;
-  const copy = { ...Object.fromEntries(Object.entries(providerDetailCopy).map(([key, text]) => [key, t(text)])), ...(labels || {}) };
+  const t = text => page.labels?.[text] ?? uiText(text);
+  const copy = { ...providerLabels(t), ...(labels || {}) };
   const model = { ...page, tab };
   const linkable = Boolean(connection.canLink && onStartLink && (!onBrowserConnect || connection.account?.link));
   const browserConnect = connection.mode === 'browser' && !linkable ? onBrowserConnect : undefined;

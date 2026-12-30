@@ -1,10 +1,11 @@
+import { uiLabels } from './uiText.js';
 // Statistics export (#2316): the menu entries and the labels they share.
 // The menu offers two reports. Choosing one opens a preview of the whole
 // document, and the preview offers what the device can do with it. The platform
 // files (statisticsExport.web.js, statisticsExport.native.js) choose those
 // actions and deliver the file.
 
-export const exportLabels = {
+export const exportLabels = uiLabels({
   export: 'Share or export statistics',
   shareText: 'Share as Text',
   shareCsv: 'Share as CSV',
@@ -19,7 +20,7 @@ export const exportLabels = {
   downloaded: 'Download started',
   shared: 'Shared',
   exportFailed: 'The export could not be prepared. Try again.',
-};
+});
 
 const entries = {
   shareText: { value: 'text', format: 'text', previewLabel: 'previewText' },

@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.urls import reverse
+from django.utils.translation import gettext
 
 from app import custom_metadata, helpers, local_covers
 from app.models import (
@@ -103,7 +104,7 @@ def update_metadata_preferences(viewer, payload):
     if not isinstance(payload, dict) or set(payload) - set(
         metadata_preferences(viewer)
     ):
-        message = "Unknown metadata preference."
+        message = gettext("Unknown metadata preference.")
         raise ValidationError(message)
     user = get_user_model().objects.select_for_update().get(pk=viewer.pk)
     stored = metadata_preferences(user)
@@ -151,7 +152,7 @@ def _validate_override(identity, viewer, field):
     if not can_edit_fields(identity, viewer):
         raise PermissionDenied
     if field not in FIELDS:
-        message = "Unknown metadata field."
+        message = gettext("Unknown metadata field.")
         raise ValidationError(message)
 
 
@@ -183,7 +184,7 @@ def _validate_item_override(item, viewer, field):
     ):
         raise PermissionDenied
     if field not in FIELDS:
-        message = "Unknown metadata field."
+        message = gettext("Unknown metadata field.")
         raise ValidationError(message)
 
 

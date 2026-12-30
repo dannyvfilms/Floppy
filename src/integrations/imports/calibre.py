@@ -21,6 +21,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 import app
 from app.models import (
@@ -124,7 +125,7 @@ class CalibreImporter:
         """Import every row and return counts plus warnings."""
         rows = self._read_rows()
         if not rows:
-            return {}, "The Calibre catalog contained no books."
+            return {}, gettext_noop("The Calibre catalog contained no books.")
 
         self.isbn_items, self.title_items = self._index_library()
         total = len(rows)
@@ -140,8 +141,10 @@ class CalibreImporter:
             except SoftTimeLimitExceeded:
                 logger.warning("Calibre import hit the time limit at %s", number)
                 self.warnings.append(
-                    "Import stopped partway through because it was taking too "
-                    "long. Run the import again to pick up the remaining books.",
+                    gettext_noop(
+                        "Import stopped partway through because it was taking too "
+                        "long. Run the import again to pick up the remaining books."
+                    ),
                 )
                 break
             except services.ProviderAPIError as error:
@@ -174,7 +177,7 @@ class CalibreImporter:
             reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff"), newline=""))
             columns = [str(name).strip().lower() for name in reader.fieldnames or []]
             if "title" not in columns:
-                msg = (
+                msg = gettext_noop(
                     "This file has no 'title' column. In Calibre, use Convert "
                     "books > Create catalog, choose CSV and include the title."
                 )
@@ -185,7 +188,9 @@ class CalibreImporter:
                 for row in reader
             ]
         except (UnicodeDecodeError, csv.Error) as error:
-            msg = "Could not read this file. Export a CSV catalog from Calibre."
+            msg = gettext_noop(
+                "Could not read this file. Export a CSV catalog from Calibre."
+            )
             raise MediaImportError(msg) from error
 
     def _index_library(self):

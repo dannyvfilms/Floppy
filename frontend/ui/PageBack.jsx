@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { Button } from './Button';
@@ -13,7 +14,7 @@ export const ShellBackContext = createContext(null);
  * (the iPhone Duo's rail), and every system Back, including Android's and the edge swipe, runs `onPress`.
  * `compact` is the chevron alone, to lead a row of tabs without taking a row of its own.
  */
-export function PageBack({ label = 'Back', onPress, palette, size = 'lg', compact = false, claimOnly = false }) {
+export function PageBack({ label = uiText('Back'), onPress, palette, size = 'lg', compact = false, claimOnly = false }) {
   const shell = useContext(ShellBackContext);
   const latest = useRef(onPress);
   latest.current = onPress;

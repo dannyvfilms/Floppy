@@ -188,7 +188,7 @@
                 <div class="mt-2 space-y-1 text-sm bg-[var(--color-surface)] p-3 rounded overflow-x-auto break-words"
                      x-show="showDetails">
                   <div class="text-xs space-y-1 text-red-400">
-                    {% for error in result.errors.splitlines %}<div>{{ error }}</div>{% endfor %}
+                    {% for error in result.errors.splitlines %}<div>{{ error|translate_import_notice }}</div>{% endfor %}
                   </div>
                 </div>
 

@@ -12,6 +12,7 @@ from django.http import HttpRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -197,17 +198,21 @@ def _approval_props(request: HttpRequest, context: dict[str, object]) -> dict:
         )
     return {
         "userCode": context["user_code"],
-        "error": context.get("error", ""),
-        "success": context.get("success", ""),
+        "error": gettext(context["error"]) if context.get("error") else "",
+        "success": gettext(context["success"]) if context.get("success") else "",
         "csrfToken": get_token(request),
         "authorization": None
         if authorization is None
         else {
             "state": state,
-            "clientName": authorization.client.name,
+            "clientName": (
+                gettext(authorization.client.name)
+                if authorization.client.is_first_party
+                else authorization.client.name
+            ),
             "fullAccount": context["full_account"],
             "scopes": [
-                {"label": str(item["label"]), "description": str(item["description"])}
+                {"label": gettext(str(item["label"])), "description": gettext(str(item["description"]))}
                 for item in context["scope_details"]
             ],
         },

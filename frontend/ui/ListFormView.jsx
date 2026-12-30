@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { RowGroup, GroupedRow, GroupedTextRow, GroupedSelectRow, GroupedSwitchRow, GroupHeading } from './GroupedRows';
@@ -17,7 +18,7 @@ const DEFAULT_PALETTE = themePalette([
   focusStyle: {},
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   createTitle: 'Create New List',
   editTitle: 'Edit List',
   close: 'Close list form',
@@ -73,7 +74,7 @@ const DEFAULT_LABELS = {
   required: 'Required',
   publicOnly: 'Public lists only',
   activity: 'Activity History',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -453,7 +454,7 @@ export function ListForm({
     {isEdit ? <View style={styles.deleteRow}>
       <Button label={copy.delete} pendingLabel={copy.deleting} tone="ghost-danger"
         busy={pendingAction === 'delete'} disabled={!canDelete || Boolean(pendingAction)}
-        accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
+        accessibilityLabel={canDelete ? copy.delete : uiMessage("%(value_1)s (%(value_2)s only)", copy.delete, copy.owner)}
         onPress={() => setConfirmDelete(true)} />
     </View> : null}
   </View>;

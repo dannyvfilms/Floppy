@@ -141,6 +141,7 @@ from integrations.match_corrections import (
     preview_match_correction,
     suggest_mapping,
 )
+from integrations.messages import translate_integration_message
 from integrations.models import (
     AudiobookshelfAccount,
     BookOrbitAccount,
@@ -700,7 +701,7 @@ def _finish_trakt_connection(request, oauth_result, state_data):
             **picked,
         ) is False:
             return
-        messages.info(request, "The task to import media from Trakt has been queued.")
+        messages.info(request, gettext("The task to import media from Trakt has been queued."))
     else:
         helpers.create_import_schedule(
             oauth_result["username"],
@@ -757,7 +758,7 @@ def trakt_device_verify(request):
     state = _trakt_device_state(request)
     if state is None:
         pending_auth.clear(TRAKT_DEVICE_SESSION_KEY, request.user.pk)
-        messages.error(request, "The Trakt authorization code expired. Start again.")
+        messages.error(request, gettext("The Trakt authorization code expired. Start again."))
         return _integration_redirect(request)
 
     poll_url = reverse("trakt_device_poll")
@@ -874,7 +875,7 @@ def import_trakt_public(request):
     """View for importing Trakt data using public username."""
     username = request.POST.get("user")
     if not username:
-        messages.error(request, "Trakt username is required.")
+        messages.error(request, gettext("Trakt username is required."))
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
@@ -890,7 +891,7 @@ def import_trakt_public(request):
             **_picked_types("trakt", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="trakt")
-        messages.info(request, "The task to import media from Trakt has been queued.")
+        messages.info(request, gettext("The task to import media from Trakt has been queued."))
     else:
         helpers.create_import_schedule(
             username=username,
@@ -919,7 +920,7 @@ def import_mdblist(request):
         except helpers.MediaImportError:
             messages.error(
                 request,
-                "Could not validate the MDBList API key. Check it and try again.",
+                gettext("Could not validate the MDBList API key. Check it and try again."),
             )
             return _integration_redirect(request)
         account, _ = MDBListAccount.objects.update_or_create(
@@ -931,7 +932,7 @@ def import_mdblist(request):
             },
         )
     elif account is None:
-        messages.error(request, "An MDBList API key is required.")
+        messages.error(request, gettext("An MDBList API key is required."))
         return _integration_redirect(request)
 
     if frequency == "once":
@@ -940,7 +941,7 @@ def import_mdblist(request):
             **_picked_types("mdblist", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request, connected_slug="mdblist")
-        messages.info(request, "The task to import media from MDBList has been queued.")
+        messages.info(request, gettext("The task to import media from MDBList has been queued."))
     else:
         helpers.create_import_schedule(
             username=request.user.username,
@@ -963,10 +964,10 @@ def plex_connect(request):
     try:
         pin = plex_api.create_pin()
     except plex_api.PlexClientError as exc:
-        messages.error(request, f"Could not start Plex connection: {exc}")
+        messages.error(request, gettext("Could not start Plex connection: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
     except Exception as exc:  # pragma: no cover - defensive
-        messages.error(request, f"Unexpected Plex error: {exc}")
+        messages.error(request, gettext("Unexpected Plex error: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     pending_auth.stash_state(request, state_token, {
@@ -988,7 +989,7 @@ def plex_callback(request):
     state_data = pending_auth.pop_state(request, state_token)
 
     if not state_data:
-        messages.error(request, "Invalid or expired Plex authorization request.")
+        messages.error(request, gettext("Invalid or expired Plex authorization request."))
         return _integration_redirect(request)
 
     return_to = state_data.get("return_to")
@@ -997,25 +998,25 @@ def plex_callback(request):
     try:
         plex_token = plex_api.poll_pin(pin_id)
     except plex_api.PlexAuthError as exc:
-        messages.error(request, f"Plex authorization failed: {exc}")
+        messages.error(request, gettext("Plex authorization failed: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
     except plex_api.PlexClientError as exc:  # pragma: no cover - defensive
-        messages.error(request, f"Could not complete Plex authorization: {exc}")
+        messages.error(request, gettext("Could not complete Plex authorization: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
     except Exception as exc:  # pragma: no cover - defensive
-        messages.error(request, f"Unexpected Plex response: {exc}")
+        messages.error(request, gettext("Unexpected Plex response: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
 
     try:
         account = plex_api.fetch_account(plex_token)
     except plex_api.PlexAuthError as exc:
-        messages.error(request, f"Plex rejected the token: {exc}")
+        messages.error(request, gettext("Plex rejected the token: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
     except plex_api.PlexClientError as exc:  # pragma: no cover - defensive
-        messages.error(request, f"Could not read Plex account details: {exc}")
+        messages.error(request, gettext("Could not read Plex account details: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
     except Exception as exc:  # pragma: no cover - defensive
-        messages.error(request, f"Unexpected Plex account response: {exc}")
+        messages.error(request, gettext("Unexpected Plex account response: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request, next_url=return_to)
 
     sections: list[dict] = []
@@ -1028,7 +1029,7 @@ def plex_callback(request):
         )
         messages.warning(
             request,
-            "Connected to Plex, but could not load libraries yet. You can refresh from the import page.",
+            gettext("Connected to Plex, but could not load libraries yet. You can refresh from the import page."),
         )
 
     # Keep webhook allow list in sync
@@ -1067,7 +1068,7 @@ def plex_callback(request):
         plex_account.follow_server_addresses(previous.sections)
 
     account_username = account.get("username") or "your Plex account"
-    messages.success(request, f"Connected to Plex as {account_username}.")
+    messages.success(request, gettext("Connected to Plex as %(value_1)s.") % {"value_1": account_username})
 
     if return_to:
         # Arrived from the setup wizard: queue a sensible default import
@@ -1092,7 +1093,7 @@ def plex_disconnect(request):
         PlexAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Plex", _disconnect)
-    messages.info(request, "Disconnected Plex.")
+    messages.info(request, gettext("Disconnected Plex."))
     return redirect(
         app_helpers.safe_return_url(
             request,
@@ -1128,7 +1129,7 @@ def import_plex(request):
     """Queue a Plex history import for the current user."""
     plex_account = getattr(request.user, "plex_account", None)
     if not plex_account:
-        messages.error(request, "Connect Plex before importing.")
+        messages.error(request, gettext("Connect Plex before importing."))
         return redirect("import_data")
 
     library = request.POST.getlist("library") or ["all"]
@@ -1153,8 +1154,7 @@ def import_plex(request):
             messages.info(
                 request,
                 (
-                    "Plex watchlist sync queued. "
-                    f"Recurring syncs will run every {WATCHLIST_SYNC_INTERVAL_MINUTES} minutes."
+                    gettext("Plex watchlist sync queued. Recurring syncs will run every %(value_1)s minutes.") % {"value_1": WATCHLIST_SYNC_INTERVAL_MINUTES}
                 ),
             )
         return redirect("import_data")
@@ -1163,7 +1163,7 @@ def import_plex(request):
     if mode == "update_collection":
         if frequency != "once":
             messages.error(
-                request, "Collection update mode only supports one-time execution."
+                request, gettext("Collection update mode only supports one-time execution.")
             )
             return redirect("import_data")
 
@@ -1174,7 +1174,7 @@ def import_plex(request):
         ) is not False:
             messages.info(
                 request,
-                "The task to update collection metadata from Plex has been queued.",
+                gettext("The task to update collection metadata from Plex has been queued."),
             )
         return redirect("import_data")
 
@@ -1197,7 +1197,7 @@ def import_plex(request):
         mode=mode,
         **_picked_types("plex", request.POST.getlist("media_types")),
     ) is not False:
-        messages.info(request, "The task to import media from Plex has been queued.")
+        messages.info(request, gettext("The task to import media from Plex has been queued."))
     return redirect("import_data")
 
 
@@ -1206,7 +1206,7 @@ def plex_disable_watchlist(request):
     """Disable recurring Plex watchlist sync for the current user."""
     plex_account = getattr(request.user, "plex_account", None)
     if not plex_account:
-        messages.error(request, "Connect Plex before changing watchlist sync.")
+        messages.error(request, gettext("Connect Plex before changing watchlist sync."))
         return redirect("import_data")
 
     _disable_plex_watchlist_schedule(request.user)
@@ -1214,7 +1214,7 @@ def plex_disable_watchlist(request):
         plex_account.watchlist_sync_enabled = False
         plex_account.save(update_fields=["watchlist_sync_enabled"])
 
-    messages.info(request, "Disabled Plex watchlist sync.")
+    messages.info(request, gettext("Disabled Plex watchlist sync."))
     return redirect("import_data")
 
 
@@ -1224,8 +1224,7 @@ def simkl_oauth(request):
     if not credentials.is_configured("simkl", request.user):
         messages.error(
             request,
-            "SIMKL needs your own Client ID and Client secret. "
-            "Add them in Settings > Metadata, then connect again.",
+            gettext("SIMKL needs your own Client ID and Client secret. Add them in Settings > Metadata, then connect again."),
         )
         return _integration_redirect(request)
 
@@ -1281,16 +1280,16 @@ def import_simkl_private(request):
     if state_data.get("code_verifier") and request.GET.get("iss") != "https://simkl.com":
         # AUTH V2 callbacks must come from SIMKL itself, not another provider.
         logger.warning("SIMKL OAuth callback carried an unexpected issuer")
-        messages.error(request, "Invalid or expired SIMKL authorization request.")
+        messages.error(request, gettext("Invalid or expired SIMKL authorization request."))
         return _integration_redirect(request, next_url=return_to)
 
     if request.GET.get("error"):
         # AUTH V2 reports a declined consent through the callback, unlike V1.
-        messages.error(request, "SIMKL authorization was cancelled or denied.")
+        messages.error(request, gettext("SIMKL authorization was cancelled or denied."))
         return _integration_redirect(request, next_url=return_to)
 
     if not request.GET.get("code"):
-        messages.error(request, "SIMKL authorization did not return a code.")
+        messages.error(request, gettext("SIMKL authorization did not return a code."))
         return _integration_redirect(request, next_url=return_to)
 
     try:
@@ -1319,7 +1318,7 @@ def import_simkl_private(request):
             **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="simkl", next_url=return_to)
-        messages.info(request, "The task to import media from Simkl has been queued.")
+        messages.info(request, gettext("The task to import media from Simkl has been queued."))
     else:
         helpers.create_import_schedule(
             oauth_callback["username"],
@@ -1353,14 +1352,14 @@ def import_mal(request):
         if not mal_account or not mal_account.is_connected:
             messages.error(
                 request,
-                "Connect your MyAnimeList account before importing a private list.",
+                gettext("Connect your MyAnimeList account before importing a private list."),
             )
             return _integration_redirect(request, connected_slug="mal")
         # Schedule names are unique across the server, so name the account. The
         # importer reads the connected list itself and never looks this name up.
         username = f"{request.user.username} (private list)"
     elif not username:
-        messages.error(request, "MyAnimeList username is required.")
+        messages.error(request, gettext("MyAnimeList username is required."))
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
@@ -1378,7 +1377,7 @@ def import_mal(request):
             return _integration_redirect(request, connected_slug="myanimelist")
         messages.info(
             request,
-            "The task to import media from MyAnimeList has been queued.",
+            gettext("The task to import media from MyAnimeList has been queued."),
         )
     else:
         import_time = request.POST["time"]
@@ -1399,7 +1398,7 @@ def mangabaka_connect(request):
     """Save a MangaBaka Personal Access Token and run a first import."""
     token = (request.POST.get("api_token") or "").strip()
     if not token:
-        messages.error(request, "MangaBaka API token is required.")
+        messages.error(request, gettext("MangaBaka API token is required."))
         return _integration_redirect(request, connected_slug="mangabaka")
 
     try:
@@ -1411,8 +1410,7 @@ def mangabaka_connect(request):
         logger.exception("Failed to connect to MangaBaka")
         messages.error(
             request,
-            "Failed to connect to MangaBaka "
-            f"({exception_summary(error)}). Check the logs for details.",
+            gettext("Failed to connect to MangaBaka (%(value_1)s). Check the logs for details.") % {"value_1": exception_summary(error)},
         )
         return _integration_redirect(request, connected_slug="mangabaka")
 
@@ -1427,7 +1425,7 @@ def mangabaka_connect(request):
             },
         ),
     )
-    messages.success(request, "Connected to MangaBaka.")
+    messages.success(request, gettext("Connected to MangaBaka."))
     _start_console_import(
         request, "MangaBaka", tasks.import_mangabaka, MANGABAKA_TASK_NAME
     )
@@ -1447,7 +1445,7 @@ def mangabaka_disconnect(request):
         MangaBakaAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect MangaBaka", _disconnect)
-    messages.info(request, "Disconnected MangaBaka.")
+    messages.info(request, gettext("Disconnected MangaBaka."))
     return _integration_redirect(request, connected_slug="mangabaka")
 
 
@@ -1455,7 +1453,7 @@ def mangabaka_disconnect(request):
 def import_mangabaka(request):
     """Import from the connected MangaBaka account now, or on a schedule."""
     if getattr(request.user, "mangabaka_account", None) is None:
-        messages.error(request, "Connect MangaBaka before importing.")
+        messages.error(request, gettext("Connect MangaBaka before importing."))
         return _integration_redirect(request, connected_slug="mangabaka")
 
     _start_console_import(
@@ -1503,7 +1501,7 @@ def import_anilist_private(request):
     return_to = state_data.get("return_to")
 
     if not username:
-        messages.error(request, "AniList username is required.")
+        messages.error(request, gettext("AniList username is required."))
         return _integration_redirect(request, next_url=return_to)
 
     frequency = state_data["frequency"]
@@ -1522,7 +1520,7 @@ def import_anilist_private(request):
             **picked,
         ) is False:
             return _integration_redirect(request, connected_slug="anilist", next_url=return_to)
-        messages.info(request, "AniList import queued.")
+        messages.info(request, gettext("AniList import queued."))
     else:
         helpers.create_import_schedule(
             username=username,
@@ -1542,7 +1540,7 @@ def import_anilist_public(request):
     """View for importing anime and manga data from AniList."""
     username = request.POST.get("user")
     if not username:
-        messages.error(request, "AniList username is required.")
+        messages.error(request, gettext("AniList username is required."))
         return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
 
     mode = request.POST["mode"]
@@ -1558,7 +1556,7 @@ def import_anilist_public(request):
             **_picked_types("anilist", request.POST.getlist("media_types")),
         ) is False:
             return redirect(app_helpers.safe_return_url(request, request.POST.get("next"), reverse("import_data")))
-        messages.info(request, "AniList import queued.")
+        messages.info(request, gettext("AniList import queued."))
     else:
         helpers.create_import_schedule(
             username=username,
@@ -1577,7 +1575,7 @@ def import_kitsu(request):
     """View for importing anime and manga data from Kitsu by user ID."""
     kitsu_id = request.POST.get("user")
     if not kitsu_id:
-        messages.error(request, "Kitsu user ID is required.")
+        messages.error(request, gettext("Kitsu user ID is required."))
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
@@ -1589,7 +1587,7 @@ def import_kitsu(request):
             **_picked_types("kitsu", request.POST.getlist("media_types")),
         ) is False:
             return _integration_redirect(request)
-        messages.info(request, "The task to import media from Kitsu has been queued.")
+        messages.info(request, gettext("The task to import media from Kitsu has been queued."))
     else:
         import_time = request.POST["time"]
         helpers.create_import_schedule(
@@ -1610,7 +1608,7 @@ def import_yamtrack(request):
     file = request.FILES.get("yamtrack_csv")
 
     if not file:
-        messages.error(request, "A CSV file is required.")
+        messages.error(request, gettext("A CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Floppy CSV")
@@ -1630,7 +1628,7 @@ def import_yamtrack(request):
         return _integration_redirect(request, connected_slug="yamtrack")
     messages.info(
         request,
-        "The task to import media from the CSV file has been queued.",
+        gettext("The task to import media from the CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="yamtrack")
 
@@ -1641,12 +1639,12 @@ def import_calibre(request):
     file = request.FILES.get("calibre_csv")
 
     if not file:
-        messages.error(request, "A Calibre catalog CSV is required.")
+        messages.error(request, gettext("A Calibre catalog CSV is required."))
         return _integration_redirect(request)
 
     rating_status = (request.POST.get("calibre_ratings") or "").strip() or None
     if rating_status and rating_status not in calibre.RATING_STATUSES:
-        messages.error(request, "Unknown choice for Calibre star ratings.")
+        messages.error(request, gettext("Unknown choice for Calibre star ratings."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Calibre catalog")
@@ -1663,7 +1661,9 @@ def import_calibre(request):
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="calibre")
-    messages.info(request, "The task to import your Calibre catalog has been queued.")
+    messages.info(
+        request, gettext("The task to import your Calibre catalog has been queued.")
+    )
     return _integration_redirect(request, connected_slug="calibre")
 
 
@@ -1673,7 +1673,7 @@ def import_clz(request):
     file = request.FILES.get("clz_export")
 
     if not file:
-        messages.error(request, "A CLZ CSV or XML export is required.")
+        messages.error(request, gettext("A CLZ CSV or XML export is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "CLZ export")
@@ -1683,13 +1683,13 @@ def import_clz(request):
     media_type = (request.POST.get("clz_media_type") or "").strip() or None
     if media_type and media_type not in MediaTypes.values:
         discard_staged_upload(staged_file)
-        messages.error(request, "Unknown media type for the CLZ import.")
+        messages.error(request, gettext("Unknown media type for the CLZ import."))
         return _integration_redirect(request)
 
     wishlist_status = (request.POST.get("clz_wishlist_status") or "").strip() or None
     if wishlist_status and wishlist_status not in Status.values:
         discard_staged_upload(staged_file)
-        messages.error(request, "Unknown status for the CLZ wishlist items.")
+        messages.error(request, gettext("Unknown status for the CLZ wishlist items."))
         return _integration_redirect(request)
 
     if _queue_staged_task_or_message(
@@ -1706,7 +1706,7 @@ def import_clz(request):
         return _integration_redirect(request, connected_slug="clz")
     messages.info(
         request,
-        "The task to import your CLZ export has been queued.",
+        gettext("The task to import your CLZ export has been queued."),
     )
     return _integration_redirect(request, connected_slug="clz")
 
@@ -1724,7 +1724,7 @@ def import_trakt_export_file(request):
     )
 
     if not uploads:
-        messages.error(request, "A Trakt export file is required.")
+        messages.error(request, gettext("A Trakt export file is required."))
         return _integration_redirect(request)
 
     staged_files = _stage_uploads_or_message(request, uploads, "Trakt export")
@@ -1741,7 +1741,7 @@ def import_trakt_export_file(request):
     if len(payloads) == 1 and not _is_trakt_export_payload(*payloads[0]):
         if options["preview"]:
             discard_staged_upload(payloads[0][1])
-            messages.error(request, helpers.TRAKT_EXPORT_CSV_PREVIEW_MESSAGE)
+            messages.error(request, gettext(helpers.TRAKT_EXPORT_CSV_PREVIEW_MESSAGE))
             return _integration_redirect(request, connected_slug="trakt")
         if _queue_staged_task_or_message(
             request,
@@ -1755,15 +1755,14 @@ def import_trakt_export_file(request):
             return _integration_redirect(request, connected_slug="trakt")
         messages.info(
             request,
-            "The task to import collection data from the Trakt CSV file has been "
-            "queued.",
+            gettext("The task to import collection data from the Trakt CSV file has been queued."),
         )
         return _integration_redirect(request, connected_slug="trakt")
 
     if mode not in helpers.TRAKT_EXPORT_MODES:
         for path in staged_files:
             discard_staged_upload(path)
-        messages.error(request, helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE)
+        messages.error(request, gettext(helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE))
         return _integration_redirect(request, connected_slug="trakt")
 
     if len(payloads) == 1 and staged_payload_is_zip(payloads[0][1]):
@@ -1777,7 +1776,7 @@ def import_trakt_export_file(request):
             logger.exception("Could not build staged Trakt export archive")
             messages.error(
                 request,
-                "The Trakt export could not be prepared. Check available disk space and try again.",
+                gettext("The Trakt export could not be prepared. Check available disk space and try again."),
             )
             return _integration_redirect(request)
         for path in staged_files:
@@ -1796,9 +1795,9 @@ def import_trakt_export_file(request):
         return _integration_redirect(request, connected_slug="trakt")
     messages.info(
         request,
-        "The task to preview your Trakt data export has been queued."
+        gettext("The task to preview your Trakt data export has been queued.")
         if options["preview"]
-        else "The task to import your Trakt data export has been queued.",
+        else gettext("The task to import your Trakt data export has been queued."),
     )
     return _integration_redirect(request, connected_slug="trakt")
 
@@ -1812,7 +1811,7 @@ def import_wetrakr(request):
     """
     uploads = request.FILES.getlist("wetrakr_export")
     if not uploads:
-        messages.error(request, "A WeTrakr export file is required.")
+        messages.error(request, gettext("A WeTrakr export file is required."))
         return _integration_redirect(request)
 
     staged_files = _stage_uploads_or_message(request, uploads, "WeTrakr export")
@@ -1832,7 +1831,7 @@ def import_wetrakr(request):
             logger.exception("Could not build staged WeTrakr export archive")
             messages.error(
                 request,
-                "The WeTrakr export could not be prepared. Check available disk space and try again.",
+                gettext("The WeTrakr export could not be prepared. Check available disk space and try again."),
             )
             return _integration_redirect(request)
         finally:
@@ -1851,7 +1850,7 @@ def import_wetrakr(request):
         return _integration_redirect(request, connected_slug="wetrakr")
     messages.info(
         request,
-        "The task to import your WeTrakr data export has been queued.",
+        gettext("The task to import your WeTrakr data export has been queued."),
     )
     return _integration_redirect(request, connected_slug="wetrakr")
 
@@ -1870,7 +1869,7 @@ def import_letterboxd(request):
     """
     uploads = request.FILES.getlist("letterboxd_export")
     if not uploads:
-        messages.error(request, "A Letterboxd export file is required.")
+        messages.error(request, gettext("A Letterboxd export file is required."))
         return _integration_redirect(request)
 
     staged_files = _stage_uploads_or_message(request, uploads, "Letterboxd export")
@@ -1897,7 +1896,7 @@ def import_letterboxd(request):
             logger.exception("Could not build staged Letterboxd export archive")
             messages.error(
                 request,
-                "The Letterboxd export could not be prepared. Check available disk space and try again.",
+                gettext("The Letterboxd export could not be prepared. Check available disk space and try again."),
             )
             return _integration_redirect(request)
         finally:
@@ -1915,7 +1914,7 @@ def import_letterboxd(request):
         return _integration_redirect(request, connected_slug="letterboxd")
     messages.info(
         request,
-        "The task to import your Letterboxd data export has been queued.",
+        gettext("The task to import your Letterboxd data export has been queued."),
     )
     return _integration_redirect(request, connected_slug="letterboxd")
 
@@ -1926,7 +1925,7 @@ def import_hltb(request):
     file = request.FILES.get("hltb_csv")
 
     if not file:
-        messages.error(request, "HowLongToBeat CSV file is required.")
+        messages.error(request, gettext("HowLongToBeat CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "HowLongToBeat CSV")
@@ -1945,7 +1944,7 @@ def import_hltb(request):
         return _integration_redirect(request, connected_slug="hltb")
     messages.info(
         request,
-        "The task to import media from HowLongToBeat CSV file has been queued.",
+        gettext("The task to import media from HowLongToBeat CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="hltb")
 
@@ -1956,7 +1955,7 @@ def import_netflix(request):
     file = request.FILES.get("netflix_csv")
 
     if not file:
-        messages.error(request, "A Netflix viewing history CSV file is required.")
+        messages.error(request, gettext("A Netflix viewing history CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Netflix CSV")
@@ -1976,7 +1975,7 @@ def import_netflix(request):
         return _integration_redirect(request, connected_slug="netflix")
     messages.info(
         request,
-        "The task to import your Netflix viewing history has been queued.",
+        gettext("The task to import your Netflix viewing history has been queued."),
     )
     return _integration_redirect(request, connected_slug="netflix")
 
@@ -2107,7 +2106,7 @@ def import_playnite(request):
     file = request.FILES.get("playnite_csv")
 
     if not file:
-        messages.error(request, "A Playnite CSV file is required.")
+        messages.error(request, gettext("A Playnite CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Playnite CSV")
@@ -2123,7 +2122,7 @@ def import_playnite(request):
         staged_paths=(staged_file,),
     ) is False:
         return _integration_redirect(request, connected_slug="playnite")
-    messages.info(request, "The Playnite library import has been queued.")
+    messages.info(request, gettext("The Playnite library import has been queued."))
     return _integration_redirect(request, connected_slug="playnite")
 
 
@@ -2133,7 +2132,7 @@ def import_grouvee(request):
     file = request.FILES.get("grouvee_json")
 
     if not file:
-        messages.error(request, "A Grouvee export file is required.")
+        messages.error(request, gettext("A Grouvee export file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Grouvee export")
@@ -2152,7 +2151,7 @@ def import_grouvee(request):
         return _integration_redirect(request, connected_slug="grouvee")
     messages.info(
         request,
-        "The task to import media from the Grouvee export has been queued.",
+        gettext("The task to import media from the Grouvee export has been queued."),
     )
     return _integration_redirect(request, connected_slug="grouvee")
 
@@ -2162,7 +2161,7 @@ def import_steam(request):
     """View for importing game data from Steam."""
     steam_id = request.POST.get("user")
     if not steam_id:
-        messages.error(request, "Steam ID is required.")
+        messages.error(request, gettext("Steam ID is required."))
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
@@ -2173,7 +2172,7 @@ def import_steam(request):
             tasks.import_steam, username=steam_id, user_id=request.user.id, mode=mode
         ) is False:
             return _integration_redirect(request, connected_slug="steam")
-        messages.info(request, "The task to import media from Steam has been queued.")
+        messages.info(request, gettext("The task to import media from Steam has been queued."))
     else:
         import_time = request.POST["time"]
         helpers.create_import_schedule(
@@ -2194,13 +2193,13 @@ def radarr_connect(request):
     api_key = request.POST.get("api_key", "").strip()
     name = request.POST.get("name", "").strip()
     if not base_url or not api_key:
-        messages.error(request, "Radarr base URL and API key are required.")
+        messages.error(request, gettext("Radarr base URL and API key are required."))
         return _integration_redirect(request)
 
     try:
         RadarrClient(base_url, api_key).healthcheck()
     except (helpers.MediaImportError, requests.RequestException) as exc:
-        messages.error(request, f"Failed to connect to Radarr: {exc}")
+        messages.error(request, gettext("Failed to connect to Radarr: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     try:
@@ -2215,7 +2214,7 @@ def radarr_connect(request):
         )
     except IntegrityError:
         messages.error(
-            request, "You already have a Radarr instance connected at this URL."
+            request, gettext("You already have a Radarr instance connected at this URL.")
         )
         return _integration_redirect(request)
 
@@ -2225,7 +2224,7 @@ def radarr_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected Radarr. Initial import queued and recurring sync enabled.",
+            gettext("Connected Radarr. Initial import queued and recurring sync enabled."),
         )
     return _integration_redirect(request, connected_slug="radarr")
 
@@ -2256,7 +2255,7 @@ def radarr_disconnect(request):
     ) is False:
         return redirect("import_data")
     _run_with_lock_retry("disconnect Radarr", _disconnect)
-    messages.info(request, "Disconnected Radarr.")
+    messages.info(request, gettext("Disconnected Radarr."))
     return redirect("import_data")
 
 
@@ -2272,7 +2271,7 @@ def import_radarr(request):
     )
     _ensure_arr_schedule(instance, RADARR_RECURRING_TASK_NAME, "Radarr")
     if queued is not False:
-        messages.info(request, "Radarr import queued.")
+        messages.info(request, gettext("Radarr import queued."))
     return redirect("import_data")
 
 
@@ -2283,13 +2282,13 @@ def mylar_connect(request):
     api_key = request.POST.get("api_key", "").strip()
     name = request.POST.get("name", "").strip()
     if not base_url or not api_key:
-        messages.error(request, "Mylar3 base URL and API key are required.")
+        messages.error(request, gettext("Mylar3 base URL and API key are required."))
         return _integration_redirect(request)
 
     try:
         MylarClient(base_url, api_key).healthcheck()
     except helpers.MediaImportError as exc:
-        messages.error(request, f"Failed to connect to Mylar3: {exc}")
+        messages.error(request, gettext("Failed to connect to Mylar3: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     try:
@@ -2304,7 +2303,7 @@ def mylar_connect(request):
         )
     except IntegrityError:
         messages.error(
-            request, "You already have a Mylar3 instance connected at this URL."
+            request, gettext("You already have a Mylar3 instance connected at this URL.")
         )
         return _integration_redirect(request)
 
@@ -2314,7 +2313,7 @@ def mylar_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected Mylar3. Initial import queued and recurring sync enabled.",
+            gettext("Connected Mylar3. Initial import queued and recurring sync enabled."),
         )
     return _integration_redirect(request, connected_slug="mylar")
 
@@ -2346,7 +2345,7 @@ def mylar_disconnect(request):
     ) is False:
         return redirect("import_data")
     _run_with_lock_retry("disconnect Mylar3", _disconnect)
-    messages.info(request, "Disconnected Mylar3.")
+    messages.info(request, gettext("Disconnected Mylar3."))
     return redirect("import_data")
 
 
@@ -2362,7 +2361,7 @@ def import_mylar(request):
     )
     _ensure_arr_schedule(instance, MYLAR_RECURRING_TASK_NAME, "Mylar3")
     if queued is not False:
-        messages.info(request, "Mylar3 import queued.")
+        messages.info(request, gettext("Mylar3 import queued."))
     return redirect("import_data")
 
 
@@ -2373,13 +2372,13 @@ def kapowarr_connect(request):
     api_key = request.POST.get("api_key", "").strip()
     name = request.POST.get("name", "").strip()
     if not base_url or not api_key:
-        messages.error(request, "Kapowarr base URL and API key are required.")
+        messages.error(request, gettext("Kapowarr base URL and API key are required."))
         return _integration_redirect(request)
 
     try:
         KapowarrClient(base_url, api_key).healthcheck()
     except helpers.MediaImportError as exc:
-        messages.error(request, f"Failed to connect to Kapowarr: {exc}")
+        messages.error(request, gettext("Failed to connect to Kapowarr: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     try:
@@ -2394,7 +2393,7 @@ def kapowarr_connect(request):
         )
     except IntegrityError:
         messages.error(
-            request, "You already have a Kapowarr instance connected at this URL."
+            request, gettext("You already have a Kapowarr instance connected at this URL.")
         )
         return _integration_redirect(request)
 
@@ -2404,7 +2403,7 @@ def kapowarr_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected Kapowarr. Initial import queued and recurring sync enabled.",
+            gettext("Connected Kapowarr. Initial import queued and recurring sync enabled."),
         )
     return _integration_redirect(request, connected_slug="kapowarr")
 
@@ -2437,7 +2436,7 @@ def kapowarr_disconnect(request):
         instance.delete()
 
     _run_with_lock_retry("disconnect Kapowarr", _disconnect)
-    messages.info(request, "Disconnected Kapowarr.")
+    messages.info(request, gettext("Disconnected Kapowarr."))
     return redirect("import_data")
 
 
@@ -2453,7 +2452,7 @@ def import_kapowarr(request):
     )
     _ensure_arr_schedule(instance, KAPOWARR_RECURRING_TASK_NAME, "Kapowarr")
     if queued is not False:
-        messages.info(request, "Kapowarr import queued.")
+        messages.info(request, gettext("Kapowarr import queued."))
     return redirect("import_data")
 
 
@@ -2464,13 +2463,13 @@ def sonarr_connect(request):
     api_key = request.POST.get("api_key", "").strip()
     name = request.POST.get("name", "").strip()
     if not base_url or not api_key:
-        messages.error(request, "Sonarr base URL and API key are required.")
+        messages.error(request, gettext("Sonarr base URL and API key are required."))
         return _integration_redirect(request)
 
     try:
         SonarrClient(base_url, api_key).healthcheck()
     except (helpers.MediaImportError, requests.RequestException) as exc:
-        messages.error(request, f"Failed to connect to Sonarr: {exc}")
+        messages.error(request, gettext("Failed to connect to Sonarr: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     try:
@@ -2485,7 +2484,7 @@ def sonarr_connect(request):
         )
     except IntegrityError:
         messages.error(
-            request, "You already have a Sonarr instance connected at this URL."
+            request, gettext("You already have a Sonarr instance connected at this URL.")
         )
         return _integration_redirect(request)
 
@@ -2495,7 +2494,7 @@ def sonarr_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected Sonarr. Initial import queued and recurring sync enabled.",
+            gettext("Connected Sonarr. Initial import queued and recurring sync enabled."),
         )
     return _integration_redirect(request, connected_slug="sonarr")
 
@@ -2526,7 +2525,7 @@ def sonarr_disconnect(request):
     ) is False:
         return redirect("import_data")
     _run_with_lock_retry("disconnect Sonarr", _disconnect)
-    messages.info(request, "Disconnected Sonarr.")
+    messages.info(request, gettext("Disconnected Sonarr."))
     return redirect("import_data")
 
 
@@ -2542,7 +2541,7 @@ def import_sonarr(request):
     )
     _ensure_arr_schedule(instance, SONARR_RECURRING_TASK_NAME, "Sonarr")
     if queued is not False:
-        messages.info(request, "Sonarr import queued.")
+        messages.info(request, gettext("Sonarr import queued."))
     return redirect("import_data")
 
 
@@ -2584,7 +2583,7 @@ def jellyfin_connect(request):
     editing = bool(_jellyfin_posted_account_id(request))
     existing_account = _jellyfin_account_from_post(request) if editing else None
     if editing and existing_account is None:
-        messages.error(request, "That Jellyfin connection no longer exists.")
+        messages.error(request, gettext("That Jellyfin connection no longer exists."))
         return redirect(redirect_target)
 
     base_url = request.POST.get("base_url", "").strip()
@@ -2601,7 +2600,7 @@ def jellyfin_connect(request):
             except helpers.MediaImportError:
                 api_key = ""
     if not base_url or not api_key:
-        messages.error(request, "Jellyfin base URL and API key are required.")
+        messages.error(request, gettext("Jellyfin base URL and API key are required."))
         return redirect(redirect_target)
 
     client = JellyfinClient(base_url, api_key)
@@ -2611,15 +2610,13 @@ def jellyfin_connect(request):
         if not current_user and username:
             current_user = client.find_user_by_name(username)
     except (JellyfinAuthError, JellyfinClientError) as exc:
-        messages.error(request, f"Failed to connect to Jellyfin: {exc}")
+        messages.error(request, gettext("Failed to connect to Jellyfin: %(value_1)s") % {"value_1": exc})
         return redirect(redirect_target)
 
     if not current_user or not current_user.get("Id"):
         messages.error(
             request,
-            "Could not resolve a Jellyfin user for this API key. "
-            "Dashboard API keys are not tied to a user, so enter the exact "
-            "Jellyfin username in the username field and try again.",
+            gettext("Could not resolve a Jellyfin user for this API key. Dashboard API keys are not tied to a user, so enter the exact Jellyfin username in the username field and try again."),
         )
         return redirect(redirect_target)
 
@@ -2637,7 +2634,7 @@ def jellyfin_connect(request):
     if existing_account is not None:
         duplicates = duplicates.exclude(pk=existing_account.pk)
     if duplicates.exists():
-        messages.error(request, "This Jellyfin server and user are already connected.")
+        messages.error(request, gettext("This Jellyfin server and user are already connected."))
         return redirect(redirect_target)
 
     identity_changed = existing_account is not None and (
@@ -2695,7 +2692,7 @@ def jellyfin_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected Jellyfin. Importing your watch history now.",
+            gettext("Connected Jellyfin. Importing your watch history now."),
         )
     return redirect(redirect_target)
 
@@ -2710,7 +2707,7 @@ def jellyfin_disconnect(request):
     )
     account = _jellyfin_account_from_post(request)
     if account is None:
-        messages.error(request, "That Jellyfin connection no longer exists.")
+        messages.error(request, gettext("That Jellyfin connection no longer exists."))
         return redirect(redirect_target)
 
     def _disconnect():
@@ -2722,7 +2719,7 @@ def jellyfin_disconnect(request):
         account.delete()
 
     _run_with_lock_retry("disconnect Jellyfin", _disconnect)
-    messages.info(request, "Disconnected Jellyfin.")
+    messages.info(request, gettext("Disconnected Jellyfin."))
     return redirect(redirect_target)
 
 
@@ -2736,7 +2733,7 @@ def jellyfin_settings(request):
     )
     account = _jellyfin_account_from_post(request)
     if not account:
-        messages.error(request, "Connect Jellyfin before changing sync settings.")
+        messages.error(request, gettext("Connect Jellyfin before changing sync settings."))
         return redirect(redirect_target)
 
     account.push_watched_enabled = "push_watched_enabled" in request.POST
@@ -2764,7 +2761,7 @@ def jellyfin_settings(request):
     else:
         _disable_jellyfin_pull_schedule(request.user, account)
 
-    messages.success(request, "Jellyfin sync settings updated.")
+    messages.success(request, gettext("Jellyfin sync settings updated."))
     return redirect(redirect_target)
 
 
@@ -2778,7 +2775,7 @@ def jellyfin_push_now(request):
     )
     account = _jellyfin_account_from_post(request)
     if not account:
-        messages.error(request, "Connect Jellyfin before syncing.")
+        messages.error(request, gettext("Connect Jellyfin before syncing."))
         return redirect(redirect_target)
 
     if _queue_task_or_message(
@@ -2787,7 +2784,7 @@ def jellyfin_push_now(request):
         user_id=request.user.id,
         account_id=account.id,
     ) is not False:
-        messages.info(request, "Jellyfin sync queued.")
+        messages.info(request, gettext("Jellyfin sync queued."))
     return redirect(redirect_target)
 
 
@@ -2803,7 +2800,7 @@ def jellyfin_pull_now(request):
     # A broken account is still queued: the pull re-probes the key and clears
     # the flag when it works again.
     if not account or not account.base_url or not account.api_key:
-        messages.error(request, "Connect Jellyfin before importing history.")
+        messages.error(request, gettext("Connect Jellyfin before importing history."))
         return redirect(redirect_target)
 
     media_type_scope.remember(request.user, "jellyfin_playback_reporting", request.POST.getlist("media_types"))
@@ -2813,7 +2810,7 @@ def jellyfin_pull_now(request):
         user_id=request.user.id,
         account_id=account.id,
     ) is not False:
-        messages.info(request, "Jellyfin history import queued.")
+        messages.info(request, gettext("Jellyfin history import queued."))
     return redirect(redirect_target)
 
 
@@ -2827,7 +2824,7 @@ def jellyfin_library_import(request):
     )
     account = _jellyfin_account_from_post(request)
     if not account or not account.is_connected or not account.jellyfin_user_id:
-        messages.error(request, "Connect Jellyfin before importing its library.")
+        messages.error(request, gettext("Connect Jellyfin before importing its library."))
         return redirect(redirect_target)
 
     if _queue_task_or_message(
@@ -2836,7 +2833,7 @@ def jellyfin_library_import(request):
         user_id=request.user.id,
         account_id=account.id,
     ) is not False:
-        messages.info(request, "Jellyfin library import queued.")
+        messages.info(request, gettext("Jellyfin library import queued."))
     return redirect(redirect_target)
 
 
@@ -2852,21 +2849,21 @@ def jellyfin_playback_reporting_import(request):
     if not account or not account.is_connected:
         messages.error(
             request,
-            "Connect Jellyfin before importing Playback Reporting data.",
+            gettext("Connect Jellyfin before importing Playback Reporting data."),
         )
         return redirect(redirect_target)
 
     uploaded_file = request.FILES.get("playback_reporting_file")
     if not uploaded_file:
-        messages.error(request, "Choose a Playback Reporting TSV export first.")
+        messages.error(request, gettext("Choose a Playback Reporting TSV export first."))
         return redirect(redirect_target)
 
     if uploaded_file.size > JELLYFIN_PLAYBACK_REPORTING_MAX_UPLOAD_BYTES:
-        messages.error(request, "The Playback Reporting export is larger than 50 MB.")
+        messages.error(request, gettext("The Playback Reporting export is larger than 50 MB."))
         return redirect(redirect_target)
 
     if uploaded_file.size == 0:
-        messages.error(request, "The Playback Reporting export is empty.")
+        messages.error(request, gettext("The Playback Reporting export is empty."))
         return redirect(redirect_target)
 
     staged_file = _stage_upload_or_message(
@@ -2888,7 +2885,7 @@ def jellyfin_playback_reporting_import(request):
         staged_paths=(staged_file,),
     ) is False:
         return redirect(redirect_target)
-    messages.info(request, "Jellyfin Playback Reporting import queued.")
+    messages.info(request, gettext("Jellyfin Playback Reporting import queued."))
     return redirect(redirect_target)
 
 
@@ -2954,7 +2951,7 @@ def audiobookshelf_connect(request):
     api_token = request.POST.get("api_token", "").strip()
 
     if not base_url or not api_token:
-        messages.error(request, "Audiobookshelf base URL and API token are required.")
+        messages.error(request, gettext("Audiobookshelf base URL and API token are required."))
         return _integration_redirect(request)
 
     try:
@@ -2964,7 +2961,7 @@ def audiobookshelf_connect(request):
         messages.error(request, str(exc))
         return _integration_redirect(request)
     except Exception as exc:
-        messages.error(request, f"Failed to connect to Audiobookshelf: {exc}")
+        messages.error(request, gettext("Failed to connect to Audiobookshelf: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     def _connect():
@@ -2983,7 +2980,7 @@ def audiobookshelf_connect(request):
     if _queue_task_or_message(request,
         tasks.import_audiobookshelf, user_id=request.user.id, mode="new"
     ) is not False:
-        messages.success(request, "Connected Audiobookshelf. Initial import queued.")
+        messages.success(request, gettext("Connected Audiobookshelf. Initial import queued."))
     return _integration_redirect(request, connected_slug="audiobookshelf")
 
 
@@ -3000,7 +2997,7 @@ def audiobookshelf_disconnect(request):
         AudiobookshelfAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Audiobookshelf", _disconnect)
-    messages.info(request, "Disconnected Audiobookshelf.")
+    messages.info(request, gettext("Disconnected Audiobookshelf."))
     return _integration_redirect(request)
 
 
@@ -3009,7 +3006,7 @@ def import_audiobookshelf(request):
     """Queue Audiobookshelf import and ensure recurring schedule exists."""
     account = getattr(request.user, "audiobookshelf_account", None)
     if not account:
-        messages.error(request, "Connect Audiobookshelf before importing.")
+        messages.error(request, gettext("Connect Audiobookshelf before importing."))
         return _integration_redirect(request)
 
     media_type_scope.remember(request.user, "audiobookshelf", request.POST.getlist("media_types"))
@@ -3019,7 +3016,7 @@ def import_audiobookshelf(request):
     _ensure_audiobookshelf_schedule(request.user)
 
     if queued is not False:
-        messages.info(request, "Audiobookshelf import queued.")
+        messages.info(request, gettext("Audiobookshelf import queued."))
     return _integration_redirect(request)
 
 
@@ -3040,13 +3037,17 @@ def _reading_server_connect(
     api_key = request.POST.get("api_key", "").strip()
 
     if not base_url or not api_key:
-        messages.error(request, f"{service} server URL and API key are required.")
+        messages.error(request, gettext("%(value_1)s server URL and API key are required.") % {"value_1": service})
         return _integration_redirect(request)
 
     try:
         client_class(base_url, api_key).healthcheck()
     except Exception as exc:
-        messages.error(request, f"Failed to connect to {service}: {exc}")
+        messages.error(
+            request,
+            gettext("Failed to connect to %(value_1)s: %(value_2)s")
+            % {"value_1": service, "value_2": translate_integration_message(str(exc))},
+        )
         return _integration_redirect(request)
 
     interval = _sync_interval(request, account_model)
@@ -3068,7 +3069,7 @@ def _reading_server_connect(
     if _queue_task_or_message(
         request, import_task, user_id=request.user.id, mode="new"
     ) is not False:
-        messages.success(request, f"Connected {service}. Initial import queued.")
+        messages.success(request, gettext("Connected %(value_1)s. Initial import queued.") % {"value_1": service})
     return _integration_redirect(request, connected_slug=related_name)
 
 
@@ -3084,7 +3085,7 @@ def _reading_server_disconnect(request, service, account_model):
         account_model.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry(f"disconnect {service}", _disconnect)
-    messages.info(request, f"Disconnected {service}.")
+    messages.info(request, gettext("Disconnected %(value_1)s.") % {"value_1": service})
     return redirect("import_data")
 
 
@@ -3092,7 +3093,7 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
     """Queue a sync now and keep the recurring schedule in place."""
     account = getattr(request.user, account_attr, None)
     if not account:
-        messages.error(request, f"Connect {service} before importing.")
+        messages.error(request, gettext("Connect %(value_1)s before importing.") % {"value_1": service})
         return redirect("import_data")
 
     media_type_scope.remember(request.user, service.lower(), request.POST.getlist("media_types"))
@@ -3104,7 +3105,7 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
     )
 
     if queued is not False:
-        messages.info(request, f"{service} sync queued.")
+        messages.info(request, gettext("%(value_1)s sync queued.") % {"value_1": service})
     return redirect("import_data")
 
 
@@ -3171,12 +3172,16 @@ def tubehaus_connect(request):
     username = request.POST.get("username", "").strip()
     password = request.POST.get("password", "")
     if not base_url:
-        messages.error(request, "TubeHaus server URL is required.")
+        messages.error(request, gettext("TubeHaus server URL is required."))
         return _integration_redirect(request)
     try:
         TubeHausClient(base_url, username, password).healthcheck()
     except helpers.MediaImportError as error:
-        messages.error(request, f"Failed to connect to TubeHaus: {error}")
+        messages.error(
+            request,
+            gettext("Failed to connect to %(value_1)s: %(value_2)s")
+            % {"value_1": "TubeHaus", "value_2": translate_integration_message(str(error))},
+        )
         return _integration_redirect(request)
 
     def _connect():
@@ -3201,7 +3206,10 @@ def tubehaus_connect(request):
     if _queue_task_or_message(
         request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
     ) is not False:
-        messages.success(request, "Connected TubeHaus. Initial import queued.")
+        messages.success(
+            request,
+            gettext("Connected %(value_1)s. Initial import queued.") % {"value_1": "TubeHaus"},
+        )
     return _integration_redirect(request, connected_slug="tubehaus")
 
 
@@ -3215,12 +3223,14 @@ def tubehaus_disconnect(request):
 def import_tubehaus(request):
     """Queue a TubeHaus sync now."""
     if not TubeHausAccount.objects.filter(user=request.user).exists():
-        messages.error(request, "Connect TubeHaus before importing.")
+        messages.error(
+            request, gettext("Connect %(value_1)s before importing.") % {"value_1": "TubeHaus"}
+        )
         return redirect("import_data")
     if _queue_task_or_message(
         request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
     ) is not False:
-        messages.info(request, "TubeHaus sync queued.")
+        messages.info(request, gettext("%(value_1)s sync queued.") % {"value_1": "TubeHaus"})
     _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
     return redirect("import_data")
 
@@ -3279,7 +3289,7 @@ def komga_libraries(request):
     """Save what each Komga library holds, then read the account again."""
     account = getattr(request.user, "komga_account", None)
     if not account:
-        messages.error(request, "Connect Komga before choosing library types.")
+        messages.error(request, gettext("Connect Komga before choosing library types."))
         return redirect("import_data")
     libraries = []
     for row in account.libraries:
@@ -3298,7 +3308,7 @@ def komga_libraries(request):
         if _queue_task_or_message(
             request, tasks.import_komga, user_id=request.user.id, mode="new"
         ) is not False:
-            messages.success(request, "Saved Komga libraries. Sync queued.")
+            messages.success(request, gettext("Saved Komga libraries. Sync queued."))
     return _integration_redirect(request)
 
 
@@ -3329,7 +3339,7 @@ def refresh_kavita(request):
     """Queue a full Kavita rescan with provider re-resolution."""
     account = getattr(request.user, "kavita_account", None)
     if not account:
-        messages.error(request, "Connect Kavita before refreshing.")
+        messages.error(request, gettext("Connect Kavita before refreshing."))
         return redirect("import_data")
     queued = _queue_task_or_message(
         request,
@@ -3338,7 +3348,7 @@ def refresh_kavita(request):
         mode="overwrite",
     )
     if queued is not False:
-        messages.info(request, "Kavita metadata refresh queued.")
+        messages.info(request, gettext("Kavita metadata refresh queued."))
     return redirect("import_data")
 
 
@@ -3395,7 +3405,7 @@ def storyteller_connect(request):
     """Begin the Storyteller device-code login flow."""
     server_url = request.POST.get("server_url", "").strip().rstrip("/")
     if not server_url:
-        messages.error(request, "Storyteller server URL is required.")
+        messages.error(request, gettext("Storyteller server URL is required."))
         return _integration_redirect(request)
 
     try:
@@ -3404,12 +3414,12 @@ def storyteller_connect(request):
         messages.error(request, str(exc))
         return _integration_redirect(request)
     except Exception as exc:
-        messages.error(request, f"Failed to reach Storyteller: {exc}")
+        messages.error(request, gettext("Failed to reach Storyteller: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     device_code = data.get("device_code")
     if not device_code:
-        messages.error(request, "Storyteller did not return a device code.")
+        messages.error(request, gettext("Storyteller did not return a device code."))
         return _integration_redirect(request)
 
     expires_in = int(data.get("expires_in") or 600)
@@ -3428,7 +3438,7 @@ def storyteller_connect(request):
         "expires_at": (timezone.now() + timedelta(seconds=expires_in)).isoformat(),
     }, ttl=expires_in)
     messages.info(
-        request, "Approve the login on your Storyteller server to finish connecting."
+        request, gettext("Approve the login on your Storyteller server to finish connecting.")
     )
     return redirect("import_data")
 
@@ -3491,7 +3501,7 @@ def storyteller_poll(request):
 def storyteller_cancel(request):
     """Cancel an in-progress Storyteller device login."""
     pending_auth.clear(STORYTELLER_PENDING_SESSION_KEY, request.user.pk)
-    messages.info(request, "Storyteller login cancelled.")
+    messages.info(request, gettext("Storyteller login cancelled."))
     return redirect("import_data")
 
 
@@ -3508,7 +3518,7 @@ def storyteller_disconnect(request):
         StorytellerAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Storyteller", _disconnect)
-    messages.info(request, "Disconnected Storyteller.")
+    messages.info(request, gettext("Disconnected Storyteller."))
     return redirect("import_data")
 
 
@@ -3517,13 +3527,13 @@ def import_storyteller(request):
     """Queue a Storyteller import and ensure the recurring schedule exists."""
     account = getattr(request.user, "storyteller_account", None)
     if not account:
-        messages.error(request, "Connect Storyteller before importing.")
+        messages.error(request, gettext("Connect Storyteller before importing."))
         return redirect("import_data")
 
     queued = _queue_task_or_message(request, tasks.import_storyteller, user_id=request.user.id, mode="new")
     _ensure_storyteller_schedule(request.user)
     if queued is not False:
-        messages.info(request, "Storyteller import queued.")
+        messages.info(request, gettext("Storyteller import queued."))
     return redirect("import_data")
 
 
@@ -3579,7 +3589,7 @@ def koreader_connect(request):
     import_time = request.POST.get("time", "00:00")
 
     if not server_url or not username or not password:
-        messages.error(request, "Server URL, username, and password are required.")
+        messages.error(request, gettext("Server URL, username, and password are required."))
         return redirect("import_data")
 
     auth_key = KoreaderClient.password_to_auth_key(password)
@@ -3594,10 +3604,10 @@ def koreader_connect(request):
         messages.error(request, str(exc))
         return redirect("import_data")
     except KoreaderClientError as exc:
-        messages.error(request, f"Could not reach KOReader sync server: {exc}")
+        messages.error(request, gettext("Could not reach KOReader sync server: %(value_1)s") % {"value_1": exc})
         return redirect("import_data")
     except requests.RequestException as exc:
-        messages.error(request, f"Could not reach KOReader sync server: {exc}")
+        messages.error(request, gettext("Could not reach KOReader sync server: %(value_1)s") % {"value_1": exc})
         return redirect("import_data")
 
     _run_with_lock_retry(
@@ -3619,7 +3629,7 @@ def koreader_connect(request):
         if _queue_task_or_message(request,
             tasks.import_koreader, user_id=request.user.id, mode=mode
         ) is not False:
-            messages.success(request, "Connected to KOReader. Import queued.")
+            messages.success(request, gettext("Connected to KOReader. Import queued."))
     else:
         helpers.create_import_schedule(
             username=username,
@@ -3633,7 +3643,7 @@ def koreader_connect(request):
         if _queue_task_or_message(request,
             tasks.import_koreader, user_id=request.user.id, mode=mode
         ) is not False:
-            messages.success(request, "Connected to KOReader. Import scheduled.")
+            messages.success(request, gettext("Connected to KOReader. Import scheduled."))
     return redirect("import_data")
 
 
@@ -3642,7 +3652,7 @@ def koreader_settings(request):
     """Update KOReader connection and sync options."""
     account = getattr(request.user, "koreader_account", None)
     if not account:
-        messages.error(request, "Connect KOReader before changing settings.")
+        messages.error(request, gettext("Connect KOReader before changing settings."))
         return redirect("import_data")
 
     server_url = request.POST.get("server_url", "").strip().rstrip("/")
@@ -3655,7 +3665,7 @@ def koreader_settings(request):
         return redirect("import_data")
 
     if not server_url or not username:
-        messages.error(request, "Server URL and username are required.")
+        messages.error(request, gettext("Server URL and username are required."))
         return redirect("import_data")
 
     if password:
@@ -3678,10 +3688,10 @@ def koreader_settings(request):
         messages.error(request, str(exc))
         return redirect("import_data")
     except KoreaderClientError as exc:
-        messages.error(request, f"Could not reach KOReader sync server: {exc}")
+        messages.error(request, gettext("Could not reach KOReader sync server: %(value_1)s") % {"value_1": exc})
         return redirect("import_data")
     except requests.RequestException as exc:
-        messages.error(request, f"Could not reach KOReader sync server: {exc}")
+        messages.error(request, gettext("Could not reach KOReader sync server: %(value_1)s") % {"value_1": exc})
         return redirect("import_data")
 
     account.server_url = server_url
@@ -3707,7 +3717,7 @@ def koreader_settings(request):
             "updated_at",
         ],
     )
-    messages.success(request, "KOReader settings saved.")
+    messages.success(request, gettext("KOReader settings saved."))
     return redirect("import_data")
 
 
@@ -3725,7 +3735,7 @@ def koreader_disconnect(request):
         KoreaderAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect KOReader", _disconnect)
-    messages.info(request, "Disconnected KOReader.")
+    messages.info(request, gettext("Disconnected KOReader."))
     return redirect("import_data")
 
 
@@ -3734,7 +3744,7 @@ def import_koreader(request):
     """Queue a KOReader import or update its schedule."""
     account = getattr(request.user, "koreader_account", None)
     if not account:
-        messages.error(request, "Connect KOReader before importing.")
+        messages.error(request, gettext("Connect KOReader before importing."))
         return redirect("import_data")
 
     mode = request.POST["mode"]
@@ -3745,7 +3755,7 @@ def import_koreader(request):
         if _queue_task_or_message(request,
             tasks.import_koreader, user_id=request.user.id, mode=mode
         ) is not False:
-            messages.info(request, "KOReader import queued.")
+            messages.info(request, gettext("KOReader import queued."))
     else:
         helpers.create_import_schedule(
             username=account.username,
@@ -3841,7 +3851,7 @@ def _create_console_schedule(
     try:
         parsed_time = datetime.strptime(import_time, "%H:%M").time()  # noqa: DTZ007  # wall-clock value; the crontab carries the timezone
     except (TypeError, ValueError):
-        messages.error(request, "Invalid import time.")
+        messages.error(request, gettext("Invalid import time."))
         return
 
     crontab, _ = CrontabSchedule.objects.get_or_create(
@@ -3866,7 +3876,7 @@ def _create_console_schedule(
     )
     if existing_task:
         if existing_task.enabled:
-            messages.error(request, "The same import task is already scheduled.")
+            messages.error(request, gettext("The same import task is already scheduled."))
             return
 
         # A disabled task still owns its unique name, so revive it instead of
@@ -3878,11 +3888,11 @@ def _create_console_schedule(
         existing_task.save(
             update_fields=["name", "kwargs", "start_time", "enabled"],
         )
-        messages.success(request, f"{source} import task re-enabled.")
+        messages.success(request, gettext("%(value_1)s import task re-enabled.") % {"value_1": source})
         return
 
     if not _reclaim_console_schedule_name(source, task_name, parsed_time, frequency):
-        messages.error(request, "The same import task is already scheduled.")
+        messages.error(request, gettext("The same import task is already scheduled."))
         return
 
     try:
@@ -3896,10 +3906,10 @@ def _create_console_schedule(
         )
     except IntegrityError:
         logger.exception("%s schedule %s could not be created", source, task_name)
-        messages.error(request, "The same import task is already scheduled.")
+        messages.error(request, gettext("The same import task is already scheduled."))
         return
 
-    messages.success(request, f"{source} import task scheduled.")
+    messages.success(request, gettext("%(value_1)s import task scheduled.") % {"value_1": source})
 
 
 def _start_console_import(request, source, task, recurring_task_name):
@@ -3917,7 +3927,7 @@ def _start_console_import(request, source, task, recurring_task_name):
             return
         messages.info(
             request,
-            f"The task to import media from {source} has been queued.",
+            gettext("The task to import media from %(value_1)s has been queued.") % {"value_1": source},
         )
         return
 
@@ -3936,7 +3946,7 @@ def import_wetrakr_account(request):
     """Import from the connected WeTrakr account now, or on a schedule."""
     account = getattr(request.user, "wetrakr_account", None)
     if account is None or not account.is_connected:
-        messages.error(request, "Connect WeTrakr before importing.")
+        messages.error(request, gettext("Connect WeTrakr before importing."))
         return _integration_redirect(request)
 
     media_type_scope.remember(request.user, "wetrakr", request.POST.getlist("media_types"))
@@ -3954,20 +3964,19 @@ def xbox_connect(request):
     """Connect an Xbox account using an OpenXBL API key."""
     api_key = request.POST.get("api_key", "").strip()
     if not api_key:
-        messages.error(request, "An OpenXBL API key is required.")
+        messages.error(request, gettext("An OpenXBL API key is required."))
         return redirect("import_data")
 
     try:
         xuid, gamertag = xbox_api.get_account(api_key)
     except helpers.MediaImportError as error:
-        messages.error(request, f"Could not connect to Xbox: {error}")
+        messages.error(request, gettext("Could not connect to Xbox: %(value_1)s") % {"value_1": error})
         return redirect("import_data")
     except Exception as error:
         logger.exception("Failed to connect to Xbox")
         messages.error(
             request,
-            "Failed to connect to Xbox "
-            f"({exception_summary(error)}). Check the logs for details.",
+            gettext("Failed to connect to Xbox (%(value_1)s). Check the logs for details.") % {"value_1": exception_summary(error)},
         )
         return redirect("import_data")
 
@@ -3984,7 +3993,7 @@ def xbox_connect(request):
             },
         ),
     )
-    messages.success(request, f"Connected to Xbox as {gamertag or xuid}.")
+    messages.success(request, gettext("Connected to Xbox as %(value_1)s.") % {"value_1": gamertag or xuid})
     _run_with_lock_retry(
         "schedule Xbox import",
         lambda: _start_console_import(
@@ -4007,7 +4016,7 @@ def xbox_disconnect(request):
         XboxAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Xbox", _disconnect)
-    messages.info(request, "Disconnected Xbox.")
+    messages.info(request, gettext("Disconnected Xbox."))
     return redirect("import_data")
 
 
@@ -4016,7 +4025,7 @@ def import_xbox(request):
     """Queue a one-off Xbox import or schedule a recurring one."""
     account = getattr(request.user, "xbox_account", None)
     if not account:
-        messages.error(request, "Connect Xbox before importing.")
+        messages.error(request, gettext("Connect Xbox before importing."))
         return redirect("import_data")
 
     _start_console_import(request, "Xbox", tasks.import_xbox, XBOX_RECURRING_TASK_NAME)
@@ -4080,7 +4089,7 @@ def psn_connect(request):
     """Connect a PlayStation Network account using an NPSSO token."""
     npsso = request.POST.get("npsso", "").strip()
     if not npsso:
-        messages.error(request, "A PSN NPSSO token is required.")
+        messages.error(request, gettext("A PSN NPSSO token is required."))
         return redirect("import_data")
 
     try:
@@ -4088,15 +4097,14 @@ def psn_connect(request):
     except helpers.MediaImportError as error:
         messages.error(
             request,
-            f"Could not connect to PlayStation Network: {error}",
+            gettext("Could not connect to PlayStation Network: %(value_1)s") % {"value_1": error},
         )
         return redirect("import_data")
     except Exception as error:
         logger.exception("Failed to connect to PlayStation Network")
         messages.error(
             request,
-            "Failed to connect to PlayStation Network "
-            f"({exception_summary(error)}). Check the logs for details.",
+            gettext("Failed to connect to PlayStation Network (%(value_1)s). Check the logs for details.") % {"value_1": exception_summary(error)},
         )
         return redirect("import_data")
 
@@ -4123,7 +4131,7 @@ def psn_connect(request):
     _run_with_lock_retry("connect PSN", _connect)
     messages.success(
         request,
-        f"Connected to PlayStation Network as {online_id or account_id}.",
+        gettext("Connected to PlayStation Network as %(value_1)s.") % {"value_1": online_id or account_id},
     )
     _run_with_lock_retry("schedule PSN import", lambda: _sync_psn_now(request))
     return redirect("import_data")
@@ -4144,8 +4152,7 @@ def _sync_psn_now(request):
         return
     messages.info(
         request,
-        "The PlayStation sync has been queued. It repeats every "
-        f"{psn_import.SYNC_EVERY_HOURS} hours.",
+        gettext("The PlayStation sync has been queued. It repeats every %(value_1)s hours.") % {"value_1": psn_import.SYNC_EVERY_HOURS},
     )
 
 
@@ -4163,7 +4170,7 @@ def psn_disconnect(request):
         PlaytimeSnapshot.objects.filter(user=request.user, source="psn").delete()
 
     _run_with_lock_retry("disconnect PSN", _disconnect)
-    messages.info(request, "Disconnected PlayStation Network.")
+    messages.info(request, gettext("Disconnected PlayStation Network."))
     return redirect("import_data")
 
 
@@ -4172,7 +4179,7 @@ def import_psn(request):
     """Queue a one-off PSN import or schedule a recurring one."""
     account = getattr(request.user, "psn_account", None)
     if not account:
-        messages.error(request, "Connect PlayStation Network before importing.")
+        messages.error(request, gettext("Connect PlayStation Network before importing."))
         return redirect("import_data")
 
     wants_existing = _psn_import_existing_playtime(
@@ -4194,11 +4201,11 @@ def pocketcasts_connect(request):
     password = request.POST.get("password", "").strip()
 
     if not email:
-        messages.error(request, "Email is required.")
+        messages.error(request, gettext("Email is required."))
         return _integration_redirect(request)
 
     if not password:
-        messages.error(request, "Password is required.")
+        messages.error(request, gettext("Password is required."))
         return _integration_redirect(request)
 
     # Attempt to login with credentials
@@ -4215,13 +4222,12 @@ def pocketcasts_connect(request):
         logger.exception("Pocket Casts login failed")
         messages.error(
             request,
-            "Invalid email or password. For accounts created via 'Sign in with Apple' or 'Sign in with Google', "
-            "please set a password first using Pocket Casts' 'Forgot Password' feature, then enter your email and new password here.",
+            gettext("Invalid email or password. For accounts created via 'Sign in with Apple' or 'Sign in with Google', please set a password first using Pocket Casts' 'Forgot Password' feature, then enter your email and new password here."),
         )
         return _integration_redirect(request)
     except Exception as e:
         logger.exception("Failed to login to Pocket Casts")
-        messages.error(request, f"Failed to connect to Pocket Casts: {e}")
+        messages.error(request, gettext("Failed to connect to Pocket Casts: %(value_1)s") % {"value_1": e})
         return _integration_redirect(request)
 
     # Encrypt and store credentials and tokens
@@ -4297,13 +4303,13 @@ def pocketcasts_connect(request):
             ) is not False:
                 messages.success(
                     request,
-                    "Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes.",
+                    gettext("Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes."),
                 )
         else:
-            messages.success(request, "Connected to Pocket Casts successfully.")
+            messages.success(request, gettext("Connected to Pocket Casts successfully."))
     except Exception as e:
         logger.exception("Failed to store Pocket Casts credentials")
-        messages.error(request, f"Failed to store credentials: {e}")
+        messages.error(request, gettext("Failed to store credentials: %(value_1)s") % {"value_1": e})
         return _integration_redirect(request)
 
     return _integration_redirect(request, connected_slug="pocketcasts")
@@ -4325,7 +4331,7 @@ def pocketcasts_disconnect(request):
         PocketCastsAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Pocket Casts", _disconnect)
-    messages.info(request, "Disconnected Pocket Casts and removed scheduled imports.")
+    messages.info(request, gettext("Disconnected Pocket Casts and removed scheduled imports."))
     return redirect("import_data")
 
 
@@ -4338,11 +4344,11 @@ def gpodder_connect(request):
     device_filter = request.POST.get("device_filter", "").strip()
 
     if not username:
-        messages.error(request, "Username is required.")
+        messages.error(request, gettext("Username is required."))
         return _integration_redirect(request)
 
     if not password:
-        messages.error(request, "Password is required.")
+        messages.error(request, gettext("Password is required."))
         return _integration_redirect(request)
 
     credentials = gpodder_api.GPodderCredentials(
@@ -4353,10 +4359,10 @@ def gpodder_connect(request):
     try:
         gpodder_api.verify_login(credentials)
     except GPodderAuthError:
-        messages.error(request, "Invalid GPodder username or password.")
+        messages.error(request, gettext("Invalid GPodder username or password."))
         return _integration_redirect(request)
     except GPodderClientError as exc:
-        messages.error(request, f"Failed to connect to GPodder: {exc}")
+        messages.error(request, gettext("Failed to connect to GPodder: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     # Device id stays "yamtrack-<id>": it is registered on the remote
@@ -4414,13 +4420,13 @@ def gpodder_connect(request):
             ) is not False:
                 messages.success(
                     request,
-                    "Connected to GPodder successfully. Initial sync queued. Recurring syncs will run every 2 hours.",
+                    gettext("Connected to GPodder successfully. Initial sync queued. Recurring syncs will run every 2 hours."),
                 )
         else:
-            messages.success(request, "Connected to GPodder successfully.")
+            messages.success(request, gettext("Connected to GPodder successfully."))
     except Exception as exc:
         logger.exception("Failed to store GPodder credentials")
-        messages.error(request, f"Failed to save GPodder connection: {exc}")
+        messages.error(request, gettext("Failed to save GPodder connection: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     return _integration_redirect(request, connected_slug="gpodder")
@@ -4439,7 +4445,7 @@ def gpodder_disconnect(request):
         GPodderAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect GPodder", _disconnect)
-    messages.info(request, "Disconnected GPodder and removed scheduled imports.")
+    messages.info(request, gettext("Disconnected GPodder and removed scheduled imports."))
     return redirect("import_data")
 
 
@@ -4449,7 +4455,7 @@ def lastfm_connect(request):
     username = request.POST.get("lastfm_username", "").strip()
 
     if not username:
-        messages.error(request, "Last.fm username is required.")
+        messages.error(request, gettext("Last.fm username is required."))
         return _integration_redirect(request)
 
     # Validate username by making a test API call
@@ -4462,23 +4468,27 @@ def lastfm_connect(request):
         logger.exception("Last.fm username validation failed")
         messages.error(
             request,
-            "Invalid Last.fm username or user not found. Please check your username and ensure your scrobbles are public.",
+            gettext("Invalid Last.fm username or user not found. Please check your username and ensure your scrobbles are public."),
         )
         return _integration_redirect(request)
     except LastFMRateLimitError:
         logger.exception("Last.fm rate limit during validation")
         messages.error(
             request,
-            "Last.fm API rate limit exceeded. Please try again in a few moments.",
+            gettext("Last.fm API rate limit exceeded. Please try again in a few moments."),
         )
         return _integration_redirect(request)
     except LastFMAPIError as e:
         logger.exception("Last.fm API error during validation")
-        messages.error(request, f"Failed to connect to Last.fm: {e}")
+        messages.error(
+            request,
+            gettext("Failed to connect to Last.fm: %(value_1)s")
+            % {"value_1": translate_integration_message(str(e))},
+        )
         return _integration_redirect(request)
     except Exception as e:
         logger.exception("Unexpected error validating Last.fm username")
-        messages.error(request, f"Failed to connect to Last.fm: {e}")
+        messages.error(request, gettext("Failed to connect to Last.fm: %(value_1)s") % {"value_1": e})
         return _integration_redirect(request)
 
     # Store username and initialize sync state
@@ -4513,13 +4523,12 @@ def lastfm_connect(request):
             messages.success(
                 request,
                 (
-                    "Connected to Last.fm successfully. Recurring syncs will run every "
-                    f"{poll_interval_minutes} minutes. Initial sync and full history import queued."
+                    gettext("Connected to Last.fm successfully. Recurring syncs will run every %(value_1)s minutes. Initial sync and full history import queued.") % {"value_1": poll_interval_minutes}
                 ),
             )
     except Exception as e:
         logger.exception("Failed to store Last.fm connection")
-        messages.error(request, f"Failed to save Last.fm connection: {e}")
+        messages.error(request, gettext("Failed to save Last.fm connection: %(value_1)s") % {"value_1": e})
         return _integration_redirect(request)
 
     return _integration_redirect(request, connected_slug="lastfm")
@@ -4544,7 +4553,7 @@ def lastfm_disconnect(request):
     # running - it will just skip if no users are connected
     # This allows the task to stay configured for future users
 
-    messages.info(request, "Disconnected Last.fm.")
+    messages.info(request, gettext("Disconnected Last.fm."))
     return redirect("import_data")
 
 
@@ -4553,16 +4562,16 @@ def poll_lastfm_manual(request):
     """Manually trigger Last.fm polling for the current user."""
     lastfm_account = getattr(request.user, "lastfm_account", None)
     if not lastfm_account:
-        messages.error(request, "Connect Last.fm before syncing.")
+        messages.error(request, gettext("Connect Last.fm before syncing."))
         return redirect("import_data")
 
     lastfm_account.refresh_from_db()
     if not lastfm_account.is_connected:
-        messages.error(request, "Last.fm connection is broken. Please reconnect.")
+        messages.error(request, gettext("Last.fm connection is broken. Please reconnect."))
         return redirect("import_data")
 
     if _queue_task_or_message(request, tasks.poll_lastfm_for_user, user_id=request.user.id) is not False:
-        messages.info(request, "Last.fm sync queued. Scrobbles will be imported shortly.")
+        messages.info(request, gettext("Last.fm sync queued. Scrobbles will be imported shortly."))
     return redirect("import_data")
 
 
@@ -4571,16 +4580,16 @@ def import_lastfm_history_manual(request):
     """Queue or rerun a full Last.fm history import for the current user."""
     lastfm_account = getattr(request.user, "lastfm_account", None)
     if not lastfm_account:
-        messages.error(request, "Connect Last.fm before importing history.")
+        messages.error(request, gettext("Connect Last.fm before importing history."))
         return redirect("import_data")
 
     lastfm_account.refresh_from_db()
     if not lastfm_account.is_connected:
-        messages.error(request, "Last.fm connection is broken. Please reconnect.")
+        messages.error(request, gettext("Last.fm connection is broken. Please reconnect."))
         return redirect("import_data")
 
     if lastfm_account.history_import_is_active:
-        messages.info(request, "Full Last.fm history import already running.")
+        messages.info(request, gettext("Full Last.fm history import already running."))
         return redirect("import_data")
 
     import time
@@ -4590,7 +4599,7 @@ def import_lastfm_history_manual(request):
     if _queue_task_or_message(request,
         tasks.import_lastfm_history, user_id=request.user.id, reset=False
     ) is not False:
-        messages.info(request, "Full Last.fm history import queued.")
+        messages.info(request, gettext("Full Last.fm history import queued."))
     return redirect("import_data")
 
 
@@ -4631,7 +4640,7 @@ def koito_connect(request):
     api_key = request.POST.get("api_key", "").strip()
 
     if not base_url or not api_key:
-        messages.error(request, "Koito server URL and API key are required.")
+        messages.error(request, gettext("Koito server URL and API key are required."))
         return _integration_redirect(request)
 
     try:
@@ -4640,7 +4649,7 @@ def koito_connect(request):
         messages.error(request, str(exc))
         return _integration_redirect(request)
     except Exception as exc:
-        messages.error(request, f"Failed to connect to Koito: {exc}")
+        messages.error(request, gettext("Failed to connect to Koito: %(value_1)s") % {"value_1": exc})
         return _integration_redirect(request)
 
     def _connect():
@@ -4664,7 +4673,7 @@ def koito_connect(request):
         tasks.import_koito_history, user_id=request.user.id, reset=True
     )
     if poll_queued is not False and history_queued is not False:
-        messages.success(request, "Connected Koito. Full history import queued.")
+        messages.success(request, gettext("Connected Koito. Full history import queued."))
     return _integration_redirect(request, connected_slug="koito")
 
 
@@ -4681,7 +4690,7 @@ def koito_disconnect(request):
         KoitoAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Koito", _disconnect)
-    messages.info(request, "Disconnected Koito.")
+    messages.info(request, gettext("Disconnected Koito."))
     return redirect("import_data")
 
 
@@ -4690,16 +4699,16 @@ def poll_koito_manual(request):
     """Manually trigger a Koito sync for the current user."""
     koito_account = getattr(request.user, "koito_account", None)
     if not koito_account:
-        messages.error(request, "Connect Koito before syncing.")
+        messages.error(request, gettext("Connect Koito before syncing."))
         return redirect("import_data")
 
     koito_account.refresh_from_db()
     if not koito_account.is_connected:
-        messages.error(request, "Koito connection is broken. Please reconnect.")
+        messages.error(request, gettext("Koito connection is broken. Please reconnect."))
         return redirect("import_data")
 
     if _queue_task_or_message(request, tasks.poll_koito_for_user, user_id=request.user.id) is not False:
-        messages.info(request, "Koito sync queued. Listens will be imported shortly.")
+        messages.info(request, gettext("Koito sync queued. Listens will be imported shortly."))
     return redirect("import_data")
 
 
@@ -4708,22 +4717,22 @@ def import_koito_history_manual(request):
     """Queue or rerun a full Koito history import for the current user."""
     koito_account = getattr(request.user, "koito_account", None)
     if not koito_account:
-        messages.error(request, "Connect Koito before importing history.")
+        messages.error(request, gettext("Connect Koito before importing history."))
         return redirect("import_data")
 
     koito_account.refresh_from_db()
     if not koito_account.is_connected:
-        messages.error(request, "Koito connection is broken. Please reconnect.")
+        messages.error(request, gettext("Koito connection is broken. Please reconnect."))
         return redirect("import_data")
 
     if koito_account.history_import_is_active:
-        messages.info(request, "Full Koito history import already running.")
+        messages.info(request, gettext("Full Koito history import already running."))
         return redirect("import_data")
 
     if _queue_task_or_message(request,
         tasks.import_koito_history, user_id=request.user.id, reset=True
     ) is not False:
-        messages.info(request, "Full Koito history import queued.")
+        messages.info(request, gettext("Full Koito history import queued."))
     return redirect("import_data")
 
 
@@ -4765,7 +4774,7 @@ def _check_listenbrainz_account(username, token):
     if token:
         verified = listenbrainz_api.validate_token(token)
         if username and username.casefold() != verified.casefold():
-            msg = f"That token belongs to the ListenBrainz user {verified}."
+            msg = gettext("That token belongs to the ListenBrainz user %(username)s.") % {"username": verified}
             raise listenbrainz_api.ListenBrainzAuthError(msg)
         return verified
     listenbrainz_api.get_listens(username, count=1)
@@ -4778,13 +4787,13 @@ def listenbrainz_connect(request):
     username = request.POST.get("username", "").strip()
     token = request.POST.get("token", "").strip()
     if not username and not token:
-        messages.error(request, "Enter a ListenBrainz user name or user token.")
+        messages.error(request, gettext("Enter a ListenBrainz user name or user token."))
         return _listenbrainz_redirect(request)
 
     try:
         username = _check_listenbrainz_account(username, token)
     except listenbrainz_api.ListenBrainzAPIError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, listenbrainz_api.translate_error(str(exc)))
         return _listenbrainz_redirect(request)
 
     previous = ListenBrainzAccount.objects.filter(user=request.user).first()
@@ -4835,15 +4844,17 @@ def listenbrainz_connect(request):
     if account.history_import_can_start and gets_history:
         tasks.queue_history_import(account)
         messages.success(
-            request, "Connected ListenBrainz. Full history import queued."
+            request, gettext("Connected ListenBrainz. Full history import queued.")
         )
     elif account.token:
-        messages.success(request, "Connected ListenBrainz.")
+        messages.success(request, gettext("Connected ListenBrainz."))
     else:
         messages.success(
             request,
-            "Connected ListenBrainz. New listens will be imported. Add your user "
-            "token to import your full history.",
+            gettext(
+                "Connected ListenBrainz. New listens will be imported. Add your user "
+                "token to import your full history."
+            ),
         )
     return _listenbrainz_redirect(request)
 
@@ -4861,7 +4872,7 @@ def listenbrainz_disconnect(request):
         ListenBrainzAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect ListenBrainz", _disconnect)
-    messages.info(request, "Disconnected ListenBrainz.")
+    messages.info(request, gettext("Disconnected ListenBrainz."))
     return redirect("import_data")
 
 
@@ -4869,9 +4880,9 @@ def _connected_listenbrainz(request):
     """Return the usable account, or None after saying why there is none."""
     account = ListenBrainzAccount.objects.filter(user=request.user).first()
     if account is None:
-        messages.error(request, "Connect ListenBrainz first.")
+        messages.error(request, gettext("Connect ListenBrainz first."))
     elif not account.is_connected:
-        messages.error(request, "ListenBrainz rejected the token. Reconnect.")
+        messages.error(request, gettext("ListenBrainz rejected the token. Reconnect."))
         return None
     return account
 
@@ -4885,7 +4896,7 @@ def poll_listenbrainz_manual(request):
         user_id=request.user.id,
         manual=True,
     ) is not False:
-        messages.info(request, "ListenBrainz sync queued.")
+        messages.info(request, gettext("ListenBrainz sync queued."))
     return redirect("import_data")
 
 
@@ -4897,13 +4908,13 @@ def import_listenbrainz_history_manual(request):
         return redirect("import_data")
     if not account.token:
         messages.error(
-            request, "Add your ListenBrainz user token to import your full history."
+            request, gettext("Add your ListenBrainz user token to import your full history.")
         )
     elif account.history_import_is_active:
-        messages.info(request, "Full ListenBrainz history import already running.")
+        messages.info(request, gettext("Full ListenBrainz history import already running."))
     else:
         tasks.queue_history_import(account)
-        messages.info(request, "Full ListenBrainz history import queued.")
+        messages.info(request, gettext("Full ListenBrainz history import queued."))
     return redirect("import_data")
 
 
@@ -4913,7 +4924,7 @@ def cancel_listenbrainz_history(request):
     account = ListenBrainzAccount.objects.filter(user=request.user).first()
     if account and account.history_import_is_active:
         tasks.cancel_history_import(account)
-        messages.success(request, "Import cancelled.")
+        messages.success(request, gettext("Import cancelled."))
     return redirect("import_data")
 
 
@@ -4929,7 +4940,7 @@ def listenbrainz_auto_sync(request):
     )
     messages.success(
         request,
-        "Automatic updates turned on." if enabled else "Automatic updates turned off.",
+        gettext("Automatic updates turned on.") if enabled else gettext("Automatic updates turned off."),
     )
     return redirect("import_data")
 
@@ -4943,7 +4954,7 @@ def import_pocketcasts(request):
     """
     pocketcasts_account = getattr(request.user, "pocketcasts_account", None)
     if not pocketcasts_account:
-        messages.error(request, "Connect Pocket Casts before importing.")
+        messages.error(request, gettext("Connect Pocket Casts before importing."))
         return redirect("import_data")
 
     # Refresh from DB to get latest status
@@ -4973,7 +4984,7 @@ def import_pocketcasts(request):
         if queued is not False:
             messages.info(
                 request,
-                "The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes.",
+                gettext("The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes."),
             )
 
         # Set up 2-hour recurring schedule
@@ -5012,7 +5023,7 @@ def import_pocketcasts(request):
         mode=mode,
     ) is not False:
         messages.info(
-            request, "The task to import media from Pocket Casts has been queued."
+            request, gettext("The task to import media from Pocket Casts has been queued.")
         )
 
     return redirect("import_data")
@@ -5023,7 +5034,7 @@ def import_gpodder(request):
     """Queue a GPodder podcast history sync for the current user."""
     gpodder_account = getattr(request.user, "gpodder_account", None)
     if not gpodder_account:
-        messages.error(request, "Connect GPodder before syncing.")
+        messages.error(request, gettext("Connect GPodder before syncing."))
         return redirect("import_data")
 
     gpodder_account.refresh_from_db()
@@ -5057,12 +5068,12 @@ def import_gpodder(request):
         if queued is not False:
             messages.info(
                 request,
-                "The task to import media from GPodder has been queued. Recurring syncs will run every 2 hours.",
+                gettext("The task to import media from GPodder has been queued. Recurring syncs will run every 2 hours."),
             )
     elif _queue_task_or_message(request,
         tasks.import_gpodder, user_id=request.user.id, mode="new"
     ) is not False:
-        messages.info(request, "The task to import media from GPodder has been queued.")
+        messages.info(request, gettext("The task to import media from GPodder has been queued."))
 
     return redirect("import_data")
 
@@ -5072,7 +5083,7 @@ def import_imdb(request):
     file = request.FILES.get("imdb_csv")
 
     if not file:
-        messages.error(request, "IMDB CSV file is required.")
+        messages.error(request, gettext("IMDB CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "IMDB CSV")
@@ -5092,7 +5103,7 @@ def import_imdb(request):
         return _integration_redirect(request, connected_slug="imdb")
     messages.info(
         request,
-        "The task to import media from IMDB CSV file has been queued.",
+        gettext("The task to import media from IMDB CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="imdb")
 
@@ -5103,7 +5114,7 @@ def import_goodreads(request):
     file = request.FILES.get("goodreads_csv")
 
     if not file:
-        messages.error(request, "Goodreads CSV file is required.")
+        messages.error(request, gettext("Goodreads CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "Goodreads CSV")
@@ -5122,7 +5133,7 @@ def import_goodreads(request):
         return _integration_redirect(request, connected_slug="goodreads")
     messages.info(
         request,
-        "The task to import media from Goodreads CSV file has been queued.",
+        gettext("The task to import media from Goodreads CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="goodreads")
 
@@ -5134,12 +5145,12 @@ def import_hardcover(request):
     api_key = request.POST.get("hardcover_api_key", "").strip()
 
     if not file and not api_key:
-        messages.error(request, "Enter a Hardcover API key or select a CSV file.")
+        messages.error(request, gettext("Enter a Hardcover API key or select a CSV file."))
         return _integration_redirect(request)
 
     if api_key:
         credentials.set_user("hardcover", request.user, {"api_key": api_key})
-        messages.success(request, "Hardcover API key saved.")
+        messages.success(request, gettext("Hardcover API key saved."))
 
     if file:
         staged_file = _stage_upload_or_message(request, file, "Hardcover CSV")
@@ -5158,7 +5169,7 @@ def import_hardcover(request):
             return _integration_redirect(request, connected_slug="hardcover")
         messages.info(
             request,
-            "The task to import media from Hardcover CSV file has been queued.",
+            gettext("The task to import media from Hardcover CSV file has been queued."),
         )
 
     return _integration_redirect(request, connected_slug="hardcover")
@@ -5168,7 +5179,7 @@ def import_hardcover(request):
 def hardcover_sync(request):
     """Sync the user's Hardcover library now, or on the chosen import schedule."""
     if not credentials.has_user_value("hardcover", request.user):
-        messages.error(request, "Save your Hardcover API key before syncing.")
+        messages.error(request, gettext("Save your Hardcover API key before syncing."))
         return _integration_redirect(request)
 
     mode = request.POST["mode"]
@@ -5180,7 +5191,7 @@ def hardcover_sync(request):
             user_id=request.user.id,
             mode=mode,
         ) is not False:
-            messages.info(request, "Hardcover sync queued.")
+            messages.info(request, gettext("Hardcover sync queued."))
     else:
         helpers.create_import_schedule(
             username=request.user.username,
@@ -5200,7 +5211,7 @@ def import_storygraph(request):
     file = request.FILES.get("storygraph_csv")
 
     if not file:
-        messages.error(request, "StoryGraph CSV file is required.")
+        messages.error(request, gettext("StoryGraph CSV file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "StoryGraph CSV")
@@ -5219,7 +5230,7 @@ def import_storygraph(request):
         return _integration_redirect(request, connected_slug="storygraph")
     messages.info(
         request,
-        "The task to import media from StoryGraph CSV file has been queued.",
+        gettext("The task to import media from StoryGraph CSV file has been queued."),
     )
     return _integration_redirect(request, connected_slug="storygraph")
 
@@ -5230,7 +5241,7 @@ def import_listenbrainz(request):
     file = request.FILES.get("listenbrainz_export")
 
     if not file:
-        messages.error(request, "A ListenBrainz export file is required.")
+        messages.error(request, gettext("A ListenBrainz export file is required."))
         return _integration_redirect(request, connected_slug="listenbrainz")
 
     staged_file = _stage_upload_or_message(request, file, "ListenBrainz export")
@@ -5248,7 +5259,7 @@ def import_listenbrainz(request):
         return _integration_redirect(request, connected_slug="listenbrainz")
     messages.info(
         request,
-        "The task to import your ListenBrainz history has been queued.",
+        gettext("The task to import your ListenBrainz history has been queued."),
     )
     return _integration_redirect(request, connected_slug="listenbrainz")
 
@@ -5259,7 +5270,7 @@ def import_youtube_takeout(request):
     file = request.FILES.get("youtube_takeout")
 
     if not file:
-        messages.error(request, "A YouTube watch history file is required.")
+        messages.error(request, gettext("A YouTube watch history file is required."))
         return _integration_redirect(request)
 
     staged_file = _stage_upload_or_message(request, file, "YouTube watch history")
@@ -5278,7 +5289,7 @@ def import_youtube_takeout(request):
         return _integration_redirect(request)
     messages.info(
         request,
-        "The task to import your YouTube watch history has been queued.",
+        gettext("The task to import your YouTube watch history has been queued."),
     )
     return _integration_redirect(request)
 
@@ -5292,7 +5303,7 @@ def import_tvtime(request):
     if not shows_file and not movies_file:
         messages.error(
             request,
-            "Select at least one TV Time CSV file (shows and/or movies).",
+            gettext("Select at least one TV Time CSV file (shows and/or movies)."),
         )
         return _integration_redirect(request)
 
@@ -5330,7 +5341,7 @@ def import_tvtime(request):
             return _integration_redirect(request, connected_slug="tvtime")
     messages.info(
         request,
-        "The task to import media from TV Time CSV file(s) has been queued.",
+        gettext("The task to import media from TV Time CSV file(s) has been queued."),
     )
     return _integration_redirect(request, connected_slug="tvtime")
 
@@ -5425,19 +5436,19 @@ def sync_direction_settings(request):
         user=request.user,
     ).first()
     if binding is None:
-        messages.error(request, "That connection no longer exists.")
+        messages.error(request, gettext("That connection no longer exists."))
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     direction = request.POST.get("direction", settings_view.DIRECTION_OFF)
     if direction not in settings_view.DIRECTION_LABELS:
-        messages.error(request, "Unknown synchronization direction.")
+        messages.error(request, gettext("Unknown synchronization direction."))
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     if direction == settings_view.DIRECTION_OFF:
         identity.deactivate_binding(binding)
         messages.success(
             request,
-            f"Turned off watched-state sync for {binding.get_client_kind_display()}.",
+            gettext("Turned off watched-state sync for %(value_1)s.") % {"value_1": binding.get_client_kind_display()},
         )
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
@@ -5449,8 +5460,7 @@ def sync_direction_settings(request):
         messages.error(
             request,
             (
-                f"{binding.get_client_kind_display()} cannot do that yet. "
-                "Its adapter reports no matching capability."
+                gettext("%(value_1)s cannot do that yet. Its adapter reports no matching capability.") % {"value_1": binding.get_client_kind_display()}
             ),
         )
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
@@ -5470,14 +5480,13 @@ def sync_direction_settings(request):
         messages.warning(
             request,
             (
-                f"Enabled what {binding.get_client_kind_display()} supports. "
-                "The rest is listed as unavailable until its adapter is verified."
+                gettext("Enabled what %(value_1)s supports. The rest is listed as unavailable until its adapter is verified.") % {"value_1": binding.get_client_kind_display()}
             ),
         )
     else:
         messages.success(
             request,
-            f"Updated watched-state sync for {binding.get_client_kind_display()}.",
+            gettext("Updated watched-state sync for %(value_1)s.") % {"value_1": binding.get_client_kind_display()},
         )
     return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
@@ -5490,7 +5499,7 @@ def sync_kill_switch(request):
         user=request.user,
     ).first()
     if binding is None:
-        messages.error(request, "That connection no longer exists.")
+        messages.error(request, gettext("That connection no longer exists."))
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     binding.kill_switch = request.POST.get("kill_switch") == "on"
@@ -5499,10 +5508,10 @@ def sync_kill_switch(request):
     if binding.kill_switch:
         messages.info(
             request,
-            f"Paused {binding.get_client_kind_display()}. Your settings are kept.",
+            gettext("Paused %(value_1)s. Your settings are kept.") % {"value_1": binding.get_client_kind_display()},
         )
     else:
-        messages.success(request, f"Resumed {binding.get_client_kind_display()}.")
+        messages.success(request, gettext("Resumed %(value_1)s.") % {"value_1": binding.get_client_kind_display()})
     return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
@@ -5517,15 +5526,14 @@ def sync_resolve_conflict(request):
         status=StateConflictStatus.OPEN.value,
     ).first()
     if conflict is None:
-        messages.error(request, "That conflict is no longer open.")
+        messages.error(request, gettext("That conflict is no longer open."))
         return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     watched = request.POST.get("watched") == "true"
     resolve_conflict(conflict, watched=watched)
     messages.success(
         request,
-        f"Resolved. {conflict.item} is now marked "
-        f"{'watched' if watched else 'unwatched'}.",
+        gettext("Resolved. %(value_1)s is now marked %(value_2)s.") % {"value_1": conflict.item, "value_2": gettext("Watched") if watched else gettext("Unwatched")},
     )
     return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
@@ -5833,7 +5841,7 @@ def match_reference_status(request, reference_id, status):
     if status == ExternalReferenceReviewStatus.IGNORED.value:
         reference.review_status = status
         reference.save(update_fields=["review_status", "updated_at"])
-        messages.success(request, "Future imports will ignore this source identity.")
+        messages.success(request, gettext("Future imports will ignore this source identity."))
     elif status == "remove":
         reference.review_status = ExternalReferenceReviewStatus.RESOLVED.value
         reference.corrected_item = None
@@ -5848,9 +5856,9 @@ def match_reference_status(request, reference_id, status):
                 "updated_at",
             ],
         )
-        messages.success(request, "The saved correction was removed.")
+        messages.success(request, gettext("The saved correction was removed."))
     else:
-        messages.error(request, "Unknown match decision.")
+        messages.error(request, gettext("Unknown match decision."))
     return redirect("integrations")
 
 

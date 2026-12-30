@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import {
@@ -7,8 +8,8 @@ import {
 import { SettingsPage } from './SettingsView';
 
 export const settingsNotificationsCopy = {
-  title: 'Notifications',
-  copy: 'Configure how you want to receive notifications about your media.',
+  title: uiText('Notifications'),
+  copy: uiText('Configure how you want to receive notifications about your media.'),
 };
 
 // Release/premiere/digest preferences, the playback webhook and the excluded

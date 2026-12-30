@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Image,
@@ -21,7 +22,7 @@ const defaultPalette = themePalette([
   radiusSmall: 6,
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   choose: 'Choose an image',
   drag: 'drag and drop',
   urlToggle: 'Enter a URL',
@@ -44,7 +45,7 @@ const defaultLabels = {
   editionsError: 'Editions could not load.',
   noEditions: 'No editions found.',
   noEditionsQuery: 'No editions match this search.',
-};
+});
 
 function candidateId(candidate, index) {
   return candidate.id ?? candidate.uri ?? candidate.image ?? `candidate-${index}`;
@@ -231,10 +232,10 @@ export function ArtworkPicker({
   </View>;
 }
 
-const coverEditorLabels = {
+const coverEditorLabels = uiLabels({
   title: 'Cover', save: 'Save', saving: 'Saving', cancel: 'Cancel', close: 'Close',
   saveError: 'The cover could not be saved.', readError: 'That image could not be read.',
-};
+});
 
 /**
  * The cover editor of a title and of a list: a photo, a link, or a cover on offer.

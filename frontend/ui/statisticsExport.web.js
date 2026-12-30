@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 // Web delivery for the Statistics export: clipboard, share sheet where the
 // browser has one, and a file download. Native delivery: statisticsExport.native.js.
 import { copyText } from './clipboard.web';
@@ -27,7 +28,7 @@ function download(doc) {
 /** Deliver a finished document: `{ filename, content_type, content }`. */
 export async function deliverExport(action, doc) {
   if (action.action === 'copy') {
-    if (!await copyText(doc.content)) throw new Error('The clipboard is not available.');
+    if (!await copyText(doc.content)) throw new Error(uiText('The clipboard is not available.'));
     return 'copied';
   }
   if (action.action === 'share') {

@@ -4,6 +4,7 @@
 // stay same-origin and unsafe methods carry the CSRF token. Native supplies
 // its own request from authTransportCore. Keep this small: endpoint logic
 // belongs in the shared core, and there is deliberately no cache or retry.
+import { uiMessage } from './uiText.js';
 import { withBasePath } from './basePath.web.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -34,7 +35,7 @@ export function createWebRequest({ csrfToken = '', fetchImpl, onTiming, basePath
     const text = await response.text();
     if (onTiming) onTiming({ path, method, ms: Date.now() - started, bytes: new TextEncoder().encode(text).length });
     if (!response.ok) {
-      const error = new Error(`Request failed: ${response.status}`);
+      const error = new Error(uiMessage('Request failed: %(value_1)s', response.status));
       error.status = response.status;
       // The server's own explanation, for callers that show it.
       try { error.detail = JSON.parse(text).detail; } catch { /* not JSON */ }

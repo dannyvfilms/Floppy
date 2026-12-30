@@ -8,6 +8,7 @@ view keeps the saved value when the field is left empty.
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app.log_safety import redact_secrets
 from app.services.metadata_fields import RATING_PROVIDERS
@@ -120,7 +121,7 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
                          _media_fields(user, "jellyfin_playback_reporting"), base, submit="Import history now")
             pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
-            library = _form(request, f"jellyfin-library-{account.id}", "jellyfin_library_import", [], base, submit="Import library now")
+            library = _form(request, f"jellyfin-library-{account.id}", "jellyfin_library_import", [], base, submit=gettext_noop("Import library now"))
             library.update(tab="source")
             forms.append((f"jellyfin_library_{account.id}", library))
     return forms
@@ -300,7 +301,7 @@ def _rating_run_form(request, slug, sync):
     form = _rating_form(request, slug, "run", "sync", [
         {"name": "mode", "type": "select", "label": _("Action"), "value": "compare", "options": options,
          "help": _rating_report_line(sync.get("report") or {})},
-    ], submit="Run")
+    ], submit=gettext_noop("Run"))
     form["title"] = _("Existing ratings")
     return form
 
@@ -328,7 +329,7 @@ def _rating_conflict_form(request, slug, sync):
             "help": _("Floppy: %(mine)s. %(name)s: %(theirs)s.") % {
                 "mine": mine, "name": service.label, "theirs": theirs},
         })
-    form = _rating_form(request, slug, "conflicts", "resolve", fields, submit="Resolve")
+    form = _rating_form(request, slug, "conflicts", "resolve", fields, submit=gettext_noop("Resolve"))
     form["title"] = _("Conflicts")
     form["intro"] = _("%(shown)d of %(total)d shown.") % {"shown": len(fields), "total": sync["conflict_count"]}
     return form
@@ -365,7 +366,7 @@ def _rating_display_form(request, slug):
 
 def _rating_disconnect_form(request, slug, sync):
     """Forget a rating-only sign-in."""
-    leave = _form(request, f"{slug}-disconnect", "tmdb_settings", [], submit="Disconnect")
+    leave = _form(request, f"{slug}-disconnect", "tmdb_settings", [], submit=gettext_noop("Disconnect"))
     leave.update(
         action=reverse("rating_disconnect", args=[slug]), title=_("Rating login"),
         intro=_("Connected as %(name)s.") % {"name": sync.get("username", "")},
@@ -414,7 +415,7 @@ def rating_forms(request, slug, tab, context):
     if sync.get("conflicts"):
         forms[f"{slug}_conflicts"] = _rating_conflict_form(request, slug, sync)
     if sync["enabled"]:
-        export = _rating_form(request, slug, "export", "export", [], submit="Export existing ratings")
+        export = _rating_form(request, slug, "export", "export", [], submit=gettext_noop("Export existing ratings"))
         export["title"] = _("Export")
         export["intro"] = _("Replaces %(name)s's scores with yours.") % name
         export["tone"] = "surface"
@@ -452,7 +453,7 @@ def destination_forms(request, slug, tab, context):
     if sync["any_enabled"]:
         preview = sync["preview"]
         counts = {"plays": preview.get("plays", 0), "statuses": preview.get("statuses", 0), "label": sync["label"]}
-        export = _form(request, f"{slug}-export", f"{slug}_export", [], submit="Send existing library")
+        export = _form(request, f"{slug}-export", f"{slug}_export", [], submit=gettext_noop("Send existing library"))
         export["title"] = _("Existing library")
         intro = _("%(plays)s dated plays and %(statuses)s statuses, plus your ratings.") if slug == "wetrakr" else _(
             "%(plays)s dated plays.")
@@ -511,7 +512,7 @@ def plex_import_forms(request, account):
                     "Floppy is reading your Plex libraries. Everything is imported until they appear here."))
     forms = {"plex_import": form}
     if account.watchlist_sync_enabled:
-        stop = _form(request, "plex-watchlist-off", "plex_disable_watchlist", [], submit="Stop watchlist sync")
+        stop = _form(request, "plex-watchlist-off", "plex_disable_watchlist", [], submit=gettext_noop("Stop watchlist sync"))
         stop.update(tab="import", title=_("Watchlist sync"), tone="surface",
                     intro=_("Your Plex watchlist goes to Planning every 15 minutes."))
         forms["plex_watchlist_off"] = stop
@@ -546,7 +547,7 @@ def plex_tracking_forms(request, context):
         edit = _form(request, f"plex-share-{share.pk}", "update_plex_webhook_share",
                      share_fields(share.plex_username, share.allowed_libraries), hidden, submit="Save")
         edit.update(tab="tracking", title=_("Shared with %(name)s") % {"name": share.recipient.username}, intro=state)
-        revoke = _form(request, f"plex-share-revoke-{share.pk}", "delete_plex_webhook_share", [], hidden, submit="Stop sharing")
+        revoke = _form(request, f"plex-share-revoke-{share.pk}", "delete_plex_webhook_share", [], hidden, submit=gettext_noop("Stop sharing"))
         revoke.update(tab="tracking", tone="danger-solid", confirm=_("Stop sharing your Plex webhook with %(name)s?") % {
             "name": share.recipient.username})
         forms.update({f"plex_share_{share.pk}": edit, f"plex_share_revoke_{share.pk}": revoke})
@@ -557,7 +558,7 @@ def plex_tracking_forms(request, context):
             {"name": "plex_webhook_share_recipient", "type": "select", "label": _("Person"), "value": "", "required": True,
              "options": [{"value": "", "label": _("Choose a person")}, *people]},
             *share_fields(),
-        ], submit="Share")
+        ], submit=gettext_noop("Share"))
         create.update(tab="tracking", title=_("Share webhook"),
                       intro=_("Let someone else on this server track their plays from your Plex. They turn it on themselves."))
         forms["plex_share_new"] = create
@@ -588,7 +589,7 @@ def account_import_forms(request, slug, tab, context):
             {"name": "api_key", "type": "password", "label": _("API key"), "required": True, "autoComplete": "off",
              "help": _("Find it in your MDBList preferences.")}]
         fields.append(media_types.field("mdblist"))
-        form = _form(request, "mdblist-import", "import_mdblist", fields, _preferred(user), submit="Import" if connected else "Connect & Import")
+        form = _form(request, "mdblist-import", "import_mdblist", fields, _preferred(user), submit="Import" if connected else gettext_noop("Connect & Import"))
         form.update(tab=tab, title=_("MDBList account"), followPreferences=True, blockedLabel=_("This import mode is not supported by this provider."),
                     intro=_("Watched history, watchlist, ratings, dropped shows and collection. Lists sync from the Lists page."))
         forms["mdblist_import"] = form
@@ -603,7 +604,7 @@ def account_import_forms(request, slug, tab, context):
                     intro=_("Every 15 minutes. Scrobbling is unchanged."))
         forms["listenbrainz_auto_sync"] = auto
         if account.history_import_is_active:
-            cancel = _form(request, "listenbrainz-history-cancel", "cancel_listenbrainz_history", [], submit="Cancel import")
+            cancel = _form(request, "listenbrainz-history-cancel", "cancel_listenbrainz_history", [], submit=gettext_noop("Cancel import"))
             cancel.update(tab="import", title=_("Full history"), tone="surface",
                           intro=_("Listens already imported are kept."))
             forms["listenbrainz_history_cancel"] = cancel
@@ -613,7 +614,7 @@ def account_import_forms(request, slug, tab, context):
                        intro=_("Read every listen, not only recent ones. Nothing is duplicated."))
         forms[f"{slug}_history"] = history
     if slug == "kavita" and getattr(user, "kavita_account", None):
-        refresh = _form(request, "kavita-refresh", "refresh_kavita", [], submit="Refresh metadata and progress")
+        refresh = _form(request, "kavita-refresh", "refresh_kavita", [], submit=gettext_noop("Refresh metadata and progress"))
         refresh.update(tab="import", title=_("Full refresh"), tone="surface",
                        intro=_("Rescans your whole Kavita library and retries unmatched titles. Slower than Sync now."))
         forms["kavita_refresh"] = refresh
@@ -665,7 +666,7 @@ def watched_state_forms(request, slug, tab, context):
         return forms
     for row in context.get("sync_bindings") or []:
         base = {"binding_id": row["id"]}
-        status = _("Paused") if row["kill_switch"] else _("Active") if row["is_operational"] else row["binding"].get_status_display()
+        status = _("Paused") if row["kill_switch"] else _("Active") if row["is_operational"] else _(row["binding"].get_status_display())
         facts = [str(status), _("Last checked %(when)s") % {"when": user_datetime_format(row["last_reconciled_at"], request.user)}
                  if row["last_reconciled_at"] else _("Not checked yet")]
         facts += [text % {"count": row[key]} for key, text in (
@@ -675,13 +676,13 @@ def watched_state_forms(request, slug, tab, context):
         if row["last_error_message"]:
             lines.append(redact_secrets(row["last_error_message"]))
         # Approved but impossible is not the same as off, so it is named rather than hidden.
-        usable = [str(item["label"]) for item in row["capability_rows"] if item["approved"] and not item["unavailable"]]
-        blocked = [str(item["label"]) for item in row["capability_rows"] if item["unavailable"]]
+        usable = [_(item["label"]) for item in row["capability_rows"] if item["approved"] and not item["unavailable"]]
+        blocked = [_(item["label"]) for item in row["capability_rows"] if item["unavailable"]]
         details = [text % {"names": ", ".join(names)} for names, text in (
             (usable, _("On: %(names)s.")), (blocked, _("Unavailable: %(names)s."))) if names]
         direction = _form(request, f"sync-direction-{row['id']}", "sync_direction_settings", [
             {"name": "direction", "type": "select", "label": _("Direction"), "value": row["direction"], "help": " ".join(details),
-             "options": [{"value": value, "label": str(label)} for value, label in row["direction_choices"]]},
+             "options": [{"value": value, "label": _(label)} for value, label in row["direction_choices"]]},
         ], base, submit="Save")
         direction.update(title=_("Watched-state sync: %(name)s") % {"name": row["label"]}, intro="\n".join(lines))
         pause = _form(request, f"sync-pause-{row['id']}", "sync_kill_switch", [],
@@ -774,7 +775,7 @@ def build(request, slug, tab, context):
              "help": _("Synced progress at or above this percentage is marked completed.")},
         ]
         forms["koreader"] = _form(request, "koreader", "koreader_settings" if connected else "koreader_connect", fields,
-                                  None if connected else prefs, submit="Save settings" if connected else "Connect & Import")
+                                  None if connected else prefs, submit=gettext_noop("Save settings") if connected else gettext_noop("Connect & Import"))
     elif slug == "jellyfin":
         forms["jellyfin_events"] = _form(request, "jellyfin-events", "update_jellyfin_webhook_events", [
             {"name": "jellyfin_mark_played_enabled", "type": "toggle", "label": _("Process MarkPlayed events"),

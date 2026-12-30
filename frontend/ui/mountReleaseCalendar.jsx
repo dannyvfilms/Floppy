@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { CalendarView } from '../pages/CalendarView';
@@ -111,10 +112,10 @@ function Adapter({ props }) {
     setMonthError('');
     try {
       const response = await fetch(url, { signal: controller.signal });
-      if (!response.ok || response.redirected) throw new Error('Calendar could not be loaded.');
+      if (!response.ok || response.redirected) throw new Error(uiText('Calendar could not be loaded.'));
       const documentNext = new DOMParser().parseFromString(await response.text(), 'text/html');
       const data = documentNext.getElementById('calendar-props');
-      if (!data) throw new Error('Calendar could not be loaded.');
+      if (!data) throw new Error(uiText('Calendar could not be loaded.'));
       const next = JSON.parse(data.textContent);
       if (controller.signal.aborted) return;
       const emptyNotice = document.querySelector('[data-calendar-empty-notice]');
@@ -126,7 +127,7 @@ function Adapter({ props }) {
     } catch (error) {
       if (!controller.signal.aborted) {
         if (!push) window.history.replaceState(null, '', displayedUrl.current);
-        setMonthError('Calendar could not be loaded. Please try again.');
+        setMonthError(uiText('Calendar could not be loaded. Please try again.'));
       }
     } finally {
       if (request.current === controller) setMonthLoading(false);

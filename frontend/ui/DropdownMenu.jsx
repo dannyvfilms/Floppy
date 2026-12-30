@@ -72,15 +72,18 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
 // `linkProps` (web: href) keeps a row that navigates a real link, so it can open in a new tab.
 // Without `selectionGutter` a checked row keeps the legacy trailing checkmark (existing consumers, to be moved).
 export function DropdownItem({ label, icon, fallbackIcon, detail, description, chevron = false, checked = false, selected = false, disabled = false, danger = false, onPress, palette,
-  numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false, linkProps }) {
+  numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false,
+  optionId, shortcut, linkProps }) {
   const color = danger ? palette.danger : palette.textSecondary;
   const checkable = accessibilityRole === 'checkbox' || accessibilityRole === 'radio';
   // `icon` is a rendered node. A spec object (the shape `Icon` takes) is not one and would crash the row, so it is ignored.
   const leading = (React.isValidElement(icon) ? icon : null) || (iconSlot ? fallbackIcon : null);
   return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label}
+    nativeID={optionId} role={optionId ? 'option' : undefined} aria-selected={optionId ? selected : undefined}
     aria-checked={checkable ? checked : undefined}
     accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID} {...linkProps}
-    style={({ hovered, pressed }) => [styles.item, (hovered || pressed || selected) && !disabled && { backgroundColor: palette.surfaceMuted },
+    style={({ hovered, pressed }) => [styles.item, shortcut && { borderTopWidth: 1, borderTopColor: palette.border },
+      (hovered || pressed || selected) && !disabled && { backgroundColor: palette.surfaceMuted },
       disabled && { opacity: 0.5 }]}>
     {selectionGutter ? <View accessible={false} style={styles.gutter}>
       {checked ? <Text accessible={false} style={[styles.check, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
@@ -91,6 +94,7 @@ export function DropdownItem({ label, icon, fallbackIcon, detail, description, c
       {/* A second line for facts too long to trail the label (a release's date, country and format). */}
       <Text style={[styles.itemSubtitle, { color: palette.textMuted }]}>{description}</Text>
     </View> : <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>}
+    {shortcut ? <Text style={[styles.keycap, { color: palette.textMuted, borderColor: palette.border }]}>{shortcut}</Text> : null}
     {detail ? <Text style={[styles.itemDetail, { color: palette.textMuted }]}>{detail}</Text> : null}
     {checked && !selectionGutter ? <Text accessible={false} style={[styles.itemDetail, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
     {chevron ? <Text accessible={false} style={[styles.chevron, !detail && styles.chevronTrailing, { color: palette.textMuted }]}>›</Text> : null}
@@ -126,6 +130,7 @@ export function DropdownHeading({ children, palette }) {
 }
 
 const styles = StyleSheet.create({
+  keycap: { fontSize: 11, borderWidth: 1, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1, marginLeft: 'auto' },
   item: { flexDirection: 'row', alignItems: 'center', gap: DROPDOWN.itemGap,
     paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: DROPDOWN.itemPaddingVertical },
   itemBody: { flex: 1, minWidth: 0, gap: 2 },

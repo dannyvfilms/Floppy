@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RowGroup, GroupedRow } from './GroupedRows';
@@ -11,7 +12,7 @@ import {
   CRITERION_PREFIX, criterionStep, formatResult, groupByTier, isFilled, overallSummary,
 } from './ratingScaleModel';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Rating',
   rating: 'Rating',
   weight: 'Weight',
@@ -24,7 +25,7 @@ const DEFAULT_LABELS = {
   discardMessage: 'Your changes have not been saved.',
   discardConfirm: 'Discard Changes',
   keepEditing: 'Keep Editing',
-};
+});
 
 /**
  * The button that replaces the score field when a custom rating scale is on. It keeps the field's shape: a

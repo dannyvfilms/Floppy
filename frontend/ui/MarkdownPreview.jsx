@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { inlineMarkdown, markdownBlocks } from './markdown';
@@ -47,7 +48,7 @@ export function MarkdownPreview({ markdown, labels = {}, palette: suppliedPalett
   const blocks = markdownBlocks(source);
   if (!blocks.length) {
     return <Text style={[styles.empty, { color: palette.textMuted }]}>
-      {labels.emptyPreview || 'Nothing to preview yet.'}
+      {labels.emptyPreview || uiText('Nothing to preview yet.')}
     </Text>;
   }
   return <View style={styles.root}>

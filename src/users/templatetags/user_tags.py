@@ -6,9 +6,10 @@ from django.templatetags.static import static
 from django.utils import formats, timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext, gettext_noop, ngettext
+from django.utils.translation import gettext, gettext_noop, ngettext, npgettext
 
 from app.models import MediaTypes
+from integrations.messages import translate_integration_message
 from users import currency
 from users.appearance import (
     BASIC_THEME_KEYS,
@@ -18,6 +19,7 @@ from users.appearance import (
 )
 from users.media_tags import MEDIA_TAG_KEYS, MEDIA_TAGS
 from users.models import DateFormatChoices, TimeFormatChoices
+from users.trakt_messages import translate_trakt_line
 
 register = template.Library()
 
@@ -48,11 +50,92 @@ _IMPORT_MEDIA_LABELS = {
 }
 
 
+# Celery stores English messages. Translate them when the viewer opens
+# Activity, without changing task results, provider data or tracebacks.
+_IMPORT_NOTICES = (
+    gettext_noop("%(count)s play(s) could not be matched automatically; resolve them on the Netflix review page."),
+    gettext_noop("TMDB was unavailable for %(count)s play(s). Floppy will try them again on its own."),
+    gettext_noop("%(count)s trailer(s) were skipped."),
+    gettext_noop("%(count)s play(s) were left out because you skipped the same title before."),
+    gettext_noop("%(count)s row(s) with an empty title were skipped."),
+)
+
+
+@register.filter
+def translate_import_notice(value):
+    """Render an import warning, retaining any unknown message verbatim."""
+    if not isinstance(value, str) or not value:
+        return value
+    if trakt := translate_trakt_line(value):
+        return trakt
+    for message in _IMPORT_NOTICES:
+        before, after = message.split("%(count)s")
+        if value.startswith(before) and value.endswith(after):
+            count = value[len(before):-len(after)]
+            if count.isdecimal():
+                return gettext(message) % {"count": count}
+    if value.startswith("Could not read ") and value.endswith(" from Vestigo"):
+        title = value.removeprefix("Could not read ").removesuffix(" from Vestigo")
+        return gettext("Could not read %(title)s from Vestigo") % {"title": title}
+    return translate_integration_message(value)
+
+
+def _jellyfin_library_summary(value):
+    """Render the library worker's stored progress, partial result or final counts."""
+    if progress := re.fullmatch(r"Checked (\d+) movies so far; continuing\.", value):
+        count = int(progress[1])
+        return ngettext(
+            "Checked %(count)s movie so far; continuing.",
+            "Checked %(count)s movies so far; continuing.",
+            count,
+        ) % {"count": count}
+    if stopped := re.fullmatch(
+        r"Jellyfin stopped answering after (\d+) movies\. "
+        r"What was already added is kept; run the import again\.", value,
+    ):
+        count = int(stopped[1])
+        return ngettext(
+            "Jellyfin stopped answering after %(count)s movie. What was already added is kept; run the import again.",
+            "Jellyfin stopped answering after %(count)s movies. What was already added is kept; run the import again.",
+            count,
+        ) % {"count": count}
+    summary = re.fullmatch(
+        r"Checked (\d+) movies: (\d+) new in your collection, (\d+) updated\."
+        r"(?: (\d+) had no TMDB, IMDb or TVDB match and were left out\.)?"
+        r"(?: (\d+) could not be looked up; run the import again\.)?",
+        value,
+    )
+    if not summary:
+        return None
+    checked, added, updated, unmatched, failed = summary.groups()
+    lines = [ngettext(
+        "Checked %(count)s movie: %(added)s new in your collection, %(updated)s updated.",
+        "Checked %(count)s movies: %(added)s new in your collection, %(updated)s updated.",
+        int(checked),
+    ) % {"count": checked, "added": added, "updated": updated}]
+    if unmatched:
+        lines.append(ngettext(
+            "%(count)s had no TMDB, IMDb or TVDB match and was left out.",
+            "%(count)s had no TMDB, IMDb or TVDB match and were left out.",
+            int(unmatched),
+        ) % {"count": unmatched})
+    if failed:
+        lines.append(gettext("%(count)s could not be looked up; run the import again.") % {"count": failed})
+    return " ".join(lines)
+
+
 @register.filter
 def translate_import_summary(value):
     """Localize legacy English import summaries stored by background tasks."""
     if not value:
         return value
+
+    if isinstance(value, str) and "\n" in value:
+        # Trakt appends a report to the normal result or returns a preview.
+        first, *lines = value.split("\n")
+        return "\n".join([translate_import_summary(first), *(translate_import_notice(line) for line in lines)])
+    if isinstance(value, str) and (trakt := translate_trakt_line(value)):
+        return trakt
 
     exact = {
         "No media was imported.": gettext("No media was imported."),
@@ -66,9 +149,30 @@ def translate_import_summary(value):
     if value in exact:
         return exact[value]
 
+    if (
+        isinstance(value, str)
+        and value.startswith(("Checked ", "Jellyfin stopped answering "))
+        and (summary := _jellyfin_library_summary(value))
+    ):
+        return summary
+
+    if listens := re.fullmatch(r"Processed (\d+) new ListenBrainz listen\(s\)\.", str(value)):
+        count = int(listens[1])
+        return ngettext(
+            "Processed %(count)s new ListenBrainz listen.",
+            "Processed %(count)s new ListenBrainz listens.",
+            count,
+        ) % {"count": count}
+
+    removed = re.fullmatch(r"Removed (\d+) of (\d+) pending row\(s\)\.", str(value))
+    if removed:
+        return gettext("Removed %(removed)s of %(total)s pending row(s).") % {
+            "removed": removed[1], "total": removed[2],
+        }
+
     match = re.fullmatch(r"Imported (.+)\.", str(value))
     if not match:
-        return gettext(value)
+        return translate_integration_message(value)
 
     raw_parts = re.split(r",\s*|\s+and\s+", match.group(1))
     translated = []
@@ -84,11 +188,11 @@ def translate_import_summary(value):
         labels = _IMPORT_MEDIA_LABELS.get(english_label)
         if labels is None:
             labels = _IMPORT_MEDIA_LABELS.get(english_label.removesuffix("s"))
-        label = (
-            gettext(labels[0 if count == 1 else 1])
-            if labels
-            else gettext(english_label)
-        )
+        label = gettext(english_label)
+        if labels:
+            label = npgettext("import summary", labels[0], labels[1], count)
+            if label in labels:
+                label = gettext(labels[0 if count == 1 else 1])
         translated.append(f"{count} {label}")
 
     if len(translated) > 1:
@@ -205,7 +309,7 @@ SOURCES_CONFIG = {
         "logo": static("img/jellyfin-logo.svg"),
     },
     "jellyfin_library": {
-        "name": "Jellyfin Library",
+        "name": gettext_noop("Jellyfin Library"),
         "logo": static("img/jellyfin-logo.svg"),
     },
     "emby": {
@@ -423,14 +527,14 @@ SOURCES_CONFIG = {
 def source_name(slug):
     """Return a source's display name (e.g. "plex" -> "Plex") for plain-text use."""
     info = SOURCES_CONFIG.get(slug)
-    return info["name"] if info else slug
+    return gettext(info["name"]) if info else slug
 
 
 @register.simple_tag
 def source_display(source_name, label=None, heading_level=4):
     """Render the shared source identity, with a label fallback for catalog entries."""
     info = SOURCES_CONFIG.get(source_name)
-    name = label or (info["name"] if info else source_name)
+    name = label or (gettext(info["name"]) if info else source_name)
     heading = f"h{heading_level}" if heading_level in {2, 3, 4} else "span"
     if not info:
         return format_html('<{} class="font-medium min-w-0 break-words">{}</{}>', heading, name, heading)

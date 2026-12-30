@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { Button } from './Button';
@@ -131,11 +132,11 @@ function ManagerAdapter({ host, props }) {
 
   function validate(groups) {
     for (const group of groups) {
-      if (!String(group.name || '').trim()) return 'Every group needs a name.';
+      if (!String(group.name || '').trim()) return uiText('Every group needs a name.');
       for (const field of group.fields || []) {
-        if (!String(field.label || '').trim()) return 'Every field needs a label.';
+        if (!String(field.label || '').trim()) return uiText('Every field needs a label.');
         if (!(field.mediaTypes || []).length) {
-          return `"${field.label}" needs at least one media type.`;
+          return uiMessage("\"%(value_1)s\" needs at least one media type.", field.label);
         }
       }
     }
@@ -162,7 +163,7 @@ function ManagerAdapter({ host, props }) {
       });
       const payload = await response.json();
       if (!response.ok || !payload.success) {
-        throw new Error((payload && payload.error) || 'Could not save custom fields.');
+        throw new Error((payload && payload.error) || uiText('Could not save custom fields.'));
       }
       setSchema(payload.groups || []);
       let counter = 1000;
@@ -171,7 +172,7 @@ function ManagerAdapter({ host, props }) {
       setBaseline(next);
       setManaging(false);
     } catch (saveError) {
-      setError(saveError.message || 'Could not save custom fields.');
+      setError(saveError.message || uiText('Could not save custom fields.'));
     } finally {
       setSaving(false);
     }
@@ -215,7 +216,7 @@ function ManagerAdapter({ host, props }) {
         setError('');
       }} /> : null}
     <Button
-      label={managing ? 'Done managing fields' : 'Manage custom fields'}
+      label={managing ? uiText('Done managing fields') : uiText('Manage custom fields')}
       tone="surface"
       onPress={toggleManaging} />
   </>;

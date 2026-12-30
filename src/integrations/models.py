@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 
 class LastFMHistoryImportStatus(models.TextChoices):
@@ -2726,7 +2727,7 @@ class SyncBindingStatus(models.TextChoices):
 
     PENDING = "pending", "Pending approval"
     ACTIVE = "active", "Active"
-    NEEDS_REAPPROVAL = "needs_reapproval", "Needs reapproval"
+    NEEDS_REAPPROVAL = "needs_reapproval", gettext_noop("Needs reapproval")
     DISABLED = "disabled", "Disabled"
 
 
@@ -3040,9 +3041,9 @@ class UnresolvedReferenceReason(models.TextChoices):
 class ExternalReferenceReviewStatus(models.TextChoices):
     """Resolution state for a user-owned integration identity."""
 
-    RESOLVED = "resolved", "Resolved automatically"
-    NEEDS_REVIEW = "needs_review", "Needs review"
-    CORRECTED = "corrected", "Corrected"
+    RESOLVED = "resolved", gettext_noop("Resolved automatically")
+    NEEDS_REVIEW = "needs_review", gettext_noop("Needs review")
+    CORRECTED = "corrected", gettext_noop("Corrected")
     IGNORED = "ignored", "Ignored"
 
 
@@ -3276,10 +3277,10 @@ class OutboundDeliveryStatus(models.TextChoices):
     """Lifecycle of one outbound state write."""
 
     PENDING = "pending", "Pending"
-    IN_FLIGHT = "in_flight", "In flight"
-    DELIVERED = "delivered", "Delivered"
+    IN_FLIGHT = "in_flight", gettext_noop("In flight")
+    DELIVERED = "delivered", gettext_noop("Delivered")
     FAILED = "failed", "Failed"
-    SUPERSEDED = "superseded", "Superseded"
+    SUPERSEDED = "superseded", gettext_noop("Superseded")
     SKIPPED = "skipped", "Skipped"
 
 
@@ -3328,7 +3329,7 @@ class OutboundStateDelivery(models.Model):
             ("rating", "Rating"),
             ("play", "Play"),
             ("status", "Status"),
-            ("play_remove", "Play removal"),
+            ("play_remove", gettext_noop("Play removal")),
         ],
     )
     rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)

@@ -1,3 +1,4 @@
+import { uiText } from '../uiText';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../Button';
@@ -31,7 +32,7 @@ export function FilePicker({
 }) {
   const [busy, setBusy] = useState(false);
   const unavailable = disabled || typeof pickFiles !== 'function';
-  const hint = `${multiple ? 'Choose one or more files' : 'Choose a file'}${accept ? `. Accepted types: ${accept}` : ''}`;
+  const hint = `${multiple ? uiText('Choose one or more files') : uiText('Choose a file')}${accept ? `. Accepted types: ${accept}` : ''}`;
 
   async function choose() {
     if (unavailable || busy) return;

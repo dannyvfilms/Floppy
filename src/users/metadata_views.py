@@ -330,7 +330,7 @@ def set_media_type_provider(request, media_type):
     if media_type not in PROVIDER_DEFAULT_MEDIA_TYPES:
         return HttpResponse(status=404)
     if request.user.is_demo:
-        messages.error(request, "This section is view-only for demo accounts.")
+        messages.error(request, gettext("This section is view-only for demo accounts."))
         return _metadata_redirect(request)
 
     source = request.POST.get("source", "")
@@ -339,7 +339,7 @@ def set_media_type_provider(request, media_type):
         for choice in metadata_resolution.available_metadata_sources(media_type, request.user)
     }
     if source not in valid_sources:
-        messages.error(request, "That provider isn't available for this media type.")
+        messages.error(request, gettext("That provider isn't available for this media type."))
         return _metadata_redirect(request)
 
     field = _provider_default_field(media_type)
@@ -358,7 +358,7 @@ def set_media_type_provider(request, media_type):
             request.user.anime_library_mode = anime_library_mode
             request.user.save(update_fields=["anime_library_mode"])
 
-    messages.success(request, "Metadata provider updated.")
+    messages.success(request, gettext("Metadata provider updated."))
     return _metadata_redirect(request)
 
 
@@ -405,7 +405,7 @@ def save_provider_credential(request, slug):
 
     credentials.set_instance(slug, values, actor=request.user)
     _reopen_game_groups_if_igdb(slug)
-    messages.success(request, f"{spec.label} credentials saved.")
+    messages.success(request, gettext("%(value_1)s credentials saved.") % {"value_1": spec.label})
     return _metadata_redirect(request)
 
 
@@ -420,7 +420,7 @@ def clear_provider_credential(request, slug):
         return HttpResponse(status=404)
 
     credentials.clear_instance(slug)
-    messages.success(request, f"{spec.label} credentials removed.")
+    messages.success(request, gettext("%(value_1)s credentials removed.") % {"value_1": spec.label})
     return _metadata_redirect(request)
 
 
@@ -444,7 +444,7 @@ def save_personal_credential(request, slug):
     credentials.set_user(slug, request.user, values)
     _reopen_game_groups_if_igdb(slug, request.user)
     if any(values.values()):
-        messages.success(request, f"Your {spec.label} key was saved.")
+        messages.success(request, gettext("Your %(value_1)s key was saved.") % {"value_1": spec.label})
     else:
-        messages.success(request, f"Your {spec.label} key was removed.")
+        messages.success(request, gettext("Your %(value_1)s key was removed.") % {"value_1": spec.label})
     return _metadata_redirect(request)

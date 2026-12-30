@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -73,9 +74,9 @@ export function useMetadataEditor(tab, onMetadataSave, labels) {
     setNotice('');
     try {
       await onMetadataSave?.({ ...drafts, ...(lockable ? { locked_fields: lockedInput(locked) } : {}) });
-      setNotice(labels.metadataSaved || 'Metadata saved.');
+      setNotice(labels.metadataSaved || uiText('Metadata saved.'));
     } catch (cause) {
-      setError(cause.message || labels.metadataFailed || "Couldn't save metadata.");
+      setError(cause.message || labels.metadataFailed || uiText("Couldn't save metadata."));
     }
     setBusy(false);
   };
@@ -122,8 +123,8 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onC
       {error ? <FormError message={error} palette={palette} /> : null}
     </>}
     {editing ? <View style={styles.stack}>
-      <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
-        intro={labels.editMetadataHelp || 'Tap a field icon to lock it.'}>
+      <RowGroup variant="inset" title={labels.editMetadata || uiText('Edit metadata')} palette={palette}
+        intro={labels.editMetadataHelp || uiText('Tap a field icon to lock it.')}>
         {editor.editorFields.map(field => {
           const shared = {
             label: field.label, value: editor.drafts[field.name] ?? '', icon: actionIcons[field.icon], palette,
@@ -140,10 +141,10 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onC
       </RowGroup>
       {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
       {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}
-      {onCancel ? <EditorActions label={labels.save || 'Save'} busy={editor.busy}
-        cancelLabel={labels.cancel || 'Cancel'} onCancel={onCancel} onSubmit={editor.save} />
+      {onCancel ? <EditorActions label={labels.save || uiText('Save')} busy={editor.busy}
+        cancelLabel={labels.cancel || uiText('Cancel')} onCancel={onCancel} onSubmit={editor.save} />
         : <View style={styles.actions}>
-          <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
+          <Button label={labels.saveMetadata || uiText('Save metadata')} busy={editor.busy} disabled={editor.busy}
             onPress={editor.save} />
         </View>}
     </View> : null}
@@ -179,15 +180,15 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
   const changed = value !== initial;
   return <View style={styles.stack}>
     <RowGroup variant="inset" title={labels.discoverTitle || labels.discover} palette={palette}>
-      <GroupedSelectRow label={labels.discoverStatus || 'Status'} value={value} palette={palette}
+      <GroupedSelectRow label={labels.discoverStatus || uiText('Status')} value={value} palette={palette}
         renderPicker={renderSelectPicker} filter popover
-        options={[{ value: 'visible', label: labels.discoverVisible || 'Visible' },
-          { value: 'hidden', label: labels.discoverHiddenOption || 'Hidden' }]}
+        options={[{ value: 'visible', label: labels.discoverVisible || uiText('Visible') },
+          { value: 'hidden', label: labels.discoverHiddenOption || uiText('Hidden') }]}
         onChange={event => setValue(event.target.value)} />
     </RowGroup>
     {labels.discoverHelp ? <GroupNote palette={palette}>{labels.discoverHelp}</GroupNote> : null}
     <View style={styles.actions}>
-      <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy}
+      <Button label={labels.save || uiText('Save')} tone={changed ? 'primary' : 'surface'} busy={busy}
         disabled={busy || !tab.canToggle || !changed} onPress={async () => {
           setBusy(true);
           setError('');

@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -10,7 +11,7 @@ import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
  * several servers lists each with its own Sync; one that is not connected yet only links to Connection.
  * Presentation only: `onSync(instanceId)` returns a promise, so a failure shows here with the button still usable.
  */
-export function ProviderImportPanel({ model, preferences, onSync, onOpenConnection, t = text => text, palette = {} }) {
+export function ProviderImportPanel({ model, preferences, onSync, onOpenConnection, t = uiText, palette = {} }) {
   const [pending, setPending] = useState(null);
   const [status, setStatus] = useState({ message: '', ok: true });
   const [types, setTypes] = useState(model.mediaChoice?.value);
@@ -29,7 +30,7 @@ export function ProviderImportPanel({ model, preferences, onSync, onOpenConnecti
     }
   }
 
-  const title = t('Import options');
+  const title = model.cardTitle || t('Import options');
   const syncLabel = model.scheduleLabels && preferences?.frequency
     ? model.scheduleLabels[preferences.frequency === 'once' ? 'once' : 'recurring'] : model.syncLabel;
   if (model.connect) return <View testID="provider-import-panel" style={styles.stack}>

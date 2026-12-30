@@ -7,17 +7,17 @@
 {% endif %}
 <div class="mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
   <div class="flex flex-wrap items-center justify-center gap-y-1 text-sm font-medium text-[var(--color-text-muted)] md:justify-start">
-    <a href="{{ season_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ season_title }}</a>
+    <a href="{{ season_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ season_title|season_display_title:season_number }}</a>
     <span class="mx-2 text-gray-600">•</span>
     {# Episode picker island, the season page's picker; the links are its options and the no-script fallback. #}
         <span data-detail-season-picker-root
-          data-label="{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}"
+          data-label="{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number context "episode picker" %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}"
           data-select-label="{% translate "Select episode" %}"
           data-close-label="{% translate "Close" %}"
           class="inline-flex min-w-0">
       <details class="relative">
         <summary class="inline-flex cursor-pointer list-none items-center gap-1" aria-label="{% translate "Select episode" %}">
-          <span>{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}</span>
+          <span>{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number context "episode picker" %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}</span>
           <span class="h-4 w-4">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
         </summary>
         <div class="absolute left-0 top-full z-10 mt-2 max-h-[300px] w-64 overflow-y-auto rounded-md bg-[var(--color-surface)] shadow-lg">
@@ -47,7 +47,7 @@
       {% with ep_watched=episode.history|watched_count %}
         {% if ep_watched %}
           <span class="mx-2 text-gray-600">•</span>
-          <span>{% translate "Watched" %} {% if ep_watched == 1 %}{% translate "once" %}{% else %}{% blocktranslate trimmed with value_1=ep_watched %}{{ value_1 }} times{% endblocktranslate %}{% endif %}</span>
+          <span>{% if ep_watched == 1 %}{% translate "Watched once" %}{% else %}{% blocktranslate trimmed count count=ep_watched %}Watched {{ count }} time{% plural %}Watched {{ count }} times{% endblocktranslate %}{% endif %}</span>
         {% endif %}
       {% endwith %}
     {% endif %}

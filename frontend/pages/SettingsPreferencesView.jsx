@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { PreferencesForm } from '../ui/PreferencesForm';
 import { SettingsPage } from './SettingsView';
 
 export const settingsPreferencesCopy = {
-  title: 'Preferences',
+  title: uiText('Preferences'),
   copy: '',
 };
 

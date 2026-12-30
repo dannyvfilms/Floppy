@@ -1,7 +1,9 @@
+import { uiLabels, uiText } from './uiText.js';
+
 export const FLOPPY_KINDS = ['movie', 'show', 'season', 'episode'];
 export const FLOPPY_UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
-export const METADATA_FIELDS = {
+export const METADATA_FIELDS = uiLabels({
   title: 'Title',
   description: 'Description',
   poster: 'Poster',
@@ -9,7 +11,7 @@ export const METADATA_FIELDS = {
   logo: 'Logo',
   episode_thumbnail: 'Episode thumbnail',
   release_date: 'Release date',
-};
+});
 
 export const METADATA_PROVIDERS = {
   tmdb: 'TMDB',
@@ -40,7 +42,7 @@ export const METADATA_PROVIDER_ALIASES = {
   simkl: 'simkl',
 };
 
-export const EDITION_REQUIRED_MESSAGE = 'Choose an edition for this watch.';
+export const EDITION_REQUIRED_MESSAGE = uiText('Choose an edition for this watch.');
 
 const FLOPPY_KIND_GROUP = FLOPPY_KINDS.join('|');
 const FLOPPY_REF_RE = new RegExp(`(?:^|/floppy/(?:${FLOPPY_KIND_GROUP})/)(${FLOPPY_UUID_PATTERN})/?(?:[?#].*)?$`, 'i');
@@ -87,7 +89,7 @@ export function floppyActionKey(command, payload = {}) {
 
 export function floppyEditionOptions(editions = []) {
   return [
-    { value: '', label: 'Choose an edition' },
+    { value: '', label: uiText('Choose an edition') },
     ...editions.map(row => ({ value: row.floppy_id, label: `${row.title} (${row.source})` })),
   ];
 }

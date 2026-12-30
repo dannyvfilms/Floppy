@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { createRemoteSettingsActions } from './settingsTransportCore.js';
@@ -41,10 +42,10 @@ export function WebSettingsPage({ name, csrfToken, palette }) {
     return () => { active = false; };
   }, [page, transport, tick]);
 
-  if (result.state === 'loading') return <GroupNote palette={palette}>Loading…</GroupNote>;
+  if (result.state === 'loading') return <GroupNote palette={palette}>{uiText('Loading…')}</GroupNote>;
   if (result.state === 'error') return <View style={{ gap: 8, alignItems: 'flex-start' }}>
-    <GroupNote tone="danger" palette={palette}>Settings could not be loaded.</GroupNote>
-    <Button label="Retry" width="auto" onPress={() => setTick(value => value + 1)} />
+    <GroupNote tone="danger" palette={palette}>{uiText('Settings could not be loaded.')}</GroupNote>
+    <Button label={uiText("Retry")} width="auto" onPress={() => setTick(value => value + 1)} />
   </View>;
   return <View style={{ maxWidth: 720, width: '100%', minWidth: 0 }}>{page.render({ transport, data: result.data, palette, together })}</View>;
 }

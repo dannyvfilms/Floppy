@@ -1,12 +1,13 @@
+import { uiLabels } from '../ui/uiText';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { HomeShelves } from '../ui/HomeShelves';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   loading: 'Loading Home…',
   retry: 'Try again',
-};
+});
 
 // One Home composition for web and native. Platform chrome (the browser top
 // bar, search field and live playback host) arrives through slots; the shelves,

@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText.js';
 // The press-and-hold menu of a media card, built from what the card is given:
 // its actions, whether it can be rated, and whether the status can be changed.
 // Every consumer of the card gets the same menu in the same order, without
@@ -6,17 +7,22 @@
 
 export const CARD_STATUSES = ['Planning', 'In progress', 'Paused', 'Completed', 'Dropped'];
 
+const statusLabels = uiLabels({ Planning: 'Planning', 'In progress': 'In progress', Paused: 'Paused', Completed: 'Completed', Dropped: 'Dropped' });
+
 const HISTORY = /\/history(?:[/?#]|$)/;
 
 export function menuActionLabel(action) {
   if (action.modal === 'track') {
-    if (action.media?.mediaType === 'episode') return action.title === 'Watched' ? 'Edit Watch' : 'Mark Watched';
-    return 'Edit Tracking';
+    if (action.media?.mediaType === 'episode') {
+      const watched = action.title === 'Watched' || action.title === uiText('Watched');
+      return watched ? uiText('Edit Watch') : uiText('Mark Watched');
+    }
+    return uiText('Edit Tracking');
   }
-  if (action.modal === 'lists') return 'Edit Lists';
-  if (action.kind === 'link' && HISTORY.test(action.href || '')) return 'View History';
-  if (action.vals?.action === 'planning') return 'Plan Title';
-  if (action.vals?.action === 'dismiss') return 'Hide Title';
+  if (action.modal === 'lists') return uiText('Edit Lists');
+  if (action.kind === 'link' && HISTORY.test(action.href || '')) return uiText('View History');
+  if (action.vals?.action === 'planning') return uiText('Plan Title');
+  if (action.vals?.action === 'dismiss') return uiText('Hide Title');
   return action.title;
 }
 
@@ -37,12 +43,12 @@ export function buildCardMenu(model, { actions, canRate = false, canStatus = fal
   const menu = [
     ...pick('other'),
     ...pick('lists'),
-    ...(canRate ? [{ id: 'rating', title: 'Edit Rating' }] : []),
+    ...(canRate ? [{ id: 'rating', title: uiText('Edit Rating') }] : []),
     ...(statusAllowed ? [{
       id: 'statuses',
-      title: 'Edit Status',
+      title: uiText('Edit Status'),
       subactions: CARD_STATUSES.map(status => ({
-        id: `status-${status}`, title: status, state: model.statusChip?.status === status ? 'on' : 'off',
+        id: `status-${status}`, title: statusLabels[status], state: model.statusChip?.status === status ? 'on' : 'off',
       })),
     }] : []),
     ...pick('track'),

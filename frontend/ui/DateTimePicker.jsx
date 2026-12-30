@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import { NumberInput } from './NumberPickerRow';
 import { Button } from './Button';
@@ -34,7 +35,7 @@ import {
 } from './dateTime';
 import { themePalette } from './themePalette';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   field: '',
   notSet: 'Not set',
   openPicker: 'Open date picker',
@@ -66,7 +67,7 @@ const DEFAULT_LABELS = {
   dots: 'dots',
   minutes: 'minutes',
   entries: 'entries',
-};
+});
 
 const DEFAULT_PALETTE = themePalette([
   'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',

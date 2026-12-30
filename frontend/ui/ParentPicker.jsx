@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Spinner } from './Spinner';
@@ -11,7 +12,7 @@ const defaultPalette = themePalette([
   radius: 8,
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   placeholder: 'Search for a parent…',
   loading: 'Loading matches…',
   empty: 'No matches found.',
@@ -19,7 +20,7 @@ const defaultLabels = {
   errorBody: 'Please try again.',
   retry: 'Try again',
   selected: 'Selected',
-};
+});
 
 export function ParentPicker({
   title,

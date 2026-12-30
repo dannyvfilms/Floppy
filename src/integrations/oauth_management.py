@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
 from integrations.oauth_models import OAuthClient
@@ -29,5 +30,5 @@ def oauth_revoke_application(request: HttpRequest, client_id: str) -> HttpRespon
     """Revoke every OAuth credential issued to one application for this user."""
     client = get_object_or_404(OAuthClient, client_id=client_id)
     revoke_user_client_tokens(user=request.user, client=client)
-    messages.success(request, f"Access for '{client.name}' revoked.")
+    messages.success(request, gettext("Access for '%(value_1)s' revoked.") % {"value_1": client.name})
     return redirect("oauth_applications")

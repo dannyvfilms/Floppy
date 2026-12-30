@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard.jsx';
@@ -28,7 +29,7 @@ const DEFAULT_PALETTE = themePalette([
   'focus', 'arrow:textSecondary', 'arrowDisabled:surfaceBorder', 'loading:accent',
 ]);
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   scrollLeft: 'Scroll left',
   scrollRight: 'Scroll right',
   loadingMore: 'Loading more',
@@ -38,7 +39,7 @@ const DEFAULT_LABELS = {
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
   openSettings: 'Configure Home Screen',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -96,7 +97,7 @@ function rowLoaded(row) {
 function sortLabel(row, labels) {
   const title = row?.titleMain || row?.title || '';
   const detail = row?.titleDetail ? ` • ${row.titleDetail}` : '';
-  return `${labels.toggleSort || 'Toggle sort direction for'} ${title}${detail}`;
+  return `${labels.toggleSort || uiText('Toggle sort direction for')} ${title}${detail}`;
 }
 
 const RailRow = React.memo(function RailRow({
@@ -152,7 +153,7 @@ const RailRow = React.memo(function RailRow({
     sortLabel={sortLabel(row, labels)}
     onLoadMore={onLoadMore ? () => onLoadMore(row) : undefined}
     loadingLabel={labels.loadingMore}
-    emptyLabel={labels.rowEmpty || 'Nothing here yet.'}
+    emptyLabel={labels.rowEmpty || uiText('Nothing here yet.')}
     accessibilityLabel={row.titleDetail ? `${row.titleMain || row.title} • ${row.titleDetail}` : (row.titleMain || row.title)}
     scrollLeftLabel={labels.scrollLeft}
     scrollRightLabel={labels.scrollRight}
@@ -209,7 +210,7 @@ export function rowHeightKey(mediaType, itemWidth) {
 export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
   const palette = mergePalette(suppliedPalette);
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
-    accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
+    accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || uiText('Loading row')}>
     <View style={styles.skeletonHeader}>
       <View style={[styles.skeletonTitle, { backgroundColor: palette.surfaceStrong }]} />
     </View>

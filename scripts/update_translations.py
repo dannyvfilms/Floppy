@@ -2,6 +2,7 @@
 """Refresh Django catalogs, including JavaScript embedded in HTML templates."""
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -122,6 +123,54 @@ def write_inline_sources(source_root, destination):
             )
 
 
+def write_ui_sources(source_root, destination):
+    """Extract literals from the shared UI before refreshing the JS catalog."""
+    project = source_root.parent
+    if not (project / "frontend").is_dir():
+        return
+    extractor = Path(__file__).with_name("extract_ui_messages.mjs").resolve()
+    result = subprocess.run(  # noqa: S603 -- repository tool, no shell
+        ["node", str(extractor)],  # noqa: S607
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for relative, calls in json.loads(result.stdout).items():
+        target = destination / (relative + ".js")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(calls) + "\n", encoding="utf-8")
+
+
+def retain_runtime_labels(source_root, generated, locales, domain):
+    """Keep explicitly marked messages that only occur in runtime data."""
+    for locale in locales:
+        catalog = source_root / "locale" / locale / "LC_MESSAGES" / f"{domain}.po"
+        if not catalog.is_file() or "# Runtime label." not in catalog.read_text("utf-8"):
+            continue
+        # Let gettext handle contexts, plural forms and quoting. Other obsolete
+        # messages and fuzzy matches still follow the normal Django workflow.
+        marked = generated / "runtime.po"
+        restored = generated / "restored.po"
+        subprocess.run(  # noqa: S603 -- GNU gettext, argument list, no shell
+            [
+                "msggrep",  # noqa: S607
+                "--comment", "--fixed-strings", "--regexp=Runtime label.",
+                "--force-po", "-o", str(marked), str(catalog),
+            ],
+            check=True,
+        )
+        subprocess.run(  # noqa: S603 -- GNU gettext, argument list, no shell
+            [
+                "msgattrib",  # noqa: S607
+                "--clear-obsolete", f"--only-file={marked}",
+                "-o", str(restored), str(catalog),
+            ],
+            check=True,
+        )
+        restored.replace(catalog)
+
+
 JS_IGNORED_PATHS = (
     "static/js/libraries/*",
     "static/ui/*",
@@ -136,6 +185,7 @@ def update_catalogs(source_root, locales):
     generated.mkdir()
     try:
         write_inline_sources(source_root, generated)
+        write_ui_sources(source_root, generated)
         locale_args = [argument for locale in locales for argument in ("-l", locale)]
         for domain in ("django", "djangojs"):
             # Bundled libraries own their UI/locales; gettext-like identifiers
@@ -159,6 +209,7 @@ def update_catalogs(source_root, locales):
                 cwd=source_root,
                 check=True,
             )
+            retain_runtime_labels(source_root, generated, locales, domain)
     finally:
         shutil.rmtree(generated)
 

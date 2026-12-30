@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
@@ -123,7 +124,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
         ...values,
       }),
     });
-    if (!response.ok) throw new Error('Request failed');
+    if (!response.ok) throw new Error(uiText('Request failed'));
     const parsed = applyPreviewRefresh(await response.text());
     return { tags: readTags(parsed), parsed };
   }
@@ -141,7 +142,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
         ? { ...entry, hasTag: !entry.hasTag }
         : entry));
     }).catch(() => {
-      setError(labels.tagFailed || "Couldn't update this tag.");
+      setError(labels.tagFailed || uiText("Couldn't update this tag."));
     }).finally(() => setBusy(false));
   }
 
@@ -151,12 +152,12 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     setError('');
     post(tab.urls.create, { name }).then(({ tags }) => {
       if (!tags.some(tag => tag.name.toLowerCase() === name.toLowerCase())) {
-        setError(`Tag "${name}" already exists.`);
+        setError(uiMessage("Tag \"%(value_1)s\" already exists.", name));
         return;
       }
       change(tags);
     }).catch(() => {
-      setError(labels.tagFailed || "Couldn't update this tag.");
+      setError(labels.tagFailed || uiText("Couldn't update this tag."));
     }).finally(() => setBusy(false));
     return true;
   }
@@ -168,7 +169,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     post(tab.urls.delete, { tag_id: tag.id }).then(({ tags }) => {
       change(tags);
     }).catch(() => {
-      setError(labels.tagFailed || "Couldn't update this tag.");
+      setError(labels.tagFailed || uiText("Couldn't update this tag."));
     }).finally(() => setBusy(false));
   }
 
@@ -316,7 +317,7 @@ function Adapter({ host, props }) {
     pending.current = true;
     setBusy(true);
     setServerError('');
-    const reportFailure = () => setServerError(model.labels?.saveFailed || 'The change could not be saved. Try again.');
+    const reportFailure = () => setServerError(model.labels?.saveFailed || uiText('The change could not be saved. Try again.'));
     // HTMX rejects transport errors but resolves HTTP errors after handling the response.
     function afterRequest(event) {
       if (event.target === host && event.detail?.failed) reportFailure();
@@ -351,7 +352,7 @@ function Adapter({ host, props }) {
   function toggleDiscover(hidden, itemId) {
     const tab = tabs.find(entry => entry.id === 'discover');
     const ajax = window.htmx?.ajax;
-    if (!tab || !ajax) return Promise.reject(new Error('Discover is unavailable.'));
+    if (!tab || !ajax) return Promise.reject(new Error(uiText('Discover is unavailable.')));
     const root = host.closest('[data-track-popup]') || host.parentElement;
     const section = root?.querySelector('[data-track-tab-section="discover"]');
     const target = section?.querySelector('#discover-tab-content') || section;

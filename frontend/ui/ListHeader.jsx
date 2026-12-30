@@ -1,3 +1,4 @@
+import { uiCount, uiLabels } from './uiText';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Badge } from './Badge';
@@ -13,7 +14,7 @@ const defaultPalette = themePalette([
   'accentText', 'danger', 'disabled', 'overlay',
 ]);
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   addItem: 'Add Item',
   more: 'Members',
   exportCsv: 'Export CSV',
@@ -24,7 +25,7 @@ const defaultLabels = {
   smart: 'Smart',
   collaborators: 'collaborators',
   done: 'done',
-};
+});
 
 /** The split button's caret and the shared dropdown it opens. iOS hands the header its system menu instead. */
 export function ListMenuButton({ label, entries, colors }) {
@@ -76,7 +77,7 @@ export function ListHeader({
       </View>
       <View style={styles.metaRow}>
         <Text style={[styles.meta, { color: colors.textMuted }]}>
-          {list.itemsCount} {list.itemsCount === 1 ? 'item' : 'items'}
+          {uiCount('%(count)s item', '%(count)s items', list.itemsCount)}
         </Text>
         {list.completionPercent != null && (
           <Text style={[styles.meta, { color: colors.textMuted }]}>
@@ -113,7 +114,7 @@ export function ListHeader({
         )}
         {list.memberCount > 1 && (
           <Badge
-            label={`${list.memberCount} ${text.collaborators}`}
+            label={uiCount('%(count)s collaborator', '%(count)s collaborators', list.memberCount)}
             tone="outline"
             palette={{ outline: { borderColor: colors.border, color: colors.textSecondary } }}
           />

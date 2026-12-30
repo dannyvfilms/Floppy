@@ -23,6 +23,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app.models import (
     TV,
@@ -67,13 +68,13 @@ TV_LEVELS = {
     MediaTypes.EPISODE.value: Episode,
 }
 RANGES = (
-    "Last 12 Months",
-    "This Year",
-    "Last 90 Days",
-    "This Month",
-    "Last 30 Days",
-    "This Week",
-    "All Time",
+    gettext_noop("Last 12 Months"),
+    gettext_noop("This Year"),
+    gettext_noop("Last 90 Days"),
+    gettext_noop("This Month"),
+    gettext_noop("Last 30 Days"),
+    gettext_noop("This Week"),
+    gettext_noop("All Time"),
 )
 DEFAULT_RANGE = "Last 12 Months"
 STATES = ("unrated", "rated")
@@ -973,7 +974,7 @@ def build_agreement(user, scope, *, against="audience", titles="rated"):
     charts = [
         {
             "key": "all",
-            "label": "All Media",
+            "label": _("All Media"),
             **_agreement_chart(rated, pairs),
             **widened(),
         }

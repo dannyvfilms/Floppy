@@ -13,6 +13,7 @@ from uuid import uuid4
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.http import JsonResponse
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 from kombu.exceptions import OperationalError as BrokerOperationalError
 
@@ -50,11 +51,11 @@ def _with_session(request, action):
     """
     account = _account(request.user)
     if account is None:
-        return _error("Connect Plex first.")
+        return _error(gettext("Connect Plex first."))
 
     lock = plex_watched_push.lock_key(request.user.pk)
     if not cache.add(lock, 1, timeout=PREVIEW_LOCK_SECONDS):
-        error = "A check or send is already running. Wait for it to finish."
+        error = gettext("A check or send is already running. Wait for it to finish.")
         return _error(error)
     try:
         session = plex_watched_push.open_session(
@@ -65,7 +66,7 @@ def _with_session(request, action):
         )
         payload = action(account, session)
     except _SESSION_ERRORS as error:
-        return _error(plex_watched_push.describe_error(error))
+        return _error(gettext(plex_watched_push.describe_error(error)))
     finally:
         cache.delete(lock)
     return JsonResponse(payload)
@@ -77,14 +78,14 @@ def plex_push_targets(request):
     """Return the Plex users and servers that can be chosen."""
     account = _account(request.user)
     if account is None:
-        return _error("Connect Plex first.")
+        return _error(gettext("Connect Plex first."))
     try:
         users, servers = plex_watched_push.list_targets(account)
     except plex_api.PlexAuthError:
-        error = "Plex rejected the saved token. Reconnect Plex."
+        error = gettext("Plex rejected the saved token. Reconnect Plex.")
         return _error(error)
     except plex_api.PlexClientError:
-        error = "Plex could not be reached. Try again."
+        error = gettext("Plex could not be reached. Try again.")
         return _error(error)
     return JsonResponse(
         {
@@ -130,7 +131,7 @@ def _plan_payload(session, plan):
                 "id": f"{write.rating_key}:{write.item_id}",
                 "title": write.plex_title,
                 "library": write.library,
-                "warning": write.warning or "",
+                "warning": gettext(write.warning) if write.warning else "",
                 "floppyTitle": write.floppy_title,
             }
             for write in plan.writes
@@ -138,7 +139,8 @@ def _plan_payload(session, plan):
         "alreadyWatched": plan.already_watched,
         "ignored": plan.ignored,
         "notMatched": [
-            {"title": title, "reason": reason} for title, reason in plan.not_matched
+            {"title": title, "reason": gettext(reason)}
+            for title, reason in plan.not_matched
         ],
         "failedLibraries": plan.failed_libraries,
     }
@@ -154,10 +156,10 @@ def plex_push_send(request):
         if rating_key and item_id.isdigit():
             selected.add((rating_key, int(item_id)))
     if not selected:
-        return _error("Tick at least one item.")
+        return _error(gettext("Tick at least one item."))
     account = _account(request.user)
     if account is None:
-        return _error("Connect Plex first.")
+        return _error(gettext("Connect Plex first."))
 
     user_id = request.user.pk
     lock = plex_watched_push.lock_key(user_id)
@@ -165,7 +167,7 @@ def plex_push_send(request):
     # waited out the lock in the queue cannot run beside a newer one.
     lock_token = uuid4().hex
     if not cache.add(lock, lock_token, timeout=plex_watched_push.LOCK_SECONDS):
-        error = "A check or send is already running. Wait for it to finish."
+        error = gettext("A check or send is already running. Wait for it to finish.")
         return _error(error)
     from integrations.tasks._plex_push import send_plex_watched_push
 
@@ -180,7 +182,7 @@ def plex_push_send(request):
         )
     except _SESSION_ERRORS as error:
         cache.delete(lock)
-        return _error(plex_watched_push.describe_error(error))
+        return _error(gettext(plex_watched_push.describe_error(error)))
 
     cache.set(
         plex_watched_push.status_key(user_id),
@@ -208,7 +210,7 @@ def plex_push_send(request):
                 [lock, plex_watched_push.pin_key(user_id), plex_watched_push.status_key(user_id)],
             )
     if not queued:
-        error = "The send could not be started. Try again."
+        error = gettext("The send could not be started. Try again.")
         return _error(error)
     return _render_status(request)
 
@@ -229,9 +231,14 @@ def _render_status(request):
     if not status.get("done") and lock != status.get("lock_token"):
         # A running send keeps its lock and writes its result before releasing
         # it; without it this send was killed or never left the queue.
-        error = "The send stopped without finishing. Check again to see what is left."
+        error = gettext(
+            "The send stopped without finishing. Check again to see what is left."
+        )
         return _error(error)
     payload = {key: value for key, value in status.items() if key != "lock_token"}
+    # The worker caches English messages. Translate when the viewer reads them.
+    if payload.get("error"):
+        payload["error"] = gettext(payload["error"])
     if payload.get("result") is not None:
         payload["result"] = _result_payload(payload["result"])
     return JsonResponse(payload)
@@ -241,9 +248,10 @@ def _result_payload(result):
     return {
         "sent": result.sent,
         "skipped": [
-            {"title": title, "reason": reason} for title, reason in result.skipped
+            {"title": title, "reason": gettext(reason)}
+            for title, reason in result.skipped
         ],
         "stale": result.stale,
-        "stopped": result.stopped,
+        "stopped": gettext(result.stopped) if result.stopped else result.stopped,
         "failedLibraries": result.failed_libraries,
     }

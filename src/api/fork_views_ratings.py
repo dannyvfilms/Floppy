@@ -5,6 +5,7 @@
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -149,9 +150,9 @@ class RatingsView(drf_views.APIView):
         """
         kind = request.data.get("kind")
         if kind not in RATEABLE:
-            return _bad_request("Unsupported media type.")
+            return _bad_request(gettext("Unsupported media type."))
         if "score" not in request.data and "criteria" not in request.data:
-            return _bad_request("Send a score or criteria.")
+            return _bad_request(gettext("Send a score or criteria."))
         score, error_response = validate_episode_score(request.data.get("score"))
         if error_response:
             return error_response
@@ -172,7 +173,7 @@ class RatingsView(drf_views.APIView):
             )
         except ObjectDoesNotExist:
             return Response(
-                {"detail": "Media not found or not tracked."}, status=HTTP.NOT_FOUND
+                {"detail": gettext("Media not found or not tracked.")}, status=HTTP.NOT_FOUND
             )
         if kind == MediaTypes.EPISODE.value:
             # Episodes keep no criteria, only the score they work out to.
@@ -211,7 +212,7 @@ class RatingReferencesView(drf_views.APIView):
         """Note a title the viewer did not remember, so it is offered less."""
         item_id = _int(request.data.get("item_id"))
         if item_id is None:
-            return _bad_request("Send item_id.")
+            return _bad_request(gettext("Send item_id."))
         ratings_page.remember_forgotten(request.user, item_id)
         return Response(status=HTTP.NO_CONTENT)
 
@@ -249,7 +250,7 @@ class RatingReferencesView(drf_views.APIView):
             or item_id is None
             or (score is None and not (comparing and not params.get("score")))
         ):
-            return _bad_request("Send media_type, kind, item_id and score.")
+            return _bad_request(gettext("Send media_type, kind, item_id and score."))
         limit = _int(params.get("limit"), ratings_page.REFERENCE_LIMIT)
         return Response(
             ratings_page.build_references(

@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { progressFallbackPalette } from './ProgressBar';
@@ -5,11 +6,11 @@ import { ProgressBreakdown } from './ProgressBreakdown';
 import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   cancelRewatch: 'Cancel rewatch',
   cancelling: 'Cancelling…',
   close: 'Close',
-};
+});
 
 /**
  * The detail progress dialog: card-title header, cancel-rewatch action, close

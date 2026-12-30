@@ -11,6 +11,7 @@ from django.http import HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.defaultfilters import timesince
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -121,7 +122,7 @@ class ImportDispatchView(drf_views.APIView):
         if service == "trakt-export" and mode not in import_helpers.TRAKT_EXPORT_MODES:
             return Response(
                 {
-                    "detail": import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "detail": gettext(import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE),
                     "choices": list(import_helpers.TRAKT_EXPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,
@@ -130,7 +131,7 @@ class ImportDispatchView(drf_views.APIView):
         if service == "letterboxd" and mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
             return Response(
                 {
-                    "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "detail": gettext(import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE),
                     "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,

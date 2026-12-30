@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -16,7 +17,7 @@ const defaultPalette = themePalette([
   focusStyle: {},
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Export CSV',
   description: 'A data export, not a database backup.',
   frequency: 'Repeat',
@@ -48,23 +49,23 @@ const defaultLabels = {
   previewLoading: 'Loading preview…',
   previewEmpty: 'Nothing in this row',
   feedHint: 'A new API token breaks old feed links.',
-};
+});
 
 const frequencyOptions = [
-  { value: 'once', label: 'Once' },
-  { value: 'daily', label: 'Every Day' },
-  { value: '2days', label: 'Every 2 Days' },
-  { value: 'weekly', label: 'Weekly' },
+  { value: 'once', label: uiText('Once') },
+  { value: 'daily', label: uiText('Every Day') },
+  { value: '2days', label: uiText('Every 2 Days') },
+  { value: 'weekly', label: uiText('Weekly') },
 ];
 
-const statusLabels = { SUCCESS: 'Success', STARTED: 'Started', FAILURE: 'Failed', PENDING: 'Pending' };
+const statusLabels = uiLabels({ SUCCESS: 'Success', STARTED: 'Started', FAILURE: 'Failed', PENDING: 'Pending' });
 
-const SESSION_NOTE = 'Sign in with your username and password to manage this.';
+const SESSION_NOTE = uiText('Sign in with your username and password to manage this.');
 
 function StatusNote({ busy, error, success, palette }) {
   if (error) return <GroupNote tone="danger" palette={palette}>{error}</GroupNote>;
   if (success) return <GroupNote tone="success" palette={palette}>{success}</GroupNote>;
-  return busy ? <GroupNote palette={palette}>{typeof busy === 'string' ? busy : 'Working…'}</GroupNote> : null;
+  return busy ? <GroupNote palette={palette}>{typeof busy === 'string' ? busy : uiText('Working…')}</GroupNote> : null;
 }
 
 export function ExportScheduleCard({
@@ -97,7 +98,7 @@ export function ExportScheduleCard({
         onValueChange={includeCollection => update({ includeCollection })} />
       {/* The long list of types comes last and stays closed, with everything on. */}
       <MediaTypesRow id="export-types" palette={colors} allowEmpty value={selected}
-        field={{ label: labels.mediaTypes, allLabel: 'All', options: model.mediaTypes || [] }}
+        field={{ label: labels.mediaTypes, allLabel: uiText('All'), options: model.mediaTypes || [] }}
         onChange={selectedMediaTypes => update({ selectedMediaTypes })} />
     </RowGroup>
     {!hasContent ? <GroupNote tone="danger" palette={colors}>{labels.noneSelected}</GroupNote> : null}
@@ -113,13 +114,13 @@ export function ExportScheduleCard({
 export function ExportOtherSitesCard({ busy = false, error, success, palette = {}, letterboxdLogo, onLetterboxd, onPortable }) {
   const colors = { ...defaultPalette, ...palette };
   return <View style={styles.stack}>
-    <RowGroup title="Export to other apps" palette={colors}>
-      <GroupedRow image={letterboxdLogo} label="Letterboxd" detail="Watched movies and ratings" chevron
+    <RowGroup title={uiText("Export to other apps")} palette={colors}>
+      <GroupedRow image={letterboxdLogo} label={uiText("Letterboxd")} detail={uiText("Watched movies and ratings")} chevron
         disabled={busy} palette={colors} onPress={onLetterboxd} />
-      {onPortable ? <GroupedRow icon={actionIcons.download} label="Spreadsheets" detail="ZIP of plain CSV files" chevron
+      {onPortable ? <GroupedRow icon={actionIcons.download} label={uiText("Spreadsheets")} detail={uiText("ZIP of plain CSV files")} chevron
         palette={colors} onPress={onPortable} /> : null}
     </RowGroup>
-    <StatusNote busy={busy ? 'Preparing export…' : false} error={error} success={success} palette={colors} />
+    <StatusNote busy={busy ? uiText('Preparing export…') : false} error={error} success={success} palette={colors} />
   </View>;
 }
 
@@ -136,25 +137,25 @@ export function ScheduledExportsCard({ schedules = [], busyId, error, success, p
       await onDelete?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not delete the schedule.');
+      setConfirmError(failure?.message || uiText('Could not delete the schedule.'));
     }
   }
 
   return <View style={styles.stack}>
     <RowGroup title={labels.scheduledTitle} palette={colors}>
       {schedules.length ? schedules.map(schedule => <ExpandableRow key={schedule.id} label={schedule.schedule} palette={colors}>
-        <GroupedRow label="Media types" value={schedule.mediaTypesLabel} multiline wrap palette={colors} />
-        <GroupedRow label={labels.lists} value={schedule.includeLists ? 'Included' : 'Excluded'} palette={colors} />
-        <GroupedRow label={labels.collection} value={schedule.includeCollection ? 'Included' : 'Excluded'} palette={colors} />
-        <GroupedRow label="Last run" value={schedule.lastRun || 'Never'} multiline palette={colors} />
-        <GroupedRow label="Next run" value={schedule.nextRun || 'Not scheduled'} multiline palette={colors} />
+        <GroupedRow label={uiText("Media types")} value={schedule.mediaTypesLabel} multiline wrap palette={colors} />
+        <GroupedRow label={labels.lists} value={schedule.includeLists ? uiText('Included') : uiText('Excluded')} palette={colors} />
+        <GroupedRow label={labels.collection} value={schedule.includeCollection ? uiText('Included') : uiText('Excluded')} palette={colors} />
+        <GroupedRow label={uiText("Last run")} value={schedule.lastRun || uiText('Never')} multiline palette={colors} />
+        <GroupedRow label={uiText("Next run")} value={schedule.nextRun || uiText('Not scheduled')} multiline palette={colors} />
         <GroupedRow label={labels.deleteSchedule} tone="danger" disabled={busy} palette={colors}
           onPress={() => { setConfirmError(''); setPending(schedule); }} />
       </ExpandableRow>) : <GroupedRow label={labels.scheduledEmpty} palette={colors} />}
     </RowGroup>
     <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={Boolean(pending)} title={labels.deleteScheduleTitle} message={labels.deleteScheduleCopy}
-      warning={pending ? `${pending.schedule} stops running immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s stops running immediately.", pending.schedule) : undefined}
       confirmLabel={labels.deleteSchedule} busy={busy} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={confirm} />
@@ -208,7 +209,7 @@ export function RssFeedCard({
     <RowGroup title={labels.feedUrl} note={labels.feedHint} palette={colors}>
       <GroupBody style={styles.feedRow}>
         {feedSlot || <>
-          <Text selectable style={[styles.feedUrl, { color: colors.textSecondary }]}>{model.feedUrl || 'Choose a media type and row.'}</Text>
+          <Text selectable style={[styles.feedUrl, { color: colors.textSecondary }]}>{model.feedUrl || uiText('Choose a media type and row.')}</Text>
           <Button label={labels.copy} tone="surface" size="sm" width="auto" disabled={!model.feedUrl} onPress={onCopy} />
         </>}
       </GroupBody>
@@ -223,7 +224,7 @@ export function RssFeedCard({
   </View>;
 }
 
-const maintenanceLabels = {
+const maintenanceLabels = uiLabels({
   repairTitle: 'Library repair',
   repairCopy: 'Runs in the background.',
   repair: 'Repair duplicate anime',
@@ -237,7 +238,7 @@ const maintenanceLabels = {
   deleteMetadata: 'Remove unused metadata',
   deleteType: 'Delete Selected Type',
   confirmTitle: 'Are you sure?',
-};
+});
 
 // Library repair and permanent deletion, on the Advanced page. The adapter
 // supplies what can be deleted; every action resolves or rejects with an Error.
@@ -272,7 +273,7 @@ export function LibraryMaintenanceCard({
       setMediaType('');
       setDeleteMetadata(false);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not delete.');
+      setConfirmError(failure?.message || uiText('Could not delete.'));
     }
   }
 
@@ -284,8 +285,8 @@ export function LibraryMaintenanceCard({
     </RowGroup> : null}
     {importSources.length ? <RowGroup title={copy.sourcesTitle} note={copy.sourcesCopy} palette={colors}>
       {importSources.map(row => <GroupedRow key={`${row.source}-${row.media_type}`} label={row.label}
-        detail={`${row.count} ${row.count === 1 ? 'item' : 'items'}`} palette={colors}
-        accessory={<Button label="Delete all" tone="ghost-danger" size="sm" width="auto" disabled={busy}
+        detail={uiCount('%(count)s item', '%(count)s items', row.count)} palette={colors}
+        accessory={<Button label={uiText("Delete all")} tone="ghost-danger" size="sm" width="auto" disabled={busy}
           onPress={() => open(row)} />} />)}
     </RowGroup> : null}
     <RowGroup title={copy.dangerTitle} note={copy.dangerCopy} palette={colors}>
@@ -296,9 +297,9 @@ export function LibraryMaintenanceCard({
     </RowGroup>
     <StatusNote busy={busy} error={error} success={success} palette={colors} />
     <ConfirmDialog visible={Boolean(pending)} title={copy.confirmTitle}
-      message={pending?.source ? `This permanently deletes every ${pending.label} entry.` : `This permanently deletes every ${label} entry in your account.`}
-      warning="This cannot be undone." requirePhrase="DELETE" phraseLabel="Type DELETE to confirm."
-      confirmLabel={pending?.source ? 'Delete all' : copy.deleteType} busy={busy} error={confirmError} palette={colors}
+      message={pending?.source ? uiMessage("This permanently deletes every %(value_1)s entry.", pending.label) : uiMessage("This permanently deletes every %(value_1)s entry in your account.", label)}
+      warning={uiText("This cannot be undone.")} requirePhrase="DELETE" phraseLabel={uiText("Type DELETE to confirm.")}
+      confirmLabel={pending?.source ? uiText('Delete all') : copy.deleteType} busy={busy} error={confirmError} palette={colors}
       onCancel={() => setPending(null)} onConfirm={confirm}>
       {pending && !pending.source ? <RowGroup palette={colors}>
         <GroupedSwitchRow id="delete-metadata" label={copy.deleteMetadata} value={deleteMetadata} palette={colors}

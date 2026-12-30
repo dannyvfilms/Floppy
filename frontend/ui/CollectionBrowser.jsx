@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import { Icon, SearchIcon } from './Icon';
 import { actionIcons } from './actionIcons';
@@ -21,13 +22,13 @@ const DEFAULT_PALETTE = themePalette([
   overlay: 'rgba(9, 9, 11, 0.72)',
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   search: 'Search your collection',
   searchPlaceholder: 'Search your collection...',
   filters: 'Filters',
   status: 'Completeness',
   sort: 'Sort',
-  view: 'View',
+  view: uiText('View'),
   allTypes: 'All Types',
   allStatuses: 'Any completeness',
   any: 'Any',
@@ -73,7 +74,7 @@ const DEFAULT_LABELS = {
   fullyCollected: 'Fully Collected',
   ascending: 'Ascending',
   descending: 'Descending',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -118,8 +119,8 @@ function cardModel(item) {
         ? `${completeness.collected}/${completeness.total} · Partial`
         : `${completeness.collected}/${completeness.total} · Full`,
       title: completeness.isPartial
-        ? `${completeness.collected} of ${completeness.total} episodes collected`
-        : `${completeness.total} of ${completeness.total} episodes collected`,
+        ? uiMessage("%(value_1)s of %(value_2)s episodes collected", completeness.collected, completeness.total)
+        : uiMessage("%(value_1)s of %(value_2)s episodes collected", completeness.total, completeness.total),
     });
   } else if (item.copyLabel) {
     corner.push({ kind: 'queue', text: item.copyLabel });
@@ -275,7 +276,7 @@ function cardHandlers(item, labels, onOpenCopy, onOpenItem) {
       title: labels.open || 'Open',
       ordering: null,
       clickable: true,
-      items: [{ kind: 'action', key: 'copies', title: labels.editCopies || 'Open copies', icon: actionIcons.edit, tone: 'indigo' }],
+      items: [{ kind: 'action', key: 'copies', title: labels.editCopies || uiText('Open copies'), icon: actionIcons.edit, tone: 'indigo' }],
     },
   };
 }
@@ -471,7 +472,7 @@ export function CollectionBrowser({
         <Icon spec={actionIcons.chevronDown} color={palette.textMuted} size={14} />
       </Pressable>
       <View style={styles.viewToggle}>
-        <ViewToggle label={labels.view || 'View'} value={view} palette={palette} renderMenu={renderViewMenu}
+        <ViewToggle label={labels.view || uiText('View')} value={view} palette={palette} renderMenu={renderViewMenu}
           options={[{ value: 'grid', label: labels.grid, icon: 'fourSquare' }, { value: 'table', label: labels.table, icon: 'table' }]}
           onChange={value => onFilterChange?.({ type: 'set', key: 'view', value })} />
       </View>
@@ -526,7 +527,7 @@ export function CollectionBrowser({
         value={sort.value === (filters.sort || 'collected_at') ? ((filters.direction || 'desc') === 'asc' ? labels.ascending : labels.descending) : ''}
         selected={sort.value === (filters.sort || 'collected_at')}
         onPress={() => chooseSort(sort.value)} />)}
-      {options.groupByMediaType ? <MenuRow label="Group by media type" checkbox
+      {options.groupByMediaType ? <MenuRow label={uiText("Group by media type")} checkbox
         selected={!!filters.groupByMediaType} disabled={view === 'table' || (filters.type && filters.type !== 'all')}
         palette={palette} onPress={() => { setMenu(null); onFilterChange?.({ type: 'set', key: 'groupByMediaType', value: !filters.groupByMediaType }); }} /> : null}
     </SheetFrame> : null}

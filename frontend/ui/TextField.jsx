@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { themePalette } from './themePalette';
@@ -18,7 +19,8 @@ const keyboardTypes = {
 /**
  * Shared labelled text/password field. The caller owns the value and receives the
  * text; `maskedPreview` is a presentation hint such as a stored-value mask, never
- * the credential itself.
+ * the credential itself. Extra input props support keyboard behaviour, focus
+ * events and combobox semantics. The field keeps control of its value and ID.
  */
 export function TextField({
   id,
@@ -45,6 +47,8 @@ export function TextField({
   size = 'default',
   testID,
   onSubmitEditing,
+  inputProps = {},
+  fieldStyle,
   inputStyle,
   labelStyle,
 }) {
@@ -55,7 +59,7 @@ export function TextField({
     onChangeText?.(text);
     onChange?.({ target: { name, value: text } });
   };
-  return <View style={[styles.field, large && styles.fieldLarge]} testID={testID}>
+  return <View style={[styles.field, large && styles.fieldLarge, fieldStyle]} testID={testID}>
     {!labelHidden ? <View style={styles.labelRow}>
       <Text nativeID={id ? `${id}-label` : undefined} style={[styles.label, large && styles.labelLarge, { color: colors.textMuted }, labelStyle]}>{label}</Text>
       {maskedPreview ? <Text style={[styles.masked, { color: colors.textMuted }]}>{maskedPreview}</Text> : null}
@@ -63,16 +67,17 @@ export function TextField({
     {help && !helpAfter ? <Text style={[styles.help, { color: colors.textMuted }]}>{help}</Text> : null}
     <View style={styles.inputWrap}>
       <TextInput
-        accessibilityLabel={accessibilityLabel || label}
-        accessibilityHint={required ? 'Required' : undefined}
-        accessibilityState={{ disabled }}
         autoCapitalize="none"
-        autoComplete={autoComplete}
         autoCorrect={false}
+        {...inputProps}
+        accessibilityLabel={accessibilityLabel || label}
+        accessibilityHint={required ? uiText('Required') : undefined}
+        accessibilityState={{ disabled }}
+        autoComplete={autoComplete}
         editable={!disabled}
         keyboardType={keyboardTypes[type] || 'default'}
         maxLength={maxLength}
-        nativeID={id}
+        nativeID={id ?? inputProps.nativeID}
         onChangeText={change}
         onSubmitEditing={onSubmitEditing}
         placeholder={placeholder}

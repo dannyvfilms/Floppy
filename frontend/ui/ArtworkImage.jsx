@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
@@ -10,11 +11,11 @@ const DEFAULT_PALETTE = themePalette(['placeholder', 'textMuted'], {
   staleText: '#fde68a',
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   loading: 'Loading artwork',
   unavailable: 'Artwork unavailable',
   stale: 'Artwork may be out of date',
-};
+});
 
 function artworkSources(src, fallback) {
   return [src, fallback].filter(Boolean);

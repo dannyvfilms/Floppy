@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { CacheStatusCard } from '../ui/CacheStatusCard';
@@ -5,11 +6,11 @@ import { CopyField } from '../ui/CopyField';
 import { InstallPromptCard } from '../ui/InstallPromptCard';
 
 export const utilitiesLabels = {
-  title: 'Clipboard and install',
-  copy: 'Copy a URL or diagnostic report, install the app and inspect the static cache.',
-  copyHeading: 'Copy controls',
-  installHeading: 'Install and launch',
-  cacheHeading: 'Static cache',
+  title: uiText('Clipboard and install'),
+  copy: uiText('Copy a URL or diagnostic report, install the app and inspect the static cache.'),
+  copyHeading: uiText('Copy controls'),
+  installHeading: uiText('Install and launch'),
+  cacheHeading: uiText('Static cache'),
 };
 
 // Utility-page composition for the copy, install and static-cache surfaces.

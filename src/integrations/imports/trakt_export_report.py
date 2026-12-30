@@ -2,16 +2,18 @@
 
 from collections import Counter, defaultdict
 
+from django.utils.translation import gettext_noop
+
 # Records named per reason before the rest are only counted.
 NAMED_PER_REASON = 20
 
 STAGE_LABELS = {
-    "history": "Watch history",
-    "watchlist": "Watchlist",
-    "ratings": "Ratings",
-    "notes": "Notes",
-    "comments": "Comments",
-    "collection": "Collection",
+    "history": gettext_noop("Watch history"),
+    "watchlist": gettext_noop("Watchlist"),
+    "ratings": gettext_noop("Ratings"),
+    "notes": gettext_noop("Notes"),
+    "comments": gettext_noop("Comments"),
+    "collection": gettext_noop("Collection"),
 }
 
 

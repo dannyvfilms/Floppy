@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText.js';
 import { useEffect, useState } from 'react';
 
 // State and requests for the Custom Entry form. The caller supplies the transport (native
@@ -22,7 +23,7 @@ export function useManualEntryForm(transport) {
       if (!active) return;
       setOptions(value);
       setDraft(current => ({ ...current, status: value.default_status }));
-    }).catch(cause => { if (active) setError(cause?.message || 'Could not load the form.'); });
+    }).catch(cause => { if (active) setError(cause?.message || uiText('Could not load the form.')); });
     return () => { active = false; };
   }, [transport, attempt]);
   useEffect(() => {
@@ -74,11 +75,11 @@ export function useManualEntryForm(transport) {
   }
   async function submit() {
     if (['season', 'episode'].includes(draft.media_type) && !parent.selectedId) {
-      setError(draft.media_type === 'season' ? 'Please select a parent TV show from the dropdown' : 'Please select a parent Season from the dropdown');
+      setError(draft.media_type === 'season' ? uiText('Please select a parent TV show from the dropdown') : uiText('Please select a parent Season from the dropdown'));
       return;
     }
     if (draft.media_type === 'music' && !artist.selectedId && !String(draft.new_artist_name || '').trim()) {
-      setError('Select or enter an artist.');
+      setError(uiText('Select or enter an artist.'));
       return;
     }
     setSaving(true);
@@ -95,7 +96,7 @@ export function useManualEntryForm(transport) {
           track_number: draft.track_number || '',
           disc_number: draft.disc_number || '',
         } : {}) });
-      setMessage(`${result.title} added successfully.`);
+      setMessage(uiMessage("%(value_1)s added successfully.", result.title));
       setDraft({ media_type: 'tv', season_number: '1', episode_number: '1', status: options.default_status });
       setParent({ query: '', selectedId: null, results: [], state: 'idle' });
       setArtist({ query: '', selectedId: null, results: [], state: 'idle' });
@@ -103,7 +104,7 @@ export function useManualEntryForm(transport) {
     } catch (cause) {
       const formErrors = Object.entries(cause?.errors || {})
         .flatMap(([field, messages]) => (Array.isArray(messages) ? messages : [messages]).map(message => `${field}: ${message}`));
-      setError(formErrors.join('\n') || cause?.message || 'The entry could not be created.');
+      setError(formErrors.join('\n') || cause?.message || uiText('The entry could not be created.'));
     } finally {
       setSaving(false);
     }

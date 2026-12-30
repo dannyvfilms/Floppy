@@ -3,6 +3,17 @@ import { Button as SharedButton } from './Button.jsx';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 
+const disclosure = 'font-medium text-[var(--color-link)] hover:text-[var(--color-link-hover)] transition-colors cursor-pointer';
+const webPresentations = {
+  inlineLink: `inline whitespace-nowrap align-baseline ml-1 text-[13px] ${disclosure}`,
+  compactLink: `mt-2 inline-flex text-[13px] ${disclosure}`,
+  blockLink: `mt-2 inline-flex text-sm ${disclosure}`,
+  toolbarLink: 'ui-bulk-deselect',
+  grip: 'sidebar-drag-handle cursor-grab touch-none mr-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]',
+  eye: 'p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full transition duration-300 cursor-pointer',
+  eyeClosed: 'p-2 bg-gray-600 hover:bg-gray-500 text-white rounded-full transition duration-300 cursor-pointer',
+};
+
 // Top alignment keeps an icon or spinner from stretching the line, and so the button.
 const contentRow = { display: 'inline-flex', alignItems: 'center', gap: '0.375em', verticalAlign: 'top' };
 const sizedContent = { ...contentRow, gridArea: '1 / 1', justifyContent: 'center' };
@@ -33,6 +44,7 @@ export function Button({
   small = false,
   auto = false,
   flat = false,
+  presentation,
   danger = false,
   secondary = false,
   href,
@@ -45,8 +57,12 @@ export function Button({
   width,
   size,
   accessibilityLabel,
+  accessibilityHint,
+  buttonRef,
   icon,
   expanded,
+  selected,
+  selectTrigger,
   iconOnly = false,
   chip = false,
   paddingX,
@@ -58,14 +74,18 @@ export function Button({
       expanded={expanded} onPress={onPress}>{children}</SharedButton>;
   }
   const busy = Boolean(pending);
+  // SelectField measures its trigger in window coordinates on all platforms.
+  // Keep the RNW ref and field layout, including the compact grouped variant.
+  if (selectTrigger) return <SharedButton {...{ buttonRef, selectTrigger, disabled, busy, onPress,
+    expanded, accessibilityLabel, accessibilityHint }}>{children}</SharedButton>;
   const shared = width !== undefined || size !== undefined || onPress !== undefined;
   const autoWidth = shared ? width !== 'full' : auto;
-  const className = buttonClasses({
+  const className = webPresentations[presentation] || buttonClasses({
     tone,
     size,
     small: !shared && small,
     auto: autoWidth,
-    flat,
+    flat: flat || presentation === 'form',
     danger,
     secondary,
   });
@@ -93,11 +113,15 @@ export function Button({
   const onClick = onPress || props.onClick;
   const { onClick: _legacyClick, ...rest } = props;
   const common = {
+    ref: buttonRef,
     className: classes,
     style: paddingX === undefined ? undefined : { paddingInline: paddingX },
     'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,
+    'aria-pressed': selected,
+    role: selected === undefined ? undefined : 'button',
+    'aria-description': accessibilityHint,
     onClick,
     ...attrs,
     ...rest,

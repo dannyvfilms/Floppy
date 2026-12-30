@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { RatingsPageView } from './RatingsPageView';
@@ -14,10 +15,10 @@ import { fromDisplay, setCriterion, setOverall, toDisplay, toggleHalf, typeDigit
 
 // Each arrow points at its answer on screen.
 const COMPARE_KEYS = { ArrowLeft: 'more', ArrowDown: 'same', ArrowRight: 'less' };
-const DIRECT_HINT = 'Number keys rate, . adds a half, Enter confirms, S skips, Z undoes.';
-const CRITERIA_HINT = 'Number keys fill each criterion, arrow keys move between them, Enter confirms, S skips, Z undoes.';
-const COMPARE_HINT = 'Left or right arrow picks a side, down arrow is about the same, Enter confirms the rating shown, S if you don’t remember, Z goes back.';
-const RESULT_HINT = 'Enter confirms, S skips, Z goes back.';
+const DIRECT_HINT = uiText('Number keys rate, . adds a half, Enter confirms, S skips, Z undoes.');
+const CRITERIA_HINT = uiText('Number keys fill each criterion, arrow keys move between them, Enter confirms, S skips, Z undoes.');
+const COMPARE_HINT = uiText('Left or right arrow picks a side, down arrow is about the same, Enter confirms the rating shown, S if you don’t remember, Z goes back.');
+const RESULT_HINT = uiText('Enter confirms, S skips, Z goes back.');
 
 // Keyboard rating is web-only: the native app has no hardware-key layer, and its
 // stars, number wheel and buttons cover the same steps.

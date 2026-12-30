@@ -1,5 +1,6 @@
-import { Chip } from '../settings/Chip';
+import { uiCount, uiLabels, uiMessage } from './uiText';
 import { Dialog } from './controls/Dialog';
+import { ChoiceSegments } from './SelectField';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import React, { useEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
 import {
@@ -25,7 +26,7 @@ const defaultPalette = themePalette([
 // Without one the toolbar draws the shared DropdownMenu.
 export const SystemMenuContext = createContext(null);
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   filters: 'Filters',
   allFilters: 'All',
   allTypes: 'All types',
@@ -82,7 +83,7 @@ const defaultLabels = {
   defaultSavedHere: 'Saved for this list',
   defaultInherited: 'Using your global default',
   defaultFromList: "Own list order",
-};
+});
 
 function mergeLabels(labels) {
   return { ...defaultLabels, ...(labels || {}) };
@@ -97,7 +98,7 @@ function typeSummary(filters, options, copy = defaultLabels) {
     const match = availableValues(options.mediaTypes).find((item) => item.value === selected[0]);
     return match ? match.label : selected[0];
   }
-  return `${selected.length} ${copy.types}`;
+  return uiCount('%(count)s type', '%(count)s types', selected.length);
 }
 
 function statusSummary(filters, options, copy = defaultLabels) {
@@ -109,7 +110,7 @@ function statusSummary(filters, options, copy = defaultLabels) {
     const match = (options.statuses || []).find((item) => item.value === selected[0]);
     return match ? match.label : selected[0];
   }
-  return `${selected.length} ${copy.statuses}`;
+  return uiCount('%(count)s status', '%(count)s statuses', selected.length);
 }
 
 function rangeSummary(range, value) {
@@ -118,13 +119,13 @@ function rangeSummary(range, value) {
   }
   if (value.within) {
     const unit = (range.units || []).find((item) => item.value === value.unit);
-    return `Last ${value.within} ${unit ? unit.label.toLowerCase() : value.unit || 'days'}`;
+    return uiMessage("Last %(value_1)s %(value_2)s", value.within, unit ? unit.label.toLowerCase() : value.unit || 'days');
   }
   if (value.from && value.to) {
     return `${value.from} – ${value.to}`;
   }
   if (value.from) {
-    return `From ${value.from}`;
+    return uiMessage("From %(value_1)s", value.from);
   }
   if (value.to) {
     return `To ${value.to}`;
@@ -626,7 +627,7 @@ export function FilterBar({
     return [
       ...types, ...(types.length && rows.length ? [separator('types')] : []), ...rows,
       ...(rootRanges.length ? [separator('ranges')] : []),
-      ...rootRanges.map((range) => rangeItem(range, sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label)),
+      ...rootRanges.map((range) => rangeItem(range, sections.some((section) => section.label === range.label) ? uiMessage('%(value_1)s range', range.label) : range.label)),
       separator('clear'), { key: 'clearAll', label: copy.clearAll, onPress: clearAll },
     ];
   };
@@ -758,7 +759,7 @@ export function FilterBar({
       {busy ? <><ActivityIndicator size="small" color={colors.accent} />
         <Text style={styles.metaText}>{copy.updating}</Text></> : null}
       {typeof resultCount === 'number' && !busy ? <Text style={styles.metaText}>
-        {resultCount} {copy.items}
+        {labels?.items ? `${resultCount} ${copy.items}` : uiCount('%(count)s item', '%(count)s items', resultCount)}
       </Text> : null}
     </View>}
 
@@ -801,7 +802,7 @@ export function FilterBar({
           })()}
           {rootRanges.length ? <DropdownSeparator palette={menuPalette} /> : null}
           {rootRanges.map((range) => <DropdownItem key={range.key} palette={menuPalette}
-            label={sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label}
+            label={sections.some((section) => section.label === range.label) ? uiMessage("%(value_1)s range", range.label) : range.label}
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
@@ -1125,10 +1126,8 @@ function SectionSheet({ section, value, mode, copy, styles, palette, onSelect, o
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
-    {section.modes?.length ? <View style={styles.segments}>
-      {section.modes.map((item) => <Chip key={item.value} filter
-        label={item.label} pressed={mode === item.value} onPress={() => onMode(item.value)} palette={palette} />)}
-    </View> : null}
+    {section.modes?.length ? <ChoiceSegments label={section.label} options={section.modes}
+      value={mode} onChange={onMode} palette={palette} /> : null}
 
     {hasOptionSearch(section) ? <DropdownField inSheet accessibilityLabel={copy.searchOptions}
       value={search} onChangeText={setSearch} placeholder={copy.searchOptions} palette={palette} /> : null}
@@ -1202,12 +1201,11 @@ function SortSheet({ filters, options, copy, styles, palette, sortDefault, saved
       onPress={() => onChoose(option.value)}
       palette={palette} />)}
     <Section title={copy.direction} styles={styles}>
-      <View style={styles.segments}>
-        <Chip filter label="A–Z" accessibilityLabel={`Sort ${copy.ascending}`}
-          pressed={filters.direction === 'asc'} onPress={() => onDirection('asc')} palette={palette} />
-        <Chip filter label="Z–A" accessibilityLabel={`Sort ${copy.descending}`}
-          pressed={filters.direction !== 'asc'} onPress={() => onDirection('desc')} palette={palette} />
-      </View>
+      <ChoiceSegments label={copy.direction} value={filters.direction === 'asc' ? 'asc' : 'desc'}
+        options={[
+          { value: 'asc', label: 'A–Z', accessibilityLabel: uiMessage('Sort %(value_1)s', copy.ascending) },
+          { value: 'desc', label: 'Z–A', accessibilityLabel: uiMessage('Sort %(value_1)s', copy.descending) },
+        ]} onChange={onDirection} palette={palette} />
     </Section>
     {sortDefault ? <Section title={copy.saveAsDefault} styles={styles}>
       <OptionRow label={copy.saveForThisList} selected={pairMatchesCurrent(sortDefault.override)}
@@ -1250,10 +1248,8 @@ function RangeSheet({ range, draft, copy, styles, palette, onChange, onApply, on
       <DropdownField inSheet label={copy.within} accessibilityLabel={`${range.label} ${copy.within}`}
         value={String(draft.within ?? '')} onChangeText={(value) => onChange('within', value)}
         keyboardType="number-pad" placeholder="7" palette={palette} />
-      <View style={styles.segments}>
-        {(range.units || []).map((unit) => <Chip key={unit.value} filter
-          label={unit.label} pressed={draft.unit === unit.value} onPress={() => onChange('unit', unit.value)} palette={palette} />)}
-      </View>
+      <ChoiceSegments label={range.label} options={range.units || []} value={draft.unit}
+        onChange={value => onChange('unit', value)} palette={palette} />
     </View> : null}
 
     <DropdownField inSheet label={copy.from} accessibilityLabel={`${range.label} ${copy.from}`}
@@ -1391,7 +1387,6 @@ function createStyles(colors, compact, tiny = false) {
     check: { color: colors.accentText, fontSize: 14, fontWeight: '700' },
     clearAll: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
     clearAllText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-    segments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     field: { gap: 6 },
     rangeActions: { flexDirection: 'row', gap: 8 },
     apply: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.accentStrong },

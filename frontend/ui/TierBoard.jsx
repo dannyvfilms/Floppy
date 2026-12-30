@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -13,7 +14,7 @@ const DEFAULT_PALETTE = themePalette([
   'accentStrong', 'accentText', 'danger', 'overlay',
 ]);
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Tiers',
   unranked: 'Unranked',
   addTier: 'Add tier',
@@ -50,7 +51,7 @@ const DEFAULT_LABELS = {
   undoDone: 'Undone.',
   undoFailed: 'Could not undo.',
   smartNoTiers: 'Smart lists do not have tier boards.',
-};
+});
 
 const COLORS = ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#bfff7f', '#7fbfff', '#c4a7ff', '#ff9fd4', '#aab2bd'];
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;

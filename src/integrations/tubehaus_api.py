@@ -9,12 +9,13 @@ import re
 from http import HTTPStatus
 
 import requests
+from django.utils.translation import gettext_noop
 
 from integrations.imports import helpers
 from integrations.safe_fetch import send_to_self_hosted_pinned
 
 EXPORT_FORMAT = "tubehaus-backup"
-NOT_A_LIBRARY = "The server's answer is not a TubeHaus library."
+NOT_A_LIBRARY = gettext_noop("The server's answer is not a TubeHaus library.")
 VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
 # The most the positions endpoint answers at once.
 PAGE_SIZE = 200
@@ -35,7 +36,7 @@ class TubeHausClient:
         me = self._get("/api/p/auth/me")
         # A server that lets guests in answers a wrong password as a guest.
         if me.get("accounts") and str(me.get("user") or "").lower() != self.username.lower():
-            msg = "TubeHaus didn't accept that username and password."
+            msg = gettext_noop("TubeHaus didn't accept that username and password.")
             raise helpers.ConnectionAuthError(msg)
         self.export()
 
@@ -116,17 +117,17 @@ class TubeHausClient:
             )
             status = response.status_code
             if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
-                msg = "TubeHaus didn't accept that username and password."
+                msg = gettext_noop("TubeHaus didn't accept that username and password.")
                 raise helpers.ConnectionAuthError(msg)
             if status == HTTPStatus.TOO_MANY_REQUESTS:
-                msg = "TubeHaus is refusing requests for a few minutes."
+                msg = gettext_noop("TubeHaus is refusing requests for a few minutes.")
                 raise helpers.MediaImportError(msg)
             response.raise_for_status()
             data = response.json()
         except requests.exceptions.InvalidURL as error:
             raise helpers.MediaImportError(str(error)) from error
         except requests.RequestException as error:
-            msg = "Couldn't reach the TubeHaus server."
+            msg = gettext_noop("Couldn't reach the TubeHaus server.")
             raise helpers.MediaImportError(msg) from error
         except ValueError as error:
             raise helpers.MediaImportError(NOT_A_LIBRARY) from error

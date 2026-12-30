@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AccountSettings } from './AccountSettings';
@@ -22,7 +23,9 @@ const tabSections = {
 };
 
 function translated(labels, key, fallback) {
-  return labels?.[key] || fallback;
+  if (labels?.[key]) return labels[key];
+  const value = uiText(key);
+  return value !== key ? value : fallback;
 }
 
 function combinedLabels(source, pageLabels) {
@@ -271,7 +274,7 @@ export function ProviderSettingsView({
     if (section === 'credentials' && credentials) {
       const card = connectionSettingsModel(credentials, pageLabels);
       const keyLabel = (credentials.getKeyLabel || translated(combinedLabels(credentials, pageLabels), 'Get a key from {name}'))
-        .replace('{name}', credentials.label || credentials.providerLabel || 'the provider');
+        .replace('{name}', credentials.label || credentials.providerLabel || uiText('the provider'));
       const keyAction = credentials.getKeyUrl
         ? () => onOpenLink?.(credentials.getKeyUrl)
         : undefined;
@@ -293,7 +296,7 @@ export function ProviderSettingsView({
       </React.Fragment>);
     }
     if (section === 'guides') {
-      if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Sign in with your username and password to manage this.</Text>);
+      if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{uiText("Sign in with your username and password to manage this.")}</Text>);
       guides.forEach((guide, index) => rendered.push(<SetupGuide key={`guide-${index}`} grouped
         {...setupGuideProps(guide, copy, pageLabels)} onCopy={onCopy} onOpenLink={onOpenLink}
         palette={palette} />));

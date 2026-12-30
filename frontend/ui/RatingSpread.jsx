@@ -1,3 +1,4 @@
+import { uiCount, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { RowGroup } from './GroupedRows';
@@ -20,11 +21,11 @@ export function RatingSpread({ title, bright, faded, headline, sentence, shares 
   const say = index => [bright, faded].filter(Boolean).map(side => `${side.label.toLowerCase()} ${side.counts[index]}${shares ? ` (${Math.round(sized(side, index) * 100)}%)` : ''}`).join(', ');
   const bars = bright.counts.map((_, index) => {
     const name = scoreLabel(index, scale).replace(/\.0$/, '');
-    return { name, short: name, value: sized(bright, index), ...(faded ? { behind: sized(faded, index) } : {}), accessibilityLabel: `Around ${name}: ${say(index)}` };
+    return { name, short: name, value: sized(bright, index), ...(faded ? { behind: sized(faded, index) } : {}), accessibilityLabel: uiMessage('Around %(value_1)s: %(value_2)s', name, say(index)) };
   });
   const leader = bars.reduce((best, bar, index) => (bar.value > bars[best].value ? index : best), 0);
   const total = sum(bright);
-  const named = side => (shares ? `${side.label} (${sum(side).toLocaleString('en-US')})` : side.label);
+  const named = side => (shares ? `${side.label} (${sum(side).toLocaleString(uiText('en-US'))})` : side.label);
   const key = (label, opacity) => <View style={styles.key}>
     <View style={[styles.swatch, { backgroundColor: color, opacity }]} />
     <Text style={[styles.keyText, { color: palette.textSecondary }]}>{label}</Text>
@@ -32,12 +33,12 @@ export function RatingSpread({ title, bright, faded, headline, sentence, shares 
   return <RowGroup title={title} palette={palette} variant="inset">
     <View style={styles.body}>
       <Insight large headline={headline || `${bars[leader].name} / ${scale.max}`} color={palette.light ? '#805600' : color} palette={palette}
-        sentence={active != null ? `Around ${bars[active].name}: ${say(active)}.`
-          : sentence || 'Your most common rating.'} />
+        sentence={active != null ? uiMessage('Around %(value_1)s: %(value_2)s.', bars[active].name, say(active))
+          : sentence || uiText('Your most common rating.')} />
       <TrendBars bars={bars} leader={leader} active={active} onPick={setActive} color={color}
         solid palette={palette} labelWidth={28} labelEvery={slot => (slot < 24 ? 2 : 1)} testID="rating-spread-bar" />
       <View style={styles.legend}>{key(named(bright), 1)}{faded ? key(named(faded), BAR_FADED) : null}
-        {shares ? null : <Text style={[styles.keyText, styles.total, { color: palette.textMuted }]}>{`${total} ${total === 1 ? 'title' : 'titles'}`}</Text>}
+        {shares ? null : <Text style={[styles.keyText, styles.total, { color: palette.textMuted }]}>{uiCount('%(count)s title', '%(count)s titles', total)}</Text>}
       </View>
     </View>
   </RowGroup>;

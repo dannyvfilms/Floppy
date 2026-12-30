@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
@@ -51,7 +52,7 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
       const groups = mapAlbumMergeCandidates(await actions.loadAlbumMergeCandidates({ artistId }));
       patch({ groups, ...firstPair(groups), busy: false });
     } catch {
-      patch({ busy: false, error: 'Duplicate albums could not be loaded.' });
+      patch({ busy: false, error: uiText('Duplicate albums could not be loaded.') });
     }
   }
 
@@ -72,7 +73,7 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
       const plan = mapAlbumMergePlan(await actions.previewAlbumMerge({ artistId, sourceAlbumId: sourceId, survivorAlbumId: survivorId }));
       setState(now => (stillAsked(now) ? { ...now, busy: false, plan } : now));
     } catch {
-      setState(now => (stillAsked(now) ? { ...now, busy: false, error: 'The merge preview could not be loaded.' } : now));
+      setState(now => (stillAsked(now) ? { ...now, busy: false, error: uiText('The merge preview could not be loaded.') } : now));
     }
   }
 
@@ -82,13 +83,13 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
       await actions.mergeAlbums({ artistId, sourceAlbumId: state.sourceId, survivorAlbumId: state.survivorId });
       window.location.reload();
     } catch {
-      patch({ busy: false, plan: null, error: 'This merge is blocked now; preview it again.' });
+      patch({ busy: false, plan: null, error: uiText('This merge is blocked now; preview it again.') });
     }
   }
 
   return <>
     <View ref={trigger} collapsable={false}>
-      <IconButton icon={actionIcons.ellipsis} label="More actions" size={44} palette={palette}
+      <IconButton icon={actionIcons.ellipsis} label={uiText("More actions")} size={44} palette={palette}
         style={{ borderRadius: 12, borderWidth: 1, borderColor: palette.border }}
         onPress={() => {
           if (trigger.current?.measureInWindow) {
@@ -96,18 +97,18 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
           } else setMenu({ open: true, anchor: null });
         }} />
     </View>
-    <DropdownMenu open={menu.open} anchor={menu.anchor} palette={palette} closeLabel="Close menu"
+    <DropdownMenu open={menu.open} anchor={menu.anchor} palette={palette} closeLabel={uiText("Close menu")}
       onClose={() => setMenu(current => ({ ...current, open: false }))}>
-      <DropdownItem label="Merge albums" palette={palette} onPress={() => { setMenu(current => ({ ...current, open: false })); open(); }} />
+      <DropdownItem label={uiText("Merge albums")} palette={palette} onPress={() => { setMenu(current => ({ ...current, open: false })); open(); }} />
     </DropdownMenu>
     <RatingSheet open={Boolean(state)} title={title} subtitle={artistName} palette={palette} onClose={() => setState(null)}
-      primaryLabel="Merge" primaryBusy={Boolean(state?.busy)} primaryDisabled={!state?.plan?.eligible || Boolean(state?.busy)} onPrimary={() => setAsking(true)}>
+      primaryLabel={uiText("Merge")} primaryBusy={Boolean(state?.busy)} primaryDisabled={!state?.plan?.eligible || Boolean(state?.busy)} onPrimary={() => setAsking(true)}>
       <AlbumMergePicker palette={palette} groups={state?.groups || []} sourceId={state?.sourceId} survivorId={state?.survivorId}
         plan={state?.plan} busy={Boolean(state?.busy)} error={state?.error || ''}
         onPickSource={pick('source')} onPickSurvivor={pick('survivor')} onPreview={preview} />
     </RatingSheet>
-    <ConfirmDialog visible={asking} title="Merge albums?" palette={palette} confirmLabel="Merge"
-      message={`“${state?.plan?.source?.title || 'This album'}” will be removed and its plays moved to the album you keep. This cannot be undone.`}
+    <ConfirmDialog visible={asking} title={uiText("Merge albums?")} palette={palette} confirmLabel={uiText("Merge")}
+      message={uiMessage('“%(value_1)s” will be removed and its plays moved to the album you keep. This cannot be undone.', state?.plan?.source?.title || uiText('This album'))}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); runMerge(); }} />
   </>;
 }

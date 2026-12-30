@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { CalendarView } from '../pages/CalendarView';
@@ -27,7 +28,7 @@ function Adapter({ props }) {
 
   async function copyLink(url) {
     if (!navigator.clipboard?.writeText) {
-      throw new Error('Clipboard is unavailable');
+      throw new Error(uiText('Clipboard is unavailable'));
     }
     await navigator.clipboard.writeText(url);
   }

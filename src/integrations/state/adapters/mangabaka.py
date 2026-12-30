@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from cryptography.fernet import InvalidToken
+from django.utils.translation import gettext_noop
 
 from app.models import Sources
 from app.providers import mangabaka
@@ -29,7 +30,7 @@ class MangaBakaRatingAdapter(HttpRatingAdapter):
         try:
             return {"x-api-key": decrypt(self.login.record.api_token)}
         except InvalidToken as error:
-            message = "Connect MangaBaka again."
+            message = gettext_noop("Connect MangaBaka again.")
             raise TerminalAdapterError(message) from error
 
     def resolve_external_id(self, item):
@@ -78,7 +79,7 @@ class MangaBakaRatingAdapter(HttpRatingAdapter):
                 json={"rating": None if score is None else int(score * 10)},
             )
         except NotFound as error:
-            message = "Not in your MangaBaka library."
+            message = gettext_noop("Not in your MangaBaka library.")
             raise TerminalAdapterError(message) from error
 
 

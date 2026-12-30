@@ -27,6 +27,7 @@ from difflib import SequenceMatcher
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 
 import app
 from app.models import (
@@ -1006,8 +1007,8 @@ class NetflixImporter(NetflixResolver):
                 self.user.username,
             )
             self.warnings.append(
-                "Import stopped partway through because it was taking too "
-                "long. Run the import again to pick up the remaining entries.",
+                gettext_noop("Import stopped partway through because it was taking too "
+                "long. Run the import again to pick up the remaining entries."),
             )
 
         counts = dict(self.counts)
@@ -1257,7 +1258,7 @@ def importer(file, user, mode):
     # Every row is resolved through TMDB, so an unconfigured provider would
     # otherwise fail mid-file with an unexpected error.
     if not app.providers.tmdb.enabled(user):
-        msg = (
+        msg = gettext_noop(
             "TMDB is not configured. Add a TMDB API key in Settings → "
             "Metadata providers before importing your Netflix history."
         )

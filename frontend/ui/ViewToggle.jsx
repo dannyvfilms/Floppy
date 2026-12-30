@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
@@ -8,7 +9,7 @@ import { actionIcons } from './actionIcons';
 // The layout switch beside the shared filter bar. Options are { value, label, icon } where icon is an
 // actionIcons key; the owner decides which layouts exist. Wide screens show one icon per layout. Narrow ones
 // show the current layout's icon as a menu button, so the filters and the switch always share one line.
-export function ViewToggle({ options = [], value, label = 'View', closeLabel = 'Close', palette = {}, renderMenu, onChange }) {
+export function ViewToggle({ options = [], value, label = uiText('View'), closeLabel = uiText('Close'), palette = {}, renderMenu, onChange }) {
   const { width } = useWindowDimensions();
   const trigger = useRef(null);
   const [anchor, setAnchor] = useState(null);

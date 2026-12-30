@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../settings/Chip';
@@ -41,28 +42,28 @@ export function PeopleRow({ icon, label, people = [], onChange, onSearch, disabl
     onChange(people.some(entry => entry.id === person.id)
       ? people.filter(entry => entry.id !== person.id) : [...people, person]);
   }
-  const message = found.failed ? (labels.failed || "Couldn't load people.") : (labels.none || 'No one by that name');
+  const message = found.failed ? (labels.failed || uiText("Couldn't load people.")) : (labels.none || uiText('No one by that name'));
 
   return <GroupedRow icon={icon} label={label} wrap={!columns} palette={palette}>
     <View style={[styles.value, !columns && styles.trailing]}>
       {people.map(person => <Chip key={person.id} label={person.name} icon={actionIcons.x} pill large disabled={disabled}
-        accessibilityLabel={(labels.remove || 'Remove %s').replace('%s', () => person.name)} hitSlop={6}
+        accessibilityLabel={(labels.remove || uiText('Remove %s')).replace('%s', () => person.name)} hitSlop={6}
         palette={tagPalette} onPress={() => toggle(person)} />)}
-      <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={`${label}: ${labels.add || 'Add someone'}`}
+      <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={`${label}: ${labels.add || uiText('Add someone')}`}
         accessibilityState={{ expanded: open, disabled }} aria-expanded={open} disabled={disabled} hitSlop={8}
         onPress={() => trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height,
           // The search field opens the keyboard over the space below, so ask for room for the whole menu.
           minHeight: SEARCH_HEIGHT + RESULTS_HEIGHT }))}
         style={({ pressed }) => [styles.add, pressed && { opacity: 0.7 }]}>
         <Text style={[columns ? styles.addCompact : styles.addText, { color: palette.textMuted }]}>{people.length
-          ? (labels.addAnother || 'Add') : (labels.add || 'Add someone')}</Text>
+          ? (labels.addAnother || uiText('Add')) : (labels.add || uiText('Add someone'))}</Text>
       </Pressable>
     </View>
     {open ? <DropdownMenu open anchor={anchor} align={columns ? 'start' : 'end'} estimatedHeight={SEARCH_HEIGHT + Math.min(RESULTS_HEIGHT, rows.current * ROW_HEIGHT)} preferredWidth={260}
-      closeLabel={labels.close || 'Close'} palette={palette} onClose={close}
+      closeLabel={labels.close || uiText('Close')} palette={palette} onClose={close}
       // One Escape closes this menu only, never the form behind it.
       onRequestClose={close}>
-      <DropdownField accessibilityLabel={labels.search || 'Search people'} placeholder={labels.search || 'Search people'}
+      <DropdownField accessibilityLabel={labels.search || uiText('Search people')} placeholder={labels.search || uiText('Search people')}
         value={query} onChangeText={setQuery} autoFocus autoCapitalize="none" autoCorrect={false} palette={palette}
         onSubmitEditing={() => {
           const first = found.query === query && found.people.find(person => !people.some(entry => entry.id === person.id));
@@ -70,7 +71,7 @@ export function PeopleRow({ icon, label, people = [], onChange, onSearch, disabl
         }} />
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.results}>
         {found.people.map(person => <DropdownItem key={person.id} label={person.name} accessibilityRole="checkbox" selectionGutter
-          checked={people.some(entry => entry.id === person.id)} detail={person.recent ? (labels.recent || 'Recent') : undefined}
+          checked={people.some(entry => entry.id === person.id)} detail={person.recent ? (labels.recent || uiText('Recent')) : undefined}
           numberOfLines={1} palette={palette} onPress={() => toggle(person)} />)}
         {found.query !== null && !found.people.length ? <Text accessibilityLiveRegion="polite"
           style={[styles.empty, { color: palette.textMuted }]}>{message}</Text> : null}

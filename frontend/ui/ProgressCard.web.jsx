@@ -1,13 +1,14 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   yourProgress: 'Your Progress',
   caughtUp: 'Caught Up',
   aboutProgress: 'About your progress',
   progressTip: 'Your progress is how much of the show you have watched at least once. While you rewatch, a glowing line shows how far along the rewatch is.',
   openBreakdown: 'Open the season and episode breakdown',
-};
+});
 
 function clamp(percent) {
   return Math.max(0, Math.min(100, Number(percent) || 0));

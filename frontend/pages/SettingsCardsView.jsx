@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { CardsEditor } from '../settings/CardsEditor';
 import { SettingsPage } from './SettingsView';
 
 export const settingsCardsCopy = {
-  title: 'Media Cards',
+  title: uiText('Media Cards'),
   copy: '',
 };
 

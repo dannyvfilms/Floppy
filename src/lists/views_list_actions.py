@@ -23,7 +23,7 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import helpers
@@ -79,7 +79,7 @@ def update_list_table_columns(request, list_reference):
 
     custom_list = CustomList.objects.get_by_reference(list_reference)
     if custom_list is None or not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
 
     media_type = request.POST.get("media_type_key", "all")
@@ -604,13 +604,13 @@ def _list_item_toggle_error_response(*, busy=False, as_json=False):
     """
     if busy:
         status = 503
-        message = "The database is busy right now, so nothing changed. Please try again."
+        message = gettext("The database is busy right now, so nothing changed. Please try again.")
     else:
         status = 500
         message = (
-            "Couldn't update this list. Please try again. If it "
+            gettext("Couldn't update this list. Please try again. If it "
             "keeps happening, file a bug report from "
-            "Settings > Advanced."
+            "Settings > Advanced.")
         )
     if as_json:
         return JsonResponse({"success": False, "error": message}, status=status)
@@ -671,12 +671,12 @@ def list_item_toggle(request):
     )
     custom_list = get_object_or_404(CustomList, id=custom_list_id)
     if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
     if not custom_list.user_can_edit(request.user):
         if as_json:
             return JsonResponse(
-                {"success": False, "error": "This list is read-only."},
+                {"success": False, "error": gettext("This list is read-only.")},
                 status=403,
             )
         return HttpResponse(status=403)
@@ -684,7 +684,7 @@ def list_item_toggle(request):
     if custom_list.is_smart:
         if as_json:
             return JsonResponse(
-                {"success": False, "error": "Smart lists cannot be edited directly."},
+                {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
                 status=403,
             )
         return HttpResponse(status=403)
@@ -751,7 +751,7 @@ def bulk_list_remove(request):
     item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
-            {"success": False, "error": "At least one item is required."},
+            {"success": False, "error": gettext("At least one item is required.")},
             status=400,
         )
 
@@ -760,16 +760,16 @@ def bulk_list_remove(request):
         id=request.POST.get("custom_list_id"),
     )
     if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
     if not custom_list.user_can_edit(request.user):
         return JsonResponse(
-            {"success": False, "error": "This list is read-only."},
+            {"success": False, "error": gettext("This list is read-only.")},
             status=403,
         )
     if custom_list.is_smart:
         return JsonResponse(
-            {"success": False, "error": "Smart lists cannot be edited directly."},
+            {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
             status=403,
         )
 
@@ -801,10 +801,11 @@ def bulk_list_remove(request):
         {
             "success": True,
             "removed": removed,
-            "message": (
-                f"Removed {removed} item{'' if removed == 1 else 's'} "
-                f"from {custom_list.name}."
-            ),
+            "message": ngettext(
+                "Removed %(count)s item from %(name)s.",
+                "Removed %(count)s items from %(name)s.",
+                removed,
+            ) % {"count": removed, "name": custom_list.name},
         },
     )
 
@@ -817,7 +818,7 @@ def bulk_list_add(request):
     item_ids = posted_item_ids(request)
     if not item_ids:
         return JsonResponse(
-            {"success": False, "error": "At least one item is required."},
+            {"success": False, "error": gettext("At least one item is required.")},
             status=400,
         )
 
@@ -826,16 +827,16 @@ def bulk_list_add(request):
         id=request.POST.get("custom_list_id"),
     )
     if not custom_list.user_can_view(request.user):
-        msg = "List not found"
+        msg = gettext("List not found")
         raise Http404(msg)
     if not custom_list.user_can_edit(request.user):
         return JsonResponse(
-            {"success": False, "error": "This list is read-only."},
+            {"success": False, "error": gettext("This list is read-only.")},
             status=403,
         )
     if custom_list.is_smart:
         return JsonResponse(
-            {"success": False, "error": "Smart lists cannot be edited directly."},
+            {"success": False, "error": gettext("Smart lists cannot be edited directly.")},
             status=403,
         )
 
@@ -875,9 +876,16 @@ def bulk_list_add(request):
             "already_present": already_present,
             "skipped": skipped,
             "message": (
-                f"Added {len(added_items)} item(s) to {custom_list.name}."
-                + (f" {already_present} already present." if already_present else "")
-                + (f" {skipped} skipped." if skipped else "")
+                ngettext(
+                    "Added %(count)s item to %(name)s.",
+                    "Added %(count)s items to %(name)s.",
+                    len(added_items),
+                ) % {"count": len(added_items), "name": custom_list.name}
+                + (
+                    gettext(" %(count)s already present.") % {"count": already_present}
+                    if already_present else ""
+                )
+                + (gettext(" %(count)s skipped.") % {"count": skipped} if skipped else "")
             ),
         },
     )

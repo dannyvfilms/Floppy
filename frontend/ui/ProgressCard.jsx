@@ -1,16 +1,17 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ProgressBar, progressFallbackPalette } from './ProgressBar';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   yourProgress: 'Your Progress',
   caughtUp: 'Caught Up',
   aboutProgress: 'About your progress',
   progressTip: 'Your progress is how much of the show you have watched at least once. While you rewatch, a glowing line shows how far along the rewatch is.',
   openBreakdown: 'Open the season and episode breakdown',
-};
+});
 
 /**
  * The “Your Progress” detail card.

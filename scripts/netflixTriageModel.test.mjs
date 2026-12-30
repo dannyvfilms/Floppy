@@ -3,13 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  DEFAULT_LABELS, SKIP, countable, dateSpan, episodeChoices, fill, openQuestion, playName, playState, recordItem, slices, splitGroups,
+  DEFAULT_LABELS, SKIP, countable, dateSpan, episodeChoices, fill, formatDay, openQuestion, playName, playState, recordItem, slices, splitGroups,
 } from '../frontend/ui/netflixTriageModel.js';
 
 const show = { id: '2316', title: 'The Office', year: 2005, mediaType: 'tv' };
 const film = { id: '9', title: 'Heat', year: 1995, mediaType: 'movie' };
 const row = { id: 7, title: 'The Office: Season 3: The Convict', watchedAt: '2023-04-11' };
 const found = { id: 7, ok: true, season: 3, episode: 9, problem: '' };
+
+test('Netflix viewing dates follow the chosen interface language', () => {
+  const previous = globalThis.gettext;
+  try {
+    globalThis.gettext = message => message === 'en-US' ? 'ru-RU' : message;
+    const russian = new Intl.DateTimeFormat('ru-RU', { year: 'numeric', month: 'short', day: 'numeric' });
+    assert.equal(formatDay('2025-01-12'), russian.format(new Date(2025, 0, 12)));
+  } finally {
+    if (previous === undefined) delete globalThis.gettext;
+    else globalThis.gettext = previous;
+  }
+});
 
 test('a found episode is ready and records its season and episode', () => {
   const state = playState(row, show, found);

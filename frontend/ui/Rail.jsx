@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import { Tooltip } from './controls/Tooltip';
 import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -66,7 +67,7 @@ export function Rail({
   // Short help beside the title, for example what selecting the title does.
   titleInfo,
   onLoadMore,
-  loadingLabel = 'Loading more',
+  loadingLabel = uiText('Loading more'),
   emptyLabel,
   collapsible = false,
   collapsed,
@@ -74,8 +75,8 @@ export function Rail({
   onCollapsedChange,
   // A control at the end of the heading, before the arrows (the recommendation source).
   headerAccessory,
-  scrollLeftLabel = 'Scroll left',
-  scrollRightLabel = 'Scroll right',
+  scrollLeftLabel = uiText('Scroll left'),
+  scrollRightLabel = uiText('Scroll right'),
   // Removed, not hidden, when false so the header keeps no empty space. Touch devices swipe
   // the row, so arrows are for a mouse: the native app passes false (see WindowedRail), the
   // web adapter passes false on touch screens, and phone widths never show them.

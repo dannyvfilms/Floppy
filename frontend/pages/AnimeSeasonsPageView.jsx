@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -5,7 +6,7 @@ import { FilterBar } from '../ui/FilterBar';
 import { PageHeading, PageState } from './PageChrome';
 
 // English fallbacks; the server's page model sends the translated copy.
-export const animeSeasonsLabels = {
+export const animeSeasonsLabels = uiLabels({
   title: 'Anime Seasons',
   subtitle: 'Seasonal anime from MyAnimeList.',
   countLabel: 'anime',
@@ -13,7 +14,7 @@ export const animeSeasonsLabels = {
   loading: 'Loading the season…',
   errorTitle: 'This season could not be loaded',
   errorBody: 'Please try again.',
-};
+});
 
 // One Anime Seasons page for web and native, in the media list's order: the
 // heading with its count, the filter toolbar (season included), the

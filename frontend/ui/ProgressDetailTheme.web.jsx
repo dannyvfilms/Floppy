@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ProgressCard } from './ProgressCard.web';
 import { ProgressDialog } from './ProgressDialog';
@@ -117,7 +118,7 @@ function Adapter({ host, props }) {
 
   function ask(verb, url, values) {
     return new Promise((resolve, reject) => {
-      if (!window.htmx || !url) { reject(new Error('htmx unavailable')); return; }
+      if (!window.htmx || !url) { reject(new Error(uiText('htmx unavailable'))); return; }
       const id = `progress-detail-${++requestSequence}`;
       const handler = event => {
         const config = event.detail?.requestConfig;
@@ -125,7 +126,7 @@ function Adapter({ host, props }) {
         document.body.removeEventListener('htmx:afterRequest', handler);
         pending.current.delete(handler);
         const xhr = event.detail.xhr;
-        if (!(xhr.status >= 200 && xhr.status < 300)) { reject(new Error('request failed')); return; }
+        if (!(xhr.status >= 200 && xhr.status < 300)) { reject(new Error(uiText('request failed'))); return; }
         resolve(xhr.responseText);
       };
       pending.current.add(handler);

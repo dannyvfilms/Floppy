@@ -1,10 +1,11 @@
+import { uiCount, uiLabels } from './uiText.js';
 // Pure rules behind the Netflix review: which plays are ready, what each one
 // would add, and the page's words. Shared by the web island and the native
 // screen. src/integrations/netflix_labels.py holds the same words, translated.
 
 import { formatDisplayText, parseDateValue } from './dateTime.js';
 
-export const DEFAULT_LABELS = {
+export const DEFAULT_LABELS = uiLabels({
   loading: 'Loading',
   failed: 'Something went wrong. Try again.',
   retry: 'Try again',
@@ -62,7 +63,7 @@ export const DEFAULT_LABELS = {
   reason_provider: 'TMDB was unavailable',
   reason_date: 'Date needed',
   reason_unknown: 'Not matched',
-};
+});
 
 export const APPLY_SLICE = 100;
 export const SKIP = 'skip';
@@ -72,6 +73,9 @@ export function fill(template, values) {
 }
 
 export function playsText(count, labels) {
+  // The web catalog supplies all the locale's plural forms. Other hosts pass
+  // their own labels, including the singular form with the number built in.
+  if (typeof ngettext === 'function') return uiCount('%(count)s play', '%(count)s plays', count);
   return count === 1 ? labels.onePlay : fill(labels.plays, { count });
 }
 

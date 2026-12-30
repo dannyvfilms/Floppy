@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlencode
 
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app.providers import credentials
 from integrations.state.adapters import mangaupdates, musicbrainz, trakt, tvmaze
@@ -23,7 +24,7 @@ def _probe(adapter_class, user, username="", secret=None):
 def _required(data, *names):
     values = [str(data.get(name, "")).strip() for name in names]
     if not all(values):
-        message = _("Fill in every field.")
+        message = gettext_noop("Fill in every field.")
         raise TerminalAdapterError(message)
     return values
 
@@ -87,7 +88,7 @@ class TraktFlow(Flow):
         client_id = credentials.get("trakt", "client_id", user=user)
         client_secret = credentials.get("trakt", "client_secret", user=user)
         if not client_id or not client_secret:
-            message = _("Add your Trakt app keys first.")
+            message = gettext_noop("Add your Trakt app keys first.")
             raise TerminalAdapterError(message)
         return client_id, client_secret
 
@@ -117,7 +118,7 @@ class TraktFlow(Flow):
                 "code": pending["device_code"], "client_id": client_id, "client_secret": client_secret,
             })
         except AdapterError as error:
-            message = _("Not approved yet. Try again.")
+            message = gettext_noop("Not approved yet. Try again.")
             raise TerminalAdapterError(message) from error
         secret = trakt.tokens_to_secret(tokens)
         adapter.login.secret.update(secret)

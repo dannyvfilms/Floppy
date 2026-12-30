@@ -49,6 +49,7 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
+from django.utils.translation import gettext
 
 from app.models import (
     Album,
@@ -250,11 +251,14 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
             blocked_list.append(
                 {
                     "source_track_id": track.id,
-                    "reason": (
-                        f"disc {track.disc_number} track {track.track_number} "
-                        f"('{track.title}') is held by a different track on the "
-                        "survivor album"
-                    ),
+                    "reason": gettext(
+                        "disc %(disc)s track %(track)s ('%(title)s') is held by "
+                        "a different track on the survivor album"
+                    ) % {
+                        "disc": track.disc_number,
+                        "track": track.track_number,
+                        "title": track.title,
+                    },
                 },
             )
     return {"matched": matched_list, "moved": moved_list, "blocked": blocked_list}
@@ -326,12 +330,12 @@ def eligibility_reasons(
     warnings: list[str] = []
 
     if source.id is not None and source.id == survivor.id:
-        return ["Source and survivor are the same album row."], warnings
+        return [gettext("Source and survivor are the same album row.")], warnings
 
     if is_manual_music(source) or is_manual_music(survivor):
         # A manual album is private to its creator; folding it either way
         # would hand one person's rows to everyone, or delete them.
-        return ["Manually created albums cannot be merged."], warnings
+        return [gettext("Manually created albums cannot be merged.")], warnings
 
     shared = _shared_identity(source, survivor)
     if (
@@ -341,19 +345,19 @@ def eligibility_reasons(
         and source.artist_id != survivor.artist_id
         and not (automatic and (verified_identity or shared))
     ):
-        blocked.append("The two albums belong to different artists.")
+        blocked.append(gettext("The two albums belong to different artists."))
 
     if _identity_conflict(source, survivor):
         if _group_id(source) and _group_id(survivor) and _group_id(source) != _group_id(survivor):
             blocked.append(
-                "The albums have different MusicBrainz release groups; correct "
-                "the identity of one of them before merging.",
+                gettext("The albums have different MusicBrainz release groups; correct "
+                "the identity of one of them before merging."),
             )
         else:
             blocked.append(
-                "The albums have different MusicBrainz releases outside a "
+                gettext("The albums have different MusicBrainz releases outside a "
                 "shared release group; correct the identity of one of them "
-                "before merging.",
+                "before merging."),
             )
 
     # Filling the survivor's empty release group from the source must not
@@ -369,12 +373,12 @@ def eligibility_reasons(
         )
         if conflict:
             blocked.append(
-                "Another album for this artist already holds the source "
-                "album's release group.",
+                gettext("Another album for this artist already holds the source "
+                "album's release group."),
             )
 
     if normalize_title(source.title) != normalize_title(survivor.title):
-        warnings.append("The album titles differ.")
+        warnings.append(gettext("The album titles differ."))
 
     if blocked:
         return blocked, warnings
@@ -388,8 +392,8 @@ def eligibility_reasons(
             and _group_id(source) == _group_id(survivor)
         ):
             warnings.append(
-                "The albums are different releases in one release group "
-                "(editions); the survivor keeps its own release.",
+                gettext("The albums are different releases in one release group "
+                "(editions); the survivor keeps its own release."),
             )
         return blocked, warnings
 
@@ -402,8 +406,8 @@ def eligibility_reasons(
         # Both known but not shared (a pure conflict was blocked above;
         # here one identity dimension is simply missing on a side).
         blocked.append(
-            "Automatic merge needs a shared MusicBrainz release group or "
-            "release; these albums share neither.",
+            gettext("Automatic merge needs a shared MusicBrainz release group or "
+            "release; these albums share neither."),
         )
         return blocked, warnings
 
@@ -421,12 +425,12 @@ def eligibility_reasons(
         and placeholder.artist_id == known.artist_id
     ):
         blocked.append(
-            "Automatic placeholder merge needs both albums on the same artist.",
+            gettext("Automatic placeholder merge needs both albums on the same artist."),
         )
         return blocked, warnings
     if normalize_title(placeholder.title) != normalize_title(known.title):
         blocked.append(
-            "Automatic placeholder merge needs the same album title.",
+            gettext("Automatic placeholder merge needs the same album title."),
         )
         return blocked, warnings
     if survivor_tracks is None:
@@ -434,8 +438,8 @@ def eligibility_reasons(
     known_tracks = survivor_tracks if known is survivor else list(known.tracklist.all())
     if not _placeholder_track_evidence(placeholder, known, known_tracks):
         blocked.append(
-            "The placeholder album's tracks do not all match the known "
-            "album, so they are not provably the same release.",
+            gettext("The placeholder album's tracks do not all match the known "
+            "album, so they are not provably the same release."),
         )
     return blocked, warnings
 
@@ -747,7 +751,7 @@ def merge_albums(
             )
         }
         if source.id not in locked or survivor.id not in locked:
-            raise AlbumMergeBlockedError(["One of the albums no longer exists."])
+            raise AlbumMergeBlockedError([gettext("One of the albums no longer exists.")])
         src = locked[source.id]
         tgt = locked[survivor.id]
 

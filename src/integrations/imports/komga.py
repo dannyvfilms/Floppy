@@ -17,6 +17,7 @@ import requests
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext_noop, override
 
 import app
 from app import cache_utils, local_covers
@@ -278,10 +279,11 @@ class KomgaImporter(ReadingServerImporter):
         name = next(
             row["name"] for row in self.account.libraries if row["id"] == library_id
         )
-        # Repeats of one line are dropped when the run's warnings are joined.
+        # Keep the stored warning in English until the viewer opens Activity.
+        with override(None):
+            label = media_type_readable_plural(media_type.value)
         self.warnings.append(
-            f"Skipped library {name}: {media_type_readable_plural(media_type.value)} "
-            "turned off in Media types",
+            f"Skipped library {name}: {label} turned off in Media types",
         )
 
     def save_sync_position(self, started_at):
@@ -650,7 +652,7 @@ class KomgaImporter(ReadingServerImporter):
                 failures = 0
             except (MediaImportError, local_covers.CoverError, OSError) as error:
                 logger.warning("Komga cover for %s failed: %s", link.komga_book_id, error)
-                self.warnings.append("Some Komga covers could not be fetched")
+                self.warnings.append(gettext_noop("Some Komga covers could not be fetched"))
                 failures += 1
                 if failures >= COVER_FAILURE_LIMIT:
                     break

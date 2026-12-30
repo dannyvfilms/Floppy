@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Badge } from '../ui/Badge';
@@ -54,10 +55,10 @@ export function ListsPageView({
   return <View style={[styles.root, style]} testID={testID}>
     {heading || <PageHeading title={title} subtitle={subtitle} actions={actions} palette={palette} />}
     {search || (onSearchChange ? <TextField
-      label={labels.search || 'Search lists'}
+      label={labels.search || uiText('Search lists')}
       labelHidden
       value={searchValue}
-      placeholder={searchPlaceholder || labels.searchPlaceholder || 'Search lists...'}
+      placeholder={searchPlaceholder || labels.searchPlaceholder || uiText('Search lists...')}
       onChangeText={onSearchChange}
       palette={palette} /> : null)}
     {tags.length ? <View style={styles.tags}>

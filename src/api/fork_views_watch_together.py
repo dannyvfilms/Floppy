@@ -5,6 +5,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.shortcuts import get_object_or_404
 from django.utils import formats, timezone
+from django.utils.translation import gettext
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -61,7 +62,7 @@ class WatchEntryView(APIView):
         """Return who was picked for this entry."""
         entry = watch_together.own_entry(request.user, entry_type, entry_id)
         if entry is None:
-            return Response({"detail": "Entry not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Entry not found.")}, status=HTTP.NOT_FOUND)
         people = watch_together.form_people(request.user, entry_type, entry)
         return Response(people or {"selected": []})
 
@@ -73,10 +74,10 @@ class WatchEntryView(APIView):
         """Invite the people listed, and withdraw invitations to anyone left out."""
         entry = watch_together.own_entry(request.user, entry_type, entry_id)
         if entry is None:
-            return Response({"detail": "Entry not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Entry not found.")}, status=HTTP.NOT_FOUND)
         people = request.data.get("people")
         if not isinstance(people, list) or not all(type(person) is int for person in people):
-            return Response({"detail": "people must be a list of ids."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("people must be a list of ids.")}, status=HTTP.BAD_REQUEST)
         watch_together.share_entry(request.user, entry, set(people))
         return Response(watch_together.form_people(request.user, entry_type, entry) or {"selected": []})
 
@@ -179,13 +180,13 @@ class WatchInvitationView(APIView):
         share = get_object_or_404(watch_together.pending(request.user), pk=share_id)
         accept = request.data.get("accept")
         if not isinstance(accept, bool):
-            return Response({"detail": "accept must be true or false."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("accept must be true or false.")}, status=HTTP.BAD_REQUEST)
         try:
             watch_together.answer(share, accept=accept, always=request.data.get("always") is True)
         except services.ProviderAPIError:
             logger.warning("Shared watch %s could not be copied: provider error", share.pk)
             return Response(
-                {"detail": "The details for this title could not be loaded. Try again."},
+                {"detail": gettext("The details for this title could not be loaded. Try again.")},
                 status=HTTP.BAD_GATEWAY,
             )
         return Response(status=HTTP.NO_CONTENT)

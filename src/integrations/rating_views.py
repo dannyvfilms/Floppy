@@ -9,8 +9,10 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from django.views.decorators.http import require_POST
 
+from integrations.messages import translate_integration_message
 from integrations.models import (
     CAPABILITY_RATING_PULL,
     CAPABILITY_RATING_PUSH,
@@ -210,7 +212,12 @@ def resolve_conflicts(request, slug):
         )
     if settled:
         messages.success(
-            request, _("Resolved %(count)d rating conflicts.") % {"count": settled}
+            request,
+            ngettext(
+                "Resolved %(count)d rating conflict.",
+                "Resolved %(count)d rating conflicts.",
+                settled,
+            ) % {"count": settled},
         )
     return _tab(slug, "sync")
 
@@ -266,7 +273,7 @@ def login(request, slug):
     try:
         result = flow.submit(request.user, request.POST, pending)
     except AdapterError as error:
-        messages.error(request, str(error))
+        messages.error(request, translate_integration_message(str(error)))
         return _tab(slug, "connection")
     except (KeyError, TypeError):
         messages.error(

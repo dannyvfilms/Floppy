@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -14,7 +15,7 @@ const defaultPalette = themePalette([
   focusStyle: {},
 });
 
-const defaultCopy = {
+const defaultCopy = uiLabels({
   title: 'Static cache',
   badge: 'Web only',
   description: 'Service workers and the static cache belong to the browser app. They keep static assets available when the network is slow; tracking data still needs your Floppy server.',
@@ -39,7 +40,7 @@ const defaultCopy = {
     unsupported: 'Unsupported',
     none: 'None',
   },
-};
+});
 
 /** Web-specific service-worker and static-cache information. The browser
  * adapter supplies the state; native callers get the honest not-applicable copy.

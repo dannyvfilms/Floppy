@@ -1,3 +1,4 @@
+import { uiText } from '../uiText';
 import { Modal, ModalCloseButton } from '../Modal';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -26,7 +27,7 @@ export function ActionMenu({
   secondary = true,
   icon,
   palette = {},
-  closeLabel = 'Close menu',
+  closeLabel = uiText('Close menu'),
   onOpenUrl,
   testID,
 }) {

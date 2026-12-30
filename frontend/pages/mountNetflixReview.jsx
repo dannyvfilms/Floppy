@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { readThemePalette } from '../providers/transport.web';
@@ -13,7 +14,7 @@ async function request(url, { csrf, body } = {}) {
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrf || '' },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!response.ok) throw new Error('Something went wrong. Try again.');
+  if (!response.ok) throw new Error(uiText('Something went wrong. Try again.'));
   return response.json();
 }
 

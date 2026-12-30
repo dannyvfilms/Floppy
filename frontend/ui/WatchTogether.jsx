@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from './Button';
@@ -5,7 +6,7 @@ import { Rail } from './Rail';
 import { actionIcons } from './actionIcons';
 import { GroupNote, GroupedRow, RowGroup } from './GroupedRows';
 
-const LABELS = {
+const LABELS = uiLabels({
   title: 'Watched with you',
   add: 'Add',
   always: 'Always add from %s',
@@ -13,7 +14,7 @@ const LABELS = {
   trusted: 'Watching together',
   trustedNote: 'These people can add what you watch together without asking.',
   remove: 'Remove',
-};
+});
 const named = (text, name) => text.replace('%s', () => name);
 
 // `api` is createWatchTogether(request); each platform supplies its own request.

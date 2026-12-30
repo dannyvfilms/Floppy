@@ -1,3 +1,4 @@
+import { uiText } from './uiText.js';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 // Reads the deferred parts of the Statistics model (statistics_detail view).
@@ -39,7 +40,7 @@ export function useStatisticsDetail(detailUrl) {
         store.results.set(key, body);
         if (live.current === store) rerender(count => count + 1);
       })
-      .catch(failure => console.warn('Statistics detail could not be loaded', failure))
+      .catch(failure => console.warn(uiText('Statistics detail could not be loaded'), failure))
       .finally(() => store.pending.delete(key));
     store.pending.set(key, pending);
   }, [detailUrl, store]);

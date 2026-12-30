@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { missingArtwork } from './missingArtwork';
@@ -9,10 +10,10 @@ const DEFAULT_PALETTE = themePalette(['placeholder'], {
   staleText: '#fde68a',
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   unavailable: 'Artwork unavailable',
   stale: 'Artwork may be out of date',
-};
+});
 
 const VIDEO_FALLBACK_WIDTH = 120;
 

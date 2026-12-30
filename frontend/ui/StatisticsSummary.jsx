@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -38,7 +39,7 @@ const DEFAULT_PALETTE = themePalette([
   streak: '#fb7185',
 });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   spent: "You've spent",
   hours: 'hours',
   with: 'with',
@@ -52,10 +53,7 @@ const DEFAULT_LABELS = {
   mostActiveDay: 'Busiest Day',
   currentStreak: 'Streak',
   hoursShort: 'hrs',
-  day: 'day',
-  daysLabel: 'days',
   showComparisonTotals: 'Show comparison totals',
-  vs: 'vs',
   loading: 'Loading statistics...',
   loadingCopy: 'Calculated on the server from your tracked history.',
   loadError: 'Statistics could not be loaded.',
@@ -66,7 +64,7 @@ const DEFAULT_LABELS = {
   highlightsTitle: 'Your Highlights',
   highlightsCopy: 'Standouts from your library this period.',
   notAvailable: '--',
-};
+});
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -82,10 +80,6 @@ function numberValue(value) {
 
 function formatNumber(value) {
   return numberValue(value).toLocaleString();
-}
-
-function plural(count, one, many) {
-  return count === 1 ? one : many;
 }
 
 // A wide system font can make a long value (a date, "12.5 h") wider than the room a
@@ -144,7 +138,8 @@ function SummaryCard({
   if (!onPress) return <View testID="stats-summary-card" style={cardStyle}>{content}</View>;
   return <InsightFrame>
     <Pressable testID="stats-summary-card" accessibilityRole="button" aria-haspopup="dialog"
-      accessibilityLabel={`${label}: ${value}${valueSuffix ? ` of ${valueSuffix}` : ''}. Show details`}
+      accessibilityLabel={uiMessage('%(value_1)s: %(value_2)s. Show details', label,
+        valueSuffix ? uiMessage('%(value_1)s of %(value_2)s', value, valueSuffix) : value)}
       onPress={onPress} style={({ pressed }) => [cardStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>
   </InsightFrame>;
 }
@@ -190,7 +185,7 @@ export function StatisticsHero({ model, labels, palette }) {
       </View>
       <Text testID="stats-hero-comparison-label" style={[styles.heroCaption, styles.compactCaption, { color: colors.textMuted }]}>
         <Text style={{ color: comparisonColor, fontWeight: '700' }}>{comparison.label}</Text>{' '}
-        {copy.vs} {comparison.periodLabel}
+        {uiMessage('vs %(value_1)s', comparison.periodLabel)}
       </Text>
       {comparison.details ? <View>
         <Tooltip label={copy.showComparisonTotals} text={comparison.details} textSize={12}
@@ -293,9 +288,8 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
   const ratingSuffix = summary.hasScore ? String(scaleMax) : '';
   const mostActiveValue = summary.mostActiveDayLabel || summary.mostActiveDay || copy.notAvailable;
   const currentStreak = numberValue(summary.currentStreak);
-  const streakValue = hasTotal
-    ? `${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`
-    : copy.notAvailable;
+  const dayUnit = (currentStreak === 1 ? labels?.day : labels?.daysLabel) ?? uiCount('day', 'days', currentStreak);
+  const streakValue = hasTotal ? `${currentStreak} ${dayUnit}` : copy.notAvailable;
   const hasStreak = hasTotal || numberValue(summary.longestStreak) > 0 || currentStreak > 0;
 
   const cards = [
@@ -319,10 +313,10 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
       onPress={hasStreak ? openInsight('streak') : undefined} />,
   ];
   const headlines = insight && {
-    activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, 'Average per day, including days with nothing tracked.'],
-    rating: [`${ratingValue} / ${scaleMax}`, 'Average of every rated title.'],
-    status: [completion, `${formatNumber(summary.completed)} of ${formatNumber(summary.total)} titles completed.`],
-    streak: [`${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`, 'Current streak.'],
+    activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, uiText('Average per day, including days with nothing tracked.')],
+    rating: [`${ratingValue} / ${scaleMax}`, uiText('Average of every rated title.')],
+    status: [completion, uiMessage("%(value_1)s of %(value_2)s titles completed.", formatNumber(summary.completed), formatNumber(summary.total))],
+    streak: [`${currentStreak} ${dayUnit}`, uiText('Current streak.')],
   }[insight];
   const drilled = insight === 'streak' ? streakDrilldown(model, streakKind) : null;
   const sheet = insight && {

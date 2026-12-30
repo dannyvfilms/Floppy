@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { navigationButton } from './theme';
+import { navigationButton, theme } from './theme';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 import { TOUCH_TARGET, buttonSize } from './buttonSize';
@@ -19,8 +19,11 @@ export function Button({
   onPress,
   accessibilityLabel,
   accessibilityHint,
+  buttonRef,
   icon,
   expanded,
+  selected,
+  selectTrigger,
   iconOnly = false,
   chip = false,
   paddingX,
@@ -62,15 +65,30 @@ export function Button({
   const reach = Math.max(0, (TOUCH_TARGET - (iconOnly ? diameter || styles.iconOnly.height : height)) / 2);
   const side = iconOnly ? reach : Math.min(4, reach);
   return <Pressable
+    ref={buttonRef}
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
     accessibilityHint={accessibilityHint}
-    accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
+    accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }),
+      ...(selected === undefined ? null : { selected }) }}
+    aria-expanded={expanded}
+    aria-pressed={selected}
     aria-busy={busy || undefined}
     disabled={disabled}
     hitSlop={{ top: reach, bottom: reach, left: side, right: side }}
     onPress={disabled ? undefined : onPress}
-    style={({ pressed, hovered }) => [
+    style={({ pressed, hovered, focused }) => selectTrigger ? [
+      styles.selectTrigger,
+      selectTrigger.filter && styles.filterTrigger,
+      {
+        backgroundColor: selectTrigger.filter ? theme.surfaceStrong : selectTrigger.panel ? theme.panel : theme.surface,
+        borderColor: selectTrigger.invalid ? theme.danger : selectTrigger.fieldBorder ? theme.fieldBorder : theme.border,
+        opacity: disabled ? 0.5 : 1,
+      },
+      (pressed || hovered) && !disabled && { backgroundColor: selectTrigger.filter ? theme.surfaceMuted : theme.surfaceStrong },
+      selectTrigger.triggerStyle,
+      focused && navigationButton.focus,
+    ] : [
       styles.button,
       {
         backgroundColor: pressed || hovered ? colors.pressed : colors.background,
@@ -92,11 +110,11 @@ export function Button({
       // A sheet's header controls are round, and wider than the 40pt square.
       iconOnly && diameter && { width: diameter, height: diameter, borderRadius: diameter / 2 },
     ]}>
-    <View style={styles.content}>
+    {selectTrigger ? content : <View style={styles.content}>
       {busy ? <Spinner size={spinnerSize} color={colors.text} />
         : icon ? <Icon spec={icon} color={colors.text} size={iconSize} /> : null}
       {text === null ? content : <Text style={labelStyle}>{busy ? pendingText : text}</Text>}
-    </View>
+    </View>}
     {reserve ? <View aria-hidden style={[styles.content, styles.sizing]}>
       {hiddenIconSize ? <View style={{ width: hiddenIconSize }} /> : null}
       <Text style={labelStyle}>{busy ? text : pendingText}</Text>
@@ -105,6 +123,11 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
+  selectTrigger: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9,
+  },
+  filterTrigger: { minHeight: 40, paddingLeft: 16, paddingRight: 40, borderRadius: 6 },
   navigation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   compact: { gap: 8, paddingRight: 4, paddingVertical: 6 },
   reserved: { opacity: 0, pointerEvents: 'none' },

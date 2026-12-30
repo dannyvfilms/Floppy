@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 from django import forms
 from django.conf import settings
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 
 from app import helpers, local_covers
 from app.models import MediaTypes
@@ -80,26 +80,26 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
     ),
     "artist_name": CustomMetadataFieldSpec(
         name="artist_name",
-        label="Artist",
-        placeholder="Enter the artist name",
+        label=gettext_noop("Artist"),
+        placeholder=gettext_noop("Enter the artist name"),
         media_types=(MediaTypes.MUSIC.value,),
     ),
     "album_title": CustomMetadataFieldSpec(
         name="album_title",
-        label="Album",
-        placeholder="Enter the album title, or leave blank",
+        label=gettext_noop("Album"),
+        placeholder=gettext_noop("Enter the album title, or leave blank"),
         media_types=(MediaTypes.MUSIC.value,),
     ),
     "track_number": CustomMetadataFieldSpec(
         name="track_number",
-        label="Track number",
+        label=gettext_noop("Track number"),
         widget="number",
         numeric_value=True,
         media_types=(MediaTypes.MUSIC.value,),
     ),
     "disc_number": CustomMetadataFieldSpec(
         name="disc_number",
-        label="Disc number",
+        label=gettext_noop("Disc number"),
         widget="number",
         numeric_value=True,
         media_types=(MediaTypes.MUSIC.value,),
@@ -142,7 +142,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         widget="textarea",
         top_level_key="genres",
         placeholder="Drama, Thriller",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         item_attr="genres",
         list_value=True,
         media_types=SUPPORTED_MEDIA_TYPES,
@@ -259,7 +259,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
     ),
     "volume_count": CustomMetadataFieldSpec(
         name="volume_count",
-        label="Volumes",
+        label=gettext_noop("Volumes"),
         widget="number",
         detail_key="number_of_volumes",
         numeric_value=True,
@@ -320,7 +320,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="studios",
         list_value=True,
         placeholder="Studio Bones, Madhouse",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(
             MediaTypes.TV.value,
             MediaTypes.MOVIE.value,
@@ -354,7 +354,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="languages",
         list_value=True,
         placeholder="English, Japanese",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(
             MediaTypes.TV.value,
             MediaTypes.MOVIE.value,
@@ -375,7 +375,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="authors",
         list_value=True,
         placeholder="Author Name",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(
             MediaTypes.BOOK.value,
             MediaTypes.COMIC.value,
@@ -405,7 +405,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="isbn",
         list_value=True,
         placeholder="9780141187761",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(MediaTypes.BOOK.value,),
     ),
     "platforms": CustomMetadataFieldSpec(
@@ -416,7 +416,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="platforms",
         list_value=True,
         placeholder="PC, PlayStation 5",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(MediaTypes.GAME.value,),
     ),
     "themes": CustomMetadataFieldSpec(
@@ -427,7 +427,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="themes",
         list_value=True,
         placeholder="Fantasy, Sci-Fi",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(
             MediaTypes.GAME.value,
             MediaTypes.BOARDGAME.value,
@@ -449,7 +449,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="creators",
         list_value=True,
         placeholder="Creator Name",
-        help_text="One per line, or comma separated.",
+        help_text=gettext_noop("One per line, or comma separated."),
         media_types=(MediaTypes.COMIC.value,),
     ),
 }
@@ -785,16 +785,16 @@ def _normalize_stored_value(value, spec: CustomMetadataFieldSpec):
 
 def _build_field(spec: CustomMetadataFieldSpec) -> forms.Field:
     common_kwargs = {
-        "label": spec.label,
+        "label": gettext(spec.label),
         "required": spec.required,
-        "help_text": spec.help_text,
+        "help_text": gettext(spec.help_text),
     }
     if spec.widget == "textarea":
         return forms.CharField(
             widget=forms.Textarea(
                 attrs={
                     "rows": 4,
-                    "placeholder": spec.placeholder,
+                    "placeholder": gettext(spec.placeholder),
                 },
             ),
             **common_kwargs,
@@ -804,7 +804,7 @@ def _build_field(spec: CustomMetadataFieldSpec) -> forms.Field:
             # Plain text input: a type="url" box would make the browser refuse
             # the /covers/... path of an uploaded cover. The field validates.
             widget=forms.TextInput(
-                attrs={"placeholder": spec.placeholder, "inputmode": "url"}
+                attrs={"placeholder": gettext(spec.placeholder), "inputmode": "url"}
             ),
             **common_kwargs,
         )
@@ -821,7 +821,7 @@ def _build_field(spec: CustomMetadataFieldSpec) -> forms.Field:
             **common_kwargs,
         )
     return forms.CharField(
-        widget=forms.TextInput(attrs={"placeholder": spec.placeholder}),
+        widget=forms.TextInput(attrs={"placeholder": gettext(spec.placeholder)}),
         **common_kwargs,
     )
 
@@ -1198,7 +1198,7 @@ def _write_override(item, viewer, field, value):
         return
     identity = identity_for_item(item)
     if identity is None:
-        message = "A permanent title address is needed to save a private display field."
+        message = gettext("A permanent title address is needed to save a private display field.")
         raise ValidationError(message)
     write_metadata_override(identity, viewer, field, value)
 
@@ -1409,12 +1409,12 @@ def editor_payload(item, viewer) -> dict:
             {
                 "name": spec.name,
                 "icon": field_icon(spec.name),
-                "label": spec.label,
+                "label": gettext(spec.label),
                 "widget": spec.widget,
                 "list": spec.list_value,
                 "value": "" if value is None else str(value),
-                "placeholder": spec.placeholder,
-                "help": spec.help_text,
+                "placeholder": gettext(spec.placeholder),
+                "help": gettext(spec.help_text),
                 "required": spec.required,
                 "locked": spec.name in state["locked"],
             }
@@ -1759,7 +1759,7 @@ class ManualMetadataForm(forms.Form):
                 self.item,
             )
             if music is None:
-                message = (
+                message = gettext(
                     "This music entry has no tracked row to attach relationships to."
                 )
                 raise forms.ValidationError(message)
@@ -1820,7 +1820,7 @@ def save_metadata_form_for_viewer(form, viewer):
                 and form.add_prefix("title") in form.data
                 and not form.cleaned_data["title"]
             ):
-                message = "Enter a title for shared metadata."
+                message = gettext("Enter a title for shared metadata.")
                 raise ValidationError(message)
 
         personal = edits_are_personal(item, viewer)
@@ -1869,7 +1869,7 @@ def save_metadata_form_for_viewer(form, viewer):
             and "title" in keep
             and not form.cleaned_data["title"]
         ):
-            message = "Enter a title."
+            message = gettext("Enter a title.")
             raise ValidationError(message)
 
         music = []

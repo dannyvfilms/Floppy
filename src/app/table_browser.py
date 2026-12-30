@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 
 from app.models import MediaTypes
 
@@ -81,7 +81,7 @@ LABELS = {
     "channel": "Channel",
     "media_type": "Media Type",
     "score": "Score",
-    "audience_rating": "Audience Rating",
+    "audience_rating": gettext_noop("Audience Rating"),
     "critic_rating": "Critic Rating",
     "progress": "Progress",
     "episodes_left": "Episodes Left",
@@ -90,7 +90,7 @@ LABELS = {
     "runtime": "Runtime",
     "time_watched": "Time Watched",
     "popularity": "Popularity",
-    "user_rating": "Audience Rating",
+    "user_rating": gettext_noop("Audience Rating"),
     "platform": "Platform",
     "last_watched": "Last Watched",
     "genres": "Genres",

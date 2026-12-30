@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { AppearanceEditor } from '../settings/AppearanceEditor';
 import { SettingsPage } from './SettingsView';
 
 export const settingsAppearanceCopy = {
-  title: 'Appearance',
+  title: uiText('Appearance'),
   copy: '',
 };
 

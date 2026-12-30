@@ -6,6 +6,7 @@ from itertools import chain
 from urllib.parse import parse_qsl, unquote
 
 from django.db.models import F, Max
+from django.utils.translation import gettext, pgettext
 
 from app.models import TV, MediaTypes, Movie, Season, Sources, Status
 from app.public_errors import PublicMessageError
@@ -265,14 +266,16 @@ def select_smart_list_by_media_type(owned_lists, spec):
     return None
 
 
-def catalog_display_name(user, spec):
+def catalog_display_name(user, spec, *, localized=False):
     """Return the manifest name for a catalog, by source rule."""
     if spec.statuses:
-        return spec.display_name
+        return gettext(spec.display_name) if localized else spec.display_name
 
     source_list = select_source_list(user, spec)
     if source_list is not None:
         return source_list.name
+    if localized:
+        return pgettext("Stremio catalog", spec.preferred_list_name)
     return spec.preferred_list_name
 
 
@@ -281,7 +284,7 @@ def catalog_options(user):
     return [
         {
             "id": spec.catalog_id,
-            "label": catalog_display_name(user, spec),
+            "label": catalog_display_name(user, spec, localized=True),
             "stremio_type": spec.stremio_type,
         }
         for spec in CATALOG_SPECS

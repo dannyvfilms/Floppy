@@ -23,7 +23,7 @@
   <div data-track-fallback class="w-[400px] max-h-[90dvh] px-4 md:px-0 relative z-60">
     <div class="bg-[var(--color-surface)] p-6 rounded-lg max-h-[70svh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-xl font-bold text-[var(--color-text)]">{% if music and music.item and music.item.media_type == 'podcast' %}{% translate "Track Episode" %}{% else %}{% translate "Track Song" %}{% endif %}</h2>
+        <h2 class="text-xl font-bold text-[var(--color-text)]">{% if music and music.item and music.item.media_type == 'podcast' %}{% translate "Track Episode" context "podcast" %}{% else %}{% translate "Track Song" %}{% endif %}</h2>
         <button class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                 @click="trackOpen = false">
           {% include "app/icons/x.svg" with classes="w-5 h-5" %}

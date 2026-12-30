@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { DeviceConnectCard } from './DeviceConnect';
@@ -26,7 +27,7 @@ function Adapter({ props }) {
         credentials: 'same-origin',
       });
     } catch (pollError) {
-      if (isCurrent()) setError('Could not reach Floppy. Checking again shortly.');
+      if (isCurrent()) setError(uiText('Could not reach Floppy. Checking again shortly.'));
       return true;
     }
     if (!isCurrent()) return false;
@@ -36,7 +37,7 @@ function Adapter({ props }) {
       return false;
     }
     setError(response.status !== 204 && !response.ok
-      ? `Authorization check failed (${response.status}).` : '');
+      ? uiMessage('Authorization check failed (%(value_1)s).', response.status) : '');
     return true;
   }, {
     enabled: state === 'waiting' && !!props.pollUrl,

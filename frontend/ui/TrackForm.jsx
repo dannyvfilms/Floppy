@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
@@ -38,9 +39,9 @@ const CHANGED_MS = 1200;
 // The second group is named after what the entry is.
 const ABOUT_KINDS = { game: 'session', boardgame: 'play', music: 'listen', podcast: 'listen',
   book: 'read', manga: 'read', comic: 'read', comicissue: 'read' };
-const ABOUT_TITLES = { session: 'This session', play: 'This play', listen: 'This listen', read: 'This read', watch: 'This watch' };
+const ABOUT_TITLES = uiLabels({ session: 'This session', play: 'This play', listen: 'This listen', read: 'This read', watch: 'This watch' });
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Tracking',
   close: 'Close',
   loading: 'Loading',
@@ -55,7 +56,7 @@ const DEFAULT_LABELS = {
   maximum: 'Must be at most %s.',
   dateOrder: 'End date must be on or after the start date.',
   dateTime: {},
-};
+});
 
 const DEFAULT_PALETTE = themePalette([
   'text', 'textSecondary', 'textMuted', 'surface', 'surfaceDim', 'surfaceStrong', 'border', 'accent',
@@ -272,8 +273,8 @@ export function TrackForm({
   const datesOpen = Boolean(openPicker);
   // The grouped rows speak Expo's plain copy: a form that comes from the server carries its own wording
   // ("Progress (Time Played)", "e.g. Plex, Jellyfin...") that the native sheet never shows.
-  const plainField = source => ({ ...source, placeholder: labels.dateTime?.notSet || 'Not set',
-    label: source.name === 'progress' ? (labels.progress || 'Progress') : source.label });
+  const plainField = source => ({ ...source, placeholder: labels.dateTime?.notSet || uiText('Not set'),
+    label: source.name === 'progress' ? (labels.progress || uiText('Progress')) : source.label });
   const buildRow = source => {
     const field = plainField(source);
     const type = fieldType(field);
@@ -284,7 +285,7 @@ export function TrackForm({
     if (field.name === 'score' && field.ratingScale) {
       const summary = overallSummary(field.ratingScale, values);
       return <RatingScaleButton key={field.name} grouped icon={icon} label={field.label} error={error} palette={palette}
-        placeholder={labels.addRating || 'Add Rating'} value={summary.shown}
+        placeholder={labels.addRating || uiText('Add Rating')} value={summary.shown}
         onPress={openRating} />;
     }
     if (type === 'select') {
@@ -294,12 +295,12 @@ export function TrackForm({
     }
     if (type === 'date') {
       // Short labels keep the date and time buttons on one line.
-      const dateLabel = field.name === 'start_date' ? (labels.start || 'Start') : field.name === 'end_date' ? (labels.end || 'End') : field.label;
+      const dateLabel = field.name === 'start_date' ? (labels.start || uiText('Start')) : field.name === 'end_date' ? (labels.end || uiText('End')) : field.label;
       // A desktop calendar opens over the form, so an open picker never makes one column taller than the other.
       if (!groupedRows) return <View key={field.name}>
         <GroupedRow label={dateLabel} palette={palette}>
           <DateTimePicker plain value={value} trackTime={Boolean(model.trackTime)} use12Hour={model.use12Hour}
-            labels={{ ...(labels.dateTime || {}), picker: `${dateLabel} date` }} palette={palette.dateTime || {}}
+            labels={{ ...(labels.dateTime || {}), picker: uiMessage('%(value_1)s date', dateLabel) }} palette={palette.dateTime || {}}
             onChange={(next, detail) => changeDate(field, next, detail)}
             suggestionDate={field.suggestionDate || ''} suggestionLabel={field.suggestionLabel || ''}
             suggestionExtras={field.suggestionExtras || []} runtimeMinutes={field.runtimeMinutes || ''}
@@ -325,7 +326,7 @@ export function TrackForm({
     // a decimal comma reads as a point. A whole-number picker could not hold 7.5.
     if (field.name === 'score' && type === 'number') {
       return <ScoreRow key={field.name} field={field} value={value} icon={icon} error={error}
-        placeholder={labels.addRating || 'Add Rating'} palette={palette}
+        placeholder={labels.addRating || uiText('Add Rating')} palette={palette}
         onChange={next => change(field.name, next)} />;
     }
     if (type === 'rating') {
@@ -369,7 +370,7 @@ export function TrackForm({
     .sort((a, b) => rank(a.field) - rank(b.field) || a.index - b.index).map(entry => rowFor(entry.field));
   const people = Array.isArray(values.watched_with) ? values.watched_with : [];
   if (model?.people && onSearchPeople) aboutRows.push(<PeopleRow key="watched_with" icon={groupedRows ? actionIcons.users : undefined}
-    label={labels.with || 'With'} people={people} labels={labels.people} disabled={busy} palette={palette}
+    label={labels.with || uiText('With')} people={people} labels={labels.people} disabled={busy} palette={palette}
     onSearch={onSearchPeople} onChange={next => change('watched_with', next)} />);
   if (kind) {
     trackingRows.unshift(<GroupedSelectRow key="when" icon={groupedRows && !datesOpen ? actionIcons.alarmClock : undefined}
@@ -385,7 +386,7 @@ export function TrackForm({
   const notes = (model?.fields || []).filter(field => field.name === 'notes').map(field => <MarkdownNotes
     key={field.name} label={field.label} value={values[field.name] == null ? '' : values[field.name]}
     onChangeText={next => change(field.name, next)} hint={field.help}
-    placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
+    placeholder={labels.notesPlaceholder || uiText('Add any notes or comments...')}
     grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
   const [shareState, setShareState] = useState('');
@@ -399,7 +400,7 @@ export function TrackForm({
       .then(result => setShareState(result === 'copied' ? 'copied' : ''))
       .catch(() => setShareState('failed')) : undefined}
     labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
-      ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
+      ? (labels.review?.copied || uiText('Link copied')) : (labels.review?.shareFailed || uiText("Couldn't share")) } : {}) }}
     disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
@@ -407,10 +408,10 @@ export function TrackForm({
   const renderSecondary = action => <View key={action.key} style={styles.secondary}>
     <Button label={action.label} tone={action.tone || 'surface'} disabled={busy || action.disabled} onPress={() => runSecondary(action)} />
     {action.needsSince ? <View style={styles.since}>
-      <Text style={[styles.sinceLabel, { color: palette.textSecondary }]}>{labels.since || 'Since'}</Text>
+      <Text style={[styles.sinceLabel, { color: palette.textSecondary }]}>{labels.since || uiText('Since')}</Text>
       <View style={styles.sinceField}>
         <DateTimePicker value={since} onChange={setSince} trackTime={false}
-          labels={{ ...(labels.dateTime || {}), field: labels.since || 'Since' }}
+          labels={{ ...(labels.dateTime || {}), field: labels.since || uiText('Since') }}
           palette={palette.dateTime || {}} />
       </View>
     </View> : null}
@@ -433,7 +434,7 @@ export function TrackForm({
 
   const groupedFooter = groupedRows ? <EditorActions
     label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
-    cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
+    cancelLabel={labels.cancel || uiText('Cancel')} onCancel={onClose} onSubmit={submit} /> : null;
 
   // One Save per editor (A-EDITOR): where the Metadata section edits, its own Cancel / Save replaces
   // the entry footer rather than adding a second button above it.
@@ -450,7 +451,7 @@ export function TrackForm({
     {ratingSheet}
     {generalPrefix}
     <GroupColumns minWidth={groupedRows ? TOUCH_COLUMN : undefined}>
-      {trackingRows.length ? <RowGroup key="tracking" variant={groupedRows ? 'inset' : undefined} title={labels.tracking || 'Tracking'}
+      {trackingRows.length ? <RowGroup key="tracking" variant={groupedRows ? 'inset' : undefined} title={labels.tracking || uiText('Tracking')}
         labelWidth={groupedRows ? 0 : LABEL_COLUMN} palette={palette}
         note={kind ? whenNote(when, model, values, labels.when) : undefined}>{trackingRows}</RowGroup> : null}
       {aboutRows.length ? <RowGroup key="about" variant={groupedRows ? 'inset' : undefined} title={aboutTitle}

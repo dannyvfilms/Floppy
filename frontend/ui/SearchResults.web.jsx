@@ -1,3 +1,4 @@
+import { uiMessage } from './uiText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { withBasePath } from './basePath.web';
 import { MediaCard } from './MediaCard.web';
@@ -72,7 +73,7 @@ async function getJson(path, params) {
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
-  if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
+  if (!response.ok) throw new Error(uiMessage('Search request failed: %(value_1)s', response.status));
   return response.json();
 }
 
@@ -126,7 +127,7 @@ export function SearchResults({ props: pageProps }) {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
+    if (!response.ok) throw new Error(uiMessage('Search request failed: %(value_1)s', response.status));
     const payload = await response.json();
     return payload.row ? mergeSearchRowPage(row, payload.row) : null;
   }, [context]);

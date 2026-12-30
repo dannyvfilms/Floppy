@@ -1,4 +1,6 @@
-// What the three Statistics insight sheets show, for whichever media types are
+import { uiMessage, uiText } from './uiText.js';
+
+// What the Statistics insight sheets show, for whichever media types are
 // selected. `insights` is app/statistics_insights.py; nothing here recalculates
 // history, it only adds up the per-type figures the server already cached.
 
@@ -17,10 +19,11 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
   const total = Math.round(number(minutes));
   const rest = total % 60;
   let hours = Math.floor(total / 60);
-  if (!hours) return `${rest}min`;
+  if (!hours) return uiMessage('%(value_1)smin', rest);
   const days = format === 'long_units' ? Math.floor(hours / 24) : 0;
   hours -= days * 24;
-  return [days ? `${days.toLocaleString()}d` : '', `${hours.toLocaleString()}h`, `${rest}min`]
+  return [days ? uiMessage('%(value_1)sd', days.toLocaleString()) : '',
+    uiMessage('%(value_1)sh', hours.toLocaleString()), uiMessage('%(value_1)smin', rest)]
     .filter(Boolean).join(' ');
 }
 
@@ -28,14 +31,14 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
 // second, so small shares remain visible and carries are correct.
 export function formatDailyMinutes(minutes, format = 'hours_minutes') {
   const seconds = Math.round(Math.max(0, number(minutes)) * 60);
-  if (!seconds) return number(minutes) > 0 ? '<1s' : '0m';
+  if (!seconds) return number(minutes) > 0 ? uiText('<1s') : uiText('0m');
   // Seconds only say something when there is less than a minute to show.
   const shown = seconds < 60 ? seconds : Math.round(seconds / 60) * 60;
   const days = format === 'long_units' ? Math.floor(shown / 86400) : 0;
   const hours = Math.floor((shown - days * 86400) / 3600);
   const mins = Math.floor(shown % 3600 / 60);
   const secs = shown % 60;
-  return [days && `${days}d`, hours && `${hours}h`, mins && `${mins}m`, secs && `${secs}s`]
+  return [days && uiMessage('%(value_1)sd', days), hours && uiMessage('%(value_1)sh', hours), mins && uiMessage('%(value_1)sm', mins), secs && uiMessage('%(value_1)ss', secs)]
     .filter(Boolean).join(' ');
 }
 
@@ -49,7 +52,7 @@ export function dailyActivityMetric(row, days, total, format) {
   const daily = days > 0 ? row.minutes / days : 0;
   const share = timeShare(row.minutes, total);
   return { ...row, metricLabel: formatDailyMinutes(daily, format), metricWide: true,
-    metricAccessibilityLabel: `${formatDailyMinutes(daily, format)} per day, ${share} of tracked time`,
+    metricAccessibilityLabel: uiMessage('%(value_1)s per day, %(value_2)s of tracked time', formatDailyMinutes(daily, format), share),
     barValue: total > 0 ? row.minutes / total : 0, dailyShare: share };
 }
 
@@ -104,18 +107,18 @@ function history(kinds, types) {
   }, {});
   const plays = yearly('playsByYear');
   const finished = yearly('finishedByYear');
-  const series = [['Plays', plays], ['Finished reads', finished]].filter(([, years]) => Object.keys(years).length);
+  const series = [[uiText('Plays'), plays], [uiText('Finished reads'), finished]].filter(([, years]) => Object.keys(years).length);
   const years = [...new Set(series.flatMap(([, values]) => Object.keys(values)))].sort((a, b) => b - a);
   const reading = [];
   const add = (key, icon, label, figure) => reading.push({ key, icon, label, value: figure });
   for (const kind of kinds.filter(value => READING.includes(value))) {
     const type = types[kind];
-    const unit = type.rates?.primary?.unit?.toLowerCase() || 'pages';
-    if (number(type.rates?.primary?.total)) add(`${kind}-units`, 'book', `${type.rates.primary.unit} read`, amount(type.rates.primary.total));
-    if (number(type.rates?.secondary?.total)) add(`${kind}-finished`, 'circleCheck', 'Finished reads', amount(type.rates.secondary.total));
-    if (type.listening) add(`${kind}-listening`, 'audioLines', 'Audiobook time', type.listening);
+    const unit = uiText(type.rates?.primary?.unit || 'Pages').toLowerCase();
+    if (number(type.rates?.primary?.total)) add(`${kind}-units`, 'book', uiMessage('%(value_1)s read', uiText(type.rates.primary.unit)), amount(type.rates.primary.total));
+    if (number(type.rates?.secondary?.total)) add(`${kind}-finished`, 'circleCheck', uiText('Finished reads'), amount(type.rates.secondary.total));
+    if (type.listening) add(`${kind}-listening`, 'audioLines', uiText('Audiobook time'), type.listening);
     for (const [bucket, count] of Object.entries(type.finishedByLength || {})) {
-      add(`${kind}-length-${bucket}`, 'book', `Reads, ${bucket} ${unit}`, amount(count));
+      add(`${kind}-length-${bucket}`, 'book', uiMessage('Reads, %(value_1)s %(value_2)s', bucket, unit), amount(count));
     }
   }
   return {
@@ -137,7 +140,7 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const source = rates(insights, selected || [], kinds, totalMinutes, rangeDays);
   const columns = [source.primary, source.secondary].filter(Boolean);
   // A range shorter than a period has no honest average for it.
-  const periods = [['per_year', 'Per year', 365], ['per_month', 'Per month', 31], ['per_day', 'Per day', 1]]
+  const periods = [['per_year', uiText('Per year'), 365], ['per_month', uiText('Per month'), 31], ['per_day', uiText('Per day'), 1]]
     .filter(([, , minimum]) => number(rangeDays) >= minimum);
   const days = activeDays(kinds, types);
   const short = minutes => formatDailyMinutes(minutes, format);
@@ -145,22 +148,22 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const add = (key, icon, label, figure) => figures.push({ key, icon, label, value: figure });
   // Tiles, not lines under the headline, which carries one sentence only.
   if (days && number(rangeDays)) {
-    add('active-days', 'calendar', 'Active days', `${amount(days)} of ${amount(rangeDays)}`);
-    add('active-day', 'clock', 'Per active day', short(number(totalMinutes) / days));
+    add('active-days', 'calendar', uiText('Active days'), uiMessage('%(value_1)s of %(value_2)s', amount(days), amount(rangeDays)));
+    add('active-day', 'clock', uiText('Per active day'), short(number(totalMinutes) / days));
   }
   const playKinds = kinds.filter(kind => !READING.includes(kind));
   const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
-  if (plays) add('plays', 'play', 'Total plays', amount(plays));
+  if (plays) add('plays', 'play', uiText('Total plays'), amount(plays));
   const playedMinutes = sum(playKinds.map(kind => types[kind].minutes));
-  if (plays && playedMinutes) add('per-play', 'clock', 'Average play', short(playedMinutes / plays));
+  if (plays && playedMinutes) add('per-play', 'clock', uiText('Average play'), short(playedMinutes / plays));
   const gameKinds = kinds.filter(kind => GAMES.includes(kind));
   const gameDays = activeDays(gameKinds, types);
   // With only games selected this is the per active day figure.
   if (gameDays && gameKinds.length < kinds.length) {
-    add('gaming-day', 'gamepad', 'Per gaming day', short(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays));
+    add('gaming-day', 'gamepad', uiText('Per gaming day'), short(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays));
   }
   if (insights?.readingLength && kinds.some(kind => READING.includes(kind))) {
-    add('reading-length', 'book', 'Pages per read', amount(insights.readingLength));
+    add('reading-length', 'book', uiText('Pages per read'), amount(insights.readingLength));
   }
   const past = history(kinds, types);
   // A single type also gets its pace. Hours are left out: they are the daily average again.
@@ -168,7 +171,7 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
     for (const column of columns.filter(item => item.unit !== 'Hours')) {
       for (const [key, label] of periods) {
         if (amount(column[key]) === '0') continue;
-        add(`${column.unit}-${key}`, 'calendar', `${column.unit} ${label.toLowerCase()}`, amount(column[key]));
+        add(`${column.unit}-${key}`, 'calendar', `${uiText(column.unit)} ${label.toLowerCase()}`, amount(column[key]));
       }
     }
     figures.push(...past.reading);
@@ -245,7 +248,7 @@ function normalizeStreak(streak = {}, liveFallback = false) {
   };
 }
 
-function normalizeStreakRow(row, live) {
+function normalizeStreakRow(row, live, typeLabel) {
   return {
     key: row.key,
     kind: row.kind,
@@ -255,7 +258,7 @@ function normalizeStreakRow(row, live) {
     landscape: row.landscape || '',
     href: row.href || '',
     detail: row.detail || '',
-    typeLabel: row.type_label || '',
+    typeLabel: typeLabel || row.type_label || '',
     ...normalizeStreak(row, live),
   };
 }
@@ -270,7 +273,7 @@ export function streakInsight(insights, selected = [], summary = {}) {
     const streak = normalizeStreak(item.streak, live);
     const rankings = {};
     for (const [grouping, rows] of Object.entries(item.rankings || {})) {
-      rankings[grouping] = (rows || []).map(row => normalizeStreakRow(row, live));
+      rankings[grouping] = (rows || []).map(row => normalizeStreakRow(row, live, item.singular_label));
     }
     return {
       kind,
@@ -290,7 +293,7 @@ export function streakInsight(insights, selected = [], summary = {}) {
       || b.longestEnd.localeCompare(a.longestEnd) || a.label.localeCompare(b.label));
   const topContent = (streaks.top_content || [])
     .filter(row => kinds.includes(row.kind))
-    .map(row => normalizeStreakRow(row, live))
+    .map(row => normalizeStreakRow(row, live, byType[row.kind]?.singular_label))
     .sort((a, b) => b.longest - a.longest
       || b.longestEnd.localeCompare(a.longestEnd) || a.kind.localeCompare(b.kind)
       || a.key.localeCompare(b.key));
@@ -356,5 +359,5 @@ export function streakDrilldown(model, kind) {
   if (!kind) return null;
   const { types } = streakInsight(model.insights, model.mediaTypes?.selected || [], model.summary || {});
   const type = types.find(item => item.kind === kind);
-  return type ? { type, title: `${type.singularLabel} Streaks` } : null;
+  return type ? { type, title: uiMessage('%(value_1)s Streaks', type.singularLabel) } : null;
 }

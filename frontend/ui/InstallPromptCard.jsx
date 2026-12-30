@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -13,7 +14,7 @@ const defaultPalette = themePalette([
   focusStyle: {},
 });
 
-const defaultCopy = {
+const defaultCopy = uiLabels({
   title: 'Install Floppy',
   description: 'Floppy is an installable PWA. Add it to your Home Screen to launch it like an app directly from your browser.',
   installLabel: 'Install Floppy',
@@ -44,7 +45,7 @@ const defaultCopy = {
       items: ['This app is already installed.', 'Updates arrive through the app distribution channel.', 'Use the guide for the browser app on another device.'],
     },
   },
-};
+});
 
 /** Install/launch feedback. Browser state and prompt handling come from the
  * platform adapter; this component only presents availability, outcomes and the

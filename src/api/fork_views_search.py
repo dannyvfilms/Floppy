@@ -87,7 +87,7 @@ class ManualEntryView(drf_views.APIView):
                 return Response({"errors": error.errors}, status=HTTP.BAD_REQUEST)
             except IntegrityError:
                 return Response(
-                    {"errors": {"title": ["This entry already exists."]}},
+                    {"errors": {"title": [gettext("This entry already exists.")]}},
                     status=HTTP.BAD_REQUEST,
                 )
             return Response(
@@ -382,7 +382,7 @@ class SearchParentsView(drf_views.APIView):
         kind = request.GET.get("kind")
         if kind not in PARENT_KINDS:
             return Response(
-                {"detail": "kind must be one of tv, season, artist or album."},
+                {"detail": gettext("kind must be one of tv, season, artist or album.")},
                 status=HTTP.BAD_REQUEST,
             )
         query = request.GET.get("q", "").strip()
@@ -450,7 +450,7 @@ class SearchParentsView(drf_views.APIView):
                     albums = albums.filter(artist_id=int(artist_id))
                 except (TypeError, ValueError):
                     return Response(
-                        {"detail": "artist_id must be a number."},
+                        {"detail": gettext("artist_id must be a number.")},
                         status=HTTP.BAD_REQUEST,
                     )
             rows = [

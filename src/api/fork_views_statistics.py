@@ -10,6 +10,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.db.models import Model, Prefetch, prefetch_related_objects
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -492,7 +493,7 @@ class StatisticsStreakRankingsView(drf_views.APIView):
         """Return the ranked streak rows for one type in the range."""
         kind = request.query_params.get("kind")
         if not kind:
-            return Response({"detail": "kind is required."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("kind is required.")}, status=HTTP.BAD_REQUEST)
         start_date, end_date, range_name, error = _resolve_range(request)
         if error:
             return error
@@ -524,7 +525,7 @@ class StatisticsExportView(drf_views.APIView):
         """Return the export as ``{filename, content_type, content}``."""
         kind = request.query_params.get("format", "text")
         if kind not in ("text", "csv"):
-            return Response({"detail": "format must be text or csv."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("format must be text or csv.")}, status=HTTP.BAD_REQUEST)
         start_date, end_date, range_name, error = _resolve_range(request)
         if error:
             return error

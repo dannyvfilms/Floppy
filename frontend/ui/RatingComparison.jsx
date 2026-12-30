@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PageState } from '../pages/PageChrome';
@@ -12,11 +13,13 @@ import {
 const heading = (value, palette) => <Text role="heading" aria-level={1} accessibilityLiveRegion="polite"
   style={[styles.question, { color: palette.text }]}>{value}</Text>;
 
+const confidenceLevels = uiLabels({ Low: 'Low confidence', Medium: 'Medium confidence', High: 'High confidence' });
+
 /** How settled the rating is. It fills a step at a time. */
 function Confidence({ state, palette, wide }) {
   const { compare } = state;
   const confidence = compareConfidence(compare);
-  const label = compare.asked > 0 ? `${confidenceLabel(confidence)} confidence` : 'Confidence';
+  const label = compare.asked > 0 ? confidenceLevels[confidenceLabel(confidence)] : uiText('Confidence');
   return <View style={wide ? styles.confidenceWide : styles.confidence}>
     <Text accessibilityLiveRegion="polite" style={[styles.copy, wide ? styles.centered : styles.confidenceLabel, { color: palette.textMuted }]}>{label}</Text>
     <View style={wide ? undefined : styles.bar}>
@@ -36,17 +39,17 @@ export function RatingComparison({ state, text, palette, facts, size, target }) 
   if (compare.status === 'none') {
     return <View style={styles.stage}>
       <PageState state="empty" palette={palette} onEmptyAction={() => state.chooseMode('direct')} empty={{
-        title: compare.seen.length ? 'Nothing left to compare with' : 'Not enough ratings yet',
-        body: compare.seen.length ? 'You have been through every similar title.'
-          : 'Rate a few titles like this one first. Then Floppy can compare them.',
-        actionLabel: 'Rate it directly',
+        title: compare.seen.length ? uiText('Nothing left to compare with') : uiText('Not enough ratings yet'),
+        body: compare.seen.length ? uiText('You have been through every similar title.')
+          : uiText('Rate a few titles like this one first. Then Floppy can compare them.'),
+        actionLabel: uiText('Rate it directly'),
       }} />
       {target}
     </View>;
   }
   if (compare.status === 'error') {
     return <View style={styles.stage}>
-      <PageState state="error" palette={palette} error={{ title: 'The comparison could not load' }} onRetry={state.retryCompare} />
+      <PageState state="error" palette={palette} error={{ title: uiText('The comparison could not load') }} onRetry={state.retryCompare} />
       {target}
     </View>;
   }
@@ -58,18 +61,19 @@ export function RatingComparison({ state, text, palette, facts, size, target }) 
     const { below, match, above } = compareNeighbours(compare, state.score);
     // A match takes the side that has no title of its own.
     const around = [below || match, above || (below ? match : null)];
-    const said = [below && `more than ${below.title}`, match && `about as much as ${match.title}`, above && `less than ${above.title}`].filter(Boolean);
-    const reasons = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
+    const said = [below && uiMessage('more than %(value_1)s', below.title), match && uiMessage('about as much as %(value_1)s', match.title), above && uiMessage('less than %(value_1)s', above.title)].filter(Boolean);
+    const reasons = said.length > 1 ? uiMessage('%(value_1)s and %(value_2)s', said.slice(0, -1).join(', '), said[said.length - 1]) : said[0];
     const main = size.result;
     const side = Math.min(wide ? 160 : 96, (size.width - main) / 2 - (wide ? GAP : 10));
     const beside = item => (item ? <View key={item.item_id} style={{ width: side }}>{card(item, side, { scoreText: scoreLabel(item.score, scale) })}</View> : null);
     return <View style={styles.stage}>
-      {heading(`That puts ${row.title} at ${scoreLabel(state.score, scale)}`, palette)}
+      {heading(uiMessage('That puts %(value_1)s at %(value_2)s', row.title, scoreLabel(state.score, scale)), palette)}
       <Text style={[styles.copy, styles.centered, { color: palette.textSecondary }]}>
-        {reasons ? `You liked it ${reasons}.` : 'That fits your answers best.'}
+        {reasons ? uiMessage('You liked it %(value_1)s.', reasons) : uiText('That fits your answers best.')}
       </Text>
       <Text style={[styles.copy, styles.centered, { color: palette.textMuted }]}>
-        {`${confidenceLabel(compareConfidence(compare))} confidence after ${compare.asked} ${compare.asked === 1 ? 'answer' : 'answers'}.`}
+        {uiMessage('%(value_1)s after %(value_2)s.', confidenceLevels[confidenceLabel(compareConfidence(compare))],
+          uiCount('%(count)s answer', '%(count)s answers', compare.asked))}
       </Text>
       <View style={[styles.result, { gap: wide ? GAP : 10 }]}>
         {beside(around[0])}

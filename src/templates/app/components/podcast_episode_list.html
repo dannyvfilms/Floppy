@@ -1,5 +1,5 @@
 
-{% load i18n %}
+{% load i18n ui_tags %}
 {% load app_tags %}
 {% load user_tags %}
 
@@ -33,15 +33,14 @@
             <div class="flex space-x-2">
               {# Track Episode #}
               <div x-data="{ trackOpen: false }">
-                <button @click="trackOpen = true"
-                        title="{% translate "Track Episode" %}"
-                        class="p-2 {% if episode.music_wrapper and episode.music_wrapper.history.count > 0 %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %} text-white rounded-full transition duration-300 cursor-pointer">
+                {% translate "Track Episode" context "podcast" as track_label %}
+                <span @click="trackOpen = true">
                   {% if episode.music_wrapper and episode.music_wrapper.history.count > 0 %}
-                    {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
+                    {% button track_label icon="eye" %}
                   {% else %}
-                    {% include "app/icons/eye-closed.svg" with classes="w-4 h-4" %}
+                    {% button track_label icon="eyeClosed" %}
                   {% endif %}
-                </button>
+                </span>
 
                 {# Include the music-style modal directly #}
                 {% include "app/components/fill_track_song.html" with request=request album=episode.album_adapter track=episode.track_adapter music=episode.music_wrapper csrf_token=csrf_token TRACK_TIME=TRACK_TIME user=user IMG_NONE=IMG_NONE only %}

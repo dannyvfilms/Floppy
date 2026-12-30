@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FormSaveBar } from '../ui/FormSaveBar';
@@ -14,7 +15,7 @@ const defaultPalette = themePalette([
   focusStyle: {},
 });
 
-const defaultCacheCopy = {
+const defaultCacheCopy = uiLabels({
   search: {
     title: 'Clear Search Cache?',
     message: 'This is the one shared cache here. Clearing it affects every user on this Floppy instance, not just you.',
@@ -40,105 +41,117 @@ const defaultCacheCopy = {
     message: 'This runs all four clears at once: Search (instance-wide) plus your History, Statistics, and Discover caches.',
     warning: 'Search results go stale for every user until re-fetched. History and Discover rebuild as you browse, and Statistics shows placeholders until a background task finishes. No watch history, ratings, lists, or tracked media is deleted.',
   },
-};
+});
 
 const defaultCacheRows = [
-  { key: 'search', title: 'Search', description: 'Shared by everyone here' },
-  { key: 'history', title: 'History', description: 'Your History page' },
-  { key: 'statistics', title: 'Statistics', description: 'Your Statistics page' },
-  { key: 'discover', title: 'Discover', description: 'Your recommendations' },
+  { key: 'search', title: uiText('Search'), description: uiText('Shared by everyone here') },
+  { key: 'history', title: uiText('History'), description: uiText('Your History page') },
+  { key: 'statistics', title: uiText('Statistics'), description: uiText('Your Statistics page') },
+  { key: 'discover', title: uiText('Discover'), description: uiText('Your recommendations') },
 ];
+
+const cacheActions = uiLabels({
+  search: 'Clear Search Cache',
+  history: 'Clear History Cache',
+  statistics: 'Clear Statistics Cache',
+  discover: 'Clear Discover Cache',
+  all: 'Clear All Caches',
+});
+
+const cacheNames = uiLabels({
+  search: 'search', history: 'history', statistics: 'statistics', discover: 'discover', all: 'all',
+});
+
+const portSources = uiLabels({ default: 'default', environment: 'environment', saved: 'saved' });
 
 const defaultCacheConfirms = Object.fromEntries(
   Object.entries(defaultCacheCopy).map(([key, value]) => [key, {
     ...value,
-    confirmLabel: key === 'all'
-      ? 'Clear All Caches'
-      : `Clear ${key.charAt(0).toUpperCase()}${key.slice(1)} Cache`,
+    confirmLabel: cacheActions[key],
   }]),
 );
 
 const defaultLabels = {
-  working: 'Working…',
+  working: uiText('Working…'),
   logs: {
-    title: 'Logs',
-    intro: 'Read logs before you share them.',
-    covers: 'Covers since',
-    lastUnclean: 'Last unclean shutdown',
-    download: 'Sanitized logs',
-    downloadDiagnostics: 'Diagnostic report',
-    bugReport: 'Report a bug',
+    title: uiText('Logs'),
+    intro: uiText('Read logs before you share them.'),
+    covers: uiText('Covers since'),
+    lastUnclean: uiText('Last unclean shutdown'),
+    download: uiText('Sanitized logs'),
+    downloadDiagnostics: uiText('Diagnostic report'),
+    bugReport: uiText('Report a bug'),
   },
   imageCache: {
-    title: 'Image caching',
-    intro: 'Serves artwork through this server.',
-    cachedImages: 'Cached images',
-    diskUsage: 'Disk usage',
-    toggleLabel: 'Cache external images',
-    disabled: 'Disabled',
-    enabled: 'Enabled',
-    save: 'Save',
-    clear: 'Clear image cache',
-    confirmTitle: 'Clear Image Cache?',
-    confirmMessage: 'Clear all cached external images? They will be downloaded again if caching remains enabled.',
-    confirmWarning: 'Artwork may briefly reload the next time it is requested.',
-    confirmLabel: 'Clear Image Cache',
-    clearError: 'Could not clear the image cache.',
-    saveError: 'Could not update image caching.',
-    superuserOnly: 'Only a superuser can change this.',
-    status: 'Status:',
-    archiveForced: 'LOCAL_ARCHIVE keeps caching on.',
-    archiveTitle: 'Local library archive',
-    archiveIntro: 'Keeps tracked artwork and metadata.',
-    archiveTracked: 'Tracked items',
-    archiveReady: 'Archived artwork',
-    archivePending: 'Pending',
-    archiveUnavailable: 'Unavailable',
-    archiveMissing: 'Known missing',
-    archiveBytes: 'Archive size',
-    archiveLastScan: 'Last scan: {when}',
-    archiveNever: 'not yet run',
-    archiveReconcile: 'Reconcile archive now',
-    archiveStorage: 'Archive storage is not writable.',
-    archiveReconcileError: 'Could not queue archive reconciliation.',
+    title: uiText('Image caching'),
+    intro: uiText('Serves artwork through this server.'),
+    cachedImages: uiText('Cached images'),
+    diskUsage: uiText('Disk usage'),
+    toggleLabel: uiText('Cache external images'),
+    disabled: uiText('Disabled'),
+    enabled: uiText('Enabled'),
+    save: uiText('Save'),
+    clear: uiText('Clear image cache'),
+    confirmTitle: uiText('Clear Image Cache?'),
+    confirmMessage: uiText('Clear all cached external images? They will be downloaded again if caching remains enabled.'),
+    confirmWarning: uiText('Artwork may briefly reload the next time it is requested.'),
+    confirmLabel: uiText('Clear Image Cache'),
+    clearError: uiText('Could not clear the image cache.'),
+    saveError: uiText('Could not update image caching.'),
+    superuserOnly: uiText('Only a superuser can change this.'),
+    status: uiText('Status:'),
+    archiveForced: uiText('LOCAL_ARCHIVE keeps caching on.'),
+    archiveTitle: uiText('Local library archive'),
+    archiveIntro: uiText('Keeps tracked artwork and metadata.'),
+    archiveTracked: uiText('Tracked items'),
+    archiveReady: uiText('Archived artwork'),
+    archivePending: uiText('Pending'),
+    archiveUnavailable: uiText('Unavailable'),
+    archiveMissing: uiText('Known missing'),
+    archiveBytes: uiText('Archive size'),
+    archiveLastScan: uiText('Last scan: {when}'),
+    archiveNever: uiText('not yet run'),
+    archiveReconcile: uiText('Reconcile archive now'),
+    archiveStorage: uiText('Archive storage is not writable.'),
+    archiveReconcileError: uiText('Could not queue archive reconciliation.'),
   },
   cache: {
-    title: 'Caches',
-    intro: 'Rebuilds from your data. Nothing is lost.',
-    clear: 'Clear',
-    clearAll: 'Clear all caches',
-    clearing: '{kind} cache is clearing…',
-    confirmError: 'Could not clear that cache.',
+    title: uiText('Caches'),
+    intro: uiText('Rebuilds from your data. Nothing is lost.'),
+    clear: uiText('Clear'),
+    clearAll: uiText('Clear all caches'),
+    clearing: uiText('{kind} cache is clearing…'),
+    confirmError: uiText('Could not clear that cache.'),
     rows: defaultCacheRows,
     confirms: defaultCacheConfirms,
   },
   serverPort: {
-    title: 'Server port',
-    introManage: 'Only change if port 8000 is taken.',
-    introReadOnly: 'An administrator can change this.',
-    runningListener: 'Running',
-    configuredPort: 'Configured',
-    notReported: 'Not reported',
-    unavailable: 'Unavailable',
-    savedFallback: 'Saved',
-    configuredHelp: 'From {source}',
-    unreadable: 'Unreadable',
-    notEvaluated: 'Not evaluated',
-    environmentBody: '{name} is set, so change it there.',
-    configEnvironmentTitle: 'Environment server port is invalid',
-    configSavedTitle: 'Saved server port cannot be read',
-    configAdminTitle: 'Ask an administrator to fix the port.',
-    configEnvironmentHelp: 'Correct {name} before you restart Floppy.',
-    configSavedHelp: 'Reset the saved value or correct the file.',
-    portLabel: 'New port',
-    save: 'Save port',
-    reset: 'Reset saved value',
-    invalidPort: 'Use an integer from 1 through 65535.',
-    notesTitle: 'Deployment notes',
+    title: uiText('Server port'),
+    introManage: uiText('Only change if port 8000 is taken.'),
+    introReadOnly: uiText('An administrator can change this.'),
+    runningListener: uiText('Running'),
+    configuredPort: uiText('Configured'),
+    notReported: uiText('Not reported'),
+    unavailable: uiText('Unavailable'),
+    savedFallback: uiText('Saved'),
+    configuredHelp: uiText('From {source}'),
+    unreadable: uiText('Unreadable'),
+    notEvaluated: uiText('Not evaluated'),
+    environmentBody: uiText('{name} is set, so change it there.'),
+    configEnvironmentTitle: uiText('Environment server port is invalid'),
+    configSavedTitle: uiText('Saved server port cannot be read'),
+    configAdminTitle: uiText('Ask an administrator to fix the port.'),
+    configEnvironmentHelp: uiText('Correct {name} before you restart Floppy.'),
+    configSavedHelp: uiText('Reset the saved value or correct the file.'),
+    portLabel: uiText('New port'),
+    save: uiText('Save port'),
+    reset: uiText('Reset saved value'),
+    invalidPort: uiText('Use an integer from 1 through 65535.'),
+    notesTitle: uiText('Deployment notes'),
     notes: [
-      { label: 'Change the host port', value: '9000:8000' },
-      { label: 'Move the listener too', value: '9000:9000' },
-      { label: 'Shared network', value: 'Publish on owner' },
+      { label: uiText('Change the host port'), value: '9000:8000' },
+      { label: uiText('Move the listener too'), value: '9000:9000' },
+      { label: uiText('Shared network'), value: uiText('Publish on owner') },
     ],
   },
 };
@@ -156,7 +169,7 @@ function useColors(palette) {
   return { ...defaultPalette, ...palette, link: palette?.link || palette?.accent || defaultPalette.link };
 }
 
-function StatusLine({ busy, error, success, colors, working = 'Working…' }) {
+function StatusLine({ busy, error, success, colors, working = uiText('Working…') }) {
   if (!busy && !error && !success) return null;
   const color = error ? colors.danger : success ? colors.success : colors.textMuted;
   return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
@@ -320,7 +333,7 @@ export function CacheManagementCard({
     <GroupedRow label={copy.clearAll} tone="danger"
       onPress={() => { setConfirmError(''); setPending('all'); }} palette={colors} />
   </RowGroup>
-    {busyKind || error || success ? <StatusLine busy={busyKind ? format(copy.clearing, { kind: busyKind }) : ''}
+    {busyKind || error || success ? <StatusLine busy={busyKind ? format(copy.clearing, { kind: cacheNames[busyKind] || busyKind }) : ''}
       error={error} success={success} colors={colors} working={defaultLabels.working} /> : null}
     <ConfirmDialog visible={Boolean(pending)} title={confirmCopy.title} message={confirmCopy.message}
       warning={confirmCopy.warning} confirmLabel={confirmCopy.confirmLabel}
@@ -387,7 +400,7 @@ export function ServerPortCard({
       <RowGroup title={copy.title} headingLevel={3} palette={colors} note={canManage ? copy.introManage : copy.introReadOnly}>
         <GroupedRow label={copy.runningListener} value={runtimePort ? String(runtimePort) : copy.notReported} palette={colors} />
         <GroupedRow label={copy.configuredPort} value={configuredPort ? String(configuredPort) : copy.unavailable}
-          detail={configuredPort ? format(copy.configuredHelp, { source: configuredSource || 'default' }) : undefined}
+          detail={configuredPort ? format(copy.configuredHelp, { source: portSources[configuredSource] || configuredSource || portSources.default }) : undefined}
           palette={colors} />
         {canManage ? <GroupedRow label={copy.savedFallback} value={savedLabel} palette={colors} /> : null}
         {canManage ? <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}

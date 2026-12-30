@@ -18,9 +18,10 @@ import { TOUCH_TARGET } from './buttonSize';
  * Presentation only. The caller owns the intent, the busy state and the colours
  * (`palette.surface`, `surfaceHover`, `text`, `danger`, `focusStyle`).
  */
-export function IconButton({ ref, children, icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, hint, toggled, expanded, onPress, onPressIn, onPressOut, shape = 'round', iconSize = 16, style, glyphStyle, hitSlop, linkProps }) {
+export function IconButton({ ref, children, thumbnailWidth, icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, hint, toggled, expanded, onPress, onPressIn, onPressOut, shape = 'round', iconSize = 16, style, glyphStyle, hitSlop, linkProps }) {
   const color = tone === 'danger' ? palette.danger : palette.text;
-  const box = { width: size, height: size, borderRadius: shape === 'square' ? 0 : size / 2,
+  const box = { width: thumbnailWidth || size, height: size, overflow: thumbnailWidth ? 'hidden' : 'visible',
+    borderRadius: thumbnailWidth ? 6 : shape === 'square' ? 0 : size / 2,
     opacity: dimmed ? 0.5 : 1 };
   const content = busy
     ? <Spinner size={iconSize} color={color} />

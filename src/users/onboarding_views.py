@@ -31,6 +31,7 @@ from __future__ import annotations
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_http_methods
 
 from app.game_artwork import screenscraper
@@ -73,7 +74,7 @@ def _wizard_progress(active_step):
     step_order = [slug for slug, _ in STEP_LABELS]
     active_index = step_order.index(active_step) if active_step in step_order else 0
     return {
-        "onboarding_steps": STEP_LABELS,
+        "onboarding_steps": [(key, gettext(label)) for key, label in STEP_LABELS],
         "onboarding_active_step": active_step,
         "onboarding_completed_steps": step_order[:active_index],
     }
@@ -87,7 +88,7 @@ _MEDIA_TYPE_WALK_ORDER = [
 def _blocked_for_demo(request):
     """Demo accounts don't get a persisted wizard; send them straight home."""
     if request.user.is_demo:
-        messages.info(request, "Guided setup isn't available for demo accounts.")
+        messages.info(request, gettext("Guided setup isn't available for demo accounts."))
         return redirect("home")
     return None
 
@@ -130,7 +131,7 @@ def onboarding_media_types(request):
 
         selected_media_types = request.POST.getlist("media_types_checkboxes")
         if not selected_media_types:
-            messages.error(request, "Choose at least one media type to continue.")
+            messages.error(request, gettext("Choose at least one media type to continue."))
             return redirect("onboarding_media_types")
 
         fields = apply_media_type_preferences(
@@ -263,7 +264,7 @@ def onboarding_metadata(request):
                 messages.error(request, f"{spec.label}: {error}")
                 continue
             credentials.set_user(spec.slug, request.user, values)
-            messages.success(request, f"Your {spec.label} key was saved.")
+            messages.success(request, gettext("Your %(value_1)s key was saved.") % {"value_1": spec.label})
         if failed:
             return redirect("onboarding_metadata")
         return _advance(request.user, request, "services")

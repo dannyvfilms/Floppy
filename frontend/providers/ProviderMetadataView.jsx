@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import { MetadataFieldPreferences } from './MetadataFields';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
@@ -161,7 +162,7 @@ export function ProviderMetadataView({
 
   const colors = { ...DEFAULT_PALETTE, ...(palette || {}), isLight: light };
   const text = { ...(model.labels || {}), ...(labels || {}) };
-  const t = key => text[key] ?? key;
+  const t = key => text[key] ?? uiText(key);
   const status = metadata.status || {};
   const sources = metadata.sources || [];
   const openLink = onOpenLink || onOpenUrl;

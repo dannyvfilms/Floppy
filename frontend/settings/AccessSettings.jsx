@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -13,7 +14,7 @@ const defaultPalette = themePalette([
   focusStyle: {},
 });
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   accountTokenTitle: 'API Token',
   accountTokenDescription: 'Full access. Used by webhooks and feeds.',
   regenerateRow: 'Regenerate token',
@@ -60,13 +61,13 @@ const defaultLabels = {
   oauthRevoke: 'Revoke access',
   oauthRevokeTitle: 'Revoke application access?',
   oauthRevokeCopy: 'Every OAuth token issued to this application for your account is revoked immediately.',
-};
+});
 
 const expiryOptions = [
-  { value: '', label: 'Never' },
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
+  { value: '', label: uiText('Never') },
+  { value: '30', label: uiText('30 days') },
+  { value: '90', label: uiText('90 days') },
+  { value: '365', label: uiText('1 year') },
 ];
 
 function StatusNote({ error, success, palette }) {
@@ -74,7 +75,7 @@ function StatusNote({ error, success, palette }) {
   return <GroupNote tone={error ? 'danger' : 'success'} palette={palette}>{error || success}</GroupNote>;
 }
 
-const SESSION_NOTE = 'Sign in with your username and password to manage this.';
+const SESSION_NOTE = uiText('Sign in with your username and password to manage this.');
 
 export function AccessTokenCard({
   sessionRequired = false,
@@ -99,7 +100,7 @@ export function AccessTokenCard({
       await onRegenerate?.();
       setConfirming(false);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not regenerate the token.');
+      setConfirmError(failure?.message || uiText('Could not regenerate the token.'));
     }
   }
 
@@ -116,7 +117,7 @@ export function AccessTokenCard({
     </RowGroup>
     <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={confirming} title={labels.regenerateTitle} message={labels.regenerateCopy}
-      warning="This cannot be undone." confirmLabel={labels.regenerate} busy={busy}
+      warning={uiText("This cannot be undone.")} confirmLabel={labels.regenerate} busy={busy}
       error={confirmError} palette={colors}
       onCancel={() => setConfirming(false)} onConfirm={regenerate} />
   </View>;
@@ -154,11 +155,11 @@ export function AppTokensCard({
   async function create() {
     setFormError('');
     if (!name.trim()) {
-      setFormError('Give the token a name.');
+      setFormError(uiText('Give the token a name.'));
       return;
     }
     if (!selectedScopes.length) {
-      setFormError('Choose at least one permission.');
+      setFormError(uiText('Choose at least one permission.'));
       return;
     }
     setCreating(true);
@@ -168,7 +169,7 @@ export function AppTokensCard({
       setExpiresInDays('');
       setFormOpen(false);
     } catch (failure) {
-      setFormError(failure?.message || 'Could not create the token.');
+      setFormError(failure?.message || uiText('Could not create the token.'));
     } finally {
       setCreating(false);
     }
@@ -180,7 +181,7 @@ export function AppTokensCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke the token.');
+      setConfirmError(failure?.message || uiText('Could not revoke the token.'));
     }
   }
 
@@ -189,14 +190,14 @@ export function AppTokensCard({
       {tokens.length ? tokens.map(token => <ExpandableRow key={token.id} palette={colors} label={token.name}
         summary={token.expired ? labels.expired : `${token.prefix}…`}>
         <GroupedRow label={labels.created} value={token.createdAt} multiline palette={colors} />
-        <GroupedRow label={labels.lastUsed} value={token.lastUsedAt || 'Never'} multiline palette={colors} />
+        <GroupedRow label={labels.lastUsed} value={token.lastUsedAt || uiText('Never')} multiline palette={colors} />
         {token.expiresAt ? <GroupedRow label={labels.expiresOn} value={token.expiresAt} multiline palette={colors} /> : null}
         <GroupedRow label={labels.permissions} value={(token.scopes || []).join(', ')} multiline wrap palette={colors} />
         <GroupedRow label={labels.revoke} tone="danger" disabled={Boolean(busy)} palette={colors}
           onPress={() => { setConfirmError(''); setPending(token); }} />
       </ExpandableRow>) : <GroupedRow label={labels.noAppTokens} palette={colors} />}
     </RowGroup>
-    {model.oneTimeSecret ? <RowGroup title={`${labels.appTokenCreated}: ${model.oneTimeSecret.name}`} note="Shown once. Copy it before you leave." palette={colors}>
+    {model.oneTimeSecret ? <RowGroup title={`${labels.appTokenCreated}: ${model.oneTimeSecret.name}`} note={uiText("Shown once. Copy it before you leave.")} palette={colors}>
       <GroupBody style={styles.secretRow}>
         {secretSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{model.oneTimeSecret.preview || 'flp_new…'}</Text>}
         {secretSlot ? null : <Button label={labels.copySecret} tone="surface" size="sm" width="auto" onPress={onCopySecret} />}
@@ -225,7 +226,7 @@ export function AppTokensCard({
       </> : null}
     </>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
-      warning={pending ? `${pending.name} stops working immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
@@ -257,7 +258,7 @@ export function CatalogGrantsCard({
   async function create() {
     setFormError('');
     if (!name.trim()) {
-      setFormError('Give the install a name.');
+      setFormError(uiText('Give the install a name.'));
       return;
     }
     setCreating(true);
@@ -266,7 +267,7 @@ export function CatalogGrantsCard({
       setName('');
       setAllowPlaybackStart(true);
     } catch (failure) {
-      setFormError(failure?.message || 'Could not create the install credential.');
+      setFormError(failure?.message || uiText('Could not create the install credential.'));
     } finally {
       setCreating(false);
     }
@@ -278,7 +279,7 @@ export function CatalogGrantsCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke the install credential.');
+      setConfirmError(failure?.message || uiText('Could not revoke the install credential.'));
     }
   }
 
@@ -291,7 +292,7 @@ export function CatalogGrantsCard({
           onPress={() => { setConfirmError(''); setPending(grant); }} />} />)
         : <GroupedRow label={labels.noGrants} palette={colors} />}
     </RowGroup>
-    {oneTimeSecret ? <RowGroup title={oneTimeSecret.name} note="Shown once. Copy it before you leave." palette={colors}>
+    {oneTimeSecret ? <RowGroup title={oneTimeSecret.name} note={uiText("Shown once. Copy it before you leave.")} palette={colors}>
       <GroupBody style={styles.secretRow}>
         {secretSlot}
         <Button label={labels.copySecret} tone="surface" size="sm" width="auto" onPress={onCopySecret} />
@@ -299,7 +300,7 @@ export function CatalogGrantsCard({
     </RowGroup> : null}
     {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote>
       : success ? <GroupNote tone="success" palette={colors}>{success}</GroupNote> : null}
-    {sessionRequired ? <GroupNote palette={colors}>Sign in with your username and password to manage this.</GroupNote> : <>
+    {sessionRequired ? <GroupNote palette={colors}>{SESSION_NOTE}</GroupNote> : <>
       <RowGroup title={labels.createInstall} palette={colors}>
         <GroupedTextRow id="grant-name" label={labels.installName} value={name} placeholder={labels.installPlaceholder}
           maxLength={255} error={formError} palette={colors} onChangeText={setName} />
@@ -310,7 +311,7 @@ export function CatalogGrantsCard({
         disabled={creating || Boolean(busy)} onPress={create} />
     </>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
-      warning={pending ? `${pending.name} stops working immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
@@ -337,7 +338,7 @@ export function AuthorizedApplicationsCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke access.');
+      setConfirmError(failure?.message || uiText('Could not revoke access.'));
     }
   }
 
@@ -345,7 +346,7 @@ export function AuthorizedApplicationsCard({
     <RowGroup title={labels.oauthTitle} note={labels.oauthDescription} palette={colors}>
       {applications.length ? applications.map(application => <ExpandableRow key={application.id} palette={colors}
         label={application.name} summary={application.active ? '' : labels.clientRevoked}>
-        <GroupedRow label="Client ID" value={application.clientId} multiline wrap palette={colors} />
+        <GroupedRow label={uiText("Client ID")} value={application.clientId} multiline wrap palette={colors} />
         {application.connectedAt ? <GroupedRow label={labels.connected} value={application.connectedAt} multiline palette={colors} /> : null}
         {application.lastUsedAt ? <GroupedRow label={labels.lastUsed} value={application.lastUsedAt} multiline palette={colors} /> : null}
         <GroupedRow label={labels.permissions} value={(application.scopes || []).map(scope => scope.label).join(', ')} multiline wrap palette={colors} />
@@ -355,7 +356,7 @@ export function AuthorizedApplicationsCard({
     </RowGroup>
     <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={Boolean(pending)} title={labels.oauthRevokeTitle} message={labels.oauthRevokeCopy}
-      warning={pending ? `${pending.name} loses access immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s loses access immediately.", pending.name) : undefined}
       confirmLabel={labels.oauthRevoke} busy={busy} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
