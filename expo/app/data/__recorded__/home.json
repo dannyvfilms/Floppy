@@ -685,6 +685,7 @@
     "emptyTitle": "Nothing is configured for Home yet",
     "loadingMore": "Loading more",
     "loadingRow": "Loading row",
+    "newTab": "(opens in a new tab)",
     "nextEpisode": "Jump to next episode",
     "nextEpisodeCompact": "Next",
     "noStatus": "No Status",
@@ -693,6 +694,7 @@
     "rowEmpty": "Nothing here yet.",
     "scrollLeft": "Scroll left",
     "scrollRight": "Scroll right",
+    "settingsHint": "Want different rows?",
     "toggleSort": "Toggle sort direction for",
     "unableToLoad": "Unable to load this row."
   },

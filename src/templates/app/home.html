@@ -9,6 +9,11 @@
 {% block content %}
   {# Styles live in the content block so boosted navigation keeps them #}
   <style>
+    /* The settings link closes the page, so it sits near the bottom edge. */
+    main > .container:has([data-home-root]) {
+      padding-bottom: max(0.25rem, var(--safe-bottom));
+    }
+
     @media (max-width: 639.98px) {
       /* Title never wraps; the sort method drops to its own line only when it does not fit beside it. */
       .home-row-heading {

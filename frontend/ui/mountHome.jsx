@@ -179,6 +179,7 @@ function Adapter({ host, props }) {
     return <ProgressChanger host={host} props={progress} />;
   }
 
+  const settingsUrl = props.settingsUrl || '/settings/home-screen';
   return <HomeView
     notice={props.readOnly ? null : <WatchInvitations api={together} palette={palette} itemWidth={itemWidth}
       renderCard={(card, onAction) => <MediaCard model={card} labels={props.labels} host={host} standalone onAction={onAction}
@@ -205,7 +206,8 @@ function Adapter({ host, props }) {
     onRate={rateOnHome}
     onSortRow={sortRow}
     onRefreshCovers={refreshCovers}
-    onOpenSettings={() => assign(props.settingsUrl || '/settings/home-screen')} />;
+    onOpenSettings={() => assign(settingsUrl)}
+    settingsLinkProps={{ href: settingsUrl, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }} />;
 }
 
 export function mountHome(host, props) {

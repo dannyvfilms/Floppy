@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard.jsx';
+import { actionIcons } from './actionIcons';
 import { Icon } from './Icon';
 import { usePulse } from './ProgressBar.jsx';
 import { Rail } from './Rail';
@@ -40,6 +41,8 @@ const DEFAULT_LABELS = {
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
   openSettings: 'Configure Home Screen',
+  settingsHint: 'Want different rows?',
+  newTab: '(opens in a new tab)',
 };
 
 function mergePalette(palette) {
@@ -279,6 +282,8 @@ export function HomeShelves({
   progressHeight = 0,
   onRefreshCovers,
   onOpenSettings,
+  // Web only: opens the settings link in a new tab, which apps do not have.
+  settingsLinkProps,
   testID,
 }) {
   // Stable merged objects, so a row arriving does not hand every shelf a new
@@ -721,6 +726,15 @@ export function HomeShelves({
     })}
     {pollRows.length ? <Text accessibilityLiveRegion="polite"
       style={[styles.polling, { color: palette.textMuted }]}>{labels.artworkRefreshing}</Text> : null}
+    {onOpenSettings && !readOnly ? <View style={styles.settingsHint}>
+      <Text style={[styles.settingsHintText, { color: palette.textMuted }]}>{labels.settingsHint}</Text>
+      <Pressable accessibilityRole="link" hitSlop={10} {...(settingsLinkProps || { onPress: onOpenSettings })}
+        accessibilityLabel={settingsLinkProps ? `${labels.openSettings} ${labels.newTab}` : labels.openSettings}
+        style={({ pressed }) => [styles.settingsLink, { opacity: pressed ? 0.7 : 1 }]}>
+        <Text style={[styles.settingsHintText, styles.settingsLinkText, { color: palette.textMuted }]}>{labels.openSettings}</Text>
+        <Icon spec={settingsLinkProps ? actionIcons.externalLink : actionIcons.chevronRight} size={14} color={palette.textMuted} />
+      </Pressable>
+    </View> : null}
   </View>;
 }
 
@@ -745,5 +759,11 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 19, fontWeight: '600', textAlign: 'center' },
   emptyHint: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
   settingsButton: { borderRadius: 6, paddingHorizontal: 16, paddingVertical: 9, marginTop: 6 },
+  // Quieter than muted text; any lower drops under 4.5:1 contrast in the light theme.
+  settingsHint: { opacity: 0.82, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
+  settingsHintText: { fontSize: 13, lineHeight: 20 },
+  // 20 of text, 8 of padding and 20 of hitSlop reach the 48 touch target.
+  settingsLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
+  settingsLinkText: { textDecorationLine: 'underline' },
   settingsButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });

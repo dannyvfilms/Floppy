@@ -200,6 +200,8 @@ def home_labels():
             _("Add or enable rows from the Home Screen settings page to populate this view."),
         ),
         "openSettings": str(_("Configure Home Screen")),
+        "settingsHint": str(_("Want different rows?")),
+        "newTab": str(_("(opens in a new tab)")),
     }
 
 

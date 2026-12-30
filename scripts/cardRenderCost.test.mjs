@@ -166,6 +166,15 @@ test('a media type header carries the icon instead of its rows', async () => {
   assert.ok(without.includes('TLoaded') && without.includes('TWaiting'));
 });
 
+test('Home ends with a link to its settings only when the person can change them', async () => {
+  const text = props => shelfText({ groups: [{ mediaType: 'movie', rows: [row('a', 1)] }], ...props });
+  const link = 'Want different rows?Configure Home Screen';
+  assert.ok((await text({ onOpenSettings() {} })).includes(link));
+  assert.ok((await text({ onOpenSettings() {}, settingsLinkProps: { href: '/settings' } })).includes(link));
+  assert.ok(!(await text({ onOpenSettings() {}, readOnly: true })).includes(link));
+  assert.ok(!(await text({})).includes(link), 'other shelf pages do not show it');
+});
+
 test('a changed card re-renders and its neighbours do not', async () => {
   const shelf = row('a', 4);
   const renders = counting();

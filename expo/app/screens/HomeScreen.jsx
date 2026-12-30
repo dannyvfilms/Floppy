@@ -194,6 +194,7 @@ export default function HomeScreen({ navigate }) {
       onLoadMore={loadMore}
       onSortRow={sortRow}
       onRefreshCovers={refreshCovers}
+      onOpenSettings={serverMode ? () => navigate?.('Settings', { page: 'settingsHome' }) : undefined}
     />
   </Screen>;
 }
