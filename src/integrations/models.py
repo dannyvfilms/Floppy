@@ -795,6 +795,10 @@ class RommGameLink(models.Model):
         on_delete=models.CASCADE,
         related_name="romm_game_links",
     )
+    imported = models.BooleanField(
+        default=False,
+        help_text="Set once a sync has saved this game, not only matched it",
+    )
 
     class Meta:
         """Model options."""
@@ -816,8 +820,8 @@ class RommGameLink(models.Model):
 class RommPlaySession(models.Model):
     """A RomM play session already imported, so it is logged only once.
 
-    Keyed by start time alone, so it survives reconnecting the same RomM
-    library under another address.
+    Keyed by RomM game id and start time, not by server address, so it
+    survives reconnecting the same RomM library elsewhere.
     """
 
     user = models.ForeignKey(
@@ -825,6 +829,7 @@ class RommPlaySession(models.Model):
         on_delete=models.CASCADE,
         related_name="romm_play_sessions",
     )
+    rom_id = models.PositiveBigIntegerField()
     started_at = models.DateTimeField()
 
     class Meta:
@@ -832,7 +837,7 @@ class RommPlaySession(models.Model):
 
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "started_at"],
+                fields=["user", "rom_id", "started_at"],
                 name="integrations_rommplaysession_unique_user_start",
             ),
         ]

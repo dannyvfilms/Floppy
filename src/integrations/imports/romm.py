@@ -172,8 +172,8 @@ class RommImporter(ReadingServerImporter):
         played = {rom["id"]: rom for rom in self.client.played_roms()}
         imported = set(
             RommPlaySession.objects.filter(user=self.user).values_list(
+                "rom_id",
                 "started_at",
-                flat=True,
             ),
         )
         sessions = {}
@@ -185,7 +185,7 @@ class RommImporter(ReadingServerImporter):
             if not rom_id or not started:
                 continue
             with_sessions.add(rom_id)
-            if started in imported:
+            if (rom_id, started) in imported:
                 counts["skipped"] += 1
                 continue
             # Under half a minute is a launch, not a play.
@@ -200,12 +200,13 @@ class RommImporter(ReadingServerImporter):
         untimed = {
             rom_id
             for rom_id in played.keys() - with_sessions
-            if self._key(rom_id) not in links
+            if not getattr(links.get(self._key(rom_id)), "imported", False)
         }
         deleted = get_deleted_media(self.user)[MediaTypes.GAME.value]
         self._detail_failures = 0
         self._rows = []
         self._imported = []
+        self._done = []
         wanted = sorted(sessions.keys() | untimed)
         for index, rom_id in enumerate(wanted, 1):
             import_progress.report(index, len(wanted), "RomM")
@@ -216,11 +217,12 @@ class RommImporter(ReadingServerImporter):
             # Remember a deleted game's sessions too, so re-adding the game
             # later does not pull its removed history back in.
             removed = item.media_id in deleted[item.source]
+            self._done.append(self._key(rom_id))
             if rom_id in untimed:
                 if not removed:
                     self._add_untimed(item, _last_played(played[rom_id]))
                 continue
-            self._add_sessions(item, sessions[rom_id], removed=removed)
+            self._add_sessions(rom_id, item, sessions[rom_id], removed=removed)
 
         counts["created"] = len(self._rows)
         if self._rows:
@@ -228,13 +230,17 @@ class RommImporter(ReadingServerImporter):
         retry_on_lock(self._save)
 
     def _save(self):
-        """Write the entries and remember their sessions together."""
+        """Write the entries and remember what they came from, all or nothing."""
         with transaction.atomic():
             bulk_create_media(
                 {MediaTypes.GAME.value: list(self._rows)},
                 self.user,
             )
             RommPlaySession.objects.bulk_create(self._imported)
+            RommGameLink.objects.filter(
+                user=self.user,
+                romm_rom_key__in=self._done,
+            ).update(imported=True)
 
     def _row(self, item, **fields):
         return app.models.Game(
@@ -258,7 +264,7 @@ class RommImporter(ReadingServerImporter):
             ),
         )
 
-    def _add_sessions(self, item, sessions, *, removed):
+    def _add_sessions(self, rom_id, item, sessions, *, removed):
         """Queue one entry per session, oldest first."""
         existing = (
             app.models.Game.objects.filter(user=self.user, item=item)
@@ -267,7 +273,7 @@ class RommImporter(ReadingServerImporter):
         )
         for started, (ended, minutes) in sorted(sessions.items()):
             self._imported.append(
-                RommPlaySession(user=self.user, started_at=started),
+                RommPlaySession(user=self.user, rom_id=rom_id, started_at=started),
             )
             if removed:
                 continue

@@ -63,6 +63,13 @@ class Migration(migrations.Migration):
             name="RommGameLink",
             fields=[
                 (
+                    "imported",
+                    models.BooleanField(
+                        default=False,
+                        help_text="Set once a sync has saved this game, not only matched it",
+                    ),
+                ),
+                (
                     "id",
                     models.BigAutoField(
                         auto_created=True,
@@ -117,6 +124,7 @@ class Migration(migrations.Migration):
                         verbose_name="ID",
                     ),
                 ),
+                ("rom_id", models.PositiveBigIntegerField()),
                 ("started_at", models.DateTimeField()),
                 (
                     "user",
@@ -130,7 +138,7 @@ class Migration(migrations.Migration):
             options={
                 "constraints": [
                     models.UniqueConstraint(
-                        fields=("user", "started_at"),
+                        fields=("user", "rom_id", "started_at"),
                         name="integrations_rommplaysession_unique_user_start",
                     )
                 ],

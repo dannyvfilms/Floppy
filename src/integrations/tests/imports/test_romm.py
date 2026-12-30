@@ -181,6 +181,33 @@ class RommImportTests(TestCase):
         )
         self.assertEqual(len(self.games()), 2)
 
+    def test_two_games_started_at_the_same_moment_are_both_logged(self):
+        server = FakeRomm(
+            [_rom(1, igdb_id=1001), _rom(2, igdb_id=1002)],
+            [_session(1, self.long_ago, 45)],
+        )
+        self.sync(server)
+        server.sessions.append(_session(2, self.long_ago, 20))
+
+        self.sync(server)
+
+        self.assertEqual(
+            sorted(game.progress for game in self.games()),
+            [20, 45],
+        )
+
+    def test_a_failed_save_does_not_hide_a_game_with_no_sessions(self):
+        server = FakeRomm([_rom(1, igdb_id=1001, played_at=self.long_ago)])
+        with (
+            patch.object(romm, "bulk_create_media", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+        ):
+            self.sync(server)
+
+        self.sync(server)
+
+        self.assertEqual(len(self.games()), 1)
+
     def test_rejected_token_marks_the_account_broken(self):
         with self.assertRaises(helpers.ConnectionAuthError):
             self.sync(lambda *_args, **_kwargs: _response({}, 401))
