@@ -8,6 +8,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext, gettext_noop, ngettext
 
+from app.models import MediaTypes
 from users import currency
 from users.appearance import (
     BASIC_THEME_KEYS,
@@ -231,6 +232,14 @@ SOURCES_CONFIG = {
         "name": "BookOrbit",
         "logo": static("img/bookorbit-logo.svg"),
     },
+    "romm": {
+        "name": "RomM",
+        "logo": static("img/romm-logo.svg"),
+    },
+    "tubehaus": {
+        "name": "TubeHaus",
+        "logo": static("img/tubehaus-logo.svg"),
+    },
     "vestigo": {
         "name": "Vestigo",
         "logo": static("img/vestigo-logo.svg"),
@@ -351,6 +360,62 @@ SOURCES_CONFIG = {
         "name": "Grand Comics Database",
         "logo": static("img/gcd-logo.png"),
     },
+    "bgg": {
+        "name": "BoardGameGeek",
+        "logo": static("img/bgg-logo.png"),
+    },
+    "googlebooks": {
+        "name": "Google Books",
+        "logo": static("img/googlebooks-logo.png"),
+    },
+    "libretro": {
+        "name": "Libretro",
+        "logo": static("img/libretro-logo.png"),
+    },
+    "mangaupdates": {
+        "name": "MangaUpdates",
+        "logo": static("img/mangaupdates-logo.svg"),
+    },
+    "musicbrainz": {
+        "name": "MusicBrainz",
+        "logo": static("img/musicbrainz-logo.png"),
+    },
+    "netflix": {
+        "name": "Netflix",
+        "logo": static("img/netflix-logo.png"),
+    },
+    "nuvio": {
+        "name": "Nuvio",
+        "logo": static("img/nuvio-logo.png"),
+    },
+    "openlibrary": {
+        "name": "Open Library",
+        "logo": static("img/openlibrary-logo.png"),
+    },
+    "podcastindex": {
+        "name": "Podcast Index",
+        "logo": static("img/podcastindex-logo.png"),
+    },
+    "screenscraper": {
+        "name": "ScreenScraper",
+        "logo": static("img/screenscraper-logo.png"),
+    },
+    "steamgriddb": {
+        "name": "SteamGridDB",
+        "logo": static("img/steamgriddb-logo.png"),
+    },
+    "thegamesdb": {
+        "name": "TheGamesDB",
+        "logo": static("img/thegamesdb-logo.png"),
+    },
+    "tvmaze": {
+        "name": "TVmaze",
+        "logo": static("img/tvmaze-logo.png"),
+    },
+    "vndb": {
+        "name": "Visual Novel Database",
+        "logo": static("img/vndb-logo.png"),
+    },
 }
 
 
@@ -409,6 +474,20 @@ def custom_theme_style(user):
 
 
 @register.simple_tag
+def detail_has_sidebar(user, media_type, genres):
+    """Say whether a detail page draws the information column.
+
+    An episode's column holds only Genres, so it is left out without any to show.
+    """
+    if media_type != MediaTypes.EPISODE.value:
+        return True
+    layouts = resolved_detail_layouts(
+        getattr(user, "detail_page_layouts", {}) if user.is_authenticated else {}
+    )
+    return bool(genres) and "genres" in layouts["episode"]["sidebar"]
+
+
+@register.simple_tag
 def detail_section_attrs(user, family, zone, section, visibility_only=False):
     """Return safe server-rendered visibility and order attributes."""
     layouts = resolved_detail_layouts(
@@ -443,8 +522,12 @@ def detail_layout_family(media_type, music_detail_kind=""):
         return "game"
     if media_type == "comic":
         return "comic"
+    if media_type == "comicissue":
+        return "comic_issue"
     if media_type == "podcast":
         return "podcast"
+    if media_type == "episode":
+        return "episode"
     return "media"
 
 

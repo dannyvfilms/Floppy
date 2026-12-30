@@ -25,6 +25,7 @@ from integrations.models import (
     PlexAccount,
     PocketCastsAccount,
     RadarrInstance,
+    RommAccount,
     SonarrInstance,
     VestigoAccount,
 )
@@ -253,9 +254,18 @@ class KomgaScenario(SyncScenario):
         done = _book("b2", read_date="2026-09-19T12:00:00Z", page=30, completed=True)
         payload = {"content": [comic, done], "last": True}
         return [
+            # The library list; the books come from the search.
             patch(
                 "integrations.imports.reading_server.requests.get",
+                side_effect=lambda *_a, **_k: _response([]),
+            ),
+            patch(
+                "integrations.imports.reading_server.requests.post",
                 side_effect=lambda *_a, **_k: _response(payload),
+            ),
+            patch(
+                "integrations.imports.komga.send_to_self_hosted_pinned",
+                side_effect=lambda *_a, **_k: _response({}, 404),
             ),
         ]
 
@@ -286,6 +296,34 @@ class BookOrbitScenario(SyncScenario):
 
     def run(self, user):
         return tasks.import_bookorbit_recurring(user.id)
+
+
+class RommScenario(SyncScenario):
+    name = "romm"
+
+    def connect(self, user):
+        RommAccount.objects.create(
+            user=user,
+            base_url="http://romm.local:8080/",
+            api_key=helpers.encrypt("rmm_token"),
+        )
+
+    def patches(self):
+        from integrations.tests.imports.test_romm import FakeRomm, _rom, _session
+
+        server = FakeRomm(
+            [_rom(1, igdb_id=1001)],
+            [_session(1, datetime(2026, 1, 5, tzinfo=UTC), 45)],
+        )
+        return [
+            patch(
+                "integrations.imports.reading_server.requests.get",
+                side_effect=server,
+            ),
+        ]
+
+    def run(self, user):
+        return tasks.import_romm_recurring(user.id)
 
 
 class VestigoScenario(SyncScenario):
@@ -742,6 +780,7 @@ SCENARIOS = (
     KomgaScenario,
     BookOrbitScenario,
     VestigoScenario,
+    RommScenario,
     KavitaScenario,
     HardcoverScenario,
     GPodderScenario,

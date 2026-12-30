@@ -31,10 +31,9 @@ export const settingsNavigation = [
     id: 'providers-data',
     title: 'Providers & Data',
     items: [
+      { id: 'access', label: 'Access', page: 'settingsAccess', icon: 'padlock' },
+      { id: 'data', label: 'Exports', page: 'settingsData', icon: 'database' },
       { id: 'providers', label: 'Providers', page: 'providers', icon: 'database' },
-      { id: 'activity', label: 'Activity', page: 'providerActivity', icon: 'clock', availability: 'server' },
-      { id: 'data', label: 'Data Management', page: 'settingsData', icon: 'database' },
-      { id: 'access', label: 'Access & Tokens', page: 'settingsAccess', icon: 'padlock' },
     ],
   },
   {

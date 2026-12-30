@@ -22,6 +22,7 @@ BOOK = MediaTypes.BOOK.value
 COMIC = MediaTypes.COMIC.value
 MUSIC = MediaTypes.MUSIC.value
 PODCAST = MediaTypes.PODCAST.value
+VIDEO = MediaTypes.VIDEO.value
 
 ALL_MEDIA_TYPES = (
     MOVIE,
@@ -292,6 +293,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("api_token", "MangaBaka API Token", "password"),),
     ),
     OnboardingSource(
+        "romm",
+        (GAME,),
+        "host_url",
+        "romm_account",
+        tags=("games",),
+        connect_url_name="romm_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+    ),
+    OnboardingSource(
         "vestigo",
         (GAME,),
         "host_url",
@@ -299,6 +309,18 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("games",),
         connect_url_name="vestigo_connect",
         connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+    ),
+    OnboardingSource(
+        "tubehaus",
+        (VIDEO,),
+        "host_url",
+        "tubehaus_account",
+        connect_url_name="tubehaus_connect",
+        connect_fields=(
+            ("base_url", "Server URL", "url"),
+            ("username", "Username", "text"),
+            ("password", "Password", "password"),
+        ),
     ),
     OnboardingSource(
         "hltb",

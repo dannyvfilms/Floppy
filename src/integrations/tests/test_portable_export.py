@@ -296,8 +296,7 @@ class PortableExportTests(TestCase):
         archive = self._download(url_name="api_export_portable")
         self.assertIn("README.txt", archive.namelist())
 
-    def test_data_page_links_to_the_portable_export(self):
+    def test_data_page_is_the_exports_screen(self):
         response = self.client.get(reverse("data_management"))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse("export_portable"))
+        self.assertContains(response, 'data-settings-app="data"')

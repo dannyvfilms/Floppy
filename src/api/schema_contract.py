@@ -56,6 +56,7 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/playback/progress/", "PUT"),
         ("/api/v1/playback/progress/", "DELETE"),
         ("/api/v1/playback/now-playing/", "GET"),
+        ("/api/v1/provider-preference/", "GET"),
         ("/api/v1/scrobble/", "POST"),
         ("/api/v1/sync/bootstrap/", "POST"),
         ("/api/v1/sync/snapshot/", "GET"),

@@ -54,8 +54,8 @@ MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Media and lists, .csv or .csv.gz", "Select CSV File"),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "A Yamtrack CSV export, plain or .gz", "Select CSV File"),
     "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
@@ -106,6 +106,8 @@ def file_import(request, slug, preferences, context=None):
     }
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
+    if slug == "yamtrack":
+        model["template"] = {"url": reverse("import_template_csv"), "label": _("Download import template")}
     return model
 
 
@@ -508,7 +510,7 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "romm", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli", "tubehaus"}
     if slug == "listenbrainz" and context.get("listenbrainz_account"):
         fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
@@ -516,13 +518,16 @@ def import_preferences(request, slug, context=None):
         fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga", "bookorbit", "vestigo"}:
+        if slug in {"kavita", "komga", "bookorbit", "vestigo", "romm"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
         elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
+        elif slug == "tubehaus":
+            account = context.get("tubehaus_account")
+            frequency = _("Every 15 minutes") if account and account.sittings is not None else _("Every minute")
         elif slug == "tautulli":
             frequency = _("Every hour")
         elif slug == "youtube":
@@ -533,10 +538,11 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every 2 hours")
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else
-            _("Sync games and played hours") if slug == "vestigo" else _("Only sync new items")
+            _("Sync games and played hours") if slug in {"vestigo", "romm"} else _("Only sync new items")
         )
         explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
+            _("The interval is chosen in Connection. Each new RomM play session is added once.") if slug == "romm" else
             _("The interval is chosen in Connection. A game updates only when it changes in Vestigo.") if slug == "vestigo" else
             _("This integration manages its own schedule and import behavior.")
         )
@@ -780,8 +786,8 @@ def overview_cards(user, provider, overview=None):
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
-                          _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
+                      "subtitle": _("Not available for file uploads") if file_only else
+                          _("Not available for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
         cards.append({"key": "activity", "title": _("Last active import"), "url": f"{base}?tab=activity", "tone": "neutral", "badge": "",

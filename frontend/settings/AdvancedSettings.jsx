@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from '../ui/Button';
 import { FormSaveBar } from '../ui/FormSaveBar';
-import { GroupBody, GroupedRow, GroupedSwitchRow, GroupedTextRow, GroupNote, RowGroup } from '../ui/GroupedRows';
+import { ExpandableRow, GroupedRow, GroupedSwitchRow, GroupedTextRow, GroupNote, RowGroup } from '../ui/GroupedRows';
 import { ConfirmDialog } from './ConfirmDialog';
 import { themePalette } from '../ui/themePalette';
 
@@ -44,10 +43,10 @@ const defaultCacheCopy = {
 };
 
 const defaultCacheRows = [
-  { key: 'search', title: 'Search Cache', description: 'Provider search results (shared instance-wide)' },
-  { key: 'history', title: 'History Cache', description: 'Your cached History page (just you)' },
-  { key: 'statistics', title: 'Statistics Cache', description: 'Your cached Statistics page (just you)' },
-  { key: 'discover', title: 'Discover Cache', description: 'Your recommendation rows & taste profile (just you)' },
+  { key: 'search', title: 'Search', description: 'Shared by everyone here' },
+  { key: 'history', title: 'History', description: 'Your History page' },
+  { key: 'statistics', title: 'Statistics', description: 'Your Statistics page' },
+  { key: 'discover', title: 'Discover', description: 'Your recommendations' },
 ];
 
 const defaultCacheConfirms = Object.fromEntries(
@@ -62,36 +61,35 @@ const defaultCacheConfirms = Object.fromEntries(
 const defaultLabels = {
   working: 'Working…',
   logs: {
-    title: 'Logs & Bug Reports',
-    intro: 'Logs may contain private activity. Administrators can download redacted logs and should review them before sharing. Everyone can download a diagnostic report with only server details and recent warnings and errors.',
-    covers: 'Covers {when} onward.',
-    lastUnclean: 'Last unclean shutdown: {when}',
-    download: 'Download Sanitized Logs',
-    downloadDiagnostics: 'Download Diagnostic Report',
-    bugReport: 'File a Bug Report',
+    title: 'Logs',
+    intro: 'Read logs before you share them.',
+    covers: 'Covers since',
+    lastUnclean: 'Last unclean shutdown',
+    download: 'Sanitized logs',
+    downloadDiagnostics: 'Diagnostic report',
+    bugReport: 'Report a bug',
   },
   imageCache: {
-    title: 'External Image Caching',
-    intro: 'Proxy artwork from approved metadata providers through Floppy so browsers and API clients do not need direct access to those providers. Cached images use disk space and are removed automatically after 30 days without access.',
+    title: 'Image caching',
+    intro: 'Serves artwork through this server.',
     cachedImages: 'Cached images',
     diskUsage: 'Disk usage',
-    hosts: 'Only known provider image hosts are cached (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged.',
-    toggleLabel: 'Enable external image caching',
+    toggleLabel: 'Cache external images',
     disabled: 'Disabled',
     enabled: 'Enabled',
     save: 'Save',
-    clear: 'Clear Image Cache',
+    clear: 'Clear image cache',
     confirmTitle: 'Clear Image Cache?',
     confirmMessage: 'Clear all cached external images? They will be downloaded again if caching remains enabled.',
     confirmWarning: 'Artwork may briefly reload the next time it is requested.',
     confirmLabel: 'Clear Image Cache',
     clearError: 'Could not clear the image cache.',
     saveError: 'Could not update image caching.',
-    superuserOnly: 'Only a superuser can change this setting or clear the cache.',
+    superuserOnly: 'Only a superuser can change this.',
     status: 'Status:',
-    archiveForced: 'LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off. Turn the environment variable off and restart Floppy to return to the saved setting.',
+    archiveForced: 'LOCAL_ARCHIVE keeps caching on.',
     archiveTitle: 'Local library archive',
-    archiveIntro: 'Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked.',
+    archiveIntro: 'Keeps tracked artwork and metadata.',
     archiveTracked: 'Tracked items',
     archiveReady: 'Archived artwork',
     archivePending: 'Pending',
@@ -101,14 +99,14 @@ const defaultLabels = {
     archiveLastScan: 'Last scan: {when}',
     archiveNever: 'not yet run',
     archiveReconcile: 'Reconcile archive now',
-    archiveStorage: 'Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired.',
+    archiveStorage: 'Archive storage is not writable.',
     archiveReconcileError: 'Could not queue archive reconciliation.',
   },
   cache: {
-    title: 'Cache Management',
-    intro: 'Floppy caches computed pages (History, Statistics, Discover) and provider search results so they load fast. If one looks stale or wrong, clearing it forces a rebuild from your actual data. Nothing about your library, watch history, ratings, or lists is touched by any of these.',
+    title: 'Caches',
+    intro: 'Rebuilds from your data. Nothing is lost.',
     clear: 'Clear',
-    clearAll: 'Clear All Caches',
+    clearAll: 'Clear all caches',
     clearing: '{kind} cache is clearing…',
     confirmError: 'Could not clear that cache.',
     rows: defaultCacheRows,
@@ -116,44 +114,31 @@ const defaultLabels = {
   },
   serverPort: {
     title: 'Server port',
-    introManage: 'Change the public HTTP port only when another process in the same network namespace already uses port 8000. A normal Docker host-port change does not need this setting.',
-    introReadOnly: 'This status is read-only for your account. An instance administrator can change the saved listener.',
-    runningListener: 'Running listener',
-    configuredPort: 'Configured port',
+    introManage: 'Only change if port 8000 is taken.',
+    introReadOnly: 'An administrator can change this.',
+    runningListener: 'Running',
+    configuredPort: 'Configured',
     notReported: 'Not reported',
     unavailable: 'Unavailable',
-    savedFallback: 'Saved fallback',
-    runningHelp: 'Listener reported by the current packaged launcher.',
-    configuredHelp: 'Source: {source}',
-    configuredUnavailable: 'Correct the active configuration before restart.',
+    savedFallback: 'Saved',
+    configuredHelp: 'From {source}',
     unreadable: 'Unreadable',
     notEvaluated: 'Not evaluated',
-    unreadableHelp: 'Repair or reset the saved value before it can be used.',
-    notEvaluatedHelp: 'Correct the environment value before evaluating fallbacks.',
-    storedHelp: 'Stored under the Floppy data directory.',
-    defaultHelp: 'No saved override. The default is {port}.',
-    environmentTitle: 'Environment override is active',
-    environmentBody: 'controls this instance. This form cannot replace it. Change or remove the environment variable, then restart Floppy.',
+    environmentBody: '{name} is set, so change it there.',
     configEnvironmentTitle: 'Environment server port is invalid',
     configSavedTitle: 'Saved server port cannot be read',
-    configAdminTitle: 'Server port configuration needs administrator attention',
-    configAdminBody: 'Detailed configuration errors and recovery controls are hidden for this account.',
+    configAdminTitle: 'Ask an administrator to fix the port.',
     configEnvironmentHelp: 'Correct {name} before you restart Floppy.',
-    configSavedHelp: 'Reset the saved value below, or correct the file before you restart Floppy.',
-    formTitle: 'Internal listener',
-    formHelp: 'Use an integer from 1 through 65535. Saving changes the next listener value. It does not restart Floppy.',
-    portLabel: 'Port',
-    portHelp: 'Priority: {name}, then the saved value, then {port}.',
+    configSavedHelp: 'Reset the saved value or correct the file.',
+    portLabel: 'New port',
     save: 'Save port',
     reset: 'Reset saved value',
     invalidPort: 'Use an integer from 1 through 65535.',
-    readOnlyNote: 'Need to change the internal listener? Ask an instance administrator, or use the documented environment or CLI configuration for the host.',
     notesTitle: 'Deployment notes',
     notes: [
-      '• For a normal host-port change, keep Floppy on 8000 and map another host port, for example 9000:8000.',
-      '• If the internal listener must move, use the same target in the container mapping, for example 9000:9000.',
-      '• If Floppy shares another container\'s network namespace, publish the selected port on the container that owns that namespace.',
-      '• The private application hop remains internal and is not changed by this setting.',
+      { label: 'Change the host port', value: '9000:8000' },
+      { label: 'Move the listener too', value: '9000:9000' },
+      { label: 'Shared network', value: 'Publish on owner' },
     ],
   },
 };
@@ -195,27 +180,20 @@ export function LogsCard({
 }) {
   const colors = useColors(palette);
   const copy = mergeLabels(defaultLabels.logs, labels);
-  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
-    <GroupBody>
-    {logsSince || lastUncleanExit ? <Text style={[styles.copy, { color: colors.textMuted }]}>
-      <>
-        {logsSince ? format(copy.covers, { when: logsSince }) : ''}
-        {lastUncleanExit ? `${logsSince ? ' ' : ''}${format(copy.lastUnclean, { when: lastUncleanExit })}` : ''}
-      </>
-    </Text> : null}
-    <View style={styles.actions}>
-      {isSuperuser ? <Button label={copy.download} busy={busy} icon={icons.download}
-        onPress={onDownloadLogs} width="auto" /> : null}
-      {onDownloadDiagnostics ? <Button label={copy.downloadDiagnostics} busy={busy}
-        icon={icons.download} tone={isSuperuser ? 'surface' : undefined}
-        onPress={onDownloadDiagnostics} width="auto" /> : null}
-      <Button label={copy.bugReport} tone="surface" disabled={!onOpenUrl}
-        onPress={() => onOpenUrl?.(bugReportUrl)} width="auto" />
-    </View>
+  return <View>
+    <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
+      {logsSince ? <GroupedRow label={copy.covers} value={logsSince} multiline palette={colors} /> : null}
+      {lastUncleanExit ? <GroupedRow label={copy.lastUnclean} value={lastUncleanExit} multiline palette={colors} /> : null}
+      {isSuperuser ? <GroupedRow label={copy.download} chevron disabled={busy} palette={colors}
+        onPress={onDownloadLogs} /> : null}
+      {onDownloadDiagnostics ? <GroupedRow label={copy.downloadDiagnostics} chevron disabled={busy} palette={colors}
+        onPress={onDownloadDiagnostics} /> : null}
+      <GroupedRow label={copy.bugReport} chevron disabled={!onOpenUrl} palette={colors}
+        onPress={() => onOpenUrl?.(bugReportUrl)} />
+    </RowGroup>
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
-    </GroupBody>
-  </RowGroup>;
+  </View>;
 }
 
 export function ImageCacheCard({
@@ -262,19 +240,19 @@ export function ImageCacheCard({
   }
 
   return <View style={styles.groupStack}>
-    <RowGroup title={copy.title} headingLevel={3} palette={colors} note={`${copy.intro} ${copy.hosts}`}>
+    <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
       <GroupedRow label={copy.cachedImages} value={String(count)} palette={colors} />
       <GroupedRow label={copy.diskUsage} value={size} palette={colors} />
       {isSuperuser ? <GroupedSwitchRow label={copy.toggleLabel} value={draft}
         onValueChange={setDraft} disabled={busy} palette={colors} /> :
         <GroupedRow label={copy.status} value={enabled ? copy.enabled : copy.disabled} palette={colors} />}
+      {isSuperuser ? <GroupedRow label={copy.clear} tone="danger" palette={colors}
+        onPress={() => { setConfirmError(''); setConfirming(true); }} /> : null}
     </RowGroup>
     {isSuperuser ? <>
       <FormSaveBar dirty={draft !== saved} saving={busy} disabled={draft === saved}
         error={error} onSave={() => onSave?.(draft)} saveLabel={copy.save}
         palette={colors} />
-      <Button label={copy.clear} tone="ghost-danger"
-        onPress={() => { setConfirmError(''); setConfirming(true); }} />
     </> : null}
     {!isSuperuser ? <GroupNote palette={colors}>{copy.superuserOnly}</GroupNote> : null}
     {archiveEnabled ? <RowGroup title={copy.archiveTitle} headingLevel={3} palette={colors} note={copy.archiveIntro}>
@@ -287,10 +265,8 @@ export function ImageCacheCard({
         [copy.archiveBytes, archiveSize || '0 B'],
       ].map(([label, value]) => <GroupedRow key={label} label={label} value={String(value)} palette={colors} />)}
       <GroupedRow label={format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })} palette={colors} />
-      {isSuperuser && onReconcile ? <GroupBody>
-        <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
-          tone="surface" />
-      </GroupBody> : null}
+      {isSuperuser && onReconcile ? <GroupedRow label={copy.archiveReconcile} tone="accent" disabled={archiveBusy}
+        onPress={onReconcile} palette={colors} /> : null}
     </RowGroup> : null}
     {archiveEnabled ? <GroupNote palette={colors}>{copy.archiveForced}</GroupNote> : null}
     {archiveEnabled && archive.storage_writable === false ?
@@ -341,10 +317,8 @@ export function CacheManagementCard({
     {(copy.rows || defaultLabels.cache.rows).map(row => <GroupedRow key={row.key}
       label={row.title} detail={row.description} palette={colors}
       onPress={() => { setConfirmError(''); setPending(row.key); }} />)}
-    <GroupBody>
-      <Button label={copy.clearAll} tone="ghost-danger"
-        onPress={() => { setConfirmError(''); setPending('all'); }} />
-    </GroupBody>
+    <GroupedRow label={copy.clearAll} tone="danger"
+      onPress={() => { setConfirmError(''); setPending('all'); }} palette={colors} />
   </RowGroup>
     {busyKind || error || success ? <StatusLine busy={busyKind ? format(copy.clearing, { kind: busyKind }) : ''}
       error={error} success={success} colors={colors} working={defaultLabels.working} /> : null}
@@ -402,72 +376,43 @@ export function ServerPortCard({
     : configErrorSource === 'environment' ? copy.notEvaluated
       : savedPort ? String(savedPort) : String(defaultPort);
 
-  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={canManage ? copy.introManage : copy.introReadOnly}>
-      <GroupedRow label={copy.runningListener} value={runtimePort ? String(runtimePort) : copy.notReported}
-        detail={copy.runningHelp} palette={colors} />
-      <GroupedRow label={copy.configuredPort} value={configuredPort ? String(configuredPort) : copy.unavailable}
-        detail={configuredPort ? format(copy.configuredHelp, { source: configuredSource || 'default' }) : copy.configuredUnavailable}
-        palette={colors} />
-      {canManage ? <GroupedRow label={copy.savedFallback} value={savedLabel}
-        detail={savedFallbackUnreadable ? copy.unreadableHelp
-          : configErrorSource === 'environment' ? copy.notEvaluatedHelp
-            : savedPort ? copy.storedHelp
-              : format(copy.defaultHelp, { port: defaultPort })}
-        palette={colors} /> : null}
-    {environmentOverride ? <GroupBody>
-      <Text style={[styles.noticeTitle, { color: colors.warning }]}>{copy.environmentTitle}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>
-        <Text style={styles.mono}>{environmentName}</Text> {copy.environmentBody}
-      </Text>
-    </GroupBody> : null}
-    {configError || configErrorPresent ? <GroupBody>
-      <Text style={[styles.noticeTitle, { color: colors.danger }]}>{canManage
-        ? configErrorSource === 'environment' ? copy.configEnvironmentTitle : copy.configSavedTitle
-        : copy.configAdminTitle}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{canManage
-        ? configError
-        : copy.configAdminBody}</Text>
-      {canManage ? <Text style={[styles.copy, { color: colors.textMuted }]}>{configErrorSource === 'environment'
-        ? format(copy.configEnvironmentHelp, { name: environmentName })
-        : copy.configSavedHelp}</Text> : null}
-    </GroupBody> : null}
-    {canManage ? <GroupBody>
-      <Text style={[styles.formTitle, { color: colors.text }]}>{copy.formTitle}</Text>
-      <Text style={[styles.formHelp, { color: colors.textMuted }]}>{copy.formHelp}</Text>
-      <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}
-        onChangeText={setPort} value={port} error={formError} palette={colors}
-        help={format(copy.portHelp, { name: environmentName, port: defaultPort })} />
-      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save} />
-      {showReset ? <View style={styles.reset}>
-        <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset} width="auto" />
-      </View> : null}
-    </GroupBody> : <GroupBody>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.readOnlyNote}</Text>
-    </GroupBody>}
-    {busy || error || success ? <StatusLine busy={busy} error={error} success={success} colors={colors}
-      working={defaultLabels.working} /> : null}
-    <View style={styles.notes}>
-      <Text style={[styles.notesTitle, { color: colors.text }]}>{copy.notesTitle}</Text>
-      <View style={styles.noteList}>
-        {(copy.notes || defaultLabels.serverPort.notes).map(note => <Text key={note}
-          style={[styles.noteItem, { color: colors.textMuted }]}>{note}</Text>)}
-      </View>
+  const problem = configError || configErrorPresent;
+  const invalid = canManage
+    ? [configErrorSource === 'environment' ? copy.configEnvironmentTitle : copy.configSavedTitle, configError,
+      configErrorSource === 'environment' ? format(copy.configEnvironmentHelp, { name: environmentName }) : copy.configSavedHelp]
+    : [copy.configAdminTitle];
+
+  return <View style={styles.groupStack}>
+    <View>
+      <RowGroup title={copy.title} headingLevel={3} palette={colors} note={canManage ? copy.introManage : copy.introReadOnly}>
+        <GroupedRow label={copy.runningListener} value={runtimePort ? String(runtimePort) : copy.notReported} palette={colors} />
+        <GroupedRow label={copy.configuredPort} value={configuredPort ? String(configuredPort) : copy.unavailable}
+          detail={configuredPort ? format(copy.configuredHelp, { source: configuredSource || 'default' }) : undefined}
+          palette={colors} />
+        {canManage ? <GroupedRow label={copy.savedFallback} value={savedLabel} palette={colors} /> : null}
+        {canManage ? <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}
+          onChangeText={setPort} value={port} error={formError} palette={colors} /> : null}
+        {canManage ? <GroupedRow label={copy.save} tone="accent" disabled={environmentOverride || busy} onPress={save}
+          palette={colors} /> : null}
+        {canManage && showReset ? <GroupedRow label={copy.reset} disabled={busy} onPress={onReset} palette={colors} /> : null}
+      </RowGroup>
+      {environmentOverride ? <GroupNote palette={colors}>
+        {format(copy.environmentBody, { name: environmentName })}
+      </GroupNote> : null}
+      {problem ? <GroupNote tone="danger" palette={colors}>{invalid.filter(Boolean).join(' ')}</GroupNote> : null}
+      {busy || error || success ? <StatusLine busy={busy} error={error} success={success} colors={colors}
+        working={defaultLabels.working} /> : null}
     </View>
-  </RowGroup>;
+    <RowGroup palette={colors}>
+      <ExpandableRow label={copy.notesTitle} palette={colors}>
+        {(copy.notes || defaultLabels.serverPort.notes).map(note => <GroupedRow key={note.label}
+          label={note.label} value={note.value} multiline palette={colors} />)}
+      </ExpandableRow>
+    </RowGroup>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   groupStack: { gap: 16, minWidth: 0 },
-  copy: { fontSize: 14, lineHeight: 20 },
   status: { fontSize: 12, lineHeight: 17, marginTop: 8 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
-  noticeTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500' },
-  mono: { fontFamily: 'Courier', fontSize: 13 },
-  formTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500', marginBottom: 4 },
-  formHelp: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
-  reset: { marginTop: 12, alignSelf: 'flex-start' },
-  notes: { marginTop: 20, maxWidth: 896 },
-  notesTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500' },
-  noteList: { gap: 8, marginTop: 8 },
-  noteItem: { fontSize: 14, lineHeight: 20 },
 });

@@ -360,7 +360,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=overview")
         card = self.page.get_by_role("link", name="Automatic import", exact=True)
         expect(card).to_contain_text("File only")
-        expect(card).to_contain_text("Automatic imports are unavailable for file uploads")
+        expect(card).to_contain_text("Not available for file uploads")
         self.page.goto(f"{self.live_server_url}/settings/providers/hardcover?tab=import")
         frequency = self.select_trigger("Import Frequency")
         expect(frequency).to_be_enabled()

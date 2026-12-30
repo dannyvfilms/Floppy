@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.providers import credentials
 from app.services.watch_state import importing_watch_state
 from integrations import simkl_api
 from integrations.imports.helpers import decrypt, encrypt
@@ -486,6 +487,70 @@ class AdapterTests(SimklTestCase):
         self.account.refresh_token = ""
         self.account.save()
         self.assertIsNone(build_adapter(binding))
+
+
+class ClientSecretTests(SimklTestCase):
+    """A "Server apps & services" app must authenticate on the token endpoint."""
+
+    TOKENS = {"access_token": "access-2", "scope": "media:read media:write"}
+
+    def setUp(self):
+        super().setUp()
+        credentials.set_user(
+            "simkl",
+            self.user,
+            {"client_id": "client-id", "client_secret": "saved-secret"},
+        )
+
+    def _refresh(self):
+        with patch(REQUEST, return_value=FakeResponse(200, self.TOKENS)) as call:
+            simkl_api.SimklClient(self.account).refresh(force=True)
+        return call.call_args.kwargs["data"]
+
+    def _poll(self, client_id="client-id"):
+        with (
+            credentials.current_user_scope(self.user),
+            patch(REQUEST, return_value=FakeResponse(200, self.TOKENS)) as call,
+        ):
+            simkl_api.poll_device_flow(client_id, "dev-1")
+        return call.call_args.kwargs["data"]
+
+    def test_the_device_poll_sends_the_saved_secret(self):
+        self.assertEqual(self._poll()["client_secret"], "saved-secret")
+
+    def test_a_secret_is_never_paired_with_another_client_id(self):
+        self.assertNotIn("client_secret", self._poll("other-app"))
+
+    def test_an_app_without_a_secret_sends_none(self):
+        credentials.clear_user("simkl", self.user)
+
+        self.assertNotIn("client_secret", self._poll())
+
+    def test_a_refresh_outside_a_request_uses_the_account_owners_secret(self):
+        self.assertEqual(self._refresh()["client_secret"], "saved-secret")
+
+
+@override_settings(SIMKL_ID="app-client", SIMKL_SECRET="app-secret")
+class PollAuthenticationViewTests(TestCase):
+    def test_polling_from_the_card_authenticates_the_app(self):
+        cache.clear()
+        user = get_user_model().objects.create_user(username="owner")
+        self.client.force_login(user)
+        SimklAccount.objects.create(
+            user=user,
+            profile_key="profile-1",
+            client_id="app-client",
+            device_code=encrypt("dev-1"),
+            user_code="BDWP-HQPK",
+            device_expires_at=timezone.now() + datetime.timedelta(minutes=10),
+        )
+        reply = FakeResponse(400, {"error": "authorization_pending"})
+
+        with patch(REQUEST, return_value=reply) as call:
+            response = self.client.post(reverse("simkl_poll"))
+
+        self.assertEqual(response.json()["state"], "pending")
+        self.assertEqual(call.call_args.kwargs["data"]["client_secret"], "app-secret")
 
 
 @override_settings(SIMKL_ID="app-client")

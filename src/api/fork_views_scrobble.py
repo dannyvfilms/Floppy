@@ -493,32 +493,52 @@ def _scrobble_episode_address(data, user):
     episode_matches = set()
     direct_claims = []
     series_matches = {str(ids["tmdb"])} if ids.get("tmdb") else set()
+
     for key in ("tvdb", "imdb"):
         if not ids.get(key):
             continue
         found = app.providers.tmdb.find(ids[key], f"{key}_id")
+
         episodes = found.get("tv_episode_results") or []
         shows = found.get("tv_results") or []
-        if len(episodes) + len(shows) != 1:
+
+        # A lone TVDB ID sent with TVDB numbering names the series.
+        series_coordinate = (
+            key == "tvdb"
+            and source == "tvdb"
+            and not ids.get("tmdb")
+            and not ids.get("imdb")
+        )
+        if series_coordinate:
+            episodes = []
+
+        if len(episodes) + len(shows) > 1:
             raise fork_views_playback.AmbiguousEpisode
+
+        if not episodes and not shows:
+            continue
+
         if shows:
             series_matches.add(str(shows[0]["id"]))
             continue
+
         result = episodes[0]
         direct_claims.append((key, str(ids[key])))
+
         if not all(
             type(result.get(field)) is int
             for field in ("show_id", "season_number", "episode_number", "id")
         ):
             raise fork_views_playback.AmbiguousEpisode
-        episode_matches.add(
-            (
-                str(result["show_id"]),
-                result["season_number"],
-                result["episode_number"],
-                str(result["id"]),
-            )
+
+        current_match = (
+            str(result["show_id"]),
+            result["season_number"],
+            result["episode_number"],
+            str(result["id"]),
         )
+
+        episode_matches.add(current_match)
     if len(series_matches) > 1 or len(episode_matches) > 1:
         raise fork_views_playback.AmbiguousEpisode
     if not episode_matches:
@@ -818,28 +838,25 @@ class ScrobbleView(drf_views.APIView):
                         },
                         status=HTTP.SERVICE_UNAVAILABLE,
                     )
-                with address.for_write(request.user) as local:
-                    normalized = {
-                        **data,
-                        "ids": {local.source: local.series},
-                        "season_number": local.season,
-                        "episode_number": local.episode,
-                    }
-                    if ids.get("anidb"):
-                        normalized["ids"]["anidb"] = ids["anidb"]
-                    if action == "start":
-                        self._update_live_playback(
-                            request.user,
-                            action,
-                            media_type,
-                            normalized["ids"],
-                            normalized,
-                            address=local,
-                        )
-                        return Response({"detail": "accepted"}, status=HTTP.OK)
-                    if local.native_id:
-                        return self._apply_verified_episode(request, normalized, local)
-                    return self._apply_scrobble(request, normalized, address=local)
+                try:
+                    return self._apply_episode_address(request, data, address)
+                except fork_views_playback.AmbiguousEpisode:
+                    resolved_series = (
+                        address.series
+                        if address.source == "tmdb"
+                        else getattr(address, "tmdb_series", None)
+                    )
+                    fallback = fork_views_playback.tvdb_fallback_address(
+                        ids,
+                        int(data["season_number"]),
+                        int(data["episode_number"]),
+                        data.get("coordinate_source"),
+                        request.user,
+                        resolved_series,
+                    )
+                    if fallback is None:
+                        raise
+                    return self._apply_episode_address(request, data, fallback)
             return self._apply_scrobble(request, data)
 
         raw_min_progress = request.query_params.get("min_progress")
@@ -852,6 +869,33 @@ class ScrobbleView(drf_views.APIView):
             else None
         )
         return execute_with_receipt(request, _execute, payload=receipt_payload)
+
+    def _apply_episode_address(self, request, data, address):
+        ids = data["ids"]
+        action = data["action"]
+        media_type = data["media_type"]
+        with address.for_write(request.user) as local:
+            normalized = {
+                **data,
+                "ids": {local.source: local.series},
+                "season_number": local.season,
+                "episode_number": local.episode,
+            }
+            if ids.get("anidb"):
+                normalized["ids"]["anidb"] = ids["anidb"]
+            if action == "start":
+                self._update_live_playback(
+                    request.user,
+                    action,
+                    media_type,
+                    normalized["ids"],
+                    normalized,
+                    address=local,
+                )
+                return Response({"detail": "accepted"}, status=HTTP.OK)
+            if local.native_id:
+                return self._apply_verified_episode(request, normalized, local)
+            return self._apply_scrobble(request, normalized, address=local)
 
     def _apply_verified_episode(self, request, data, address):
         user = request.user
@@ -1240,6 +1284,7 @@ class ScrobbleView(drf_views.APIView):
                 duration_seconds=data.get("duration_seconds"),
                 progress_percent=data.get("progress_percent"),
                 image=image,
+                image_is_poster=True,  # The anime resolver only returns cover art.
             )
         except Exception:
             logger.warning("Scrobble live-playback update failed", exc_info=True)

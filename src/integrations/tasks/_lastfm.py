@@ -143,6 +143,17 @@ def _run_incremental_lastfm_sync(account) -> dict:
             "errors": 1,
             "message": "Last.fm account is no longer valid.",
         }
+    except lastfm_api.LastFMAuthError as exc:
+        # The hourly re-probe (due_for_probe) picks the account up again.
+        logger.warning("Last.fm key refused or missing for user %s", account.user_id)
+        connection_health.record_failure(account, exc, auth=True)
+        return {
+            "status": "error",
+            "processed": 0,
+            "skipped": 0,
+            "errors": 1,
+            "message": str(exc),
+        }
     except lastfm_api.LastFMAPIError as exc:
         logger.exception("Last.fm API error for user %s", account.user.username)
         now = timezone.now()

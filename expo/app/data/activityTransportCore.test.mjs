@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRemoteSettingsActions } from './settingsTransportCore.js';
+import { createRemoteSettingsActions } from '../../../frontend/settings/settingsTransportCore.js';
 
 test('activity transport keeps paging and action writes on the authenticated API', async () => {
   const calls = [];

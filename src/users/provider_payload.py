@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy, ngettext
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
 from integrations.imports import media_types
+from integrations.rating_services import SERVICES
 from users.templatetags.user_tags import user_datetime_format
 
 # Providers whose account is linked through a browser or device-code hand-off.
@@ -24,7 +25,7 @@ INSTANCES = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
     "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "listenbrainz", "kavita", "komga", "bookorbit",
-    "vestigo",
+    "vestigo", "romm", "tubehaus",
 })
 # Username-driven imports and schedules: provider slug -> web import route.
 IMPORT_ROUTES = {
@@ -46,6 +47,8 @@ SYNC_COPY = {
     "komga": gettext_lazy("Import the latest reading progress from your connected account."),
     "koreader": gettext_lazy("Sync reading progress using your import schedule."),
     "storyteller": gettext_lazy("Sync your books from Storyteller."),
+    "romm": gettext_lazy("Import the latest games and played hours from your connected server."),
+    "tubehaus": gettext_lazy("Import the latest watch history from your TubeHaus server."),
     "vestigo": gettext_lazy("Import the latest games and played hours from your connected server."),
     "stremio": gettext_lazy("Sync watched movies and episodes from your Stremio library."),
     "pocketcasts": gettext_lazy("See what you listened to."),
@@ -231,7 +234,7 @@ def _delivery_rows(status):
     return rows, recent
 
 
-def _rating_run_rows(report):
+def _rating_run_rows(report, name):
     """Return the last incoming-rating run as one short fact per row."""
     if report.get("error"):
         return [{"label": _("Result"), "value": _("Failed"), "tone": "warning",
@@ -245,7 +248,7 @@ def _rating_run_rows(report):
         ("exported", _("To send") if compared else _("Queued to send")),
         ("conflicts", _("Conflicts")),
         ("unmatched", _("Not in your library")),
-        ("skipped", _("No TMDB match")),
+        ("skipped", _("No %(name)s match") % {"name": name}),
     )
     return [{"label": label, "value": str(report.get(key, 0))} for key, label in labels]
 
@@ -285,8 +288,10 @@ def status_groups(request, slug, tab, context):
             row = {"label": _("No webhooks received yet"), "tone": "warning", "detail": _(
                 "Check that webhooks are on in Plex and that the URL matches the one on Connection.")}
         groups.append({"title": _("Webhook"), "rows": [row]})
-    status = context.get({"tmdb": "tmdb_rating_sync", "wetrakr": "wetrakr_sync", "simkl": "simkl_sync"}.get(slug, ""))
-    if status and status.get("account"):
+    status = context.get("rating_sync" if slug in SERVICES else f"{slug}_sync")
+    # Services Floppy only reads from have nothing under "Sent from Floppy".
+    sends = slug not in SERVICES or SERVICES[slug].sends
+    if status and sends and (status.get("account") or status.get("connected")):
         rows, recent = _delivery_rows(status)
         flushed = getattr(status.get("binding"), "last_flushed_at", None)
         if flushed:
@@ -294,8 +299,8 @@ def status_groups(request, slug, tab, context):
         groups.append({"title": _("Sent from Floppy"), "rows": rows})
         if recent:
             groups.append({"title": _("Recent results"), "rows": recent})
-    if slug == "tmdb" and status and (
-        rows := _rating_run_rows(status.get("report") or {})
+    if slug in SERVICES and status and (
+        rows := _rating_run_rows(status.get("report") or {}, SERVICES[slug].label)
     ):
         title = _("Last comparison") if status["report"].get("mode") == "compare" else _("Last rating run")
         groups.append({"title": title, "rows": rows})
