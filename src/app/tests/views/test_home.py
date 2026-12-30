@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app import live_playback
+from app.icon_specs import type_icon
 from app.models import (
     TV,
     Anime,
@@ -247,6 +248,7 @@ class HomeViewTests(TestCase):
         self.assertContains(response, "Friday films")
         for group in response.context["home_props"]["deferredGroups"]:
             self.assertEqual(set(group["rowTitles"]), set(group["rowIds"]))
+            self.assertEqual(group["icon"], type_icon(group["mediaType"]))
             for row_id, heading in group["rowTitles"].items():
                 row = home_screen.build_home_row(self.user, int(row_id), 14)
                 if row is not None:

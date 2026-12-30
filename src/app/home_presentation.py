@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from app import local_covers
 from app.card_surfaces import card_context
+from app.icon_specs import icon_spec
 from app.media_card_model import progress_changer_model
 from users.models import QuickSeasonUpdateChoices
 
@@ -125,6 +126,7 @@ def groups_presentation(groups, user, request=None):
             "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
+            "icon": icon_spec(group["icon_svg"]),
             "rows": [
                 row_presentation(row, user, request) for row in group.get("rows", [])
             ],
@@ -169,6 +171,7 @@ def deferred_groups_presentation(deferred_groups):
             "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
+            "icon": icon_spec(group["icon_svg"]),
             "rowIds": [str(row_id) for row_id in group.get("row_ids", [])],
             "rowTitles": group["row_titles"],
         }

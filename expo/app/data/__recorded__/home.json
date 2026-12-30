@@ -1,6 +1,37 @@
 {
   "deferredGroups": [
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "height": "15",
+              "rx": "2",
+              "ry": "2",
+              "width": "20",
+              "x": "2",
+              "y": "7"
+            },
+            "children": [],
+            "tag": "rect"
+          },
+          {
+            "attrs": {
+              "points": "17 2 12 7 7 2"
+            },
+            "children": [],
+            "tag": "polyline"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "tv-0",
       "label": "TV Shows",
       "mediaType": "tv",
@@ -16,6 +47,39 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "d": "m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0             1.83l8.58 3.91 a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "season-1",
       "label": "TV Seasons",
       "mediaType": "season",
@@ -31,6 +95,78 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "height": "18",
+              "rx": "2",
+              "width": "18",
+              "x": "3",
+              "y": "3"
+            },
+            "children": [],
+            "tag": "rect"
+          },
+          {
+            "attrs": {
+              "d": "M7 3v18"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M3 7.5h4"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M3 12h18"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M3 16.5h4"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M17 3v18"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M17 7.5h4"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M17 16.5h4"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "movie-2",
       "label": "Movies",
       "mediaType": "movie",
@@ -46,6 +182,34 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "cx": "12",
+              "cy": "12",
+              "r": "10"
+            },
+            "children": [],
+            "tag": "circle"
+          },
+          {
+            "attrs": {
+              "points": "10 8 16 12 10 16 10 8"
+            },
+            "children": [],
+            "tag": "polygon"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "anime-3",
       "label": "Anime",
       "mediaType": "anime",
@@ -61,6 +225,53 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "d": "M15 2H6a2 2 0 0 0-2 2v16a2 2             0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M14 2v4a2 2 0 0 0 2 2h4"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M10 9H8"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M16 13H8"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M16 17H8"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "manga-4",
       "label": "Manga",
       "mediaType": "manga",
@@ -76,6 +287,65 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "x1": "6",
+              "x2": "10",
+              "y1": "11",
+              "y2": "11"
+            },
+            "children": [],
+            "tag": "line"
+          },
+          {
+            "attrs": {
+              "x1": "8",
+              "x2": "8",
+              "y1": "9",
+              "y2": "13"
+            },
+            "children": [],
+            "tag": "line"
+          },
+          {
+            "attrs": {
+              "x1": "15",
+              "x2": "15.01",
+              "y1": "12",
+              "y2": "12"
+            },
+            "children": [],
+            "tag": "line"
+          },
+          {
+            "attrs": {
+              "x1": "18",
+              "x2": "18.01",
+              "y1": "10",
+              "y2": "10"
+            },
+            "children": [],
+            "tag": "line"
+          },
+          {
+            "attrs": {
+              "d": "M17.32 5H6.68a4 4 0 0 0-3.978             3.59c-.006.052-.01.101-.017.152C2.6049.416             2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5             2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2             2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0             3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4             4 0 0 0 17.32 5z"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "game-5",
       "label": "Games",
       "mediaType": "game",
@@ -91,6 +361,25 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "d": "M4 19.5v-15A2.5 2.5 0 0 1 6.5             2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "book-6",
       "label": "Books",
       "mediaType": "book",
@@ -106,6 +395,43 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "height": "18",
+              "rx": "1",
+              "width": "8",
+              "x": "3",
+              "y": "3"
+            },
+            "children": [],
+            "tag": "rect"
+          },
+          {
+            "attrs": {
+              "d": "M7 3v18"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1             5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "comic-7",
       "label": "Comics",
       "mediaType": "comic",
@@ -121,6 +447,62 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "height": "18",
+              "rx": "2",
+              "ry": "2",
+              "width": "18",
+              "x": "3",
+              "y": "3"
+            },
+            "children": [],
+            "tag": "rect"
+          },
+          {
+            "attrs": {
+              "cx": "8",
+              "cy": "8",
+              "r": "2"
+            },
+            "children": [],
+            "tag": "circle"
+          },
+          {
+            "attrs": {
+              "d": "M16 8h-2"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "cx": "16",
+              "cy": "16",
+              "r": "2"
+            },
+            "children": [],
+            "tag": "circle"
+          },
+          {
+            "attrs": {
+              "d": "M8 16v-2"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "boardgame-8",
       "label": "Board Games",
       "mediaType": "boardgame",
@@ -136,6 +518,43 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "d": "M9 18V5l12-2v13"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "cx": "6",
+              "cy": "18",
+              "r": "3"
+            },
+            "children": [],
+            "tag": "circle"
+          },
+          {
+            "attrs": {
+              "cx": "18",
+              "cy": "16",
+              "r": "3"
+            },
+            "children": [],
+            "tag": "circle"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "music-9",
       "label": "Music",
       "mediaType": "music",
@@ -151,6 +570,52 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "d": "M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3Z"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "d": "M19 10v2a7 7 0 0 1-14 0v-2"
+            },
+            "children": [],
+            "tag": "path"
+          },
+          {
+            "attrs": {
+              "x1": "12",
+              "x2": "12",
+              "y1": "19",
+              "y2": "23"
+            },
+            "children": [],
+            "tag": "line"
+          },
+          {
+            "attrs": {
+              "x1": "8",
+              "x2": "16",
+              "y1": "23",
+              "y2": "23"
+            },
+            "children": [],
+            "tag": "line"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "podcast-10",
       "label": "Podcasts",
       "mediaType": "podcast",
@@ -166,6 +631,36 @@
       }
     },
     {
+      "icon": {
+        "children": [
+          {
+            "attrs": {
+              "height": "14",
+              "rx": "3",
+              "width": "20",
+              "x": "2",
+              "y": "5"
+            },
+            "children": [],
+            "tag": "rect"
+          },
+          {
+            "attrs": {
+              "d": "m10 9 5 3-5 3Z"
+            },
+            "children": [],
+            "tag": "path"
+          }
+        ],
+        "root": {
+          "fill": "none",
+          "stroke": "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "stroke-width": "2"
+        },
+        "viewBox": "0 0 24 24"
+      },
       "key": "video-11",
       "label": "Videos",
       "mediaType": "video",

@@ -42,6 +42,9 @@ export function Rail({
   renderItem,
   title,
   titleDetail,
+  // An icon spec before the title and what it stands for (a Home row's media type).
+  icon,
+  iconLabel,
   summary,
   summaryInline,
   direction = 'desc',
@@ -85,6 +88,7 @@ export function Rail({
   accessibilityLabel,
   palette: paletteOverrides,
   scrollRef,
+  titleRef,
   testID,
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
@@ -115,7 +119,7 @@ export function Rail({
         ? loadedCount < total
         : Boolean(onLoadMore);
 
-  const label = accessibilityLabel || (titleDetail ? `${title} • ${titleDetail}` : title);
+  const label = accessibilityLabel || [iconLabel, title, titleDetail].filter(Boolean).join(' • ');
 
   useEffect(() => {
     loadGuard.current = false;
@@ -210,6 +214,9 @@ export function Rail({
   const titleToggles = collapsible && !onTitlePress;
   const sortText = summaryInline ? <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text> : null;
   const titleContent = <>
+    {icon ? <View role="img" aria-label={iconLabel} style={styles.titleIcon}>
+      <Icon spec={icon} size={compact ? 16 : 18} color={palette.textMuted} />
+    </View> : null}
     <RailTitle compact={compact} plain={titleToggles} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
       <Text aria-hidden style={[styles.bullet, compact && styles.titleCompact, { color: palette.text }]}>•</Text>
@@ -223,7 +230,7 @@ export function Rail({
     {(title || summaryInline || viewAll || collapsible || headerAccessory) ? <View style={[styles.headingRow, !summary && styles.headingCentered]}>
       <View style={styles.headingText}>
         <View style={styles.titleRow} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
-          {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
+          {onTitlePress ? <Pressable ref={titleRef} accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
             : titleToggles ? <View role="heading" aria-level={3} onLayout={onGroupLayout} style={groupStyle}>
               <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={!isCollapsed}
@@ -232,7 +239,7 @@ export function Rail({
                 {isCollapsed ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
               </Pressable>
             </View>
-            : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
+            : <View ref={titleRef} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
           {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
             palette={{ textSecondary: palette.textMuted }} /> : null}
           {loading ? <View style={styles.sortButton}
@@ -319,6 +326,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { alignSelf: 'center' },
+  titleIcon: { alignSelf: 'center', flexShrink: 0 },
   scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },

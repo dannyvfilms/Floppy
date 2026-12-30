@@ -76,6 +76,14 @@ async function mount(element) {
   return view;
 }
 
+// The text Home shows with these props.
+async function shelfText(props) {
+  const view = await mount(React.createElement(HomeShelves, props));
+  const text = doc.body.textContent;
+  await act(async () => view.unmount());
+  return text;
+}
+
 function counting() {
   globalThis.__cardRenders = [];
   return globalThis.__cardRenders;
@@ -125,7 +133,7 @@ test('a Home shelf arriving renders only its own cards', async () => {
 test('a waiting Home row shows its title before its cards arrive', async () => {
   let finish;
   const view = await mount(React.createElement(HomeShelves, {
-    deferredGroups: [{ mediaType: 'tv', rowIds: ['c', 'd'], rowTitles: { c: { titleMain: 'In Progress', titleDetail: 'Drama', summaryInline: 'Upcoming' } } }],
+    deferredGroups: [{ mediaType: 'tv', rowIds: ['c', 'd'], label: 'TV Shows', icon: { label: 'tv' }, rowTitles: { c: { titleMain: 'In Progress', titleDetail: 'Drama', summaryInline: 'Upcoming' } } }],
     onLoadRow: id => (id === 'c' ? new Promise(done => { finish = done; }) : new Promise(() => {})),
     deferredDelayMs: 0,
   }));
@@ -133,11 +141,29 @@ test('a waiting Home row shows its title before its cards arrive', async () => {
   assert.ok(container.textContent.includes('In Progress'));
   assert.ok(container.textContent.includes('Drama'));
   assert.ok(container.textContent.includes('Upcoming') && !container.textContent.includes('▼'), 'the sort shows without its arrow while the row waits');
+  // No icon renderer is installed here, so the icon draws as its letter.
+  assert.ok(container.textContent.includes('TIn Progress'), 'the media type icon sits before the title');
   for (let wait = 0; wait < 50 && !finish; wait += 1) await act(tick);
   // An empty row still disappears, title included.
   await act(async () => { finish(null); await tick(); });
   assert.ok(!container.textContent.includes('In Progress'));
   await act(async () => view.unmount());
+});
+
+test('a media type header carries the icon instead of its rows', async () => {
+  const icon = { label: 'tv' };
+  const props = {
+    groups: [{ mediaType: 'tv', label: 'TV Shows', rows: [{ ...row('a', 1), titleMain: 'Loaded' }], icon }],
+    deferredGroups: [{ mediaType: 'tv', label: 'Later Shows', icon, rowIds: ['c'], rowTitles: { c: { titleMain: 'Waiting' } } }],
+    onLoadRow: () => new Promise(() => {}),
+  };
+  const drawn = showMediaTypeHeaders => shelfText({ ...props, showMediaTypeHeaders });
+  // No icon renderer is installed here, so an icon draws as its letter.
+  const withHeaders = await drawn(true);
+  assert.ok(withHeaders.includes('TTV Shows') && withHeaders.includes('TLater Shows'));
+  assert.ok(!withHeaders.includes('TLoaded') && !withHeaders.includes('TWaiting'));
+  const without = await drawn(false);
+  assert.ok(without.includes('TLoaded') && without.includes('TWaiting'));
 });
 
 test('a changed card re-renders and its neighbours do not', async () => {
