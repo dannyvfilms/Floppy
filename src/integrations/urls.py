@@ -347,6 +347,21 @@ urlpatterns = [
         name="import_bookorbit",
     ),
     path(
+        "import/romm/connect",
+        views.romm_connect,
+        name="romm_connect",
+    ),
+    path(
+        "import/romm/disconnect",
+        views.romm_disconnect,
+        name="romm_disconnect",
+    ),
+    path(
+        "import/romm",
+        views.import_romm,
+        name="import_romm",
+    ),
+    path(
         "import/tubehaus/connect",
         views.tubehaus_connect,
         name="tubehaus_connect",

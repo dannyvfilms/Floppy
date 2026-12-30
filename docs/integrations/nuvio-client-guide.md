@@ -372,9 +372,13 @@ play with a rating), and an unwatch. A stop can also identify an episode
 directly with its TVDB or IMDb episode ID when the provider confirms its
 parent and numbering. An older NuvioTV scrobble can identify a series by
 IMDb alone. With TMDB as the sole catalog, Floppy uses its series numbering.
-With TheTVDB enabled, both verified default orders must identify the same
-episode at the submitted coordinates. An active episode in the now-playing
-response and webhook uses the same separate series and episode ID objects.
+With TheTVDB enabled, Floppy verifies both default orders when they can be
+resolved. If TMDB has no matching episode mapping and the request contains only
+a TVDB identity, Floppy can instead use a unique native TVDB season and episode
+observation. Conflicting identities still return HTTP 409, and the native
+fallback is not used for requests that also supply TMDB or IMDb identities. An
+active episode in the now-playing response and webhook uses the same separate
+series and episode ID objects.
 
 ### Retry-safe completion for tracked TMDB movies and TV episodes
 

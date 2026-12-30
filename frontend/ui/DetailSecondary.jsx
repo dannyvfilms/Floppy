@@ -257,12 +257,15 @@ export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, lab
     labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} variant={variant} />;
 }
 
-// Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
-export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
+// One linked row per genre, with how many of the viewer's other items carry it.
+export function DetailGenres({ genres = [], title = 'Genres', palette, onOpenLink, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
-      items={genres.map((genre, index) => ({ key: `${genre.label}-${index}`, label: genre.label, count: genre.count }))} />
+    {genres.map((genre, index) => {
+      const open = genre.href && onOpenLink ? () => onOpenLink(genre.href) : undefined;
+      return <GroupedRow key={`${genre.label}-${index}`} icon={actionIcons.tag} label={genre.label}
+        value={genre.count ?? undefined} palette={palette} onPress={open} chevron={!!open} />;
+    })}
   </RowGroup>;
 }
 

@@ -126,8 +126,8 @@
   {% detail_identity media as identity %}
   {% if identity.title %}
     <div class="mb-1 text-center md:text-start">
-      <h1 class="text-3xl font-bold">
-        {% if identity.url %}<a href="{{ identity.url }}" class="hover:text-[var(--color-link)] transition-colors duration-200">{{ identity.title }}</a>{% else %}{{ identity.title }}{% endif %}
+      <h1 class="text-3xl font-bold{% if identity.url %} cursor-pointer hover:text-[var(--color-link)] transition-colors duration-200{% endif %}">
+        {% if identity.url %}<a href="{{ identity.url }}">{{ identity.title }}</a>{% else %}{{ identity.title }}{% endif %}
       </h1>
     </div>
   {% elif media_type != MediaTypes.VIDEO.value or not carousel_supported %}
@@ -143,6 +143,7 @@
     </div>
   {% endwith %}
   {% endif %}
+  {% if identity.template %}{% include identity.template %}{% endif %}
   {% if identity.parts %}
     <p class="mb-3 text-center text-sm font-medium text-[var(--color-text-muted)] md:text-start">{{ identity.parts|join:" • " }}</p>
   {% endif %}

@@ -141,9 +141,9 @@ DETAIL_LAYOUT_FAMILIES = {
     "episode": {
         "label": "Episodes",
         "zones": {
+            "sidebar": _zone("Information column", ("genres", "Genres")),
             "content": _zone(
                 "Content",
-                ("genres", "Genres"),
                 ("notes", "Notes"),
                 ("cast", "Cast"),
                 ("crew", "Crew"),
@@ -283,6 +283,13 @@ def resolved_detail_layouts(saved_layouts):
                     for section in DETAIL_LAYOUT_FAMILIES[family_key]["zones"][zone_key]["sections"]
                 }
                 resolved[family_key][zone_key] = [key for key in section_keys if key in allowed]
+    # Episode Genres moved from Content to the information column; keep it hidden
+    # for a layout saved before the move.
+    episode = saved_layouts.get("episode")
+    if isinstance(episode, dict) and "sidebar" not in episode:
+        content = episode.get("content")
+        if isinstance(content, list) and "genres" not in content:
+            resolved["episode"]["sidebar"] = []
     return resolved
 
 

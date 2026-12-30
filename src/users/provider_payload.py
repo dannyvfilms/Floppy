@@ -25,7 +25,7 @@ INSTANCES = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
     "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "listenbrainz", "kavita", "komga", "bookorbit",
-    "vestigo", "tubehaus",
+    "vestigo", "romm", "tubehaus",
 })
 # Username-driven imports and schedules: provider slug -> web import route.
 IMPORT_ROUTES = {
@@ -47,6 +47,7 @@ SYNC_COPY = {
     "komga": gettext_lazy("Import the latest reading progress from your connected account."),
     "koreader": gettext_lazy("Sync reading progress using your import schedule."),
     "storyteller": gettext_lazy("Sync your books from Storyteller."),
+    "romm": gettext_lazy("Import the latest games and played hours from your connected server."),
     "tubehaus": gettext_lazy("Import the latest watch history from your TubeHaus server."),
     "vestigo": gettext_lazy("Import the latest games and played hours from your connected server."),
     "stremio": gettext_lazy("Sync watched movies and episodes from your Stremio library."),

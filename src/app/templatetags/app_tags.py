@@ -840,11 +840,76 @@ def detail_identity(context, media):
 
 
 @register.simple_tag
+def detail_type_part(media_type, name):
+    """Return the template a type draws one part of the detail page with."""
+    from app import detail_types
+
+    return detail_types.part(media_type, name)
+
+
+@register.simple_tag
 def detail_track_label(media_type, instance):
     """Return a type's own wording for the main tracking button."""
     from app import detail_types
 
     return detail_types.track_label(media_type, instance is not None and instance != "")
+
+
+@register.simple_tag(takes_context=True)
+def episode_page_button(context, kind, episode):
+    """Render the notes, lists or history button on an episode's own page."""
+    from app.media_card_model import lists_modal_spec
+    from users.templatetags.ui_tags import icon_button
+
+    return_url = context.get("detail_return_url") or ""
+    item = _episode_value(episode, "item")
+    if kind == "notes":
+        key = "-".join(
+            str(context.get(name))
+            for name in ("source", "media_id", "season_number", "episode_number")
+        )
+        return icon_button(
+            "page",
+            _("Add or edit notes"),
+            "surface",
+            alpine="trackOpen",
+            hx_get=reverse(
+                "track_modal",
+                kwargs={
+                    "source": context.get("source"),
+                    "media_type": MediaTypes.EPISODE.value,
+                    "media_id": context.get("media_id"),
+                    "season_number": context.get("season_number"),
+                },
+            ),
+            hx_vals=json.dumps({
+                "return_url": quote_return_url(return_url),
+                "episode_number": str(context.get("episode_number")),
+                "focus": "notes",
+            }),
+            hx_target=f"#episode-notes-new-modal-{key}",
+            hx_trigger="click",
+        )
+    if kind == "lists":
+        target = item or episode
+        return icon_button(
+            "listAdd",
+            _("Add to custom lists"),
+            "surface",
+            modal=lists_modal_spec(
+                target, f"#{component_id('lists', target)}", return_url,
+            ),
+        )
+    return icon_button(
+        "history",
+        _("View your activity history"),
+        "surface",
+        alpine="historyOpen",
+        hx_get=media_view_url("history_modal", item),
+        hx_vals=json.dumps({"return_url": quote_return_url(return_url)}),
+        hx_target=f"#{component_id('history', item)}",
+        hx_trigger="click once",
+    )
 
 
 @register.simple_tag(takes_context=True)

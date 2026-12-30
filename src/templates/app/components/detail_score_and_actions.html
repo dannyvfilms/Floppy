@@ -4,5 +4,6 @@
 {% load static %}
 <div class="flex flex-col sm:contents">
   {% include "app/components/detail_score_chips.html" %}
-  {% include "app/components/detail_action_buttons.html" %}
+  {% detail_type_part media_type "actions" as type_actions %}
+  {% if type_actions %}{% include type_actions %}{% else %}{% include "app/components/detail_action_buttons.html" %}{% endif %}
 </div>

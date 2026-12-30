@@ -604,6 +604,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/integrations/listenbrainz.md`: reading a listenbrainz.org account (polling, full-history export), and how it differs from the file import and the scrobble API.
 - `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
+- `docs/integrations/romm.md`: the RomM sync — the token scopes it needs, what becomes a play, and the duplicate rules.
 - `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
 - `docs/integrations/calibre.md`: importing a Calibre catalog CSV as owned books, why ratings are opt-in and what is left out.
 - `docs/integrations/trakt-export.md`: importing a Trakt data export: the keep-every-watch and preview choices, the result report, what is not preserved and how to retry.
