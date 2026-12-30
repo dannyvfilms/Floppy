@@ -2423,6 +2423,7 @@ def import_data_context(request):
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
     bookorbit_account = getattr(user, "bookorbit_account", None)
+    tubehaus_account = getattr(user, "tubehaus_account", None)
     vestigo_account = getattr(user, "vestigo_account", None)
     romm_account = getattr(user, "romm_account", None)
     komga_account = getattr(user, "komga_account", None)
@@ -2557,6 +2558,7 @@ def import_data_context(request):
         },
         "audiobookshelf_account": audiobookshelf_account,
         "bookorbit_account": bookorbit_account,
+        "tubehaus_account": tubehaus_account,
         "vestigo_account": vestigo_account,
         "romm_account": romm_account,
         "komga_account": komga_account,

@@ -614,6 +614,51 @@ class BookOrbitAccount(ReadingServerAccount):
         return f"BookOrbitAccount({self.user.username})"
 
 
+class TubeHausAccount(models.Model):
+    """One user's connection to a self-hosted TubeHaus server."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tubehaus_account",
+    )
+    base_url = models.URLField(help_text="Server URL")
+    username = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Empty for a server without sign-in",
+    )
+    password = models.TextField(blank=True, default="", help_text="Encrypted password")
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    # {video id: [resume position, unix time]} as of the last reading.
+    seen = models.JSONField(default=dict, blank=True)
+    # For a server that records sittings: {"since": unix time, "counted":
+    # {"<video id>:<start>": [seconds, end]}}. Null for one that doesn't.
+    sittings = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "TubeHaus account"
+        verbose_name_plural = "TubeHaus accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"TubeHausAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.base_url) and not self.connection_broken
+
+
 class BookOrbitBookLink(models.Model):
     """Remember a BookOrbit book's Floppy item and what was last imported."""
 

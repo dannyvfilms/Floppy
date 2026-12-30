@@ -145,6 +145,7 @@
         "start_date": "2020-01-01T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -284,6 +285,7 @@
         "start_date": "2020-01-01T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -541,6 +543,7 @@
         "start_date": "2025-12-16T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -672,6 +675,7 @@
         "start_date": "2025-12-15T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -803,6 +807,7 @@
         "start_date": "2025-12-14T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -934,6 +939,7 @@
         "start_date": "2025-12-13T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1065,6 +1071,7 @@
         "start_date": "2025-12-12T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1196,6 +1203,7 @@
         "start_date": "2025-12-11T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1327,6 +1335,7 @@
         "start_date": "2025-12-10T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1458,6 +1467,7 @@
         "start_date": "2025-12-09T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1591,6 +1601,7 @@
         "start_date": null,
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1722,6 +1733,7 @@
         "start_date": null,
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "track_id": 1,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
@@ -1852,6 +1864,7 @@
         "start_date": null,
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       }

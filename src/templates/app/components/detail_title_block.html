@@ -123,7 +123,14 @@
     </h2>
   {% endif %}
 
-  {% if media_type != MediaTypes.VIDEO.value or not carousel_supported %}
+  {% detail_identity media as identity %}
+  {% if identity.title %}
+    <div class="mb-1 text-center md:text-start">
+      <h1 class="text-3xl font-bold">
+        {% if identity.url %}<a href="{{ identity.url }}" class="hover:text-[var(--color-link)] transition-colors duration-200">{{ identity.title }}</a>{% else %}{{ identity.title }}{% endif %}
+      </h1>
+    </div>
+  {% elif media_type != MediaTypes.VIDEO.value or not carousel_supported %}
   {% with media|alternative_title:user as detail_alt_title %}
     <div class="mb-3 md:mb-1 text-center md:text-start">
       {% if detail_alt_title %}
@@ -135,6 +142,9 @@
       {% endif %}
     </div>
   {% endwith %}
+  {% endif %}
+  {% if identity.parts %}
+    <p class="mb-3 text-center text-sm font-medium text-[var(--color-text-muted)] md:text-start">{{ identity.parts|join:" • " }}</p>
   {% endif %}
   {% if music_detail_kind == "album" %}
     {# The id takes the shared subtitle's phone alignment. #}

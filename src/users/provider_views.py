@@ -201,6 +201,9 @@ ACCOUNT_CONNECTIONS = {
     "romm": ("Connect RomM", (("base_url", "Server URL", "url", "http://romm.local:8080", True),
                               ("api_key", "API Token", "password", "rmm_...", True),
                               ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "tubehaus": ("Connect TubeHaus", (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
+                                      ("username", "Username", "text", "Your TubeHaus username", False),
+                                      ("password", "Password", "password", "Your TubeHaus password", False))),
     "vestigo": ("Connect Vestigo", (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
                                     ("api_key", "API Token", "password", "vg_...", True),
                                     ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -229,6 +232,11 @@ CONNECTION_HELP = {
     "romm": {
         "disconnected": "In RomM, open Administration, Client API Tokens, and create a token with the me.read, roms.read, roms.user.read and devices.read scopes.",
         "attention": "RomM rejected the token. It may have expired or be missing a scope. Enter a new token to reconnect.",
+    },
+    "tubehaus": {
+        "disconnected": "Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none.",
+        "connected": "Your watch history syncs every 15 minutes.",
+        "attention": "TubeHaus rejected the sign-in. Enter the current one to reconnect.",
     },
     "vestigo": {
         "disconnected": "In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below.",

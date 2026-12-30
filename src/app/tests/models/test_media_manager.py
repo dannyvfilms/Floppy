@@ -7,6 +7,7 @@ from django.db.models import Prefetch
 from django.test import TestCase
 from django.utils import timezone
 
+from app.helpers import progress_activity
 from app.models import (
     TV,
     Anime,
@@ -976,6 +977,47 @@ class MediaManagerTests(TestCase):
             [planned, watched], sort_by="recent"
         )
         self.assertEqual(sorted_list, [watched, planned])
+
+    def test_last_watched_skips_dropped_entry_with_no_dates(self):
+        """Regression for #2740: clearing a dropped entry's dates with "Don't
+        remember" must not show the logging time in their place, in the card
+        date or in either Last Watched sort.
+        """
+        manager = MediaManager()
+        logged = timezone.now()
+
+        def dropped(media_id, **dates):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.MANUAL.value,
+                media_type=MediaTypes.ANIME.value,
+                title=media_id,
+            )
+            entry = Anime.objects.create(
+                item=item, user=self.user, status=Status.DROPPED.value, **dates
+            )
+            Anime.objects.filter(pk=entry.pk).update(progressed_at=logged)
+            entry.refresh_from_db()
+            return entry
+
+        undated = dropped("2740-undated")
+        started = dropped("2740-started", start_date=logged - timedelta(days=9))
+
+        self.assertIsNone(progress_activity(undated))
+        self.assertEqual(progress_activity(started), logged)
+
+        manager._aggregate_item_data(undated, [undated])
+        self.assertIsNone(undated.aggregated_last_watched)
+
+        queryset = Anime.objects.filter(pk__in=[undated.pk, started.pk])
+        ordered = manager._sort_generic_media_list(queryset, "last_watched", "desc")
+        self.assertEqual(list(ordered), [started, undated])
+        annotated = queryset.annotate(
+            watched=manager._aggregated_sort_subquery(
+                Anime, self.user, MediaTypes.ANIME.value, "last_watched"
+            )
+        ).values_list("pk", "watched")
+        self.assertEqual(dict(annotated), {undated.pk: None, started.pk: logged})
 
     def test_sort_in_progress_media_completion_uses_completed_count_for_tv(self):
         """Regression for #527: completion sort should use watched count, not position."""

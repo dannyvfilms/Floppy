@@ -2225,6 +2225,7 @@ class User(AbstractUser):
                 "Import from BookOrbit (Recurring)",
             ],
             "romm": ["Import from RomM", "Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus", "Import from TubeHaus (Recurring)"],
             "vestigo": ["Import from Vestigo", "Import from Vestigo (Recurring)"],
             "storyteller": [
                 "Import from Storyteller",
@@ -2269,6 +2270,7 @@ class User(AbstractUser):
             "komga": ["Import from Komga (Recurring)"],
             "bookorbit": ["Import from BookOrbit (Recurring)"],
             "romm": ["Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus (Recurring)"],
             "vestigo": ["Import from Vestigo (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],

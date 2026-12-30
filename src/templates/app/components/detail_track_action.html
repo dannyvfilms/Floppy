@@ -66,9 +66,16 @@
   <button type="button"
           class="inline-flex w-full items-center justify-center gap-3 ui-corner px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if current_instance %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
           {% include "app/components/detail_track_open_attrs.html" %}>
-    {% include "app/icons/edit.svg" with classes="w-5 h-5 shrink-0" %}
+    {% detail_track_label media.media_type current_instance as own %}
+    {% if own %}
+      {% with icon_path="app/icons/"|add:own.icon|add:".svg" %}{% include icon_path with classes="w-5 h-5 shrink-0" %}{% endwith %}
+    {% else %}
+      {% include "app/icons/edit.svg" with classes="w-5 h-5 shrink-0" %}
+    {% endif %}
     <span class="font-medium">
-      {% if current_instance %}
+      {% if own %}
+        {{ own.label }}
+      {% elif current_instance %}
         {{ current_instance.status|media_status_readable }}
       {% else %}
         {% translate "Add to tracker" %}

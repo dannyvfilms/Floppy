@@ -235,6 +235,10 @@ SOURCES_CONFIG = {
         "name": "RomM",
         "logo": static("img/romm-logo.svg"),
     },
+    "tubehaus": {
+        "name": "TubeHaus",
+        "logo": static("img/tubehaus-logo.svg"),
+    },
     "vestigo": {
         "name": "Vestigo",
         "logo": static("img/vestigo-logo.svg"),
@@ -447,6 +451,8 @@ def detail_layout_family(media_type, music_detail_kind=""):
         return "game"
     if media_type == "comic":
         return "comic"
+    if media_type == "comicissue":
+        return "comic_issue"
     if media_type == "podcast":
         return "podcast"
     return "media"
