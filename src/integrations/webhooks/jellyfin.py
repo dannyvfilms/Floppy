@@ -44,8 +44,10 @@ from integrations.jellyfin_client import JellyfinClient, JellyfinClientError
 from integrations.jellyfin_collection import (
     connection_key,
     jellyfin_links_remain,
+    leave_former_titles,
     normalize_jellyfin_id,
     release_jellyfin_version,
+    sibling_keys,
     title_is_locked,
 )
 from integrations.models import CollectionSourceState
@@ -735,6 +737,9 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
     def add_library_movie(self, user, account, jellyfin_item):
         """Record one movie listed by the server, as ``ItemAdded`` would.
 
+        A movie listed under another title than before leaves the former one.
+        If this makes its first copy here, that copy takes over the date.
+
         Returns ``(item, created_copy_id)``, or None when the movie has no
         provider id that identifies it. Titles are never matched by name.
         """
@@ -746,12 +751,23 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         if item is None:
             return None
         collection_instance_id, page_instance_id = source_instance_ids(user, account)
+        keys = (connection_key(collection_instance_id), *sibling_keys(user, account))
         with transaction.atomic():
+            collected_at = leave_former_titles(
+                user=user,
+                item=item,
+                keys=keys,
+                jellyfin_item=jellyfin_item,
+            )
             created_id = record_jellyfin_ownership(
                 user,
                 item,
                 collection_instance_id,
             )
+            if created_id and collected_at:
+                CollectionEntry.objects.filter(pk=created_id).update(
+                    collected_at=collected_at,
+                )
         self._save_page(
             "ItemAdded",
             payload,
