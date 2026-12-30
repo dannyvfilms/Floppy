@@ -223,7 +223,8 @@ WEB_SNAPSHOT = """({spec, step}) => {
   const result = {phase: step.phase, level: step.level ?? spec.level, platform: 'web',
     visible: visible(presenter), presenter: spec.presenter, locale: spec.locale || document.documentElement.lang,
     theme: spec.theme, textScale: spec.textScale, viewport: {w: innerWidth, h: innerHeight},
-    pane: rect(one('pane')) || (spec.pane || null), rail: {owner: 'none'}};
+    pane: rect(one('pane')) || (spec.pane || null), rail: {owner: 'none'},
+    referencePhase: step.referencePhase || spec.referencePhase || null};
   if (!result.visible) return result;
   const item = (e, owner) => visible(e) ? {rect: rect(e), text: e.innerText || '',
     name: e.getAttribute('aria-label') || e.innerText || '', owner} : null;
@@ -249,7 +250,7 @@ WEB_SNAPSHOT = """({spec, step}) => {
     if (result.anchor && !result.anchor.key) result.anchor = null;
   }
   const filter = one('filter');
-  result.filter = filter ? (filter.value ?? filter.getAttribute('aria-label') ?? filter.innerText) : null;
+  result.filter = filter ? ((filter.value || filter.getAttribute('aria-label') || filter.innerText || '').trim() || null) : null;
   const footer = one('footer');
   result.actionAlignment = null;
   if (footer) {
@@ -340,11 +341,18 @@ def web_snapshots(url, spec, storage_state=None):
                 page.locator(step["click"]).click()
             if step.get("waitFor"):
                 page.locator(step["waitFor"]).first.wait_for(state="visible")
+            if step.get("waitForHidden"):
+                page.locator(step["waitForHidden"]).first.wait_for(state="hidden")
             if "scrollFraction" in step:
                 selector = step.get("selectors", {}).get("scroll") or spec["selectors"]["scroll"]
                 page.locator(selector).evaluate("(e, f) => { e.scrollTop = (e.scrollHeight-e.clientHeight)*f; }",
                                                 step["scrollFraction"])
-            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            page.evaluate("""async () => {
+              const animations = document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime < 2000);
+              await Promise.race([Promise.allSettled(animations.map(a => a.finished)),
+                new Promise(resolve => setTimeout(resolve, 700))]);
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }""")
             snapshot = page.evaluate(WEB_SNAPSHOT, {"spec": spec, "step": step})
             accessibility_order(page, step.get("actions", spec.get("actions", [])), snapshot)
             snapshots.append(snapshot)
@@ -354,6 +362,16 @@ def web_snapshots(url, spec, storage_state=None):
 
 def report(snapshots, base=None):
     """Evaluate snapshots and compare stable phase/check identities with a prior run."""
+    phases = {s.get("phase"): s for s in snapshots}
+    for snapshot in snapshots:
+        reference = phases.get(snapshot.get("referencePhase"))
+        if (reference and reference.get("presenter") == snapshot.get("presenter")
+                and reference.get("level") == snapshot.get("level") and not reference.get("subtitle")
+                and reference.get("header") and reference.get("title") and reference.get("close")):
+            top = reference["header"]["y"]
+            title, close = reference["title"]["rect"], reference["close"]["rect"]
+            snapshot["headerReference"] = {"titleCenterFromTop": title["y"] + title["h"] / 2 - top,
+                                           "closeCenterFromTop": close["y"] + close["h"] / 2 - top}
     findings = []
     for snapshot in snapshots:
         findings.extend({"phase": snapshot.get("phase"), **finding} for finding in sheet_findings(snapshot))

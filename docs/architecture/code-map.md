@@ -28,6 +28,10 @@ remain separate from baseline-compared findings. The existing
 `scripts/surface_metrics.py` workflow supplies measured geometry to
 `scripts/ui_toolbar_metrics.py`, `scripts/ui_layout_metrics.py`,
 `scripts/ui_choice_metrics.py` and `scripts/ui_sheet_metrics.py`.
+Media text, action and contrast observations use
+`scripts/ui_media_metrics.py`, `scripts/ui_action_metrics.py` and
+`scripts/ui_contrast.py`. Their Python tests run through the existing
+`scripts/tests` unittest discovery.
 `docs/ui/rule-coverage.json` links the design rules to their checks and known
 violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.
 Django fallback starts are parsed by

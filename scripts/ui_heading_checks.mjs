@@ -115,6 +115,7 @@ export function headingFindings(program, file, fingerprint) {
   const wrappedBack = (node, aliases, seen = new Set()) => {
     if (backControl(node, aliases)) return true;
     const name = resolveName(node.openingElement.name, aliases);
+    if (sheets.has(name)) return false;
     const component = localComponents.get(name);
     if (!component || seen.has(name)) return false;
     const visited = new Set([...seen, name]);

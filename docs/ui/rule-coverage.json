@@ -140,8 +140,8 @@
     "text contrast at least 4.5:1 on its real surface, large text, icons and control borders at least 3:1, in every theme state (theming.md).": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test F-COLOR.2 | Library and Settings in every built-in and custom theme | web, iOS and Android. Compute WCAG contrast from rendered foreground and composited surface colours. Assert at least 4.5 for normal text and 3 for large text, icons and control borders.",
+      "status": "partial",
+      "check": "Partial pilot 08. ui_contrast.py tests measured composited foreground and background, text classification and weaker adjacent border. One live web label measured 6.44:1; other themes, states and native paint remain unverified.",
       "violations": []
     },
     "colour is never the only signal for status or selection.": {
@@ -397,22 +397,22 @@
     "at most one accentStrong control per decision and per viewport.": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-ACTION.1 | Detail edit and confirmation at phone and desktop sizes | web, iOS and Android. Count visible accentStrong controls per decision and viewport. Assert count at most one.",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests independent decision and viewport fill counts. Live inventory was incomplete and native states remain unverified.",
       "violations": []
     },
     "every icon-only button has an accessible label.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-ACTION.2 | Detail overflow, close and back | web, iOS and Android. Query each icon-only button by role and assert a nonempty accessible name on each platform.",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests resolved nonblank icon names in supplied observations. Live accessible icon names remain unverified.",
       "violations": []
     },
     "the button keeps its width through idle, busy and done, and a filled danger button never rests on a page.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Inspect scripts/sheetEditorContracts.test.mjs:145 asserts busy spinner and retained accessible Save name. Assert busy and idle labels and fixed-width ownership match and filled danger is restricted to confirmation.",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests matched settled width series and filled danger confirmation. Live busy/done widths remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -423,8 +423,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-ACTION.3 | Detail edit idle, busy and done | web, iOS and Android. Measure button width in all states and assert equality. Assert no page-level filled danger button exists outside a confirmation.",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests matched settled width series and filled danger confirmation. Live busy/done widths remain unverified.",
           "violations": []
         }
       }
@@ -432,8 +432,8 @@
     "targets are at least 44 pt on iOS, 48 dp on Android, 24 px on web (32 px for primary controls).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Inspect scripts/buttonSize.test.mjs:48 asserts iOS and Android height plus hit slop reaches platform targets. Assert target-size constants and hit slop meet each platform minimum.",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests effective target bounds at platform thresholds, including web pointer and width. Live native bounds remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -444,8 +444,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-ACTION.4 | Detail primary and icon actions | web, iOS and Android. Measure web hit targets at least 24px and primary at least 32px. Assert iOS targets at least 44pt and Android at least 48dp including hit slop.",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests effective target bounds at platform thresholds, including web pointer and width. Live native bounds remain unverified.",
           "violations": []
         }
       }
@@ -489,7 +489,7 @@
       "level": "Must",
       "disposition": "static",
       "status": "partial",
-      "check": "Reject body commits and verify platform placement and destructive confirmation.",
+      "check": "Partial pilot 07. ui_action_metrics.py tests filled danger in a distinct confirmation on supplied observations. The existing sheet commit placement check remains partial.",
       "violations": [
         "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
       ],
@@ -504,8 +504,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-ACTION.8 | Detail edit sheet and delete confirmation | web, iOS and Android. Assert commit is in the presenter toolbar or footer and outside the scroll body. Trigger delete and assert a confirmation opens.",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests filled danger in a distinct confirmation on supplied observations. The existing sheet commit placement check remains partial.",
           "violations": []
         }
       }
@@ -1257,8 +1257,8 @@
     "title cardTitle up to 2 lines, one subtitle, meta 1 line; press feedback per platform.": {
       "level": "Default",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-MEDIA-CARD.2 | Library card with a long title | web, iOS and Android. Measure line boxes and assert title at most two, subtitle and metadata at most one each. Assert press feedback follows platform mapping.",
+      "status": "partial",
+      "check": "Partial pilot 06. ui_media_metrics.py tests title, subtitle and meta line limits on supplied observations. Press feedback, actual glyphs and native rendering remain unverified.",
       "violations": []
     }
   },
