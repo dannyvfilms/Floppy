@@ -102,6 +102,7 @@ class MediaCoreTests(FloppyApiTestCase):
                     "scored_at",
                     "status",
                     "progress",
+                    "total_progress",
                     "progress_volumes",
                     "episodes_left",
                     "total_episodes_left",

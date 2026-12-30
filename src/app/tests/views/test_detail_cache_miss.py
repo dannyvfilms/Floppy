@@ -97,6 +97,35 @@ class DetailCacheMissTests(TestCase):
         request.assert_not_called()
 
     @patch("app.providers.services.get_media_metadata")
+    def test_missing_season_keeps_borrowed_data_on_later_visits(self, metadata):
+        metadata.return_value = {"title": "Stored Show"}
+        show = Item.objects.create(
+            media_id="73021",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Stored Show",
+            watch_providers=PROVIDERS,
+        )
+        _credit(show, "3", "Stored Voice", CreditRoleType.CAST.value, "Bean")
+        url = reverse("season_details", args=["tmdb", "73021", "stored-show", 1])
+
+        for _ in range(2):
+            response = self.client.get(url, {"fragment": "secondary"})
+
+            self.assertContains(response, "Stored Voice")
+            self.assertContains(response, "Netflix")
+
+        season = Item.objects.get(
+            media_id="73021", media_type=MediaTypes.SEASON.value,
+        )
+        # The later visit took the saved local-only path, not the first one.
+        self.assertEqual(season.provider_metadata_status, "local_only_missing_season")
+        # The shared fallback the app's API uses borrows from the show too.
+        fallback = stored_metadata_fallback(season)
+        self.assertEqual(fallback["cast"][0]["name"], "Stored Voice")
+        self.assertEqual(fallback["providers"], PROVIDERS)
+
+    @patch("app.providers.services.get_media_metadata")
     def test_provider_failure_keeps_stored_credit_rows(self, metadata):
         metadata.side_effect = services.ProviderCacheMissError(Sources.TMDB.value)
         show = Item.objects.create(

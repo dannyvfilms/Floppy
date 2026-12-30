@@ -116,7 +116,7 @@ function ageLabel(value) {
 
 function progressLabel(entry) {
   const unit = entry.progress_unit;
-  const progress = entry.progress;
+  const progress = entry.total_progress ?? entry.progress;
   if (progress == null) return '';
   if (unit === 'minutes') {
     const minutes = Number(progress);
