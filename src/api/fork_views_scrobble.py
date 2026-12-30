@@ -1284,6 +1284,7 @@ class ScrobbleView(drf_views.APIView):
                 duration_seconds=data.get("duration_seconds"),
                 progress_percent=data.get("progress_percent"),
                 image=image,
+                image_is_poster=True,  # The anime resolver only returns cover art.
             )
         except Exception:
             logger.warning("Scrobble live-playback update failed", exc_info=True)
