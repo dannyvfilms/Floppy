@@ -18,9 +18,16 @@ export function headingFindings(program, file, fingerprint) {
   if (typeof fingerprint !== 'function') throw new TypeError('headingFindings requires the shared fingerprint');
   const findings = [];
   const imports = new Map();
+  const localComponents = new Map();
   for (const statement of program.body || []) {
     if (statement.type === 'ImportDeclaration') for (const spec of statement.specifiers) {
       imports.set(spec.local.name, spec.imported?.name || spec.local.name);
+    }
+    const declaration = statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration'
+      ? statement.declaration : statement;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id) localComponents.set(declaration.id.name, declaration);
+    if (declaration?.type === 'VariableDeclaration') for (const item of declaration.declarations) {
+      if (item.id.type === 'Identifier' && functions.has(item.init?.type)) localComponents.set(item.id.name, item.init);
     }
   }
   const resolveName = (node, aliases = new Map()) => {
@@ -75,6 +82,25 @@ export function headingFindings(program, file, fingerprint) {
     if (part.type === 'JSXExpressionContainer') return expression(part.expression, aliases);
     return '';
   };
+  // A shared binding or localization key establishes identity. Equal literal
+  // strings can name unrelated chart questions and need frame review.
+  const titleIdentity = (node, aliases) => {
+    let value = attribute(node, 'title') || attribute(node, 'label');
+    if (!value) {
+      const parts = node.children.filter(c => c.type !== 'JSXText' || c.value.trim());
+      value = parts.length === 1 && parts[0].type === 'JSXExpressionContainer' ? parts[0].expression : null;
+    }
+    const seen = new Set();
+    while (value?.type === 'Identifier' && aliases.get(value.name)?.type === 'Identifier' && !seen.has(value.name)) {
+      seen.add(value.name);
+      value = aliases.get(value.name);
+    }
+    if (value?.type === 'Identifier') return 'binding:' + value.name;
+    if (value?.type === 'MemberExpression') return 'member:' + clean(value);
+    if (value?.type === 'CallExpression' && ['t', 'gettext', '_'].includes(value.callee?.name)
+      && value.arguments[0]?.type === 'StringLiteral') return 'translation:' + value.arguments[0].value;
+    return '';
+  };
   const backControl = (node, aliases) => {
     const name = resolveName(node.openingElement.name, aliases);
     if (['PageBack', 'SheetBackButton', 'BackButton'].includes(name)) {
@@ -85,6 +111,24 @@ export function headingFindings(program, file, fingerprint) {
     const label = ['label', 'accessibilityLabel', 'aria-label', 'title'].map(k => textValue(attribute(node, k))).find(Boolean);
     const child = node.children.find(c => c.type === 'JSXText' && c.value.trim())?.value.trim();
     return /^(back|back to .+|go back)$/i.test(label || child || '');
+  };
+  const wrappedBack = (node, aliases, seen = new Set()) => {
+    if (backControl(node, aliases)) return true;
+    const name = resolveName(node.openingElement.name, aliases);
+    const component = localComponents.get(name);
+    if (!component || seen.has(name)) return false;
+    const visited = new Set([...seen, name]);
+    const scan = child => {
+      if (!child?.type) return false;
+      if (child.type === 'JSXElement') {
+        const childName = resolveName(child.openingElement.name, aliases);
+        if (sheets.has(childName)) return false;
+        if (wrappedBack(child, aliases, visited)) return true;
+      }
+      if (child !== component && functions.has(child.type)) return false;
+      return children(child).some(scan);
+    };
+    return scan(component);
   };
   const exits = node => node && (['ReturnStatement', 'ThrowStatement'].includes(node.type) ||
     (node.type === 'BlockStatement' && exits(node.body.at(-1))) ||
@@ -132,7 +176,7 @@ export function headingFindings(program, file, fingerprint) {
       if (sheets.has(name) || screens.has(name) || sections.has(name)) {
         scope = { headings: [], title: '', kind: sheets.has(name) ? 'sheet' : screens.has(name) ? 'page' : 'section' };
         if (sheets.has(name)) {
-          sheet = { title: titleText(node, state.aliases) };
+          sheet = { title: titleText(node, state.aliases), identity: titleIdentity(node, state.aliases) };
           scope.title = sheet.title;
         } else if (screens.has(name)) {
           screen = { backs: [] };
@@ -140,7 +184,7 @@ export function headingFindings(program, file, fingerprint) {
         }
       }
       const next = { ...state, scope, screen, sheet, jsxDepth: (state.jsxDepth || 0) + 1 };
-      if (backControl(node, state.aliases)) {
+      if (wrappedBack(node, state.aliases)) {
         if (sheet) {
           report('sheet', 'sheet content renders Back. Pass back to the sheet presenter', node.openingElement, node.openingElement);
         } else if (screen.backs.some(b => compatible(b, state.branches))) {
@@ -156,7 +200,8 @@ export function headingFindings(program, file, fingerprint) {
       if (isHeading) {
         const title = titleText(node, state.aliases);
         const pageHeading = ['PageHeading', 'h1'].includes(name) || (level?.value === 1 && attribute(node, 'size')?.value !== 'sheet') || (styledHeading && /pageTitle/i.test(clean(style)));
-        if (title && sheet && title === sheet.title) {
+        const identity = titleIdentity(node, state.aliases);
+        if (identity && sheet?.identity === identity) {
           report('sheet', 'sheet content repeats the presenter title. Remove the duplicate heading', node.openingElement, node.openingElement);
         } else if (pageHeading && scope.kind === 'page' && scope.headings.some(h => h.page && compatible(h.branches, state.branches))) {
           report('navigation', 'multiple page titles in one screen. Keep one page heading', node.openingElement, node.openingElement);

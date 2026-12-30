@@ -205,8 +205,8 @@
     "no card inside a card; metric and artwork tiles inside a statistics section are the one layer-2 case.": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test F-SURFACE.2 | Settings groups and Statistics metric tiles | web, iOS and Android. Assert group descendants contain no card surface except documented Statistics metric or artwork tiles. Check the rendered nesting tree.",
+      "status": "partial",
+      "check": "Partial pilot nested surfaces. ui_surface_checks.mjs tests explicit nested sections, aliases and exceptions. Painted wrappers and uncertain ownership remain advisory; live visual review remains open.",
       "violations": []
     },
     "which component paints each surface follows L-SURFACE.": {
@@ -536,20 +536,20 @@
     "every selected state has a non-colour indicator and every trigger shows the current value.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SELECT.2. Assert selected option state and current trigger label are supplied.",
+      "status": "partial",
+      "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-SELECT.2. Assert selected option state and current trigger label are supplied.",
+          "status": "partial",
+          "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
           "violations": []
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SELECT.2 | Library status menu after selecting a value | web, iOS and Android. Assert trigger text equals the current value and the selected option exposes a checkmark or selected accessibility state.",
+          "status": "partial",
+          "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
           "violations": []
         }
       }
@@ -578,8 +578,8 @@
     "segmented controls stop at 4 segments; menu destructive items last, after a divider.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-SELECT.6 | Settings segments and destructive menu | web, iOS and Android. Count segments and assert at most four. Assert a destructive item is last and preceded by a divider.",
+      "status": "partial",
+      "check": "Partial pilot 02. ui_choice_checks.mjs advises on explicit segment count and destructive menu order; test_ui_choice_metrics.py covers measured menu size. Dynamic and native menus remain unverified.",
       "violations": []
     }
   },
@@ -615,8 +615,8 @@
     "a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-ROW.3 | Settings long row details at 390 width | web, iOS and Android. Measure detail line boxes and overflow at default font size. Assert one line with no clipping and no stacked facts.",
+      "status": "partial",
+      "check": "Partial pilot 01. Detail line boxes, clipping and interpolated grapheme counts in surface_metrics.py and test_surface_metrics.py. Native text layout and all live slots remain unverified.",
       "violations": []
     },
     "explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with \"More\". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.": {
@@ -691,8 +691,8 @@
     "no card inside a group.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-ROW.7 | Settings group containing fields | web, iOS and Android. Assert the group subtree contains no nested card surface.",
+      "status": "partial",
+      "check": "Partial pilot nested surfaces. ui_surface_checks.mjs tests explicit nested groups and sections. Painted wrappers and uncertain ownership remain advisory; live visual review remains open.",
       "violations": []
     },
     "a trailing placeholder is one to three words that fit on one line beside the label at 390 pt (\"Optional\", \"Enter a name\"); it never repeats or explains the label. Longer help is a footer under the group.": {
@@ -733,8 +733,8 @@
     "a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-ROW.11 | Settings at wide desktop and tablet widths | web, iOS and Android. Measure group width and assert at most 720. Assert related groups occupy separate columns when width allows.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the 720 group cap and declared pairs. Live page caps and ownership remain incomplete.",
       "violations": []
     },
     "groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.": {
@@ -768,8 +768,8 @@
     "Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-ROW.14 | Settings editor on web, iOS and Android | web, iOS and Android. Assert Android values are supporting text with no chevrons. Assert iOS inset grouping and fixed web label columns. Assert only long web inputs place labels above.",
+      "status": "partial",
+      "check": "Partial pilot 01. Editor label-column, placement and breakpoint probes in test_surface_metrics.py. Mounted editor variants across platforms remain unverified.",
       "violations": []
     },
     "a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.": {
@@ -782,8 +782,8 @@
     "a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.16. Assert facts use one-line value roles or separate rows.",
+      "status": "partial",
+      "check": "Partial pilot 01. Fact line and explicit newline checks in test_surface_metrics.py. Native text layout remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -794,8 +794,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-ROW.16 | Detail runtime and episode facts with long values | web, iOS and Android. Measure value line boxes and assert one line. Assert long facts split into separate labelled rows or are shortened.",
+          "status": "partial",
+          "check": "Partial pilot 01. Fact line and explicit newline checks in test_surface_metrics.py. Native text layout remains unverified.",
           "violations": []
         }
       }
@@ -803,8 +803,8 @@
     "in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.": {
       "level": "Default",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-ROW.17 | Settings long non-facts labels at phone width | web, iOS and Android. Measure label width and assert values move below labels when required width exceeds 60 percent. Assert labels wrap without clipping.",
+      "status": "partial",
+      "check": "Partial pilot 01. Ordinary value placement is tested at the 60% boundary in test_surface_metrics.py. Live layout and other row variants remain unverified.",
       "violations": []
     }
   },
@@ -908,7 +908,7 @@
       "level": "Must",
       "disposition": "static",
       "status": "partial",
-      "check": "scripts/ui_heading_checks.test.mjs rejects multiple simultaneous page headings in a render scope. On web, iOS and Android count exactly one visible page title in Settings before and after opening Account, including the app shell.",
+      "check": "Partial pilot 04. Existing heading check covers explicit duplicate page titles and ui_sheet_metrics.py covers supplied title identity. Live screens remain unverified.",
       "violations": [],
       "parts": {
         "duplicateTitles": {
@@ -919,8 +919,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "On web, iOS and Android count exactly one visible page title in Settings before and after opening Account, including the app shell.",
+          "status": "partial",
+          "check": "Partial pilot 04. Existing heading check covers explicit duplicate page titles and ui_sheet_metrics.py covers supplied title identity. Live screens remain unverified.",
           "violations": []
         }
       }
@@ -959,7 +959,7 @@
       "level": "Must",
       "disposition": "static",
       "status": "partial",
-      "check": "scripts/ui_heading_checks.test.mjs rejects content-owned Back controls inside a sheet and repeated presenter headings. On web, iOS and Android open the Statistics ranking sheet and drill down. Assert the presenter owns one current-level title, no Back at root and one Back after navigation.",
+      "check": "Partial pilot 04. heading checks and ui_sheet_metrics.py test explicit Back ownership and count. Live presenter states remain unverified.",
       "violations": [],
       "parts": {
         "backOwner": {
@@ -970,8 +970,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "On web, iOS and Android open the Statistics ranking sheet and drill down. Assert the presenter owns one current-level title, no Back at root and one Back after navigation.",
+          "status": "partial",
+          "check": "Partial pilot 04. heading checks and ui_sheet_metrics.py test explicit Back ownership and count. Live presenter states remain unverified.",
           "violations": []
         }
       }
@@ -979,8 +979,8 @@
     "Back pops one level and keeps the parent's selection and scroll position; Close dismisses the whole sheet. They are separate controls and never swap roles.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.2. Assert Back pops one level and Close dismisses the entire sheet.",
+      "status": "partial",
+      "check": "Partial pilot 04. test_ui_sheet_metrics.py tests supplied Back restoration and Close snapshots. Live navigation and scroll restoration remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -991,8 +991,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.2 | Statistics sheet scrolled then drilled into | web, iOS and Android. Record selection and scroll offset. Assert Back restores the parent state where scroll is addressable. Assert Close dismisses the whole sheet. Record iOS native scroll limitations explicitly.",
+          "status": "partial",
+          "check": "Partial pilot 04. test_ui_sheet_metrics.py tests supplied Back restoration and Close snapshots. Live navigation and scroll restoration remain unverified.",
           "violations": []
         }
       }
@@ -1000,8 +1000,8 @@
     "Back is a chevron with no text in the leading header slot, drawn with the same control as Close; the parent's title is only its accessible name. The sheet title names the current level and Close stays in its platform position.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.3. Assert Back uses the shared icon control and accessible parent name.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied header and Close alignment. Native glyphs and all placements remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1012,8 +1012,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.3 | Statistics root and child sheet headers | web, iOS and Android. Assert one leading chevron Back in the child with accessible parent name. Assert current title and Close remain in their platform slots.",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied header and Close alignment. Native glyphs and all placements remain unverified.",
           "violations": []
         }
       }
@@ -1021,8 +1021,8 @@
     "the subtitle is one short line a person would say, such as the range and media filter (\"All Time · All media\"). Never a file name, id or path; it must not wrap, because a two-line subtitle pushes the header into the sheet's top edge.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.4. Assert subtitle is formed from range and media fields and excludes file metadata.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied subtitle line counts and title/Close shifts. Live text and native bounds remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1033,8 +1033,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.4 | Statistics export preview with a long filename | web, iOS and Android. Assert subtitle equals range and media filter and excludes filename, ID and path. Measure one line and header bounds.",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied subtitle line counts and title/Close shifts. Live text and native bounds remain unverified.",
           "violations": []
         }
       }
@@ -1042,15 +1042,15 @@
     "actions that act on the sheet's content (Copy, Share, Download) are passed to the presenter as `actions` (`{ key, label, systemImage, onPress, disabled }`). The feature never draws its own button row or puts actions above the content.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-SHEET-NAV.5 | Statistics export preview actions | web, iOS and Android. Assert Copy, Share and Download are passed through presenter actions. Assert no feature-owned action row precedes content.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests action ownership in supplied snapshots. Live presenter actions remain unverified.",
       "violations": []
     },
     "actions sit where the platform keeps them, as in A-EDITOR: at the bottom of the sheet, never at the top of the body.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.6. Assert platform placement assigns actions to rail or footer and orders handoff last.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied action placement and rail bounds. Live platform placement remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1061,8 +1061,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.6 | Statistics export preview on Duo, other phones and tablets, and web | web, iOS and Android. Measure action locations. Assert Duo rail bottom with Close at top, other native bottom bar and web footer. Assert handoff action is last.",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied action placement and rail bounds. Live platform placement remains unverified.",
           "violations": []
         }
       }
@@ -1070,8 +1070,8 @@
     "a sheet that has actions opens in a layout where they are visible without scrolling (the rail or a bar outside the scroll view); a footer rendered inside the scroll body is not.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.7. Assert actions are outside the scroll body.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action visibility and scroll bounds. Native and live keyboard states remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1082,8 +1082,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.7 | Long Statistics export preview | web, iOS and Android. Assert action bounds are visible on opening without scrolling. Scroll body and assert actions remain outside its scroll container.",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action visibility and scroll bounds. Native and live keyboard states remain unverified.",
           "violations": []
         }
       }
@@ -1091,8 +1091,8 @@
     "Copy before Share and Download in every placement; the same labels and icons on every platform (`doc.on.doc`, `square.and.arrow.up`, `arrow.down.circle`).": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.8. Assert action order and system image IDs match the contract.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action order and image tokens. Live labels and glyphs remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1103,8 +1103,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-SHEET-NAV.8 | Statistics export preview on each platform | web, iOS and Android. Assert order Copy, Share, Download and system image IDs doc.on.doc, square.and.arrow.up, arrow.down.circle. Compare labels and icons across platforms.",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action order and image tokens. Live labels and glyphs remain unverified.",
           "violations": []
         }
       }
@@ -1114,20 +1114,20 @@
     "bulk actions are absent when nothing is selected, and selection mode swaps the toolbar without moving content.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.1. Assert toolbar selection branch exposes bulk actions only when selection is nonempty.",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.1. Assert toolbar selection branch exposes bulk actions only when selection is nonempty.",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
           "violations": []
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-TOOLBAR.1 | Lists selection mode | web, iOS and Android. Assert bulk actions absent with no selection. Select and deselect rows and measure content position before and after. Assert toolbar changes without content movement.",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
           "violations": []
         }
       }
@@ -1135,27 +1135,27 @@
     "a filter toolbar is one line at every width. Labels shorten or end in an ellipsis; controls never wrap to a second line.": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-TOOLBAR.2 | Library toolbar at narrow and desktop widths | web, iOS and Android. Measure control y positions and assert one line. Assert long labels shorten or ellipsize without wrapping.",
+      "status": "partial",
+      "check": "Partial pilot 03. test_ui_toolbar_metrics.py checks common positive trigger intersection. Web Statistics was measured at eight widths; native and long-text states remain unmeasured.",
       "violations": []
     },
     "no Clear button in the bar. \"Clear all filters\" is the last row of the Filters menu.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.3. Assert Clear all filters is the final Filters option and absent from the bar.",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-TOOLBAR.3. Assert Clear all filters is the final Filters option and absent from the bar.",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
           "violations": []
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-TOOLBAR.3 | Library active filters | web, iOS and Android. Assert Clear is absent from toolbar. Open Filters and assert Clear all filters is the last menu row.",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
           "violations": []
         }
       }
@@ -1164,7 +1164,7 @@
       "level": "Must",
       "disposition": "static",
       "status": "partial",
-      "check": "Reject fixed menu offsets in source and measure placement and scrolling when open.",
+      "check": "Partial pilot 03. Existing source offset check and ui_toolbar_metrics.py placement/reachability probes cover explicit cases. Native collision and last-item activation remain unverified.",
       "violations": [
         "expo/app/screens/ListsScreen.jsx:397 sets menuBackdrop paddingTop to 120. Trigger-relative geometry needs runtime measurement."
       ],
@@ -1179,8 +1179,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-TOOLBAR.4 | Lists overflow and long Library menu | web, iOS and Android. Inspect ListsScreen menuBackdrop and assert trigger-relative placement rather than fixed paddingTop. Measure menu top relative to trigger on each platform and assert long menus scroll.",
+          "status": "partial",
+          "check": "Partial pilot 03. Existing source offset check and ui_toolbar_metrics.py placement/reachability probes cover explicit cases. Native collision and last-item activation remain unverified.",
           "violations": []
         }
       }
@@ -1195,15 +1195,17 @@
     "a view toolbar has at most three controls: Filters, Status and Sort. Anything else goes inside Filters.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-TOOLBAR.6 | Library view toolbar | web, iOS and Android. Count visible controls and assert at most three. Assert visible roles are Filters, Status and Sort and extra choices appear in Filters.",
-      "violations": []
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs counts explicit view controls and combined triggers. Statistics has four mounted controls including export and refresh; dynamic states remain unverified.",
+      "violations": [
+        "frontend/ui/StatisticsToolbar.jsx:245 mounts range, media, export and refresh in the same toolbar at web 840 px; four controls exceed the three-control limit. Settings is conditional."
+      ]
     },
     "one control height per bar.": {
       "level": "Default",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-TOOLBAR.7 | Library toolbar idle and selected | web, iOS and Android. Measure control heights and assert all controls in the bar have one height.",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs advises on unequal explicit heights. Runtime height parity across platforms remains unverified.",
       "violations": []
     }
   },
@@ -1622,8 +1624,8 @@
     "a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side (L-COLUMNS).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-WIDTH.card-1.source. Inspect Library grid and Track form group owners and assert column layout uses measured content width.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests declared directory order and columns. Live directory composition remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1634,8 +1636,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-WIDTH.card-1 runs on web, iOS and Android independently. State Library short rows and Track form. At 599 and 600 content pixels assert short rows change from one column to two in left-to-right order at 600. Assert Track form fields remain grouped and use at most two related groups.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests declared directory order and columns. Live directory composition remains unverified.",
           "violations": []
         }
       }
@@ -1643,8 +1645,8 @@
     "classify by measured content width (after sidebar, safe areas and hinge), never by device name.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-WIDTH.card-2.source. Inspect width classification inputs and assert content bounds exclude sidebar, safe areas and hinge.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests constrained pane width source. The web tracking sheet was measured at eleven widths; native panes remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1655,8 +1657,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-WIDTH.card-2 runs on web, iOS and Android independently. State Library with sidebar and safe areas. Measure the content rectangle after sidebar, safe areas and hinge. Assert the reported width class is computed from that rectangle and changes when it crosses a breakpoint.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests constrained pane width source. The web tracking sheet was measured at eleven widths; native panes remain unverified.",
           "violations": []
         }
       }
@@ -1664,8 +1666,8 @@
     "compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-WIDTH.card-3.source. Inspect breakpoint definitions and assert thresholds 600, 840 and 1200 with compact sheet handling.",
+      "status": "partial",
+      "check": "Partial pilot 05. test_ui_layout_metrics.py tests measured-width class boundaries. Live platform classes remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1676,8 +1678,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-WIDTH.card-3 runs on web, iOS and Android independently. State Library at breakpoint boundaries and narrow Track sheet. Test widths 599, 600, 839, 840, 1199 and 1200. Assert compact, medium, medium, expanded, expanded and wide respectively. Assert a narrow sheet remains compact inside a wide window.",
+          "status": "partial",
+          "check": "Partial pilot 05. test_ui_layout_metrics.py tests measured-width class boundaries. Live platform classes remain unverified.",
           "violations": []
         }
       }
@@ -1685,8 +1687,8 @@
     "a group of label and value rows is at most 720 wide on any page, not only on forms. More room goes to a second group beside it (L-COLUMNS), never to a longer gap between a label and its value.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-WIDTH.card-4.source. Inspect Settings row-group sizing and assert maximum width 720.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the strict 720 group cap. Live group ownership across screens remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1697,8 +1699,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-WIDTH.card-4 runs on web, iOS and Android independently. State Settings Account at wide width. Measure label/value group width. Assert width is at most 720 and a second related group occupies available space alongside rather than increasing label/value separation.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests the strict 720 group cap. Live group ownership across screens remains unverified.",
           "violations": []
         }
       }
@@ -1706,8 +1708,8 @@
     "maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-WIDTH.card-5.source. Inspect reading, form, dashboard and detail layout constraints and assert caps 680, 720, 1440 and 1280.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests page cap defaults separately from groups. Live page content ownership remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1718,8 +1720,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-WIDTH.card-5 runs on web, iOS and Android independently. State Public List Detail description, Track form, Statistics and movie Detail. Measure content widths at wide viewport. Assert maximum widths of 680, 720, 1440 and 1280 respectively.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests page cap defaults separately from groups. Live page content ownership remains unverified.",
           "violations": []
         }
       }
@@ -1729,8 +1731,8 @@
     "`GroupColumns` places them; it measures its own width, so a narrow dialog on a wide screen stacks. Stacked order is the reading order.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-COLUMNS.card-1.source. Assert Track form composes groups with GroupColumns and passes no device-name override.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks declared pair width and order; real web tracking sheet measured at eleven widths. Native geometry remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1741,8 +1743,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-COLUMNS.card-1 runs on web, iOS and Android independently. State Track form in a narrow sheet on a wide screen. Assert GroupColumns uses its measured container width. Measure child rectangles and assert they stack in reading order when the sheet cannot fit both groups.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks declared pair width and order; real web tracking sheet measured at eleven widths. Native geometry remains unverified.",
           "violations": []
         }
       }
@@ -1750,8 +1752,8 @@
     "grouped rows on a desktop page go side by side when there are two related groups. A group on its own stops at 720 and leaves the rest empty (L-WIDTH).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-COLUMNS.card-2.source. Inspect GroupColumns use and assert related desktop groups share one owner with a 720 maximum for a lone group.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks supplied group caps and pair minimums. Live group pairing across pages remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1762,8 +1764,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-COLUMNS.card-2 runs on web, iOS and Android independently. State Settings related groups at desktop width. Measure two related groups and a lone group. Assert two groups share a top edge side by side when they fit and the lone group is at most 720 wide.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks supplied group caps and pair minimums. Live group pairing across pages remains unverified.",
           "violations": []
         }
       }
@@ -1771,8 +1773,8 @@
     "rows keep their height. Never stretch a row or add an empty one to level the columns.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-COLUMNS.card-3.source. Inspect GroupColumns row styles and assert no equal-height or filler-row behavior.",
+      "status": "partial",
+      "check": "Partial pilot 05. test_ui_layout_metrics.py checks filler and same-content, same-wrap row stretching. Live row comparisons remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1783,8 +1785,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-COLUMNS.card-3 runs on web, iOS and Android independently. State Settings groups with unequal row counts. Measure row heights with short and long labels. Assert rows use their content height and no filler rows are present.",
+          "status": "partial",
+          "check": "Partial pilot 05. test_ui_layout_metrics.py checks filler and same-content, same-wrap row stretching. Live row comparisons remain unverified.",
           "violations": []
         }
       }
@@ -1792,8 +1794,8 @@
     "two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows. Both have a group label or neither does.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-COLUMNS.card-4.source. Inspect GroupColumns sizing tokens and assert gap 24, two-column maximum and minimum widths 288 and 320.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks pair bounds, gap, top and labels on supplied rectangles. Native measurements remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1804,8 +1806,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-COLUMNS.card-4 runs on web, iOS and Android independently. State Track form groups at fit width. Measure group rectangles. Assert at most two columns, equal widths, 24 gap, shared top edge and minimum widths of 288 or 320 for touch rows. Assert both groups have labels or neither does.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks pair bounds, gap, top and labels on supplied rectangles. Native measurements remain unverified.",
           "violations": []
         }
       }
@@ -1813,8 +1815,8 @@
     "in an editor both columns hold the same number of rows, or differ by one. Rows that come from data may differ more.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-COLUMNS.card-5.source. Inspect editor group construction and assert short fields are grouped in reading order.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks row balance and excludes declared data-driven groups only from balance. Live editor counts remain unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -1825,8 +1827,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-COLUMNS.card-5 runs on web, iOS and Android independently. State List Edit short field groups. Count rows in each editor column. Assert the difference is at most one. With data-driven groups assert reading order is preserved even when counts differ.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks row balance and excludes declared data-driven groups only from balance. Live editor counts remain unverified.",
           "violations": []
         }
       }
@@ -2583,8 +2585,8 @@
     "at 1440 wide the column is at most 680; at 200 % text it reflows without horizontal scrolling.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.A-READ.card-1.source. Inspect public List Detail reading style and assert maximum width 680 and wrapping without fixed text height.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the 1440 reading cap and separately requires measured 200% document bounds. Live reading reflow remains unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -2595,8 +2597,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.A-READ.card-1 runs on web, iOS and Android independently. State Public List Detail Markdown at 1440 width and 200% text. Measure the reading column at 1440 and assert width at most 680. At 200% text assert no horizontal overflow and all text remains visible.",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests the 1440 reading cap and separately requires measured 200% document bounds. Live reading reflow remains unmeasured.",
           "violations": []
         }
       }
@@ -2738,8 +2740,8 @@
     "a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.A-EDITOR.card-3.source. Inspect sheet header layout and assert subtitle is below title and outside close-button row.",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied title, Close and subtitle alignment. Live editor alignment remains unverified.",
       "violations": [],
       "parts": {
         "source": {
@@ -2801,8 +2803,8 @@
     "short fields are grouped rows, two groups side by side when they fit (L-COLUMNS, C-ROW.8); long text goes under them.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.A-EDITOR.card-6.source. Inspect List Edit field groups and assert grouped short fields and trailing long text.",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests declared group pair sizes and caps. Live editor long-text placement remains unverified.",
       "violations": [],
       "parts": {
         "source": {

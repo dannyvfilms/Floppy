@@ -1,5 +1,8 @@
 import { headingFindings } from './ui_heading_checks.mjs';
 import { rowFindings } from './ui_row_checks.mjs';
+import { choiceAdvisories, choiceFindings } from './ui_choice_checks.mjs';
+import { surfaceAdvisories, surfaceFindings } from './ui_surface_checks.mjs';
+import { toolbarAdvisories, toolbarFindings } from './ui_toolbar_checks.mjs';
 import { referenceReader } from './ui_review.mjs';
 import { composePlan, design, familyDesign, findContract, layoutPlan, matchRecords, recordText, taskDesign } from './ui_design.mjs';
 import { dirname, join } from 'node:path';
@@ -12,6 +15,8 @@ import { pathToFileURL } from 'node:url';
 const read = path => readFileSync(path, 'utf8');
 const syntax = source => parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program;
 const ignored = new Set(['start', 'end', 'loc', 'extra', 'leadingComments', 'trailingComments', 'innerComments', 'comments']);
+// Toolbar checks use selection as their catalog family.
+const toolbarIssues = issues => issues.map(issue => ({ ...issue, id: 'selection' }));
 // The shared Button owns its colours and height (C-ACTION.2). Taking a palette off a button, or naming its size or tone,
 // doesn't make it, or the dialog around it, a new control. A bar that gains a red button is still reported by name.
 const buttonLooks = new Set(['palette', 'buttonPalette', 'size', 'tone']);
@@ -272,7 +277,12 @@ const RAW_PACKAGES = /^react-native($|-picker|-modal|-date|-datepicker|-communit
 
 export function candidates(program, file, patterns) {
   const owned = new Set(Object.values(patterns).flatMap(p => [...Object.keys(p.owners), ...Object.keys(p.successor || {})]));
-  if (owned.has(file)) return [];
+  const reviewed = [
+    ...choiceAdvisories(program, file, fingerprint),
+    ...surfaceAdvisories(program, file, fingerprint),
+    ...toolbarIssues(toolbarAdvisories(program, file, fingerprint)),
+  ].map(({ id, reason, line }) => ({ id, reason, line }));
+  if (owned.has(file)) return reviewed;
   const raw = new Map();
   for (const n of program.body) {
     if (n.type !== 'ImportDeclaration' || !RAW_PACKAGES.test(n.source.value)) continue;
@@ -291,7 +301,7 @@ export function candidates(program, file, patterns) {
       found.push({ id: 'confirmation', reason: 'bare Alert.alert', line: n.loc.start.line });
     }
   });
-  return found;
+  return [...found, ...reviewed];
 }
 
 export function inspectInteractions(source, file, patterns) {
@@ -621,7 +631,11 @@ export function constructions(source, file, program = syntax(source)) {
     }
   }
   editorActions(program);
-  findings.push(...headingFindings(program, file, fingerprint), ...rowFindings(program, file, fingerprint));
+  findings.push(
+    ...headingFindings(program, file, fingerprint), ...rowFindings(program, file, fingerprint),
+    ...choiceFindings(program, file, fingerprint), ...surfaceFindings(program, file, fingerprint),
+    ...toolbarIssues(toolbarFindings(program, file, fingerprint)),
+  );
   return findings;
 }
 

@@ -21,6 +21,13 @@ technical lint. The patterns in
 `scripts/check_ui_architecture.mjs`. The same scan uses
 `scripts/ui_heading_checks.mjs` for repeated titles and Back controls and
 `scripts/ui_row_checks.mjs` for switch targets and picker disabled state.
+`scripts/ui_choice_checks.mjs` checks explicit choice values,
+`scripts/ui_toolbar_checks.mjs` checks toolbar ownership and controls, and
+`scripts/ui_surface_checks.mjs` checks nested surfaces. Their advisory results
+remain separate from baseline-compared findings. The existing
+`scripts/surface_metrics.py` workflow supplies measured geometry to
+`scripts/ui_toolbar_metrics.py`, `scripts/ui_layout_metrics.py`,
+`scripts/ui_choice_metrics.py` and `scripts/ui_sheet_metrics.py`.
 `docs/ui/rule-coverage.json` links the design rules to their checks and known
 violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.
 Django fallback starts are parsed by

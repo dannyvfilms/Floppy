@@ -202,10 +202,26 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, designDecisionErrors, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, designDecisionErrors, inspectInteractions, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);
+
+test('reviewed checks block only added deterministic findings and keep advice separate', () => {
+  const file = 'frontend/pages/Example.jsx';
+  const toolbar = '<View accessibilityRole="toolbar" variant="view"><Button label="A"/><Button label="B"/><Button label="C"/><Button label="D"/></View>';
+  const choice = '<ViewToggle options={[{value:"a"},{value:"b"}]} value="c"/>';
+  const surface = '<RowGroup><View><GroupSurface/></View></RowGroup>';
+  assert.ok(controlDebt(toolbar, '', file).includes('selection'));
+  assert.ok(controlDebt(choice, '', file).includes('selection'));
+  assert.ok(controlDebt(surface, '', file).includes('group'));
+  assert.deepEqual(controlDebt('\n' + toolbar, toolbar, file), []);
+  const uncertain = toolbar.replace(' variant="view"', '').replaceAll('<Button ', '<IconButton ');
+  assert.deepEqual(controlDebt(uncertain, '', file), []);
+  const result = inspectInteractions(uncertain, file, {});
+  assert.ok(result.candidates.some(c => /ownership needs review/.test(c.reason)));
+  assert.deepEqual(result.findings, []);
+});
 
 test('design ownership follows aliases, factories, wrappers and platform files', () => {
   const forms = [
