@@ -42,6 +42,7 @@ from integrations.imports.helpers import (
 )
 from integrations.jellyfin_client import JellyfinClient, JellyfinClientError
 from integrations.jellyfin_collection import (
+    added_to_jellyfin,
     connection_key,
     jellyfin_links_remain,
     leave_former_titles,
@@ -738,7 +739,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         """Record one movie listed by the server, as ``ItemAdded`` would.
 
         A movie listed under another title than before leaves the former one.
-        If this makes its first copy here, that copy takes over the date.
+        If this makes its first copy here, that copy takes over the date, else
+        it gets the date Jellyfin added the movie.
 
         Returns ``(item, created_copy_id)``, or None when the movie has no
         provider id that identifies it. Titles are never matched by name.
@@ -764,6 +766,7 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                 item,
                 collection_instance_id,
             )
+            collected_at = collected_at or added_to_jellyfin(jellyfin_item)
             if created_id and collected_at:
                 CollectionEntry.objects.filter(pk=created_id).update(
                     collected_at=collected_at,

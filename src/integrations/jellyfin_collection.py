@@ -17,22 +17,26 @@ deletes them with the file unless someone else has a stake in them. It also
 fills a blank copy beside a Radarr or Sonarr record, which can be a sync's
 placeholder or a copy a person or the Trakt import made, and gives it back
 blank when the file goes. Any other reused copy only gets its blank values
-filled and only loses its link. No copy ever has its price, store, custom
-values or date written. While Radarr or Sonarr owns the title, the title's
-last copy is given back rather than deleted, so its date outlives an
-upgrade.
+filled and only loses its link. No copy ever has its price, store or custom
+values written, and no existing copy its date. While Radarr or Sonarr owns the
+title, the title's last copy is given back rather than deleted, so its date
+outlives an upgrade.
 
 When the library import finds a file under another title than before, its
-former title is released the same way (``leave_former_titles``). Only then is
-a date written: the first copy made for the new title takes over the old one's.
+former title is released the same way (``leave_former_titles``). Only that
+import dates the copies it makes: by when Jellyfin added the movie, or the first
+one for a new title by the former title's copy.
 """
 
 import logging
+from datetime import UTC
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Value
 from django.db.models.functions import Replace
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from app.collection_helpers import (
     av_value_key,
@@ -55,6 +59,8 @@ logger = logging.getLogger(__name__)
 
 DIGITAL = "Digital"
 _AV_FIELDS = ("resolution", "hdr", "audio_codec", "audio_channels")
+# Jellyfin's empty date is in year 1; a file without a time gives 1601 or 1970.
+_LAST_YEAR_WITHOUT_DATE = 1970
 # What Jellyfin writes, as a blank copy has it.
 _BLANK_VALUES = {
     "media_type": "",
@@ -70,6 +76,25 @@ _BLANK_VALUES = {
 def normalize_jellyfin_id(value):
     """Return a Jellyfin id in one spelling: lowercase hex without dashes."""
     return str(value or "").strip().strip("{}").replace("-", "").lower()
+
+
+def added_to_jellyfin(jellyfin_item):
+    """Return when Jellyfin added a listed item, or None without a usable date.
+
+    By default Jellyfin takes it from the file: its creation time on Windows,
+    usually its modification time on Linux. A date in the future is not used.
+    """
+    try:
+        added = parse_datetime(jellyfin_item.get("DateCreated") or "")
+    except (TypeError, ValueError):
+        return None
+    if added is None:
+        return None
+    if timezone.is_naive(added):
+        added = added.replace(tzinfo=UTC)
+    if added.year <= _LAST_YEAR_WITHOUT_DATE or added > timezone.now():
+        return None
+    return added
 
 
 def connection_key(collection_instance_id):
@@ -121,13 +146,15 @@ def apply_jellyfin_item(
     jellyfin_item,
     placeholder_id=None,
     siblings=(),
+    collected_at=None,
 ):
     """Write every version of ``jellyfin_item`` to its copy of ``item``.
 
     ``placeholder_id`` is the blank copy the ``ItemAdded`` webhook created,
     which Jellyfin owns. ``siblings`` are the other connections to the same
     server (``sibling_keys``): a version one of them already copied updates that
-    copy, so each file keeps one. Returns how many copies were created or
+    copy, so each file keeps one. ``collected_at`` dates the copies created here;
+    without it they are dated now. Returns how many copies were created or
     changed.
     """
     item_id = normalize_jellyfin_id(jellyfin_item.get("Id"))
@@ -152,6 +179,7 @@ def apply_jellyfin_item(
             taken=taken,
             placeholder_id=placeholder_id,
             siblings=siblings,
+            collected_at=collected_at,
         )
         taken.add(entry.pk)
         changed += int(_write(entry, info, owned=owned) or created)
@@ -328,6 +356,7 @@ def _copy_for_version(
     taken,
     placeholder_id,
     siblings,
+    collected_at,
 ):
     """Return ``(entry, owned, created)`` for one version, linking a copy.
 
@@ -343,7 +372,7 @@ def _copy_for_version(
     if entry is not None:
         link_source = _reused_link_source(entry, placeholder_id)
         return (*_linked(user, record_id, entry, link_source), False)
-    return _created(user, item, record_id)
+    return _created(user, item, record_id, collected_at)
 
 
 def _link(user, record_id):
@@ -466,7 +495,7 @@ def _linked(user, record_id, entry, link_source):
     return entry, link_source in JELLYFIN_OWNED_COPIES
 
 
-def _created(user, item, record_id):
+def _created(user, item, record_id, collected_at):
     """Create a Digital copy linked to a version; return ``(entry, True, True)``."""
 
     def _create():
@@ -476,6 +505,11 @@ def _created(user, item, record_id):
                 item=item,
                 media_type=DIGITAL,
             )
+            if collected_at:
+                # collected_at is auto_now_add, so it must be set post-create.
+                CollectionEntry.objects.filter(pk=entry.pk).update(
+                    collected_at=collected_at,
+                )
             CollectionEntrySource.objects.create(
                 user=user,
                 source=JELLYFIN_CREATED_COPY,
