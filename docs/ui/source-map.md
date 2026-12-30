@@ -2095,6 +2095,8 @@ connection and import cards; `src/integrations/imports/bookorbit.py` runs the re
 Vestigo (2026-12-18): `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`) and
 `src/users/provider_payload.py` (`SYNC_NOW`, `SYNC_COPY`) feed the shared provider page; `src/integrations/imports/vestigo.py` runs the read-only sync and
 `src/static/img/vestigo-logo.svg` is its icon.
+RomM (issue #2219, 2026-12-29): the same files as Vestigo feed the shared provider page;
+`src/integrations/imports/romm.py` runs the read-only sync and `src/static/img/romm-logo.svg` is its icon.
 TubeHaus (issue #2257, 2026-12-29): `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`) and
 `src/users/provider_payload.py` (`SYNC_NOW`, `SYNC_COPY`) feed the shared provider page;
 `src/integrations/imports/tubehaus.py` runs the read-only sync and `src/static/img/tubehaus-logo.svg` is its icon.

@@ -2170,6 +2170,11 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
   `provider_views.ACCOUNT_CONNECTIONS`, Import uses the shared read-only preferences and `ProviderImportPanel`.
   Status: React-owned on web and Expo. No platform carve-out. Web: browser checked. iOS: checked on the iPhone Duo
   simulator. Android: not verified.
+- RomM provider (issue #2219, 2026-12-29): a new account provider for game libraries with no component or styling
+  changes. It reuses the Vestigo presentation above (`AccountConnection`, `ConnectionSettings`, the read-only import
+  preferences and `ProviderImportPanel`), all drawn by `ProviderDetailView.jsx` from `users/provider_payload.py`.
+  Status: React-owned on web and Expo. No platform carve-out. Web and native verification are recorded in the pull
+  request.
 - TubeHaus provider (issue #2257, 2026-12-29): a new account provider for watch history with no component or
   styling changes. The shared provider page draws it from `provider_views.ACCOUNT_CONNECTIONS` (Connection:
   `AccountConnection`) and `provider_payload.SYNC_NOW` (Import), on web and Expo. No platform carve-out.

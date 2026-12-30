@@ -50,6 +50,7 @@ BOOKKEEPING_TABLES = frozenset(
         "integrations_komgaaccount",
         "integrations_bookorbitaccount",
         "integrations_vestigoaccount",
+        "integrations_rommaccount",
         "integrations_pocketcastsaccount",
         "integrations_gpodderaccount",
         "integrations_plexaccount",
