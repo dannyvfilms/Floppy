@@ -3,8 +3,9 @@
 ``ItemAdded`` only reports what arrives after the webhook is set up. This reads
 everything the connected Jellyfin user can see and records each movie the same
 way: ownership, the link to its Jellyfin page, and one copy per version with its
-media info. It only adds and updates. Nothing is removed, so a failed or partial
-listing can't lose anything, and running it again is safe.
+media info. A movie missing from the listing is never removed, so a failed or
+partial listing can't lose anything, and running it again is safe. A movie whose
+match was changed in Jellyfin leaves its former title.
 
 A large library takes longer than one task may run, so a run stops after
 ``RUN_BUDGET_SECONDS`` and queues the rest.

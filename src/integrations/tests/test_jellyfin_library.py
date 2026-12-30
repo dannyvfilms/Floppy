@@ -1,6 +1,8 @@
-"""Import library adds the movies a server already had, and never removes any."""
+"""Import library adds the movies a server already had, and follows a new match."""
 
+from datetime import UTC, datetime
 from unittest.mock import patch
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -9,12 +11,14 @@ from django.urls import reverse
 
 from app.models import CollectionEntry, Item, MediaTypes, Sources
 from app.providers import services
+from integrations.availability import record_inventory
 from integrations.imports.helpers import MediaImportError, encrypt
 from integrations.jellyfin_client import JellyfinAuthError, JellyfinClientError
 from integrations.jellyfin_collection import title_lock_key
 from integrations.models import CollectionSourceState, JellyfinAccount, SourcePage
 from integrations.tasks import _jellyfin_library
 from integrations.tasks._jellyfin_collection import store_jellyfin_media_info
+from integrations.webhooks.jellyfin import JellyfinWebhookProcessor
 
 LIST = "integrations.jellyfin_client.JellyfinClient.iter_library_items"
 
@@ -38,7 +42,7 @@ def movie(jellyfin_id="a1", tmdb="603", width=1920, **extra):
     }
 
 
-class JellyfinLibraryImportTests(TestCase):
+class LibraryImportCase(TestCase):
     """Run the task against a stubbed library listing."""
 
     def setUp(self):
@@ -71,6 +75,10 @@ class JellyfinLibraryImportTests(TestCase):
 
     def _copies(self):
         return list(CollectionEntry.objects.filter(user=self.user, item=self.item))
+
+
+class JellyfinLibraryImportTests(LibraryImportCase):
+    """What an import adds, updates and leaves alone."""
 
     def test_adds_ownership_page_and_media_info(self):
         message = self._import([movie()])
@@ -238,3 +246,156 @@ class JellyfinLibraryImportTests(TestCase):
             queued.assert_called_once_with(
                 user_id=self.user.id, account_id=self.account.id
             )
+
+
+class JellyfinNewMatchTests(LibraryImportCase):
+    """A wrong match fixed in Jellyfin: the file keeps its id, not its title."""
+
+    def setUp(self):
+        super().setUp()
+        self.other = Item.objects.create(
+            media_id="604",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Matrix Reloaded",
+            image="http://example.com/reloaded.jpg",
+        )
+
+    def _state(self, item):
+        """Return a title's linked versions, claim and Jellyfin page."""
+        copies = CollectionEntry.objects.filter(user=self.user, item=item)
+        page = SourcePage.objects.filter(user=self.user, media_id=item.media_id).first()
+        return (
+            sorted(
+                link.source_record_id if link else "no link"
+                for copy in copies
+                for link in list(copy.source_records.all()) or [None]
+            ),
+            CollectionSourceState.objects.filter(user=self.user, item=item).exists(),
+            page and page.path.rpartition("=")[2],
+        )
+
+    def _sync_availability(self, *items):
+        found = {item.id: (item, "") for item in items}
+        record_inventory(
+            user=self.user, source="jellyfin", instance_id=None, found=found
+        )
+
+    def _correct_in_floppy(self, source, destination):
+        """Move the copies as a match correction does; claims and pages stay."""
+        CollectionEntry.objects.filter(item=source).update(item=destination)
+
+    def test_the_copy_follows_the_new_match_with_its_date(self):
+        self._import([movie(tmdb="604")])
+        collected = datetime(2019, 4, 2, tzinfo=UTC)
+        CollectionEntry.objects.update(collected_at=collected)
+
+        message = self._import([movie(tmdb="603")])
+
+        self.assertIn("1 new in your collection", message)
+        self.assertEqual(self._state(self.other), ([], False, None))
+        self.assertEqual(self._state(self.item), (["0:a1"], True, "a1"))
+        [copy] = self._copies()
+        self.assertEqual((copy.media_type, copy.resolution), ("Digital", "1080p"))
+        self.assertEqual(copy.collected_at, collected)
+        self.assertIn("0 new in your collection, 0 updated", self._import([movie()]))
+
+    def test_the_former_title_keeps_its_other_file(self):
+        for files in (["a1", "b2"], ["b2", "a1"]):
+            with self.subTest(order=files):
+                self._import([movie(file, tmdb="604") for file in files])
+
+                self._import(
+                    [movie(f, tmdb="603" if f == "a1" else "604") for f in files]
+                )
+
+                self.assertEqual(self._state(self.other), (["0:b2"], True, "b2"))
+                self.assertEqual(self._state(self.item), (["0:a1"], True, "a1"))
+
+    def test_it_is_followed_after_an_availability_sync(self):
+        # The new title was already there with a file of its own.
+        self._import([movie("b2", tmdb="603"), movie("a1", tmdb="604")])
+        self._sync_availability(self.item)
+
+        self._import([movie("b2", tmdb="603"), movie("a1", tmdb="603")])
+
+        self.assertEqual(self._state(self.other), ([], False, None))
+        self.assertEqual(self._state(self.item), (["0:a1", "0:b2"], True, "a1"))
+
+    def test_two_files_leave_the_same_former_title(self):
+        for files in (["a1", "b2"], ["b2", "a1"]):
+            for synced in (False, True):
+                with self.subTest(order=files, synced=synced):
+                    self._import([movie(file, tmdb="604") for file in files])
+                    if synced:
+                        self._sync_availability(self.item)
+
+                    self._import([movie(file, tmdb="603") for file in files])
+
+                    self.assertEqual(self._state(self.other), ([], False, None))
+                    self.assertEqual(self._state(self.item)[0], ["0:a1", "0:b2"])
+
+    def test_every_profile_on_the_server_leaves_the_former_title(self):
+        bob = self._account("bob")
+        self._import([movie(tmdb="604")])
+        self._import([movie(tmdb="604")], account=bob)
+
+        self._import([movie(tmdb="603")], account=bob)
+
+        self.assertEqual(self._state(self.other), ([], False, None))
+        self.assertEqual(self._state(self.item), ([f"{bob.id}:a1"], True, "a1"))
+
+    def test_a_late_task_for_the_former_title_changes_nothing(self):
+        # ItemAdded claimed the wrong title; its media info task still waits.
+        # The webhook writes the id with dashes, the listing without.
+        file_id = "a1" * 16
+        sent_id = str(UUID(file_id))
+        processor = JellyfinWebhookProcessor()
+        processor.add_library_movie(self.user, self.account, movie(sent_id, tmdb="604"))
+        self._import([movie(file_id, tmdb="603")])
+
+        with patch(
+            "integrations.jellyfin_client.JellyfinClient.get_item",
+            return_value=movie(file_id, tmdb="603"),
+        ):
+            store_jellyfin_media_info(
+                user_id=self.user.id,
+                account_id=self.account.id,
+                item_id=self.other.id,
+                jellyfin_item_id=file_id,
+            )
+
+        self.assertEqual(self._state(self.other), ([], False, None))
+        self.assertEqual(self._state(self.item), ([f"0:{file_id}"], True, file_id))
+
+    def test_a_copy_corrected_in_floppy_stays(self):
+        # The server has the right title too, as another file.
+        files = [movie("b2", tmdb="604"), movie("a1", tmdb="603")]
+        self._import(files)
+        self._correct_in_floppy(self.item, self.other)
+
+        self._import(files)
+        self._import(files, account=self._account("bob"))
+
+        self.assertEqual(self._state(self.other)[0], ["0:a1", "0:b2"])
+
+    def test_a_corrected_copy_stays_after_a_restore(self):
+        self._import([movie()])
+        self._correct_in_floppy(self.item, self.other)
+        # A backup has copies and their links, not claims or pages.
+        CollectionSourceState.objects.all().delete()
+        SourcePage.objects.all().delete()
+
+        self._import([movie()])
+
+        self.assertEqual(self._state(self.other)[0], ["0:a1"])
+
+    def test_a_match_fixed_in_floppy_and_then_in_jellyfin(self):
+        self._import([movie(tmdb="604")])
+        self._correct_in_floppy(self.other, self.item)
+        self._import([movie(tmdb="604")])
+
+        self._import([movie(tmdb="603")])
+
+        self.assertEqual(self._state(self.other), ([], False, None))
+        self.assertEqual(self._state(self.item), (["0:a1"], True, "a1"))

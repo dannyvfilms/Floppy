@@ -155,8 +155,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
   and, after a removal, checks which of a title's other versions are gone.
   `src/integrations/tasks/_jellyfin_library.py` (Import library now) records
-  every movie already on the server through the same ownership and copy code;
-  it only adds and updates.
+  every movie already on the server through the same ownership and copy code.
+  It removes nothing that is missing from the listing, but a movie whose match
+  was changed in Jellyfin leaves its former title.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
 - **Which server holds a title.** `src/integrations/availability.py` (provider

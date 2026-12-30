@@ -1317,13 +1317,15 @@ def run_sync(
             work.update(_missing_days(user_id, _get_sparse_activity_days(user)))
         # Repairs scores written without signals (legacy data). It scans every
         # reading row, so it runs once a day and on explicit rebuilds, not on
-        # every change.
-        stale_scan_key = f"statistics_stale_scan:{user_id}:{today.isoformat()}"
+        # every change. A requested sweep has its own key, so each request scans
+        # once however many passes it takes.
+        scan_epoch = state.full_sweep_requested_at or today
+        stale_scan_key = f"statistics_stale_scan:{user_id}:{scan_epoch.isoformat()}"
         scan_stale = full or only_ranges or state.synced_day != today
-        if scan_stale and not (full or only_ranges) and cache.get(stale_scan_key):
-            # An earlier pass today already scanned and recorded what it
-            # found; its dirty rows carry the progress. Rescanning would
-            # rediscover days it just rebuilt.
+        if scan_stale and not only_ranges and cache.get(stale_scan_key):
+            # An earlier pass already scanned and recorded what it found; its
+            # dirty rows carry the progress. Rescanning would rediscover days
+            # it just rebuilt.
             scan_stale = False
         if scan_stale:
             from app.statistics_cache import _collect_stale_reading_score_days
@@ -1337,7 +1339,7 @@ def run_sync(
                 # for them, every continuation would rescan, rebuild the same
                 # days from the start and never reach the ranges or settle
                 # ``synced_day``. Make them durable so each slice's progress
-                # sticks, and scan once a day per user.
+                # sticks, and scan once per sweep or day.
                 if new_dirty:
                     with transaction.atomic():
                         _check_lease(user_id, lease_token)
