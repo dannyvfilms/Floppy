@@ -324,8 +324,8 @@ test('a game with several plays shows their total and edits its own entry', () =
   const [row] = mediaRowsFromPayload([{
     item: { media_type: 'game', title: 'Game' }, progress: 42, total_progress: 105, progress_unit: 'minutes',
   }]);
-  assert.equal(row.cells.progress.text, '1h 45m');
-  assert.match(JSON.stringify(mediaCardModelFromRow(row.media).lines), /1h 45m played/);
+  assert.equal(row.cells.progress.text, '1h 45min');
+  assert.match(JSON.stringify(mediaCardModelFromRow(row.media).lines), /1h 45min played/);
   assert.equal(row.sort.progress, 105);
   assert.equal(row.track.progressValue, '42');
 });
