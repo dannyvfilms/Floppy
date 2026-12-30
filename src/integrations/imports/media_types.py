@@ -40,7 +40,7 @@ SOURCE_MEDIA_TYPES = {
     "stremio": (_TV, _MOVIE, _ANIME),
     "audiobookshelf": (_BOOK, _PODCAST),
     "kavita": (_MANGA, _COMIC, _BOOK),
-    "komga": (_BOOK, _COMIC),
+    "komga": (_MANGA, _COMIC, _BOOK),
     "bookorbit": (_BOOK, _COMIC),
     "yamtrack": tuple(
         value for value in MediaTypes.values

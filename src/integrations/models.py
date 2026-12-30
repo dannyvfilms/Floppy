@@ -549,6 +549,11 @@ class KomgaAccount(ReadingServerAccount):
         on_delete=models.CASCADE,
         related_name="komga_account",
     )
+    libraries = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="The server's libraries and what each one holds",
+    )
 
     class Meta:
         """Model options."""
@@ -569,7 +574,9 @@ class KomgaBookLink(models.Model):
         on_delete=models.CASCADE,
         related_name="komga_book_links",
     )
+    # A Komga book id, or "series:<id>" for a manga or comic series.
     komga_book_id = models.CharField(max_length=64)
+    cover_checked_at = models.DateTimeField(null=True, blank=True)
     item = models.ForeignKey(
         "app.Item",
         on_delete=models.CASCADE,

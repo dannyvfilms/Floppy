@@ -62,7 +62,9 @@ def request_json(service, method, url, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **kw
         raise ConnectionAuthError(msg)
     if response.status_code >= HTTPStatus.BAD_REQUEST:
         msg = f"{service} request failed ({response.status_code}) for {path}"
-        raise MediaImportError(msg)
+        error = MediaImportError(msg)
+        error.status_code = response.status_code
+        raise error
     try:
         return response.json()
     except ValueError as error:
@@ -92,10 +94,12 @@ def write_reading_progress(
     started_at,
     entry_source,
     update_end_date=False,
+    extra=None,
 ):
     """Save reading progress; return True if created, False if updated.
 
     Returns None when nothing changed. A status the user set by hand is kept.
+    ``extra`` holds further fields of the entry, such as manga volumes.
     """
     existing = (
         model.objects.filter(user=user, item=item)
@@ -118,6 +122,7 @@ def write_reading_progress(
             if completed
             else None
         ),
+        **(extra or {}),
     }
     if import_run_id:
         defaults["import_run_id"] = import_run_id
@@ -178,6 +183,10 @@ class ReadingServerImporter(KoreaderImporter):
         self.warnings = []
         self.enable_provider_enrichment = not settings.TESTING
 
+    def save_sync_position(self, started_at):
+        """Remember where the next run starts."""
+        self.account.last_sync_at = started_at
+
     def sync(self, cutoff, counts, links):
         """Import everything read after ``cutoff`` (None on the first run)."""
         raise NotImplementedError
@@ -216,7 +225,7 @@ class ReadingServerImporter(KoreaderImporter):
             )
             raise
 
-        self.account.last_sync_at = started_at
+        self.save_sync_position(started_at)
         connection_health.record_success(self.account, extra_fields=["last_sync_at"])
         return dict(counts), "\n".join(dict.fromkeys(self.warnings))
 
