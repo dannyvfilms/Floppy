@@ -209,6 +209,17 @@ test('presentation findings name their registered record owners', () => {
     /frontend\/Test\.jsx:4: Text scaling is disabled\. Reuse or extend Title, textRoles, textRoleTable/);
 });
 
+test('color and navigation checks retain their contracts in the architecture gate', () => {
+  const file = 'frontend/providers/Example.jsx';
+  const color = "import {Text} from 'react-native'; function Page(){return <Text style={{color:'#fff'}}>Hello</Text>}";
+  assert.deepEqual(addedConstructions('', color, file).map(f => f.id), ['F-COLOR.1']);
+  assert.deepEqual(addedConstructions(color, color.replace('>Hello', ' accessibilityLabel="Greeting">Hello'), file), []);
+  assert.match(describe(file, { line: 1, id: 'F-COLOR.1', reason: 'Raw paint' }, {}), /Follow F-COLOR\.1/);
+  const nav = "import {Tabs} from '../ui/controls/Navigation'; import {GroupSurface} from '../ui/GroupedRows'; import {View} from 'react-native'; function Page(){return <GroupSurface><View role='navigation'><Tabs selected={model.tab} onSelect={selectTab}/></View>{model.tab === 'connection' ? <Connection/> : <Overview/>}</GroupSurface>}";
+  assert.deepEqual(addedConstructions('', nav, file).map(f => f.id), ['navigation']);
+  assert.deepEqual(addedConstructions(nav, nav.replace('onSelect={selectTab}', 'onSelect={selectTab} accessibilityHint="Choose"'), file), []);
+});
+
 test('typography and canonical group findings ratchet only new violations', () => {
   const file = 'frontend/pages/Example.jsx';
   const imports = "import {Text} from 'react-native'; import {RowGroup, GroupHeading} from '../ui/GroupedRows';";

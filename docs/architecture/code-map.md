@@ -23,6 +23,8 @@ technical lint. The patterns in
 `scripts/ui_row_checks.mjs` for grouped rows and picker state, and
 `scripts/ui_type_checks.mjs` for resolvable typography requirements. Dynamic
 typography observations remain available for review without blocking the scan.
+`scripts/ui_color_checks.mjs` checks resolved paint and
+`scripts/ui_navigation_checks.mjs` checks destination placement.
 `scripts/ui_choice_checks.mjs` checks explicit choice values,
 `scripts/ui_toolbar_checks.mjs` checks toolbar ownership and controls, and
 `scripts/ui_surface_checks.mjs` checks nested surfaces. Their advisory results
@@ -33,7 +35,9 @@ remain separate from baseline-compared findings. The existing
 Media text, action and contrast observations use
 `scripts/ui_media_metrics.py`, `scripts/ui_action_metrics.py` and
 `scripts/ui_contrast.py`. Empty and recovery state traces use
-`scripts/ui_feedback_metrics.py`. Their Python tests run through the existing
+`scripts/ui_feedback_metrics.py`. Heading and navigation observations use
+`scripts/ui_heading_metrics.py` and `scripts/ui_navigation_metrics.py`.
+Their Python tests run through the existing
 `scripts/tests` unittest discovery.
 `docs/ui/rule-coverage.json` links the design rules to their checks and known
 violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.

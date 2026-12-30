@@ -69,7 +69,7 @@
       "level": "Must",
       "disposition": "static",
       "status": "partial",
-      "check": "scripts/ui_type_checks.test.mjs tests semantic role and literal-size checks with documented exceptions. Source scan found 95 existing findings. Remaining obligations and platform rendering still require review.",
+      "check": "scripts/ui_type_checks.test.mjs tests semantic role and literal-size checks with documented exceptions. Source scan found 95 existing findings. Remaining obligations and platform rendering still require review. Web heading role comparisons also warn for Library TV Shows 30px/36px vs 28px/34px and Statistics section headings 15px/19px/700 vs 20px/28px/600.",
       "violations": [
         "expo/app/components/BarcodeScannerModal.jsx:144 Literal text size needs a semantic role.",
         "expo/app/components/MusicParts.jsx:188 Literal text size needs a semantic role.",
@@ -251,9 +251,49 @@
     "use theme roles; raw hex only for data (user swatches, media-type series, provider brands).": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test F-COLOR.1 | Library selected filter in light, dark and custom themes | web, iOS and Android. Assert component colour values reference theme roles. Allow literal colours only for user swatches, media series and provider brands.",
-      "violations": []
+      "status": "partial",
+      "check": "scripts/ui_color_checks.test.mjs checks resolved raw component paint. The 851-file scan found 39 existing raw paint findings. Dynamic values and data channels remain unverified.",
+      "violations": [
+        "expo/app/components/BarcodeScannerModal.jsx:151 Raw hex in component paint: color.",
+        "expo/app/components/BarcodeScannerModal.jsx:195 Raw hex in component paint: color.",
+        "expo/app/components/PoseBadge.jsx:12 Raw hex in component paint: color.",
+        "expo/app/routes/sheet-preview.jsx:41 Raw hex in component paint: color.",
+        "expo/app/routes/sheet-preview.jsx:42 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:44 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:44 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:45 Raw hex in component paint: color.",
+        "frontend/auth/AccountSecurity.jsx:192 Raw hex in component paint: backgroundColor.",
+        "frontend/auth/AuthEntrance.jsx:236 Raw hex in component paint: shadowColor.",
+        "frontend/errors/ErrorRecovery.jsx:95 Raw hex in component paint: color.",
+        "frontend/errors/ErrorRecovery.jsx:99 Raw hex in component paint: color.",
+        "frontend/errors/ErrorRecovery.jsx:149 Raw hex in component paint: color.",
+        "frontend/onboarding/OnboardingWizard.jsx:102 Raw hex in component paint: color.",
+        "frontend/ui/DetailActivitySubtitle.jsx:9 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:145 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:176 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:182 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:182 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:186 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:186 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:190 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:190 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:196 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:196 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailTrackSplit.jsx:26 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:397 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:490 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:506 Raw hex in component paint: shadowColor.",
+        "frontend/ui/HomeShelves.jsx:671 Raw hex in component paint: color.",
+        "frontend/ui/ListsFormView.jsx:173 Raw hex in component paint: shadowColor.",
+        "frontend/ui/People.jsx:259 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:296 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:297 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:338 Raw hex in component paint: color.",
+        "frontend/ui/Shell.jsx:86 Raw hex in component paint: color.",
+        "frontend/ui/StatisticsCharts.jsx:182 Raw hex in component paint: color.",
+        "frontend/ui/StatisticsCharts.jsx:199 Raw hex in component paint: color.",
+        "frontend/ui/controls/Tooltip.jsx:157 Raw hex in component paint: shadowColor."
+      ]
     },
     "text contrast at least 4.5:1 on its real surface, large text, icons and control borders at least 3:1, in every theme state (theming.md).": {
       "level": "Must",
@@ -1046,8 +1086,8 @@
     "one supporting line under a heading or a headline figure. Never stack two subtitles or grey captions; put further facts in tiles or rows.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-HEADING.3. Assert heading accepts one supporting line and extra facts use rows or tiles.",
+      "status": "partial",
+      "check": "scripts/ui_heading_metrics.py measured one supporting slot on Statistics Top Content and Top Interests at 1280 web. Other headings and headline figures remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -1058,8 +1098,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed runtime test C-HEADING.3 | Statistics and Detail headings at phone width | web, iOS and Android. Count supporting lines under each heading or figure and assert at most one. Assert extra facts appear in tiles or rows.",
+          "status": "partial",
+          "check": "scripts/ui_heading_metrics.py measured one supporting slot on Statistics Top Content and Top Interests at 1280 web. Other headings and headline figures remain unmeasured.",
           "violations": []
         }
       }
@@ -1067,8 +1107,8 @@
     "sections at the same level use the same role, spacing and trailing treatment; a heading never sits in its own box.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-HEADING.4 | Same-level Settings sections | web, iOS and Android. Compare text roles, spacing and trailing treatment. Assert headings have no separate painted box.",
+      "status": "partial",
+      "check": "scripts/ui_heading_metrics.py measured Statistics Top Content and Top Interests at 15px/19px/700. Expected section typography 20px/28px/600 produced warnings. Heading boxes, other levels and native remain unmeasured.",
       "violations": []
     }
   },
@@ -1619,8 +1659,8 @@
     "navigation sits at the scope it controls and outside every surface whose content it replaces.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-NAV.card-1.source. Inspect Settings navigation composition and assert navigation is outside the replaced content subtree.",
+      "status": "partial",
+      "check": "scripts/ui_navigation_checks.test.mjs tests canonical tabs in a painted surface with a matched changing body. No proven findings in the 851-file scan. Other ownership remains unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -1640,15 +1680,15 @@
     "the selected item is visible without scrolling by hand, has a non-colour indicator and is announced as selected.": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed automated test layout.L-NAV.card-2 runs on web, iOS and Android independently. State Settings destination switch by keyboard and touch. Assert selected destination is within the visible navigation viewport after selection, has an indicator node or shape beyond colour, and exposes selected accessibility state.",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks selected bounds, announcement and independent cue. Six settled provider-detail web snapshots passed 40 checks. Native and other sizes remain unmeasured.",
       "violations": []
     },
     "every destination keeps its URL, deep link and back behaviour.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-NAV.card-3.source. Inspect Settings Account route registration and assert a destination path and back handler are present.",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks named route and destination outcomes. Provider-detail web click, deep link, reload and Back passed. Native and other routes remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -1689,8 +1729,8 @@
     "a row that does not fit scrolls sideways and fades at the clipped edge; nothing is hidden behind \"More\".": {
       "level": "Default",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed automated test layout.L-NAV.card-5 runs on web, iOS and Android independently. State Settings tabs in a narrow pane. Measure overflow and scroll bounds. Assert every destination can be reached by horizontal scrolling, clipped edge has a fade and no destination is replaced by More.",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks supplied overflow, scrolling and fade evidence. Provider-detail web overflow was measured. Other sizes and native remain unmeasured.",
       "violations": []
     }
   },
