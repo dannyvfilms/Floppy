@@ -468,17 +468,18 @@ class YouTubeHistoryClient:
         ).text
         return parse_watch_tracking(html)
 
-    def report_watch(self, tracking, watched_seconds=None):
+    def report_watch(self, tracking, watched_seconds=None, start_seconds=0):
         """Tell YouTube a video was watched, which changes the account.
 
         @param tracking - From ``watch_tracking``.
-        @param watched_seconds - Seconds really watched from the start. Without
-            it only the history entry is reported, never any watch time.
+        @param watched_seconds - Seconds really watched, counted from
+            ``start_seconds``. Without it only the history entry is reported,
+            never any watch time.
         @returns ``(name, HTTP status)`` for each report sent. A success status
             does not prove YouTube recorded anything.
         """
         config = self._load_config()
-        watched = f"{watched_seconds or 0:.3f}"
+        watched = f"{start_seconds + (watched_seconds or 0):.3f}"
         common = {
             "ver": "2",
             "cpn": "".join(secrets.choice(CPN_ALPHABET) for _ in range(16)),
@@ -489,7 +490,7 @@ class YouTubeHistoryClient:
         reports = [("playback", tracking.playback_url, common)]
         if watched_seconds:
             reports.append(
-                ("watchtime", tracking.watchtime_url, {**common, "st": "0", "et": watched}),
+                ("watchtime", tracking.watchtime_url, {**common, "st": f"{start_seconds:.3f}" if start_seconds else "0", "et": watched}),
             )
         headers = {
             "Referer": f"{WATCH_URL}?v={tracking.video_id}",

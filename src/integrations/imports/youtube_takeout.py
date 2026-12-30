@@ -21,7 +21,7 @@ import tarfile
 import tempfile
 import zipfile
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from itertools import batched
 from pathlib import PurePosixPath
@@ -46,7 +46,7 @@ from app.signals import (
     suppress_media_change_side_effects,
 )
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
-from integrations import import_progress
+from integrations import import_progress, youtube_history_export
 from integrations.imports.helpers import MediaImportError
 
 logger = logging.getLogger(__name__)
@@ -759,6 +759,9 @@ class YouTubeTakeoutImporter:
         for external_id, events in by_day.items():
             play = found.get(external_id)
             when = max(events)
+            day = date.fromisoformat(external_id.rsplit(":", 1)[1])
+            if play is None and youtube_history_export.is_echo(video.user, video_id, day):
+                continue
             if play is None:
                 new_plays.append(VideoPlay(
                     video=video, external_id=external_id, end_date=when,

@@ -214,11 +214,48 @@ length stays unknown and is asked for again after six hours, five times, then
 weekly. Only a page that describes the video can record that it has no length.
 Play estimates pick up a new length on the next duration reconciliation sweep.
 
+## Sending TubeHaus watches to YouTube
+
+**Experimental and off by default.** It writes to your real account through the
+same unofficial session, and has not yet been confirmed against live YouTube.
+Turn it on under **Providers > YouTube > Sync > Send TubeHaus watches**. Both
+YouTube and TubeHaus must be connected.
+
+**What is sent.** Viewing TubeHaus measured that started after you turned the
+switch on: at least 30 seconds, or half of a shorter video. Only the stretch you
+watched is reported, once per video and day, after five quiet minutes.
+
+**What is never sent.** YouTube history, Takeout, TubeHaus library imports,
+manual plays, live streams and plays you deleted. On a TubeHaus server that does
+not record sittings, the time watched is the movement between two readings, so a
+video seen in only one reading (often a Short) is skipped.
+
+**Confirmation.** Floppy looks in your history before sending and three times
+after. A write YouTube accepts but never lists ends as *Not confirmed* and is not
+sent again. A write after midnight is listed under the new day; Floppy does not
+import it back as a second play (a real rewatch of that video on that day is
+skipped too).
+
+**Turning it off** (or disconnecting) drops what was waiting. A different
+YouTube account turns it off.
+
+### When something goes wrong
+
+Send both of these:
+
+```bash
+python manage.py youtube_history_report --username NAME
+```
+
+and the log download from **Settings > Advanced**. Every decision is a
+`youtube_send` line saying why a video was queued, skipped, sent, retried or
+given up. Neither contains cookies, links or titles; both contain video ids.
+
 ## Testing a history write
 
-Floppy only reads history. `youtube_history_probe` is a hand-run experiment
-([#2768](https://github.com/dannyvfilms/Floppy/issues/2768)) to find out whether
-a connected session can also write to it. Nothing runs it automatically. With
+`youtube_history_probe` writes one video by hand
+([#2768](https://github.com/dannyvfilms/Floppy/issues/2768)), to find out
+whether a connected session can write at all. With
 `--send` it changes the real account, so use a test account with watch history
 on, and a video you really watched that is not in its recent history.
 

@@ -45,7 +45,12 @@ from app.services.youtube_duration import MAX_SESSION_GAP, reconcile_days
 from app.services.youtube_play_times import UNKNOWN_LENGTH_SECONDS, place_days
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
-from integrations import connection_health, import_progress, youtube_history_api
+from integrations import (
+    connection_health,
+    import_progress,
+    youtube_history_api,
+    youtube_history_export,
+)
 from integrations.imports import helpers
 from integrations.models import YouTubeAccount, YouTubeSeenPlay
 
@@ -390,7 +395,10 @@ class YouTubeHistorySync:
                 .select_related("item", "user")
                 .first()
             )
-            if video is None and already_seen:
+            if video is None and (
+                already_seen
+                or youtube_history_export.is_echo(self.user, video_id, day)
+            ):
                 return None
             created_video = video is None
             play = _play_for_day(video, video_id, day) if video else None
@@ -429,6 +437,9 @@ class YouTubeHistorySync:
             play = _play_for_day(video, video_id, day)
             # A day this account has already delivered, now gone, was deleted.
             if play is None and already_seen:
+                return video
+            # What Floppy sent is listed under the day it was sent.
+            if play is None and youtube_history_export.is_echo(self.user, video_id, day):
                 return video
 
             newest = not any(
@@ -612,6 +623,7 @@ class YouTubeHistorySync:
             self.previous_sync = None
             self.account.backfill_active = False
             self.account.backfill_cursor = ""
+            youtube_history_export.stop(self.account, "a different account connected")
         self.account.account_key = key
 
     def _save(self, **values):

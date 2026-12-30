@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from app.log_safety import redact_secrets
 from app.services.metadata_fields import RATING_PROVIDERS
+from integrations import youtube_history_export
 from integrations.imports import media_types
 from integrations.models import RatingAccount
 from integrations.rating_login_flows import FLOWS
@@ -165,12 +166,28 @@ def tautulli_forms(request, tab, account):
 
 def youtube_forms(request, tab, account):
     """Build the YouTube sync actions the Source card submits."""
+    if account is not None and tab == "sync":
+        return _on_sync_tab({"youtube_send": _youtube_send_form(request, account)})
     if account is None or tab != "import":
         return {}
     return {
         "youtube_sync": _form(request, "youtube-sync", "import_youtube_history", [], submit="Sync now"),
         "youtube_full": _form(request, "youtube-full", "import_youtube_history", [], {"full": "on"}, submit="Import all history"),
     }
+
+
+def _youtube_send_form(request, account):
+    """Build the opt-in switch for sending TubeHaus viewing, with its counts."""
+    form = _form(request, "youtube-send", "youtube_send_history", [
+        {"name": "enabled", "type": "toggle", "label": _("Send TubeHaus watches"),
+         "value": account.send_history, "help": _("Unofficial. Adds to your watch history.")},
+    ], submit="Save")
+    form["title"] = _("Send to YouTube")
+    if not getattr(request.user, "tubehaus_account", None):
+        form["intro"] = _("Connect TubeHaus first.")
+    else:
+        form["intro"] = youtube_history_export.summary(account) or _("Only new viewing is sent.")
+    return form
 
 
 # Media servers whose plays can turn a MAL-tracked anime into per-episode tracking.

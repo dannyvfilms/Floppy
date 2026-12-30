@@ -578,6 +578,11 @@ urlpatterns = [
     path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
     path("youtube/connect", youtube_views.youtube_connect, name="youtube_connect"),
     path(
+        "youtube/send-history",
+        youtube_views.youtube_send_history,
+        name="youtube_send_history",
+    ),
+    path(
         "youtube/disconnect",
         youtube_views.youtube_disconnect,
         name="youtube_disconnect",
