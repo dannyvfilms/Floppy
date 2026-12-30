@@ -55,11 +55,15 @@ def set_enabled(account, enabled):
         logger.info("youtube_send user=%s event=enabled", account.user_id)
 
 
-def stop(account, reason):
-    """Stop sending and forget anything still waiting."""
-    dropped, _details = account.exports.filter(
-        status__in=(Status.WAITING, Status.PENDING),
-    ).delete()
+def stop(account, reason, *, new_account=False):
+    """Stop sending and forget anything still waiting.
+
+    A different YouTube account also forgets what was sent to the old one.
+    """
+    forget = account.exports.all()
+    if not new_account:
+        forget = forget.filter(status__in=(Status.WAITING, Status.PENDING))
+    dropped, _details = forget.delete()
     account.send_history = False
     YouTubeAccount.objects.filter(pk=account.pk).update(send_history=False)
     logger.info(
@@ -198,7 +202,10 @@ def _send(user_id):
         )
         listed = _listed(client)
         if account.account_key and client.account_key != account.account_key:
-            stop(account, "the session belongs to a different account")
+            stop(
+                account, "the session belongs to a different account",
+                new_account=True,
+            )
             return "Stopped: a different YouTube account is connected."
         for row in rows:
             # Turning it off stops the rest of a run too.
@@ -237,6 +244,17 @@ def _listed(client):
 
 
 def _deliver(client, row, listed):
+    # A play can be deleted while its delivery waits.
+    if row.status == Status.PENDING and DeletedYouTubePlay.objects.filter(
+        user_id=row.account.user_id,
+        external_id=f"youtube:{row.video_id}:{row.day}",
+    ).exists():
+        logger.info(
+            "youtube_send user=%s video=%s event=dropped reason='play was deleted'",
+            row.account.user_id, row.video_id,
+        )
+        row.delete()
+        return
     today = timezone.localdate()
     days = {row.day, today}
     if row.sent_at:
@@ -258,20 +276,29 @@ def _deliver(client, row, listed):
         if tracking.length_seconds:
             end = min(end, tracking.length_seconds)
         start = max(end - row.watched_seconds, 0)
-        # Saved first: a request that times out may still have arrived.
+        # Saved first: a request that times out may still have arrived, so from
+        # here the history is only checked and nothing is sent again.
         row.sent_at = timezone.now()
+        row.status = Status.SENT
+        row.attempts = 0
+        row.next_attempt_at = row.sent_at + CHECK_AFTER[0]
         row.save()
         sent = client.report_watch(tracking, end - start, start_seconds=start)
     except (
         youtube_history_api.YouTubeFormatError,
         youtube_history_api.YouTubeNetworkError,
     ) as error:
-        _retry(row, str(error))
+        if row.status != Status.SENT:
+            _retry(row, str(error))
+            return
+        row.detail = str(error)[:255]
+        row.save()
+        logger.warning(
+            "youtube_send user=%s video=%s event=send_uncertain error=%r",
+            row.account.user_id, row.video_id, str(error),
+        )
         return
-    row.status = Status.SENT
     row.detail = ", ".join(f"{name} HTTP {status}" for name, status in sent)
-    row.next_attempt_at = timezone.now() + CHECK_AFTER[0]
-    row.attempts = 0
     row.save()
     logger.info(
         "youtube_send user=%s video=%s event=sent from=%s to=%s answers=%r",

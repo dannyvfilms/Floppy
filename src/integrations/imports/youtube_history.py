@@ -623,7 +623,9 @@ class YouTubeHistorySync:
             self.previous_sync = None
             self.account.backfill_active = False
             self.account.backfill_cursor = ""
-            youtube_history_export.stop(self.account, "a different account connected")
+            youtube_history_export.stop(
+                self.account, "a different account connected", new_account=True,
+            )
         self.account.account_key = key
 
     def _save(self, **values):

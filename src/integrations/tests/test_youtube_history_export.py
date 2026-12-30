@@ -9,6 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from app.models.video import DeletedYouTubePlay
 from integrations import youtube_history_export as export
 from integrations.imports import youtube_history
 from integrations.models import YouTubeAccount, YouTubeHistoryExport
@@ -129,6 +130,36 @@ class ExportTests(TestCase):
         self.watch(started=timezone.now() - datetime.timedelta(days=1))
         self.watch(live=True)
         self.watch(seen_before=set())
+
+        self.assertEqual(YouTubeHistoryExport.objects.count(), 0)
+
+    def test_a_play_deleted_while_waiting_is_not_sent(self):
+        """The delete wins over the queue."""
+        self.watch()
+        DeletedYouTubePlay.objects.create(
+            user=self.user,
+            external_id=f"youtube:{VIDEO_ID}:{timezone.localdate()}",
+        )
+        self.run_due()
+
+        self.assertEqual(self.reports, [])
+        self.assertEqual(YouTubeHistoryExport.objects.count(), 0)
+
+    def test_a_report_that_times_out_is_checked_and_never_repeated(self):
+        """It may have arrived."""
+        self.watch()
+        self.status = 500
+        for _ in range(6):
+            self.run_due()
+
+        self.assertEqual(len(self.reports), 1)
+        self.assertEqual(self.row().status, Status.UNCONFIRMED)
+
+    def test_a_new_account_forgets_what_the_old_one_was_sent(self):
+        """The same video can then go to the new account."""
+        self.watch()
+        self.run_due()
+        export.stop(self.account, "a different account connected", new_account=True)
 
         self.assertEqual(YouTubeHistoryExport.objects.count(), 0)
 
