@@ -83,6 +83,19 @@ def client_for(cookies):
     )
 
 
+def keep_renewed_cookies(account, stored_cookies, client):
+    """Save cookies YouTube renewed, unless the user reconnected meanwhile."""
+    cookies = client.cookies()
+    if not youtube_history_api.is_signed_in_cookie_set(cookies):
+        return
+    stored = json.loads(helpers.decrypt_or_raise(stored_cookies))
+    if cookies != stored:
+        YouTubeAccount.objects.filter(
+            pk=account.pk,
+            cookies=stored_cookies,
+        ).update(cookies=encrypt_cookies(cookies))
+
+
 # Passed as the importer's identifier to also bring in all older history.
 FULL = "full"
 
@@ -607,18 +620,8 @@ class YouTubeHistorySync:
         YouTubeAccount.objects.filter(pk=self.account.pk).update(**values)
 
     def _keep_renewed_cookies(self):
-        """Save cookies YouTube renewed, unless the user reconnected meanwhile."""
-        if self.client is None:
-            return
-        cookies = self.client.cookies()
-        if not youtube_history_api.is_signed_in_cookie_set(cookies):
-            return
-        stored = json.loads(helpers.decrypt_or_raise(self.stored_cookies))
-        if cookies != stored:
-            YouTubeAccount.objects.filter(
-                pk=self.account.pk,
-                cookies=self.stored_cookies,
-            ).update(cookies=encrypt_cookies(cookies))
+        if self.client is not None:
+            keep_renewed_cookies(self.account, self.stored_cookies, self.client)
 
     def _record_failure(self, error):
         """Note what went wrong and how long to leave YouTube alone."""

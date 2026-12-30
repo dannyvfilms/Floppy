@@ -214,6 +214,24 @@ length stays unknown and is asked for again after six hours, five times, then
 weekly. Only a page that describes the video can record that it has no length.
 Play estimates pick up a new length on the next duration reconciliation sweep.
 
+## Testing a history write
+
+Floppy only reads history. `youtube_history_probe` is a hand-run experiment
+([#2768](https://github.com/dannyvfilms/Floppy/issues/2768)) to find out whether
+a connected session can also write to it. Nothing runs it automatically. With
+`--send` it changes the real account, so use a test account with watch history
+on, and a video you really watched that is not in its recent history.
+
+```bash
+python manage.py youtube_history_probe --username NAME --video URL
+python manage.py youtube_history_probe --username NAME --video URL --send
+python manage.py youtube_history_probe --username NAME --video URL --watched-seconds 90 --send
+```
+
+The first line is a dry run. The second asks only for a history entry. The third
+also reports the seconds you watched. `RECORDED` means the video showed up in the
+history read back afterwards; an accepted request alone proves nothing.
+
 ## Sources considered
 
 | Source | Why it was or was not chosen |
