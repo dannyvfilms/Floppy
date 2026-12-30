@@ -23,6 +23,7 @@ from app.providers import services
 from app.services import game_lengths as game_length_services
 from app.services import metadata_resolution
 from app.services import trakt_popularity as trakt_popularity_service
+from app.services.metadata_fallback import has_synopsis
 from app.services.metadata_observations import (
     refresh_secondary_episode_observations,
     refresh_secondary_provider_observations,
@@ -536,6 +537,13 @@ def store_synced_metadata(
                         setattr(episode_item, field, value)
                 episode_item.image = local_covers.provider_image_update(episode_data["image"])
 
+                # bulk_update skips Item.save, which is what holds locked fields.
+                overview = episode_data.get("overview")
+                if has_synopsis(
+                    overview
+                ) and "synopsis" not in custom_metadata.locked_fields(episode_item):
+                    episode_item.synopsis = overview
+
                 # Extract and update release_datetime from TMDB air_date
                 air_date = episode_data.get("air_date")
                 if air_date is not None:
@@ -593,6 +601,7 @@ def store_synced_metadata(
                     "original_title",
                     "localized_title",
                     "image",
+                    "synopsis",
                     "release_datetime",
                     "runtime_minutes",
                 ],
