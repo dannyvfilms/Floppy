@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
 from app.models import (
     CreditRoleType,
@@ -18,7 +19,7 @@ from app.models import (
     Studio,
 )
 from app.providers import services
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import NO_SYNOPSIS, stored_metadata_fallback
 
 PROVIDERS = {
     "IT": {"flatrate": [{"provider_id": 8, "provider_name": "Netflix"}]},
@@ -95,6 +96,56 @@ class DetailCacheMissTests(TestCase):
         self.assertContains(response, "Stored Voice")
         self.assertContains(response, "Netflix")
         request.assert_not_called()
+
+    def _stored_episode_pages(self, synopsis):
+        """Return the season's episode list and the episode page, read from storage."""
+        shared = {"media_id": "73021", "source": Sources.TMDB.value, "season_number": 1}
+        season = Item.objects.create(
+            **shared, media_type=MediaTypes.SEASON.value, title="Stored Show",
+        )
+        episode = Item.objects.create(
+            **shared,
+            media_type=MediaTypes.EPISODE.value,
+            episode_number=1,
+            title="Stored Pilot",
+            synopsis=synopsis,
+        )
+        with patch("app.providers.services.session.request") as request:
+            pages = {
+                "season": self.client.get(
+                    reverse(
+                        "floppy_identity_detail",
+                        args=["season", season.floppy_identity.pk],
+                    ),
+                    {"fragment": "secondary"},
+                ),
+                "episode": self.client.get(
+                    reverse(
+                        "floppy_identity_detail",
+                        args=["episode", episode.floppy_identity.pk],
+                    ),
+                ),
+            }
+        request.assert_not_called()
+        return pages
+
+    def test_permanent_pages_show_the_saved_episode_description(self):
+        pages = self._stored_episode_pages("Bean's first day away from the castle.")
+
+        for name, response in pages.items():
+            with self.subTest(page=name):
+                self.assertContains(response, "Stored Pilot")
+                self.assertContains(
+                    response, escape("Bean's first day away from the castle."),
+                )
+
+    def test_permanent_pages_hide_a_saved_placeholder_description(self):
+        pages = self._stored_episode_pages(NO_SYNOPSIS)
+
+        season_row = pages["season"].context["media"]["episodes"][0]
+        self.assertEqual(season_row["title"], "Stored Pilot")
+        self.assertEqual(season_row["overview"], "")
+        self.assertEqual(pages["episode"].context["media"]["synopsis"], "")
 
     @patch("app.providers.services.get_media_metadata")
     def test_missing_season_keeps_borrowed_data_on_later_visits(self, metadata):

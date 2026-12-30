@@ -288,12 +288,14 @@ def _collect_stale_reading_score_days(
                 user=user,
                 score__isnull=False,
             )
+            # The day builder leaves undated rows out of every day, so
+            # rebuilding a day can never add their score (#2741).
+            .exclude(start_date__isnull=True, end_date__isnull=True)
             .values(
                 "item_id",
                 "score",
                 "start_date",
                 "end_date",
-                "created_at",
             )
             .iterator(chunk_size=500)
         )
@@ -302,7 +304,7 @@ def _collect_stale_reading_score_days(
             if not item_id:
                 continue
             activity_key = history_cache.history_day_key(
-                row.get("end_date") or row.get("start_date") or row.get("created_at"),
+                row.get("end_date") or row.get("start_date"),
             )
             day = _normalize_day_value(activity_key)
             if not day:
