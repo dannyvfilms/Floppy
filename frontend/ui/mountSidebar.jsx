@@ -201,6 +201,55 @@ function SidebarView({ host, props }) {
     };
   }, []);
 
+  // Web-only: a boosted navigation keeps the old page on screen until the reply
+  // arrives, so mark the destination row and dim the page (sidebar.css). Waits
+  // briefly so a fast navigation does not flicker. Native changes screens in
+  // client state and has no such gap.
+  const [pendingHref, setPendingHref] = useState(null);
+  useEffect(() => {
+    let showTimer; // the 150 ms wait before the mark and dim appear
+    let clearTimer; // the one-tick wait before they are removed
+    let current = null;
+    const show = () => {
+      setPendingHref(current.getAttribute('href'));
+      document.body.dataset.navPending = '';
+    };
+    const clear = () => {
+      current = null;
+      setPendingHref(null);
+      delete document.body.dataset.navPending;
+    };
+    const start = event => {
+      const link = event.detail?.boosted && event.detail.elt?.closest?.('a[href]');
+      if (!link) return;
+      current = link;
+      clearTimeout(showTimer);
+      clearTimeout(clearTimer);
+      // Already dimmed by an earlier click: move the mark now and keep the dim.
+      if ('navPending' in document.body.dataset) show();
+      else showTimer = setTimeout(show, 150);
+    };
+    const stop = event => {
+      if (!event.detail?.boosted) return;
+      // The reply came before the wait ran out: show nothing.
+      clearTimeout(showTimer);
+      // A new click cancels the request in flight and starts its own in the same
+      // tick. Removing the dim a tick later lets that start cancel the removal,
+      // so the page does not flash back to full opacity between the two.
+      clearTimer = setTimeout(clear);
+    };
+    document.body.addEventListener('htmx:beforeRequest', start);
+    document.body.addEventListener('htmx:afterRequest', stop);
+    return () => {
+      // The swap replaces this sidebar before htmx reports the request finished.
+      clearTimeout(showTimer);
+      clearTimeout(clearTimer);
+      delete document.body.dataset.navPending;
+      document.body.removeEventListener('htmx:beforeRequest', start);
+      document.body.removeEventListener('htmx:afterRequest', stop);
+    };
+  }, []);
+
   useEffect(() => {
     const onPins = () => setPins(readPins());
     window.addEventListener('sidebar-pins-changed', onPins);
@@ -230,8 +279,9 @@ function SidebarView({ host, props }) {
 
   const decoratedLists = useMemo(() => rawLists.map(entry => ({
     ...entry,
+    pending: entry.url === pendingHref,
     platformProps: { href: entry.url },
-  })), [rawLists]);
+  })), [rawLists, pendingHref]);
 
   const pinModel = useMemo(() => ({
     pinned,
@@ -246,7 +296,7 @@ function SidebarView({ host, props }) {
       const active = sidebarLinkActive(item, currentHref, props.currentUrl, options);
       const views = item.views
         ? markCurrentSavedViews(
-          item.views.map(view => ({ ...view, platformProps: { href: view.href } })),
+          item.views.map(view => ({ ...view, pending: view.href === pendingHref, platformProps: { href: view.href } })),
           currentHref,
         )
         : item.views;
@@ -260,6 +310,7 @@ function SidebarView({ host, props }) {
               ? rawLists.length > 0
               : readOpen('lists') === '1' || rawLists.some(entry => entry.url === pathname)
             : undefined,
+        pending: Boolean(item.href) && item.href === pendingHref,
         platformProps: item.href ? { href: item.href, 'aria-current': active ? 'page' : undefined } : undefined,
         views,
       };
@@ -274,7 +325,7 @@ function SidebarView({ host, props }) {
         logoutPlatformProps: { href: props.bottom.logoutAction, 'data-hx-boost': 'false' },
       },
     };
-  }, [props, rawLists, pathname, currentHref]);
+  }, [props, rawLists, pathname, currentHref, pendingHref]);
 
   const renderIcon = useCallback(spec => <Icon spec={spec} />, []);
 
