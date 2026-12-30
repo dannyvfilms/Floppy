@@ -645,6 +645,7 @@ def apply_playback_event(
     store_progress: bool = False,
     provider_completed: bool | None = None,
     image: str | None = None,
+    image_is_poster: bool = False,
     mapped_item: Item | None = None,
     allow_provider_reads: bool | None = None,
     checkin_token: str | None = None,
@@ -962,6 +963,8 @@ def apply_playback_event(
         state["image_source"] = "primary"
         state["image_explicit"] = True
         state["image_resolved_at_ts"] = now_ts
+        if image_is_poster:
+            state["image_poster_url"] = image
     elif _state_matches(
         existing_state,
         rating_key=rating_key,
@@ -1562,7 +1565,11 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
         return
     from app.providers.services import cached_provider_reads
 
-    if backdrop:
+    # An episode with no art yet must run the resolver to find its still.
+    if backdrop and (
+        state.get("media_type") != MediaTypes.EPISODE.value
+        or helpers.has_real_image(state.get("image"))
+    ):
         state.pop("image_explicit", None)
         state.update(image=backdrop, image_source="primary", image_resolved_at_ts=_now_ts())
     else:
@@ -1702,8 +1709,11 @@ def _cached_playback_backdrop(state, state_item, fields=None):
         episode and state_item and state_item.media_type == MediaTypes.EPISODE.value
         and helpers.has_real_image(stored_image) and not _stored_episode_image_is_inherited(state_item)
     )
-    if state.get("image_explicit") and helpers.has_real_image(image) and (
-        image != stored_image or episode_still
+    if (
+        state.get("image_explicit")
+        and helpers.has_real_image(image)
+        and image != state.get("image_poster_url")
+        and (image != stored_image or episode_still)
     ):
         return image
 
@@ -1711,17 +1721,13 @@ def _cached_playback_backdrop(state, state_item, fields=None):
         thumbnail = fields.get("episode_thumbnail", {})
         if thumbnail.get("origin") in {"manual", "provider"} and helpers.has_real_image(thumbnail.get("value")):
             return thumbnail["value"]
-        # TVDB prefers season and show backdrops to the stored still, so the
-        # worker's pick wins over it here; see _resolve_landscape_image.
-        tvdb = state.get("source") == Sources.TVDB.value
-        if episode_still and thumbnail.get("origin") != "manual":
-            if not tvdb:
-                return stored_image
-            if (
-                helpers.has_real_image(image)
-                and image != state.get("image_poster_url")
-            ):
-                return image
+        # TVDB prefers season and show backdrops to the stored still.
+        if (
+            episode_still
+            and thumbnail.get("origin") != "manual"
+            and state.get("source") != Sources.TVDB.value
+        ):
+            return stored_image
         if (state.get("source") or Sources.TMDB.value) == Sources.TMDB.value and thumbnail.get("origin") != "manual":
             show_id = _resolve_show_media_id(state, state_item, Sources.TMDB.value)
             season = _coerce_int(state.get("season_number"))
@@ -1733,6 +1739,14 @@ def _cached_playback_backdrop(state, state_item, fields=None):
 
     if helpers.has_real_image(backdrop.get("value")):
         return backdrop["value"]
+
+    # An episode's resolved still or season art outranks generic show artwork.
+    if (
+        episode
+        and helpers.has_real_image(image)
+        and image not in {state.get("image_poster_url"), stored_image}
+    ):
+        return image
 
     source = state_item.source if state_item else state.get("source") or Sources.TMDB.value
     media_type = state_item.media_type if state_item else state.get("media_type")
@@ -1790,11 +1804,14 @@ def _resolve_landscape_image(state, state_item):
     show backdrop from their TMDB cross-reference, then stored artwork.
     Movies use the TMDB movie backdrop.
     """
-    cached = _cached_playback_backdrop(state, state_item)
-    if cached:
-        return cached, "primary"
-
     media_type = state.get("media_type")
+    # Episodes resolve in their own order below: any cached show backdrop would
+    # otherwise win before the still or season art has been fetched.
+    if media_type != MediaTypes.EPISODE.value:
+        cached = _cached_playback_backdrop(state, state_item)
+        if cached:
+            return cached, "primary"
+
     source = state.get("source") or Sources.TMDB.value
 
     if media_type == MediaTypes.EPISODE.value and source == Sources.TMDB.value:

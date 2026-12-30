@@ -222,6 +222,34 @@ class PlaybackSurfaceTests(TestCase):
         card, _ = self.assert_shared_backdrop("")
         self.assertEqual((card["image"], card["image_source"]), (poster, "fallback"))
 
+    @patch("app.tasks_interactive.resolve_playback_image.delay")
+    def test_scrobbled_anime_poster_stays_on_home(self, _task):
+        poster = "https://image.tmdb.org/anime-poster.jpg"
+        with patch("app.live_playback._queue_system_surfaces"):
+            live_playback.apply_playback_event(
+                user_id=self.user.pk, event_type="media.play", playback_media_type="episode",
+                media_id="52991", source="mal", episode_number=3,
+                image=poster, image_is_poster=True,
+            )
+        card, _ = self.assert_shared_backdrop("")
+        self.assertEqual(card["image"], poster)
+
+    @patch("app.carousel.resolve_carousel_media", return_value=None)
+    @patch("app.tasks_interactive.resolve_playback_image.delay")
+    def test_cached_show_backdrop_does_not_replace_the_episode_still(self, _task, _gallery):
+        Item.objects.create(media_id="7", source="tmdb", media_type="tv", title="Show")
+        backdrops.remember_tmdb_backdrop("tv", "7", "/show.jpg")
+        still = "https://image.tmdb.org/still.jpg"
+        with (
+            patch("app.live_playback._queue_system_surfaces"),
+            patch("app.live_playback._fetch_episode_still", return_value=(still, "primary")),
+        ):
+            live_playback.apply_playback_event(
+                user_id=self.user.pk, event_type="media.play", playback_media_type="episode",
+                media_id="7", source="tmdb", season_number=1, episode_number=2,
+            )
+        self.assert_shared_backdrop(still)
+
     def test_other_media_keeps_explicit_artwork(self):
         item = Item.objects.create(media_id="99", source="manual", media_type="book", title="Book")
         artwork = "https://image.tmdb.org/explicit.jpg"
