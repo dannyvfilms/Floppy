@@ -21,27 +21,34 @@ filled and only loses its link. No copy ever has its price, store, custom
 values or date written. While Radarr or Sonarr owns the title, the title's
 last copy is given back rather than deleted, so its date outlives an
 upgrade.
+
+When the library import finds a file under another title than before, its
+former title is released the same way (``leave_former_titles``). Only then is
+a date written: the first copy made for the new title takes over the old one's.
 """
 
 import logging
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Value
+from django.db.models.functions import Replace
 
 from app.collection_helpers import (
     av_value_key,
     av_values_agree,
     extract_collection_metadata_from_jellyfin,
 )
-from app.models import CollectionEntry, CollectionEntrySource
+from app.models import CollectionEntry, CollectionEntrySource, Item, MediaTypes
 from integrations.imports.helpers import retry_on_lock
-from integrations.models import CollectionSourceState
+from integrations.models import CollectionSourceState, SourcePage
 from integrations.source_sync import (
     JELLYFIN_COPY_SOURCES,
     JELLYFIN_CREATED_COPY,
     JELLYFIN_FILLED_COPY,
     JELLYFIN_MATCHED_COPY,
     JELLYFIN_OWNED_COPIES,
+    remove_collection_source_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,6 +201,87 @@ def release_jellyfin_version(*, user, key, version_id):
         return item_ids
 
     return retry_on_lock(_release)
+
+
+def leave_former_titles(*, user, item, keys, jellyfin_item):
+    """Release a listed movie from the titles Jellyfin matched it to before.
+
+    Fixing a wrong match in Jellyfin keeps the file's id, so its copy, claim
+    and page would stay on the former title. The saved pages tell what Jellyfin
+    matched last time. While ``item``'s page names the file, nothing moves: a
+    copy a person moved with a match correction in Floppy stays there.
+
+    Otherwise a former title is one whose page names the file, or one with
+    another file's page that holds the copy (two files, one page). ``keys`` are
+    the connections to the server. Call it before saving the new page. Returns
+    when the copy Jellyfin had made there was collected, else None.
+    """
+    from integrations.webhooks.jellyfin import JELLYFIN_COLLECTION_SOURCE
+
+    pages = SourcePage.objects.filter(
+        user=user,
+        source=JELLYFIN_COLLECTION_SOURCE,
+        source_instance_id__in=[int(key) for key in keys],
+        media_type=MediaTypes.MOVIE.value,
+    )
+
+    def pages_of(title):
+        return pages.filter(provider=title.source, media_id=title.media_id)
+
+    def naming_the_file(found):
+        # The webhook sends the id with dashes, the listing without.
+        file_id = normalize_jellyfin_id(jellyfin_item["Id"])
+        return found.annotate(
+            plain_path=Replace("path", Value("-"), Value("")),
+        ).filter(plain_path__iendswith=f"id={file_id}")
+
+    if naming_the_file(pages_of(item)).exists():
+        return None
+
+    links = list(
+        CollectionEntrySource.objects.filter(
+            user=user,
+            source__in=JELLYFIN_COPY_SOURCES,
+            source_record_id__in=[
+                link_record_id(key, source["Id"])
+                for key in keys
+                for source in jellyfin_item.get("MediaSources") or []
+                if source.get("Id")
+            ],
+        )
+        .exclude(entry__item=item)
+        .select_related("entry__item"),
+    )
+    former = {link.entry.item for link in links if pages_of(link.entry.item).exists()}
+    for page in naming_the_file(pages):
+        former.update(
+            Item.objects.filter(
+                source=page.provider,
+                media_type=page.media_type,
+                media_id=page.media_id,
+            ),
+        )
+
+    dates = []
+    for link in links:
+        if link.entry.item in former:
+            if link.source == JELLYFIN_CREATED_COPY:
+                dates.append(link.entry.collected_at)
+            key, _, version_id = link.source_record_id.partition(":")
+            release_jellyfin_version(user=user, key=key, version_id=version_id)
+    for title in former:
+        if any(jellyfin_links_remain(user=user, item=title, key=key) for key in keys):
+            continue
+        pages_of(title).delete()
+        for key in keys:
+            remove_collection_source_state(
+                user=user,
+                item=title,
+                source=JELLYFIN_COLLECTION_SOURCE,
+                source_instance_id=int(key) or None,
+            )
+        logger.info("Jellyfin now matches the file of %s to %s", title, item)
+    return min(dates, default=None)
 
 
 def jellyfin_links_remain(*, user, item, key):
