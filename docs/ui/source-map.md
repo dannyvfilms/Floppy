@@ -1616,7 +1616,7 @@ The browser wizard remains server-owned. Native shared presentation coexists thr
 
 Shared AdvancedSettings/CacheManagementCard, server advanced props and the Advanced fallback use the complete parenthesized provider-cache description. Server-rendering regression coverage verifies the copy. The island remains fully React-owned inside the coexisting server page; full page parity is required for retirement. Browser layout and actual iOS/Android runtime for this copy revision are not verified.
 
-`SettingsAboutView` and `AboutSettings.jsx` now include native page framing, translated per-card labels/icons and shared `AboutSpecificationPreview`; `AboutSettingsSlot` owns text transport, downloads, clipboard/sharing and install platform. Browser verification pending; iOS/Android not verified, Primitives. Existing server shell/card consumers remain until full parity.
+`SettingsAboutView` and `AboutController` are the About page on web and native; see "Settings About on grouped rows". iOS and Android are not verified.
 
 `LogsCard`, `ImageCacheCard`, `CacheManagementCard` and `ServerPortCard` in `frontend/settings/AdvancedSettings.jsx` use shared `RowGroup`, grouped fields, `GroupNote`, `FormSaveBar` and `Button`. `ImageCacheCard` uses the save bar for the staged preference and a separate confirmation for clearing. Web `mountSettingsView` and Expo `AdvancedSettingsSlot` consume the same presentation and retain the saved preference separately from effective caching. The Advanced server fallback remains until full page parity permits shell retirement. Web and iOS frames are recorded in the PR artifact; Android rendering remains unverified.
 
@@ -1740,7 +1740,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/providers/mountDirectory.jsx`
 - `frontend/providers/mountFileImport.jsx`
 - `frontend/providers/mountSettingsForm.jsx`
-- `frontend/settings/AboutSettings.jsx`
+- `frontend/settings/AboutController.jsx`
 - `frontend/settings/AccessSettings.jsx`
 - `frontend/settings/AdvancedSettings.jsx`
 - `frontend/settings/AppearanceEditor.jsx`
@@ -1946,7 +1946,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/markdown.js`
 - `frontend/ui/mediaCardForms.js`
 - `frontend/ui/mountBulkEpisodeForm.jsx`
-- `frontend/ui/mountCacheStatus.jsx`
 - `frontend/ui/mountCheckInState.jsx`
 - `frontend/ui/mountCollectionBrowser.jsx`
 - `frontend/ui/mountCollectionCopyFields.jsx`
@@ -2258,3 +2257,11 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Idle Sync prompt: `users/provider_views.py` `_sync_needs_connection` -> `page.connectFirst` -> `ProviderDetailView` (web and Expo), ahead of `TrackerSyncView` and `ProviderSendView`.
 
 - Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
+
+## Settings About on grouped rows
+
+- Status: `React-owned` on web and native. `SettingsAboutView` draws every section as grouped rows (C-ROW), `AboutController` loads release notes and specification previews, and `webSettingsPages.web.jsx` (web) and `AboutSettingsSlot` (Expo) host it. `about.html` is a mount host.
+- `CacheStatusCard` is grouped rows too (also used by Utilities); `mountCacheStatus.jsx` is removed.
+- Removed: `AboutSettings.jsx` and its ten cards, the server-rendered About tables and schema modal, and the per-card mounts. `mountAbout.jsx` keeps only the update-notice toast.
+- The specification preview opens in `RatingSheet`. About sits after Account in the settings menu.
+- Carve-outs: static-cache status and the install button are browser only; the in-page update row and the Utilities row are native only.

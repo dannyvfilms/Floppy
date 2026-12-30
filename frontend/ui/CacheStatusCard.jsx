@@ -1,8 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Button } from './Button';
-import { Icon } from './Icon';
-import { SettingsCard } from '../settings/SettingsCard';
+import { View } from 'react-native';
+import { GroupedRow, RowGroup } from './GroupedRows';
 import { themePalette } from './themePalette';
 
 const defaultPalette = themePalette([
@@ -16,8 +14,7 @@ const defaultPalette = themePalette([
 
 const defaultCopy = {
   title: 'Static cache',
-  badge: 'Web only',
-  description: 'Service workers and the static cache belong to the browser app. They keep static assets available when the network is slow; tracking data still needs your Floppy server.',
+  note: 'Kept by this browser.',
   unavailable: 'The service worker status could not be read in this browser.',
   unsupportedBrowser: 'This browser does not support service workers.',
   unsupportedNative: 'Not available in the native app. Native builds update through the app distribution channel.',
@@ -50,8 +47,6 @@ export function CacheStatusCard({
   busy = false,
   palette = {},
   copy = {},
-  section = false,
-  icons = {},
 }) {
   const colors = { ...defaultPalette, ...palette };
   const text = { ...defaultCopy, ...copy, labels: { ...defaultCopy.labels, ...(copy.labels || {}) }, values: { ...defaultCopy.values, ...(copy.values || {}) } };
@@ -70,56 +65,9 @@ export function CacheStatusCard({
     ['caches', caches],
   ] : [];
 
-  const body = <>
-    <Text style={[styles.copy, { color: colors.textSecondary }]}>{text.description}</Text>
-    {supported ? <View style={styles.rows}>
-      {rows.map(([key, value]) => <View key={key} style={styles.row}>
-        <Text style={[styles.label, { color: colors.textMuted }]}>{text.labels[key]}</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{value}</Text>
-      </View>)}
-    </View> : <Text style={[styles.copy, { color: colors.textMuted }]}>{unsupportedCopy}</Text>}
-    {supported && onRefresh ? <View style={styles.action}>
-      <Button label={text.refreshLabel} tone="surface" busy={busy} onPress={onRefresh} />
-    </View> : null}
-  </>;
-  if (section) {
-    return <View style={styles.section}>
-      <View style={styles.headingRow}>
-        <View style={styles.heading}>
-          {icons.server ? <View style={[styles.headingIcon, { fontSize: 20, color: colors.link || colors.accent }]}>
-            <Icon spec={icons.server} />
-          </View> : null}
-          <Text role="heading" aria-level={3}
-            style={[styles.headingText, { color: colors.textSecondary }]}>{text.title}</Text>
-        </View>
-        {text.badge ? <View style={[styles.sectionBadge, {
-          borderColor: colors.badgeBorder || colors.border,
-          backgroundColor: colors.badgeBackground || colors.surfaceStrong,
-        }]}>
-          <Text style={[styles.sectionBadgeText, { color: colors.badgeText || colors.textSecondary }]}>{text.badge}</Text>
-        </View> : null}
-      </View>
-      <View style={styles.sectionBody}>{body}</View>
-    </View>;
-  }
-  return <SettingsCard title={text.title} badge={text.badge} palette={colors}>
-    {body}
-  </SettingsCard>;
+  return <View><RowGroup title={text.title} headingLevel={3} palette={colors} note={supported ? text.note : unsupportedCopy}>
+    {rows.map(([key, value]) => <GroupedRow key={key} label={text.labels[key]} value={value} palette={colors} />)}
+    {supported && onRefresh ? <GroupedRow key="refresh" label={text.refreshLabel} tone="accent" disabled={busy}
+      onPress={onRefresh} palette={colors} /> : null}
+  </RowGroup></View>;
 }
-
-const styles = StyleSheet.create({
-  copy: { fontSize: 16, lineHeight: 26 },
-  section: { gap: 12, minWidth: 0 },
-  headingRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minWidth: 0 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0, flexShrink: 1 },
-  sectionBadge: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 0 },
-  sectionBadgeText: { fontSize: 12, lineHeight: 16 },
-  headingIcon: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  headingText: { fontSize: 18, lineHeight: 28, fontWeight: '500', flexShrink: 1 },
-  sectionBody: { marginLeft: 28, gap: 12, minWidth: 0 },
-  rows: { gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  label: { flexShrink: 0, fontSize: 12 },
-  value: { flexShrink: 1, fontSize: 12, textAlign: 'right' },
-  action: { alignItems: 'flex-start' },
-});

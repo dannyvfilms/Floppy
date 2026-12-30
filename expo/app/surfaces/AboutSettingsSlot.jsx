@@ -1,11 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
-import { SettingsCard } from '../../../frontend/settings/SettingsCard';
-import { Button } from '../../../frontend/ui/Button';
-import { AboutSpecificationPreview } from '../../../frontend/settings/AboutSettings';
-import { SettingsAboutView } from '../../../frontend/pages/SettingsAboutView';
+import React, { useEffect, useState } from 'react';
+import { Linking, Platform } from 'react-native';
+import { AboutController } from '../../../frontend/settings/AboutController';
 import { readLocalSetting, writeLocalSetting } from '../data/localSettings';
-import { aboutFromPayload } from '../data/settingsTransport';
 import SettingsLoadState from './SettingsLoadState';
 import { useSettingsPalettes } from './settingsPalettes';
 import { useSettingsResource } from './useSettingsResource';
@@ -16,92 +12,43 @@ export const surface = {
   title: 'About',
   where: 'Settings about, release notes, resources, API specifications and licences',
   status: 'in_progress',
-  note: 'Version, commit, resources, API specifications, attributions and licences load from /api/v1/user/about/ (the props the web About page renders); release notes come from the same payload, or from /api/v1/user/about/whats-new/ when the server cache is cold. The update notice follows the web rule (a changed release tag since the last one dismissed on this device) and keeps its state in data/localSettings. Spec links use the signed-in server address. The browser install prompt does not exist on native, so the install card shows its guide link only.',
+  note: 'Data: /api/v1/user/about/.',
 };
 
 const SEEN_KEY = 'seen_release';
 
+const openUrl = url => { if (url) Linking.openURL(url).catch(() => {}); };
+const link = url => ({ onPress: () => openUrl(url) });
+const saveFile = async (spec, load) => saveTextFile({ name: spec.downloadName, text: await load() });
+
 function AboutBody({ transport, payload, onNavigate }) {
   const { settingsPalette } = useSettingsPalettes();
-  const about = aboutFromPayload(payload, transport.serverUrl);
-  const [releases, setReleases] = useState(about.releases);
-  const [loadingReleases, setLoadingReleases] = useState(!about.releasesLoaded && !about.releases.length);
   const [banner, setBanner] = useState(false);
-  const [preview, setPreview] = useState(null);
-  const previewSequence = useRef(0);
-
-  async function previewSpecification(spec) {
-    const request = ++previewSequence.current;
-    setPreview({ spec, loading: true, text: '', error: '' });
-    try {
-      const text = await transport.loadSpecification(spec.path);
-      if (request === previewSequence.current) setPreview({ spec, text, loading: false, error: '' });
-    } catch (cause) {
-      if (request === previewSequence.current) setPreview({ spec, loading: false, error: cause?.message || 'Could not load this specification.' });
-    }
-  }
-
-  async function downloadSpecification(spec) {
-    try {
-      const text = preview?.spec.path === spec.path && typeof preview.text === 'string' && !preview.error
-        ? preview.text : await transport.loadSpecification(spec.path);
-      await saveTextFile({ name: spec.downloadName, text });
-    } catch (cause) {
-      setPreview({ spec, loading: false, error: cause?.message || 'Could not download this specification.' });
-    }
-  }
+  const releaseTag = payload.releaseTag || '';
 
   useEffect(() => {
     let active = true;
-    if (!about.releasesLoaded && !about.releases.length) {
-      transport.loadWhatsNew()
-        .then(result => { if (active) setReleases(result?.releases || []); })
-        .catch(() => {})
-        .finally(() => { if (active) setLoadingReleases(false); });
-    }
     readLocalSetting(SEEN_KEY).then(seen => {
-      if (!active || !about.releaseTag) return;
-      if (seen === null) writeLocalSetting(SEEN_KEY, about.releaseTag);
-      else setBanner(seen !== about.releaseTag);
+      if (!active || !releaseTag) return;
+      if (seen === null) writeLocalSetting(SEEN_KEY, releaseTag);
+      else setBanner(seen !== releaseTag);
     });
     return () => { active = false; };
-  }, [transport, about.releaseTag, about.releasesLoaded, about.releases.length]);
+  }, [releaseTag]);
 
-  const openUrl = url => { if (url) Linking.openURL(url).catch(() => {}); };
   const dismiss = () => {
     setBanner(false);
-    writeLocalSetting(SEEN_KEY, about.releaseTag);
+    writeLocalSetting(SEEN_KEY, releaseTag);
   };
 
-  return <View style={{ gap: 16 }}><SettingsAboutView
-    heading={false} presentation={payload.presentation || {}}
-    banner={banner ? { releaseTag: about.releaseTag, onDismiss: dismiss, onViewWhatsNew: dismiss } : null}
-    overview={{ onOpenUrl: openUrl, sponsorUrl: payload.sponsorUrl }}
-    whatsNew={{ releases, releasesUrl: about.releasesUrl, loading: loadingReleases, onOpenUrl: openUrl }}
-    install={{ platform: Platform.OS === 'web' ? 'desktop' : Platform.OS, installAvailable: false, guideUrl: about.guideUrl || undefined, onOpenUrl: openUrl }}
-    resources={{ resources: about.resources, onOpenUrl: openUrl }}
-    specs={{
-      specs: about.specs, onOpenUrl: openUrl,
-      onPreview: previewSpecification,
-      onDownload: downloadSpecification,
-    }}
-    attributions={{ attributions: about.attributions, onOpenUrl: openUrl }}
-    licenses={{ licenses: about.licenses, onOpenUrl: openUrl }}
-    version={{ version: about.version, commit: about.commit }}
-    palette={{ ...settingsPalette, pageCards: true, pageGap: 32 }} />
-    <SettingsCard title="Clipboard and install" palette={settingsPalette}>
-      <Button label="Open Utilities" tone="surface" onPress={() => onNavigate?.('Utilities')} />
-    </SettingsCard>
-    <AboutSpecificationPreview model={preview} palette={settingsPalette}
-      copyLabel={Platform.OS === 'web' ? 'Copy' : 'Share'} copiedLabel={Platform.OS === 'web' ? 'Copied!' : 'Shared'}
-      onClose={() => { previewSequence.current += 1; setPreview(null); }}
-      onRetry={() => previewSpecification(preview.spec)} onDownload={() => downloadSpecification(preview.spec)}
-      onCopy={async () => {
-        try {
-          if (await copyText(preview.text)) setPreview(current => current ? { ...current, copied: true } : current);
-        } catch (cause) { setPreview(current => current ? { ...current, error: cause?.message || 'Could not copy the specification.' } : current); }
-      }} />
-  </View>;
+  // Native has no browser install prompt or service worker, so neither is passed
+  // a handler: the install group keeps its steps and guide, and there is no cache group.
+  return <AboutController transport={transport} data={payload} palette={settingsPalette} link={link}
+    heading={false} copyText={copyText} saveFile={saveFile}
+    copyLabel={Platform.OS === 'web' ? 'Copy' : 'Share'} copiedLabel={Platform.OS === 'web' ? 'Copied!' : 'Shared'}
+    install={{ platform: Platform.OS === 'web' ? 'desktop' : Platform.OS }}
+    banner={banner ? { releaseTag, updated: 'Updated to {tag}', dismiss: 'Dismiss', onDismiss: dismiss } : null}
+    onOpenUtilities={() => onNavigate?.('Utilities')} />;
 }
 
 export default function AboutSettingsSlot({ onNavigate }) {

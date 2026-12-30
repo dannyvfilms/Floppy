@@ -1120,7 +1120,7 @@ class AboutSettingsView(drf_views.APIView):
                     }
                     for name in (
                         "overview", "whatsNew", "install", "resources", "specs",
-                        "attributions", "licenses",
+                        "attributions", "licenses", "version", "cache",
                     )
                 },
                 "resources": props["resources"]["items"],
