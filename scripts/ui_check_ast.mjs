@@ -55,4 +55,3 @@ export function references(program) {
   });
   return resolve;
 }
-

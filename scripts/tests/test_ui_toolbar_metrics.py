@@ -49,4 +49,3 @@ class ToolbarMetricsTests(unittest.TestCase):
         changed = frames(10)
         changed[1]["top"] = 12
         assert movement(frames(10), changed, 2)["status"] == "inconclusive"
-

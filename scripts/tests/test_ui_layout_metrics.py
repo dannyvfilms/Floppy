@@ -110,4 +110,3 @@ class LayoutMetricsTests(unittest.TestCase):
         assert ("pair_rows", "warn") not in checks(data)
         data["groups"][1]["rows"][0] = {"id": "filler", "filler": True}
         assert ("filler_row", "block") in checks(data)
-
