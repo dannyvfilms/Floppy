@@ -8,6 +8,7 @@ from django.utils.text import slugify
 
 from app import helpers
 from app.models import Item, MediaTypes, Sources
+from app.providers import backloggd
 from app.services import game_lengths as game_length_services
 from app.services import trakt_popularity as trakt_popularity_service
 from app.templatetags import app_tags
@@ -689,6 +690,22 @@ def _build_mal_rating_context(detail_item, route_media_type):
     return {
         "rating": rating,
         "rating_count": detail_item.mal_rating_count,
+    }
+
+
+def _build_backloggd_context(detail_item, route_media_type):
+    """Return the stored Backloggd community score for a game."""
+    if (
+        not backloggd.is_enabled()
+        or not detail_item
+        or route_media_type != MediaTypes.GAME.value
+        or detail_item.backloggd_rating is None
+    ):
+        return None
+    return {
+        "rating": round(detail_item.backloggd_rating, 1),
+        "rating_count": detail_item.backloggd_rating_count,
+        "url": detail_item.backloggd_url,
     }
 
 
@@ -1389,6 +1406,39 @@ def _game_cast_and_crew_from_credits(item):
     return cast, crew
 
 
+def _recommendation_rows(tmdb_entries, trakt_entries, item):
+    """Build the one Recommendations row, plus the second source when both exist."""
+    row = {
+        **_build_static_row(
+            "detail-recommendations",
+            "Recommendations",
+            tmdb_entries or trakt_entries,
+            card_width_class="w-44",
+        ),
+        "card_surface": "detail_recommendations",
+    }
+    if not (tmdb_entries and trakt_entries):
+        return {"recommendations_row": row}
+
+    first = trakt_entries[0]["item"]
+    media_type = (
+        first.get("media_type")
+        if isinstance(first, dict)
+        else getattr(first, "media_type", "")
+    )
+    row["source_picker"] = {"media_type": media_type}
+    alternate = {
+        **_build_static_row(
+            "detail-recommendations",
+            "Recommendations",
+            trakt_entries,
+            card_width_class="w-44",
+        ),
+        "card_surface": "detail_recommendations",
+    }
+    return {"recommendations_row": row, "recommendations_alternate_row": alternate}
+
+
 def _build_detail_person_rows(media_metadata, item=None):
     """Build cast_row, crew_row, and recommendations_row dicts for _scrollable_row.html."""
     if not isinstance(media_metadata, dict):
@@ -1404,8 +1454,33 @@ def _build_detail_person_rows(media_metadata, item=None):
         and item.source == Sources.IGDB.value
     ):
         cast, crew = _game_cast_and_crew_from_credits(item)
+    details = media_metadata.get("details") or {}
+    media_type = item.media_type if item else media_metadata.get("media_type")
+    release_datetime = getattr(item, "release_datetime", None) if item else None
+    filming_date = (
+        media_metadata.get("filming_date")
+        or details.get("filming_date")
+        or media_metadata.get("production_date")
+        or details.get("production_date")
+    )
+    is_tv = media_type in {MediaTypes.TV.value, MediaTypes.ANIME.value}
+    if filming_date:
+        credit_event_date = str(filming_date)[:10]
+    else:
+        credit_event_date = (
+            release_datetime.date().isoformat()
+            if release_datetime
+            else (
+                media_metadata.get("first_air_date") or details.get("first_air_date")
+                if is_tv
+                else media_metadata.get("release_date") or details.get("release_date")
+            )
+        )
     raw_recommendations = (media_metadata.get("related") or {}).get(
         "recommendations"
+    ) or []
+    raw_trakt_recommendations = (media_metadata.get("related") or {}).get(
+        "trakt_recommendations"
     ) or []
     # enrich_items_with_user_data wraps each item as {"item": <dict>, "media": <model>}.
     # Normalize any unwrapped raw dicts (shell render, before enrichment runs) into
@@ -1416,6 +1491,12 @@ def _build_detail_person_rows(media_metadata, item=None):
         else {"item": r, "media": None}
         for r in raw_recommendations
     ]
+    trakt_recommendations = [
+        r
+        if (isinstance(r, dict) and "item" in r and "media" in r)
+        else {"item": r, "media": None}
+        for r in raw_trakt_recommendations
+    ]
 
     total_cast = media_metadata.get("total_cast_count")
     source_url = media_metadata.get("source_url")
@@ -1425,28 +1506,25 @@ def _build_detail_person_rows(media_metadata, item=None):
         view_all_url = source_url
         view_all_text = f"Full cast ({total_cast})"
 
-    return {
-        "cast_row": _build_static_row(
+    cast_row = _build_static_row(
             "detail-cast",
             "Cast",
             cast[:20],
             view_all_url=view_all_url,
             view_all_text=view_all_text,
             card_width_class="w-44",
-        ),
-        "crew_row": _build_static_row(
-            "detail-crew", "Crew", crew[:20], card_width_class="w-44"
-        ),
+        )
+    crew_row = _build_static_row("detail-crew", "Crew", crew[:20], card_width_class="w-44")
+    for row in (cast_row, crew_row):
+        row["credit_event_date"] = credit_event_date
+    return {
+        "cast_row": cast_row,
+        "crew_row": crew_row,
         "seasons_row": _build_static_row(
             "detail-seasons", "Seasons", (media_metadata.get("related") or {}).get("seasons") or [],
             card_width_class="w-44",
         ),
-        "recommendations_row": {**_build_static_row(
-            "detail-recommendations",
-            "Recommendations",
-            recommendations,
-            card_width_class="w-44",
-        ), "card_surface": "detail_recommendations"},
+        **_recommendation_rows(recommendations, trakt_recommendations, item),
     }
 
 

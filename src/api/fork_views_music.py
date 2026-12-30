@@ -45,6 +45,7 @@ from app.services.music import (
 )
 from app.services.music_scrobble import dedupe_artist_albums
 from app.tasks_bulk_plays import bulk_music_plays_task
+from app.text_search import fold_text
 
 from .errors import failure_response
 from .helpers import paginate_data, parse_limit_offset, try_parse_datetime_input
@@ -105,7 +106,7 @@ def _filtered_music_trackers(request, queryset, *, title_field, release_field=No
     """Apply the shared library search, status, rating and sort controls."""
     query = request.query_params.get("search", "").strip()
     if query:
-        queryset = queryset.filter(**{f"{title_field}__icontains": query})
+        queryset = queryset.filter(**{f"{title_field}__folded__contains": query})
     statuses = request.query_params.getlist("status")
     if statuses and "no_status" not in statuses:
         queryset = queryset.filter(status__in=statuses)
@@ -1365,13 +1366,13 @@ class MusicAlbumReleasesView(drf_views.APIView):
                     {"detail": "Could not load releases."},
                     status=HTTP.BAD_GATEWAY,
                 )
-        query = (request.GET.get("q") or "").strip().casefold()
+        query = fold_text((request.GET.get("q") or "").strip())
         if query:
             releases = [
                 release
                 for release in releases
                 if query
-                in " ".join(str(value) for value in release.values()).casefold()
+                in fold_text(" ".join(str(value) for value in release.values()))
             ]
         preference = MusicReleasePreference.objects.filter(
             user=request.user,

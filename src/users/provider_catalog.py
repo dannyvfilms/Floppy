@@ -5,6 +5,7 @@ other settings surfaces and their existing deep links.
 """
 
 from app.providers import credentials
+from integrations.rating_services import SERVICES
 
 # Values are the import modal slug and the media tags used by that modal.
 IMPORTS = {
@@ -33,6 +34,10 @@ IMPORTS = {
     "anilist": ("AniList", "anime_manga"),
     "kitsu": ("Kitsu", "anime_manga"),
     "mangabaka": ("MangaBaka", "anime_manga"),
+    "yamtrack": (
+        "Floppy backup",
+        "screen anime_manga reading games podcasts music",
+    ),
     "yamtrack_native": (
         "Yamtrack CSV",
         "screen anime_manga reading games podcasts music",
@@ -44,13 +49,18 @@ IMPORTS = {
     "steam": ("Steam", "games"),
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
+    "romm": ("RomM", "games"),
+    "tubehaus": ("TubeHaus", "video"),
+    "vestigo": ("Vestigo", "games"),
     "imdb": ("IMDb", "screen"),
     "letterboxd": ("Letterboxd", "screen"),
+    "netflix": ("Netflix", "screen"),
     "tvtime": ("TV Time", "screen"),
     "wetrakr": ("WeTrakr", "screen"),
     "goodreads": ("Goodreads", "reading"),
     "hardcover": ("Hardcover", "reading"),
     "storygraph": ("StoryGraph", "reading"),
+    "calibre": ("Calibre", "reading"),
     "youtube": ("YouTube", "screen"),
 }
 
@@ -64,15 +74,19 @@ TRACKING = {
     "seerr": ("Seerr", "screen"),
     "nuvio": ("Nuvio", "screen"),
     "navidrome": ("Navidrome", "music"),
+    "gonic": ("Gonic", "music"),
 }
 
 
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
-    "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd",
+    "clz", "yamtrack", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
+    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
+    "calibre",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
+# These take a file and can also sync a connected account.
+FILE_AND_ACCOUNT_IMPORTS = frozenset({"youtube", "listenbrainz"})
 
 
 # Persisted setup is distinct from file input and from an enabled operation.
@@ -86,6 +100,9 @@ ACCOUNT_IMPORTS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "romm",
+        "tubehaus",
+        "vestigo",
         "storyteller",
         "koreader",
         "mylar",
@@ -94,6 +111,7 @@ ACCOUNT_IMPORTS = frozenset(
         "gpodder",
         "lastfm",
         "koito",
+        "listenbrainz",
         "mdblist",
         "tautulli",
         "mal",
@@ -141,7 +159,7 @@ IMPORT_MEDIA = {
     "stremio": "movie tv",
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
-    "komga": "book comic",
+    "komga": "book comic manga",
     "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",
@@ -167,14 +185,20 @@ IMPORT_MEDIA = {
     "steam": "game",
     "xbox": "game",
     "psn": "game",
+    "romm": "game",
+    "tubehaus": "video",
+    "vestigo": "game",
     "imdb": "movie tv",
     "letterboxd": "movie",
+    "netflix": "movie tv",
     "tvtime": "movie tv",
     "wetrakr": "movie tv",
     "goodreads": "book",
     "hardcover": "book",
     "storygraph": "book",
+    "calibre": "book",
     "youtube": "video",
+    "yamtrack": "movie tv anime manga game boardgame book comic music podcast video",
     "yamtrack_native": "movie tv anime manga game boardgame book comic music podcast video",
 }
 TRACKING_MEDIA = {
@@ -187,6 +211,7 @@ TRACKING_MEDIA = {
     "seerr": "movie tv",
     "nuvio": "movie tv",
     "navidrome": "music",
+    "gonic": "music",
 }
 IMPORT_DESCRIPTIONS = {
     "plex": "Import watch and listen history from Plex.",
@@ -202,7 +227,7 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
-    "listenbrainz": "Import listening history from a ListenBrainz export.",
+    "listenbrainz": "Sync your listens from listenbrainz.org, or import a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
     "tautulli": "Import your Plex watch history from Tautulli.",
     "mdblist": "Import watch history and ratings from MDBList.",
@@ -222,15 +247,20 @@ IMPORT_DESCRIPTIONS = {
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
     "letterboxd": "Import watched films, diary entries, ratings, reviews, watchlist and lists from a Letterboxd data export.",
+    "netflix": "Import watch history from a Netflix viewing activity CSV.",
     "tvtime": "Import watch history from a TV Time data export.",
     "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
+    "calibre": "Import the books in your Calibre library from a catalog CSV.",
     "youtube": "Sync your watch history, or import it from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
     "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
+    "romm": "Sync played games and play sessions from RomM.",
+    "tubehaus": "Sync watch history and resume positions from your TubeHaus server.",
+    "vestigo": "Sync game status, time played, ratings and dates from Vestigo.",
 }
 
 DESCRIPTIONS = {
@@ -244,6 +274,7 @@ DESCRIPTIONS = {
     "seerr": "Receive request and approval events, with optional server request actions.",
     "nuvio": "Connect Nuvio playback tracking to Floppy's API.",
     "navidrome": "Receive listening scrobbles through the ListenBrainz-compatible API.",
+    "gonic": "Receive listening scrobbles through the ListenBrainz-compatible API.",
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
@@ -258,6 +289,7 @@ CARD_DESCRIPTIONS = {
     "clz": "Import CLZ collection files.",
     "comicvine": "Find metadata for comics and issues.",
     "emby": "Track playback from your media server.",
+    "gonic": "Track your music listening.",
     "goodreads": "Import reading history from a file.",
     "googlebooks": "Find book metadata and cover art.",
     "gpodder": "Import podcast listening history.",
@@ -274,9 +306,12 @@ CARD_DESCRIPTIONS = {
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
-    "listenbrainz": "Import listening history from a file.",
+    "listenbrainz": "Sync and import your listens.",
     "komga": "Import your reading progress.",
     "bookorbit": "Import your reading progress.",
+    "romm": "Import your games and played hours.",
+    "tubehaus": "Import your watch history.",
+    "vestigo": "Import your games and played hours.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -302,6 +337,7 @@ CARD_DESCRIPTIONS = {
     "steam": "Import your games and find artwork.",
     "steamgriddb": "Find game logos and backdrops.",
     "storygraph": "Import reading history from a file.",
+    "calibre": "Import your ebook library from a file.",
     "storyteller": "Import your reading progress.",
     "tautulli": "Import your Plex watch history.",
     "stremio": "Import and track watched titles.",
@@ -309,9 +345,11 @@ CARD_DESCRIPTIONS = {
     "tvdb": "Find TV and anime metadata.",
     "tmdb": "Find metadata and sync ratings.",
     "trakt": "Import history and find trends.",
+    "netflix": "Import your watch history from a file.",
     "tvtime": "Import your watch history from a file.",
     "wetrakr": "Import and sync your activity.",
     "xbox": "Import your games and played hours.",
+    "yamtrack": "Restore a backup.",
     "yamtrack_native": "Import a library from CSV.",
     "youtube": "Sync and import watch history.",
 }
@@ -325,6 +363,8 @@ SEND_WATCHED = {"plex": "plex_push"}
 
 def catalog():
     """Return declared capabilities without inferring them from credentials."""
+    from django.conf import settings
+
     from app.config import MEDIA_TYPE_CONFIG
     from app.models import Sources
 
@@ -379,8 +419,17 @@ def catalog():
         result[slug]["sync"] = True
     for slug in SEND_WATCHED:
         result[slug]["sync"] = True
-    for slug in ("mal", "tmdb", "wetrakr", "simkl"):
-        result[slug]["sync"] = True
+    result.setdefault(
+        "tvmaze",
+        {
+            "slug": "tvmaze",
+            "label": "TVmaze",
+            "media_types": {"tv"},
+            "description": "Sync your show and episode ratings with TVmaze.",
+        },
+    )
+    for slug in (*SERVICES, "wetrakr", "simkl"):
+        result[slug].update(sync=True, connection=True)
     # Audiobookshelf supplies metadata for imported items, rather than acting as
     # the selectable search/default provider for books or podcasts.
     result["audiobookshelf"].update(metadata_role="imported", metadata_related_media={"book"})
@@ -394,6 +443,15 @@ def catalog():
         "metadata": True,
         "metadata_role": "supplemental",
     }
+    if settings.BACKLOGGD_ENABLED:
+        result["backloggd"] = {
+            "slug": "backloggd",
+            "label": "Backloggd",
+            "media_types": {"game"},
+            "description": "Community game ratings from Backloggd. No account needed.",
+            "metadata": True,
+            "metadata_role": "supplemental",
+        }
     result["nuvio"].update(
         tracking=False,
         available=False,
@@ -431,7 +489,7 @@ def activity_sources(slug):
     """Map a canonical provider to the existing import-history vocabulary."""
     return {
         "mal": {"myanimelist", "mal"},
-        "jellyfin": {"jellyfin", "jellyfin_playback_reporting"},
+        "jellyfin": {"jellyfin", "jellyfin_library", "jellyfin_playback_reporting"},
         "yamtrack_native": {"yamtrack", "yamtrack_native"},
         "youtube": {"youtube", "youtube_history", "youtube_takeout"},
     }.get(slug, {slug})
@@ -448,12 +506,16 @@ _ACCOUNT_PROVIDERS = frozenset(
         "kavita",
         "komga",
         "bookorbit",
+        "romm",
+        "tubehaus",
+        "vestigo",
         "storyteller",
         "koreader",
         "pocketcasts",
         "gpodder",
         "lastfm",
         "koito",
+        "listenbrainz",
         "mdblist",
         "mal",
         "mangabaka",
@@ -553,6 +615,11 @@ def provider_state(provider, user):
             if account
             else "Needs setup"
         )
+    if slug in SERVICES and slug not in {"tmdb", "mal"} and provider.get("sync"):
+        enabled = user.sync_bindings.filter(
+            client_kind=slug, status="active", kill_switch=False
+        ).exists()
+        capabilities["sync"] = "Enabled" if enabled else "Not enabled"
     if slug in {"tmdb", "wetrakr", "simkl"} and provider.get("sync"):
         sync_saved, sync_waiting = account_saved, awaiting_authorization
         if slug == "simkl":

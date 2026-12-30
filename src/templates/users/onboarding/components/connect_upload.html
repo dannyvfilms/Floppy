@@ -8,7 +8,7 @@
   {% csrf_token %}
   <input type="hidden" name="mode" value="{{ current_source.recommended_import_mode }}">
   <input type="hidden" name="next" value="{% url 'onboarding_service_setup' %}">
-  <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+  <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
          :class="uploading ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer'">
     <input type="file"
            name="{{ current_source.upload_field_name }}"

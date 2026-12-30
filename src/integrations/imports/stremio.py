@@ -43,7 +43,7 @@ from integrations import (
     import_progress,
     stremio_events,
 )
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.models import StremioAccount
 from integrations.webhooks import anime_mappings
@@ -298,6 +298,14 @@ class StremioImporter:
             raise
 
         movies, series, anime = self._partition_items(items)
+        movies, series, anime = (
+            entries if media_types.selected(kind) else []
+            for entries, kind in (
+                (movies, MediaTypes.MOVIE.value),
+                (series, MediaTypes.TV.value),
+                (anime, MediaTypes.ANIME.value),
+            )
+        )
 
         # Cinemeta only indexes IMDb ids, so only imdb-namespaced series can
         # get an ordered per-episode video list from it. Series resolved via

@@ -5,6 +5,7 @@ import { mountRoot } from './root';
 import { UsersManagement } from '../users/UsersManagement';
 import { Chip as SharedChip } from './Chip';
 import { Tooltip } from '../ui/controls/Tooltip';
+import { themePalette } from '../ui/themePalette';
 
 const tooltipPalette = {
   triggerText: 'var(--color-text-muted)',
@@ -16,25 +17,11 @@ const tooltipPalette = {
 
 const usersPalette = {
   ...webPalette,
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  border: 'var(--color-surface-border)',
-  background: 'var(--color-surface-strong)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  accent: 'var(--color-link)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
+  ...themePalette([
+    'text', 'textSecondary', 'textMuted', 'border', 'surface', 'surfaceStrong', 'surfaceMuted', 'accentText',
+    'danger', 'success', 'warning', 'overlay', 'badgeBorder', 'badgeBackground', 'badgeText', 'badgeHover',
+    'background:surfaceStrong', 'accent:link', 'accentStrong:accent',
+  ]),
   fontFamily: 'inherit',
   radius: 'var(--theme-radius, 18px)',
   focusStyle: {},

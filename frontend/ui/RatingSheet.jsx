@@ -17,7 +17,7 @@ import { ModalSheet } from './Modal';
 // editor's delete block), rendered inside the scroll/body in every host.
 export function RatingSheet({
   renderSheet, open, title, subtitle, onClose, onRequestClose, dismissGuarded = false, children, footer, palette,
-  closeLabel = 'Close', fitContent = false, back,
+  closeLabel = 'Close', fitContent = false, back, actions,
   primaryLabel, primaryPendingLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = 'Cancel', danger,
 }) {
   const requestClose = onRequestClose || onClose;
@@ -41,14 +41,14 @@ export function RatingSheet({
     </ScrollView>,
   });
   // Read-only panels handed a presenter keep the plain close-only call.
-  if (renderSheet) return renderSheet({ open, title, subtitle, subtitleColor: palette.textMuted, onClose: requestClose, onRequestClose: requestClose, back, children });
+  if (renderSheet) return renderSheet({ open, title, subtitle, subtitleColor: palette.textMuted, onClose: requestClose, onRequestClose: requestClose, back, actions, children });
   // Editor fallback without a presenter (the browser mounts): the shared Dialog host, with the
   // same guarded dismissal and pending primary as the sheet toolbar. The subtitle becomes the
   // body's first line because Dialog's header carries only the title.
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
     actions={footer || <EditorActions align="end" label={primaryLabel} pendingLabel={primaryPendingLabel}
       cancelLabel={cancelLabel} onCancel={requestClose} onSubmit={onPrimary} busy={primaryBusy}
-      disabled={primaryDisabled} palette={palette} />}>
+      disabled={primaryDisabled} />}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
     {children}
     {danger}

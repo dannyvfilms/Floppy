@@ -282,6 +282,11 @@ class TV(Media):
             if season.item.season_number != 0 and season.status != Status.DROPPED.value
         )
 
+    @property
+    def formatted_progress(self):
+        """Return watched episodes; `progress` overcounts continuous numbering."""
+        return str(self.completed_episode_count)
+
     def _plays_sort_value(self):
         """Return completed-episode count (not furthest position) for plays/time-watched UI."""
         aggregated_progress = getattr(self, "aggregated_progress", None)
@@ -654,6 +659,7 @@ class TV(Media):
         if season is None:
             logger.info("No season available to increase progress for %s", self)
             return None
+        season.quick_time = getattr(self, "quick_time", None)
         return season.increase_progress(watch_operation_id=watch_operation_id)
 
     def decrease_progress(self):
@@ -1589,6 +1595,11 @@ class Season(Media):
         stats = self._get_episode_stats()
         return len(stats["completed_episode_numbers"])
 
+    @property
+    def formatted_progress(self):
+        """Return watched episodes; `progress` overcounts continuous numbering."""
+        return str(self.completed_episode_count)
+
     def _plays_sort_value(self):
         """Return completed-episode count (not furthest position) for plays/time-watched UI."""
         aggregated_progress = getattr(self, "aggregated_progress", None)
@@ -2003,7 +2014,7 @@ class Season(Media):
 
         next_episode_number = providers.tmdb.find_next_episode(self.progress, episodes)
 
-        now = timezone.now()
+        now = self.progress_time()
 
         if next_episode_number:
             return self.watch(
@@ -2706,6 +2717,8 @@ class Episode(models.Model):
             "review_contains_spoilers",
             "review_uuid",
             "entry_source",
+            # Provenance bookkeeping, not watch content (like entry_source).
+            "import_run",
         ],
     )
 
@@ -2738,6 +2751,14 @@ class Episode(models.Model):
         null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
     )
     entry_source = models.CharField(max_length=50, blank=True, default="")
+    import_run = models.ForeignKey(
+        "integrations.ImportRun",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="The import run that created this play, if any.",
+    )
     dropped = models.BooleanField(default=False)
     # A rating for an episode nobody has watched. It is not a play, so the
     # `objects` and `all_objects` managers never return it and no watch

@@ -108,6 +108,7 @@ class ManualEntryView(drf_views.APIView):
                 tracked.user = request.user
                 if item.media_type == MediaTypes.PODCAST.value:
                     show = PodcastShow.objects.create(
+                        created_by=request.user,
                         podcast_uuid=item.media_id, source=Sources.MANUAL.value,
                         title=item.title, image=item.image or "", description=item.synopsis or "",
                         rss_feed_url=form.cleaned_data.get("rss_feed_url") or "",
@@ -392,7 +393,7 @@ class SearchParentsView(drf_views.APIView):
                 user=request.user,
                 item__source=Sources.MANUAL.value,
                 item__media_type=MediaTypes.TV.value,
-                item__title__icontains=query,
+                item__title__folded__contains=query,
             ).select_related("item")[:PARENT_LIMIT]
             rows = [
                 {
@@ -407,7 +408,7 @@ class SearchParentsView(drf_views.APIView):
                 user=request.user,
                 item__source=Sources.MANUAL.value,
                 item__media_type=MediaTypes.SEASON.value,
-                item__title__icontains=query,
+                item__title__folded__contains=query,
             ).select_related("item")[:PARENT_LIMIT]
             rows = [
                 {
@@ -427,7 +428,7 @@ class SearchParentsView(drf_views.APIView):
             ]
         elif kind == "artist":
             artists = visible_music_catalog(
-                Artist.objects.filter(name__icontains=query),
+                Artist.objects.filter(name__folded__contains=query),
                 request.user,
             ).order_by("name")[:PARENT_LIMIT]
             rows = [
@@ -440,7 +441,7 @@ class SearchParentsView(drf_views.APIView):
             ]
         else:
             albums = visible_music_catalog(
-                Album.objects.filter(title__icontains=query).select_related("artist"),
+                Album.objects.filter(title__folded__contains=query).select_related("artist"),
                 request.user,
             )
             artist_id = request.GET.get("artist_id")
@@ -492,7 +493,7 @@ class SearchMusicCreateView(drf_views.APIView):
             if kind == "artist"
             else music_views.create_album_from_search
         )
-        fake = RequestFactory().get("/")
+        fake = RequestFactory().get("/", {"from": "search"})
         fake.user = request.user
         try:
             response = view(fake, provider_id)

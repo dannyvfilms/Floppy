@@ -1,41 +1,16 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 
-// Presentation only: the server supplies translated sections, lines and tones.
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surfaceStrong: '#3f3f46',
-  warning: '#f59e0b',
-  monoFontFamily: 'monospace',
-};
-
+// Presentation only: the server supplies translated titles, rows and tones.
 export function BackupStatus({ sections = [], palette = {} }) {
-  const colors = { ...defaultPalette, ...palette };
-  return <>
-    {sections.map(section => <View key={section.id} style={styles.section}>
-      <Text style={[styles.intro, { color: colors.text, fontFamily: colors.fontFamily }]}>
-        {section.intro}
-        {section.path ? <>
-          {' '}<Text style={[styles.code, {
-            color: colors.textSecondary,
-            backgroundColor: colors.surfaceStrong,
-            fontFamily: colors.monoFontFamily,
-          }]}>{section.path}</Text>
-        </> : null}
-      </Text>
-      {(section.lines || []).map((line, index) => <Text key={index}
-        style={[styles.line, { color: colors[line.tone] || colors.textMuted, fontFamily: colors.fontFamily }]}>
-        {line.text}
-      </Text>)}
-    </View>)}
-  </>;
+  if (!sections.length) return null;
+  return <View style={{ gap: 16 }}>
+    {sections.map(section => <RowGroup key={section.id} title={section.title} note={section.note} palette={palette}>
+      {section.path ? <GroupedRow label="Path" value={section.path} multiline palette={palette} /> : null}
+      {(section.rows || []).map(row => <GroupedRow key={row.label} label={row.label} value={row.value}
+        detail={row.detail || undefined} multiline palette={row.tone === 'warning'
+          ? { ...palette, textSecondary: palette.warning } : palette} />)}
+    </RowGroup>)}
+  </View>;
 }
-
-const styles = StyleSheet.create({
-  section: { marginBottom: 20 },
-  intro: { fontSize: 14, lineHeight: 21 },
-  code: { fontSize: 12, lineHeight: 18, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  line: { fontSize: 12, lineHeight: 18, marginTop: 4 },
-});

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
+import { watchAlpine } from './alpineScope.web';
 import { MediaCard } from './MediaCard.web';
 
 // Bulk selection lives in the page's Alpine scope (selectMode, isItemSelected,
@@ -7,13 +8,10 @@ import { MediaCard } from './MediaCard.web';
 function useSelection(host, itemId) {
   const [state, setState] = useState({ active: false, selected: false });
   useEffect(() => {
-    const Alpine = window.Alpine;
-    if (itemId == null || !Alpine) return undefined;
-    const runner = Alpine.effect(() => {
-      const scope = Alpine.$data(host);
-      setState({ active: !!scope.selectMode, selected: !!scope.isItemSelected?.(itemId) });
-    });
-    return () => Alpine.release(runner);
+    if (itemId == null) return undefined;
+    return watchAlpine(host, scope => setState({
+      active: !!scope.selectMode, selected: !!scope.isItemSelected?.(itemId),
+    }));
   }, [host, itemId]);
   if (itemId == null) return undefined;
   return { ...state, toggle: () => window.Alpine?.$data(host).toggleItemSelected(itemId) };

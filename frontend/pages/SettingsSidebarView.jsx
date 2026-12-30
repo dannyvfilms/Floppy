@@ -40,7 +40,7 @@ function Row({ label, icon, enabled, onToggle, onUp, onDown, upDisabled, downDis
 /** Settings > Sidebar: media-type visibility, order and the Discover switch. Props only. */
 export function SettingsSidebarView({
   types = [], showDiscover = true, discoverIcon, arrows = {}, dragIcon, saving = false, error = '', success = '',
-  titleIcon, typesIcon, onToggle, onMove, onToggleDiscover, onSave, labels = {}, palette = {}, buttonPalette = {},
+  titleIcon, typesIcon, onToggle, onMove, onToggleDiscover, onSave, labels = {}, palette = {}, 
 }) {
   const copy = { ...sidebarCopy, ...labels };
   return <View testID="settings-card" style={[styles.card, { backgroundColor: palette.surface, borderRadius: palette.radius ?? 8 }]}>
@@ -68,7 +68,7 @@ export function SettingsSidebarView({
     {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
     {success ? <Text role="status" style={[styles.copy, { color: palette.success }]}>{success}</Text> : null}
     <View style={styles.save}>
-      <Button label={saving ? 'Saving…' : copy.save} busy={saving} onPress={onSave} palette={buttonPalette} />
+      <Button label={saving ? 'Saving…' : copy.save} busy={saving} onPress={onSave} />
     </View>
   </View>;
 }

@@ -17,6 +17,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Q
 from django.http import HttpResponseRedirect, JsonResponse, QueryDict
 from django.http.request import HttpHeaders
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -24,6 +25,8 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.response import Response
+
+from integrations import tasks as integration_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +201,7 @@ class UserCardsView(drf_views.APIView):
                 for media_type in PROFILE_TYPES
             },
             "clickable_media_cards": user.clickable_media_cards,
+            "card_collection_badge": user.card_collection_badge,
         }
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
@@ -227,8 +231,20 @@ class UserCardsView(drf_views.APIView):
                 )
             user.clickable_media_cards = body["clickable_media_cards"]
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in body:
+            if not isinstance(body["card_collection_badge"], bool):
+                return Response(
+                    {"detail": "card_collection_badge must be a boolean."},
+                    status=HTTP.BAD_REQUEST,
+                )
+            listing_due = body["card_collection_badge"] and not user.card_collection_badge
+            user.card_collection_badge = body["card_collection_badge"]
+            fields.append("card_collection_badge")
         if fields:
             user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(user.id)
         return Response(self._payload(user), status=HTTP.OK)
 
 
@@ -256,15 +272,24 @@ class UserCardPreviewView(drf_views.APIView):
         sample = _card_preview_sample(user, media_type)
         public_view = sample is None
         item, media = _card_preview_stand_in(media_type) if public_view else sample
+        if media_type == "person":
+            # The card a person page draws: the role and age lines come from the credit.
+            surface = "credit"
+            values = {
+                "title": item["title"],
+                "card_media_type": "movie",
+                "credit": item,
+                # A person has no tracking row, so no status or actions.
+                "media": None,
+                "public_view": True,
+            }
+        else:
+            surface = "library"
+            values = {"card_media_type": media_type, "public_view": public_view}
         context = card_context(
             {"user": user, "request": request},
-            "library",
-            {
-                "item": item,
-                "media": media,
-                "card_media_type": media_type,
-                "public_view": public_view,
-            },
+            surface,
+            {"item": item, "media": media, **values},
         )
         return Response({"card": card_model(context)}, status=HTTP.OK)
 
@@ -1132,6 +1157,8 @@ def _schedule_row(entry):
         "last_run": _iso(entry["last_run"]),
         "next_run": _iso(entry["next_run"]),
         "media_types": entry["media_types"] or [],
+        # None means every type; [] means only lists and the collection.
+        "all_media_types": entry["media_types"] is None,
         "include_lists": entry["include_lists"],
         "include_collection": entry["include_collection"],
     }
@@ -1151,6 +1178,7 @@ class ExportSchedulesView(drf_views.APIView):
         return Response(
             {
                 "results": [_schedule_row(entry) for entry in tasks["schedules"]],
+                "letterboxd_logo": static("img/letterboxd-logo.png"),
                 "media_types": [
                     {
                         "value": media_type.value,
@@ -1546,7 +1574,13 @@ class LibraryMaintenanceView(drf_views.APIView):
         """Return the media types a library delete may target."""
         from app.tasks_anime_library_repair import duplicate_pair_count
         from app.templatetags import app_tags
-        from users.views import DELETABLE_MEDIA_TYPES
+        from users.templatetags.user_tags import SOURCES_CONFIG
+        from users.views import DELETABLE_MEDIA_TYPES, _import_source_media_summary
+
+        def source_label(row):
+            info = SOURCES_CONFIG.get(row["source"])
+            source = info["name"] if info else row["source"]
+            return f"{source} · {app_tags.media_type_readable(row['media_type'])}"
 
         return Response(
             {
@@ -1561,13 +1595,17 @@ class LibraryMaintenanceView(drf_views.APIView):
                     }
                     for media_type in DELETABLE_MEDIA_TYPES
                 ],
+                "import_sources": [
+                    {**row, "label": str(source_label(row))}
+                    for row in _import_source_media_summary(request.user)
+                ],
             },
             status=HTTP.OK,
         )
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request):
-        """Run `convert_tv_library`, `repair_anime_libraries` or `delete_media_type`."""
+        """Run a repair, or delete a media type or one import source."""
         from users import views
 
         denied = _demo_denied(request.user)
@@ -1579,6 +1617,14 @@ class LibraryMaintenanceView(drf_views.APIView):
             return _delegate(request, views.convert_tv_library, post={})
         if action == "repair_anime_libraries":
             return _delegate(request, views.repair_duplicate_anime_libraries, post={})
+        if action == "delete_import_source":
+            return _delegate(
+                request,
+                views.bulk_delete_by_import_source,
+                str(body.get("media_type")),
+                str(body.get("source")),
+                post={},
+            )
         if action == "delete_media_type":
             return _delegate(
                 request,

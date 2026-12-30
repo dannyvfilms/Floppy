@@ -96,6 +96,10 @@ class CeleryTaskPriorityTests(SimpleTestCase):
 
     def test_priority_constants_are_ordered_for_redis(self):
         self.assertLess(
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
+            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+        )
+        self.assertLess(
             settings.CELERY_TASK_PRIORITY_INTERACTIVE,
             settings.CELERY_TASK_PRIORITY_FOLLOWUP,
         )
@@ -210,7 +214,7 @@ class CeleryDispatchRoutingTests(SimpleTestCase):
             (
                 "send_task",
                 lambda: self.app.send_task(self.interactive_task.name),
-                settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+                settings.CELERY_TASK_PRIORITY_WEBHOOK,
             ),
         )
 

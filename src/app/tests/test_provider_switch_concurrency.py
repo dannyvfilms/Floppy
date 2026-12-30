@@ -3,6 +3,7 @@ from threading import Event
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.db import (
     IntegrityError,
@@ -23,7 +24,30 @@ from app.tests.test_tv_provider_switch import _show_metadata
 
 
 class ProviderSwitchConcurrencyTests(TransactionTestCase):
+    def _pause_autovacuum(self):
+        """Keep PostgreSQL's table maintenance out of the NOWAIT switch lock.
+
+        Autovacuum holds a lock that conflicts with it, so on a busy runner the
+        switch under test could report contention that no writer caused.
+        """
+        if connection.vendor != "postgresql":
+            return
+        tables = [
+            connection.ops.quote_name(model._meta.db_table)
+            for model in apps.get_models(include_auto_created=True)
+            if model._meta.managed and not model._meta.proxy
+        ]
+
+        def alter(clause):
+            with connection.cursor() as cursor:
+                for table in tables:
+                    cursor.execute(f"ALTER TABLE {table} {clause}")
+
+        alter("SET (autovacuum_enabled = false)")
+        self.addCleanup(alter, "RESET (autovacuum_enabled)")
+
     def setUp(self):
+        self._pause_autovacuum()
         self.user = get_user_model().objects.create_user(username="switch-owner")
         self.show = Item.objects.create(
             source="tmdb", media_id="101", media_type="tv", title="Show"

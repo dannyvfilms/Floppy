@@ -2,7 +2,7 @@ import json
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from celery import states
 from celery.signals import before_task_publish, task_failure, task_success
@@ -23,7 +23,7 @@ from django.utils import timezone
 from django_celery_results.models import TaskResult
 
 from app import credits as credit_helpers
-from app import history_cache, statistics_cache, statistics_title_facts
+from app import history_cache, live_updates, statistics_cache, statistics_title_facts
 from app.discover import tab_cache as discover_tab_cache
 from app.history_cache_utils import HISTORY_LOGGING_STYLES
 from app.history_entry_builders import flat_anime_episode_watches
@@ -56,6 +56,7 @@ from app.models import (
     MoviePlay,
     Music,
     Podcast,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShowTracker,
     Season,
@@ -69,6 +70,9 @@ from app.models import (
 )
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
+from app.services.episode_scores import episode_scores_changed
+from app.services.manual_access import record_creators
+from integrations.import_scope import stamp_import_run
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
@@ -144,6 +148,7 @@ GENRE_BACKFILL_SOURCES = ("tmdb", "tvdb", "mal", "simkl", "igdb", "bgg")
 # Celery name so a new importer does not need a second registration here.
 TRACKED_TASK_NAMES = frozenset(
     {
+        "Retry Netflix auto-matching",
         "integrations.tasks.import_goodreads",
         "Sync Plex Watchlist",
         "Sync Plex Watched Marks",
@@ -586,6 +591,45 @@ def sync_smart_lists_on_collection_change(sender, instance, **kwargs):
         items_to_sync.extend(related_show_items)
 
     _sync_owner_smart_lists_for_items(owner, items_to_sync)
+
+
+@receiver([post_save, post_delete], sender=TV)
+@receiver([post_save, post_delete], sender=Season)
+@receiver([post_save, post_delete], sender=Anime)
+@receiver([post_save, post_delete], sender=Movie)
+@receiver([post_save, post_delete], sender=Manga)
+@receiver([post_save, post_delete], sender=Book)
+@receiver([post_save, post_delete], sender=Comic)
+@receiver([post_save, post_delete], sender=ComicIssue)
+@receiver([post_save, post_delete], sender=Game)
+@receiver([post_save, post_delete], sender=BoardGame)
+@receiver([post_save, post_delete], sender=Music)
+@receiver([post_save, post_delete], sender=Podcast)
+@receiver([post_save, post_delete], sender=Episode)
+@receiver([post_save, post_delete], sender=ArtistTracker)
+@receiver([post_save, post_delete], sender=AlbumTracker)
+@receiver([post_save, post_delete], sender=PodcastShowTracker)
+def move_live_stamp_on_tracking_change(sender, instance, **kwargs):
+    """Tell open pages that this user's tracking changed (app.live_updates).
+
+    Bulk writers that suppress side effects mark Statistics instead, which
+    moves the same stamp.
+    """
+    if kwargs.get("raw") or media_change_side_effects_suppressed():
+        return
+    is_episode = sender is Episode
+    user_id = (
+        instance.related_season.user_id if is_episode else instance.user_id
+    )
+    if is_episode and kwargs["signal"] is post_delete:
+        live_updates.note_removed_episode(user_id, instance.item_id)
+    live_updates.note_change(user_id)
+
+
+@receiver(episode_scores_changed)
+def move_live_stamp_on_episode_rating(sender, user_id, **kwargs):
+    """Episode ratings are written with update(), which sends no save signal."""
+    live_updates.note_change(user_id)
 
 
 @receiver([post_save, post_delete], sender=TV)
@@ -1438,6 +1482,15 @@ def mark_statistics_previous_dates(sender, instance, **kwargs):
     old_days = _statistics_days_for_dates(*previous) - _statistics_days_for_dates(
         instance.start_date, instance.end_date
     )
+    # History shows a row on its end date, or its start date until it has one.
+    # Finishing a later day leaves that day inside the new date range, so the
+    # difference above misses it (#2718).
+    previous_start, previous_end = previous
+    shown_on = history_cache.history_day_key(previous_end or previous_start)
+    if shown_on and shown_on != history_cache.history_day_key(
+        instance.end_date or instance.start_date
+    ):
+        old_days.add(shown_on)
     if old_days:
         # History day keys are the same days, and the receivers that follow
         # only see the new dates: the day a row moved away from kept showing it.
@@ -1726,6 +1779,13 @@ def keep_podcast_plays_in_step(sender, instance, created, **kwargs):
     podcast_plays.apply_tracker_edit(instance, previous_end_date)
 
 
+@receiver(pre_save)
+def record_import_run(sender, instance, raw, **kwargs):
+    """Tie every row an import creates to its run (see ``stamp_import_run``)."""
+    if not raw:
+        stamp_import_run([instance])
+
+
 @receiver(pre_save, sender=MoviePlay)
 @receiver(pre_save, sender=PodcastPlay)
 def remember_play_end_date(sender, instance, **kwargs):
@@ -1798,6 +1858,42 @@ def refresh_history_cache_on_podcast_play_change(sender, instance, **kwargs):
         reason="podcast_play_change",
         history_specs=_history_specs(ordered),
         statistics_day_values=ordered,
+    )
+
+
+@receiver([post_save, post_delete], sender=PodcastListenSession)
+def refresh_history_cache_on_podcast_sitting_change(sender, instance, **kwargs):
+    """Refresh the day a podcast sitting lands on, and the play's own day.
+
+    A sitting that grows past midnight leaves its old day, so the day before is
+    refreshed with it. The play's day changes because its row is replaced by
+    its sittings.
+    """
+    if kwargs.get("raw"):
+        return
+    try:
+        play = instance.play
+        user_id = play.podcast.user_id
+    except (PodcastPlay.DoesNotExist, Podcast.DoesNotExist):
+        return
+    day_keys = {
+        history_cache.history_day_key(value)
+        for value in (
+            instance.ended_at,
+            instance.started_at - timedelta(days=1),
+            play.end_date,
+        )
+        if value
+    }
+    day_keys.discard(None)
+    ordered = sorted(day_keys)
+    _handle_media_cache_change(
+        user_id,
+        MediaTypes.PODCAST.value,
+        reason="podcast_sitting_change",
+        history_specs=_history_specs(ordered),
+        statistics_day_values=ordered,
+        force_history_days=True,
     )
 
 
@@ -2398,3 +2494,26 @@ def forget_renamed_tag_facts(sender, instance, created, **kwargs):
     if not created:
         item_ids = ItemTag.objects.filter(tag_id=instance.pk).values_list("item_id", flat=True)
         statistics_title_facts.forget(item_ids, [instance.user_id])
+
+
+@receiver(post_save, sender=TV)
+@receiver(post_save, sender=Season)
+@receiver(post_save, sender=Episode)
+@receiver(post_save, sender=Anime)
+@receiver(post_save, sender=Movie)
+@receiver(post_save, sender=Manga)
+@receiver(post_save, sender=Book)
+@receiver(post_save, sender=Comic)
+@receiver(post_save, sender=ComicIssue)
+@receiver(post_save, sender=Game)
+@receiver(post_save, sender=BoardGame)
+@receiver(post_save, sender=Music)
+def record_manual_title_creator(sender, instance, created, **kwargs):
+    """Store who made a manual title when its first entry is saved."""
+    if kwargs.get("raw") or not created:
+        return
+    # Only an item the caller already loaded, so provider saves cost nothing.
+    # A title missed here keeps working: its first holder counts as its creator.
+    item = instance._state.fields_cache.get("item")
+    if item is not None:
+        record_creators([item])

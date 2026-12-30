@@ -3,8 +3,10 @@ import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { MediaCard } from './MediaCard.jsx';
 import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
-import { ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
+import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
 import { sectionSpacing } from './sectionSpacing.js';
+import { usePoller } from './usePoller';
+import { themePalette } from './themePalette';
 
 // Web and native shelves must pick the same card width. Web computes it from
 // the phone breakpoint in mountHome; native passes the same value from here.
@@ -21,20 +23,10 @@ export function shelfCardWidth(viewportWidth, mobileGridLayout = 'compact') {
   return SHELF_CARD_WIDTHS.phone;
 }
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  arrow: '#d4d4d8',
-  arrowDisabled: '#52525b',
-  loading: '#6366f1',
-  focus: '#6366f1',
-};
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceHover', 'border', 'accent',
+  'focus', 'arrow:textSecondary', 'arrowDisabled:surfaceBorder', 'loading:accent',
+]);
 
 const DEFAULT_LABELS = {
   scrollLeft: 'Scroll left',
@@ -213,7 +205,9 @@ export function rowHeightKey(mediaType, itemWidth) {
   return `${mediaType || ''}:${Math.round(itemWidth)}`;
 }
 
-function DeferredRow({ labels, palette, itemWidth = 176, rowRef, height }) {
+// Also the loading state of other shelf pages (Discover).
+export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
+  const palette = mergePalette(suppliedPalette);
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
     accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
     <View style={styles.skeletonHeader}>
@@ -519,10 +513,7 @@ export function HomeShelves({
   const refreshRowsRef = useRef(null);
   refreshRowsRef.current = () => {
     allRows.map(effectiveRow).forEach(row => {
-      const upNext = (row?.items || []).some(item => (item?.card?.actions || []).some(
-        action => action?.media?.mediaType === 'episode',
-      ));
-      if (upNext) reloadRow(row);
+      if (isUpNextRow(row)) reloadRow(row);
     });
   };
   const seenSignal = useRef(refreshSignal);
@@ -590,41 +581,31 @@ export function HomeShelves({
   }, [applyRow, onSortRow]);
 
   const pollReady = pollRows.length > 0 || unresolved > 0;
-  useEffect(() => {
-    if (!onRefreshCovers || !pollReady) return undefined;
-    let cancelled = false;
-    let timer = null;
-    const delay = firstPoll.current ? refreshDelayMs : refreshIntervalMs;
+  usePoller(async ({ isCurrent }) => {
     firstPoll.current = false;
-    async function poll() {
-      try {
-        const result = await onRefreshCovers(pollRowsRef.current.map(row => rowKey(row)), unresolved);
-        if (!cancelled && result) {
-          (result.rows || []).forEach(applyRow);
-          if (result.pollRowIds) {
-            const next = new Set(result.pollRowIds.map(String));
-            setRowPatches(current => {
-              const updates = {};
-              Object.entries(current).forEach(([key, row]) => {
-                if (row && next.has(key) !== !!row.pollForCovers) {
-                  updates[key] = { ...row, pollForCovers: next.has(key) };
-                }
-              });
-              return Object.keys(updates).length ? { ...current, ...updates } : current;
-            });
+    const result = await onRefreshCovers(pollRowsRef.current.map(row => rowKey(row)), unresolved);
+    if (!isCurrent()) return false;
+    if (!result) return true;
+    (result.rows || []).forEach(applyRow);
+    if (result.pollRowIds) {
+      const next = new Set(result.pollRowIds.map(String));
+      setRowPatches(current => {
+        const updates = {};
+        Object.entries(current).forEach(([key, row]) => {
+          if (row && next.has(key) !== !!row.pollForCovers) {
+            updates[key] = { ...row, pollForCovers: next.has(key) };
           }
-        }
-      } catch (error) {
-        // A failed poll must not stop cover refreshes; the next interval retries.
-      }
-      if (!cancelled) timer = setTimeout(poll, refreshIntervalMs);
+        });
+        return Object.keys(updates).length ? { ...current, ...updates } : current;
+      });
     }
-    timer = setTimeout(poll, delay);
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [applyRow, onRefreshCovers, pollIdsKey, pollReady, refreshDelayMs, refreshIntervalMs, unresolved]);
+    return true;
+  }, {
+    enabled: !!onRefreshCovers && pollReady,
+    restartKey: `${pollIdsKey}|${unresolved}`,
+    intervalMs: refreshIntervalMs,
+    firstDelayMs: firstPoll.current ? refreshDelayMs : refreshIntervalMs,
+  });
 
   function renderBuiltRows(rows, mediaType) {
     return (rows || []).map(row => <View key={rowKey(row)}
@@ -661,7 +642,7 @@ export function HomeShelves({
         </Pressable>
       </View>;
     }
-    return <DeferredRow key={`pending-${key}`} group={group} rowId={id} labels={labels}
+    return <ShelfSkeleton key={`pending-${key}`} group={group} rowId={id} labels={labels}
       palette={palette} itemWidth={itemWidth} rowRef={lazy ? rowRefFor(key) : undefined}
       height={placeholderHeight(group.mediaType)} />;
   }

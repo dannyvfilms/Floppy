@@ -9,6 +9,8 @@ import {
   normalizeRelatedMode, relatedModeLabel, relatedModeOptions,
   selectRelatedSections, selectSteamDlcs,
 } from './relatedTitleModel';
+import { RECOMMENDATION_SOURCES } from './recommendationSources';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   showMore: 'Show more',
@@ -27,22 +29,16 @@ const DEFAULT_LABELS = {
   relatedCategories: {},
 };
 
-const DEFAULT_PALETTE = {
-  card: '#27272a',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  link: '#818cf8',
-  star: '#facc15',
+const DEFAULT_PALETTE = themePalette([
+  'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder',
+], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   progressTrack: 'rgba(24, 24, 27, 0.6)',
   progressFill: '#6366f1',
   progressPaused: 'rgba(99, 102, 241, 0.4)',
   rating: { lit: '#facc15', unlit: '#52525b', muted: '#a1a1aa', focusStyle: {} },
-};
+});
 
 function resolvePalette(palette) {
   return {
@@ -120,6 +116,19 @@ function SteamDlcSection({ dlcs, cardWidth, labels, palette, railPalette, RailCo
     itemWidth={width} itemGap={16} windowCards={!web} palette={railPalette}
     renderItem={dlc => <SteamDlcCard dlc={dlc} width={width} palette={palette}
       onOpen={onOpenExternal ? () => onOpenExternal(dlc.url) : undefined} />} />;
+}
+
+// The same header dropdown Related Titles uses. iOS passes its Liquid Glass `Menu`.
+export function RecommendationSourceMenu({ sources = RECOMMENDATION_SOURCES, selected, onSelect,
+  label, closeLabel = 'Close', palette, Menu = ToolbarMenu }) {
+  const current = sources.find(source => source.value === selected) || sources[0];
+  return <Menu id="recommendation-source" label={current.label}
+    accessibilityLabel={`${label}: ${current.label}`} compact align="end"
+    items={sources.map(source => ({
+      value: source.value, label: source.label, checked: source.value === current.value,
+      onPress: () => onSelect(source.value),
+    }))}
+    closeLabel={closeLabel} palette={palette} />;
 }
 
 export function DetailRelated({

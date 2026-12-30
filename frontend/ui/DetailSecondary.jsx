@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
@@ -11,8 +11,8 @@ import { BulkGameDialog } from './BulkActions';
 import { Dialog } from './controls/Dialog';
 import { TextField } from './TextField';
 
-function Value({ value, palette, onOpenLink, onOpenPerson }) {
-  const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
+function Value({ value, palette, onOpenLink, onOpenPerson, variant }) {
+  const text = <Text numberOfLines={1} style={[styles.factValue, variant === 'web' && styles.factValueWeb, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
   // Native apps open a person in their own screen; the browser follows the href.
   const open = value.identity && onOpenPerson ? () => onOpenPerson(value.identity)
     : value.href && onOpenLink ? () => onOpenLink(value.href, value.identity) : null;
@@ -30,6 +30,8 @@ const FACT_ICONS = [
   [/episode|chapter|volume|page|player/, 'list'],
   [/author|people|creator|network/, 'edit'],
   [/budget|revenue|price/, 'dollar'],
+  [/genre/, 'tag'],
+  [/studio/, 'building'],
 ];
 function factIcon(key) {
   const name = String(key || '').toLowerCase();
@@ -37,8 +39,14 @@ function factIcon(key) {
 }
 
 // The server labels some facts in capitals (RUNTIME); rows read better in title case.
-const factLabel = label => (label && label === label.toUpperCase()
-  ? label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : label);
+// A count in brackets ("RUNTIME (1 season)") is left as written. Rows are one line each, so the
+// longest detail names get a shorter form.
+const SHORT_LABELS = { 'Release Date': 'Released', 'First Air Date': 'Premiered', 'Last Air Date': 'Ended', 'Original Language': 'Language' };
+const factLabel = label => {
+  const text = (label || '').replace(/^[^(]+/, head => (head === head.toUpperCase()
+    ? head.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : head));
+  return SHORT_LABELS[text] || text;
+};
 
 // Platform opens the Summary-style breakdown: each platform with how many of the viewer's other
 // games are collected on it. The collected platform for this game leads the list.
@@ -75,10 +83,10 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
         : FOLDED_FACTS[fact.key] && (fact.values || []).length
           ? <FoldedRow key={fact.key} fact={fact} palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />
           : <GroupedRow key={fact.key} icon={factIcon(fact.key)} label={factLabel(fact.label)}
-        palette={palette} multiline>
+        palette={palette} multiline singleLine>
         <View style={styles.factValues}>
           {(fact.values || []).map((value, index) => <Value key={`${fact.key}-${index}`} value={value}
-            palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />)}
+            palette={palette} variant={variant} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />)}
         </View>
       </GroupedRow>) : <GroupedRow key="empty" icon={actionIcons.info} label={emptyLabel} palette={palette} />}
     </RowGroup> : null}
@@ -122,12 +130,12 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
   }
   const label = row => row.target_item?.title || row.target_person?.name || 'Unknown';
   return <>
-    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'}
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related" value={rows.length ? String(rows.length) : 'None'} multiline
       palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
     {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
       <RowGroup title="Linked to this media" palette={palette}>
         {rows.length ? rows.map(row => <GroupedRow key={row.id} label={label(row)} palette={palette}
-          accessory={<Button label="Remove" tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
+          accessory={<Button label="Remove" tone="surface" disabled={busy} onPress={() => change('remove', row)} />} />)
           : <GroupedRow label="No related media" palette={palette} />}
       </RowGroup>
       <TextField label="Search titles or people" value={query} maxLength={120} palette={palette}
@@ -137,7 +145,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
       {results.length ? <RowGroup title="Search results" palette={palette}>
         {results.map(row => <GroupedRow key={`${row.target_type}:${row.target_item?.source || row.target_person?.source}:${row.target_item?.media_id || row.target_person?.source_person_id}`}
           label={label(row)} detail={row.target_type === 'person' ? 'Person' : row.target_item?.media_type}
-          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
+          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} onPress={() => change('add', row)} />} />)}
       </RowGroup> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
     </Dialog> : null}
@@ -174,7 +182,7 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
   const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
   return <>
-    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLineValue
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLine
       palette={palette} onPress={manage || open} accessibilityLabel={['Game', game.game?.title || 'Not linked', detail].filter(Boolean).join(', ')} />
     {dialog === 'manage' ? <Dialog open title="Game" palette={palette} onClose={busy ? undefined : () => setDialog('')}>
       <RowGroup palette={palette}>
@@ -195,19 +203,13 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   </>;
 }
 
+// One grouped row per service: its logo in the icon slot and its name as the title.
 export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
-      <View style={styles.providers}>
-        {providers.map((provider, index) => provider.image
-          ? <Image key={provider.provider_id || provider.provider_name || index}
-            source={{ uri: provider.image }} resizeMode="contain" accessibilityLabel={provider.provider_name || provider.name}
-            style={styles.providerImage} />
-          : <Text key={provider.provider_id || provider.provider_name || index}
-            style={[styles.value, { color: palette.textSecondary }]}>{provider.provider_name || provider.name}</Text>)}
-      </View>
-    </GroupedRow>
+    {providers.length ? providers.map((provider, index) => <GroupedRow key={provider.provider_id || provider.provider_name || index}
+      image={provider.image || undefined} icon={actionIcons.play} label={provider.provider_name || provider.name} palette={palette} />)
+      : <GroupedRow icon={actionIcons.play} label={emptyLabel} palette={palette} />}
   </RowGroup>;
 }
 
@@ -255,12 +257,15 @@ export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, lab
     labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} variant={variant} />;
 }
 
-// Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
-export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
+// One linked row per genre, with how many of the viewer's other items carry it.
+export function DetailGenres({ genres = [], title = 'Genres', palette, onOpenLink, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
-      items={genres.map((genre, index) => ({ key: `${genre.label}-${index}`, label: genre.label, count: genre.count }))} />
+    {genres.map((genre, index) => {
+      const open = genre.href && onOpenLink ? () => onOpenLink(genre.href) : undefined;
+      return <GroupedRow key={`${genre.label}-${index}`} icon={actionIcons.tag} label={genre.label}
+        value={genre.count ?? undefined} palette={palette} onPress={open} chevron={!!open} />;
+    })}
   </RowGroup>;
 }
 
@@ -286,7 +291,7 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
         .filter(([line]) => line).map(([line, icon]) => <GroupedRow key={line} icon={icon} label={line} palette={palette} />)}
       {entry.notes ? <View key="notes" style={styles.historyNotes}><MarkdownPreview markdown={entry.notes} palette={palette} /></View> : null}
     </RowGroup>) : null}
-    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
+    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" onPress={onOpenHistory} /> : null}
   </View>;
 }
 
@@ -355,14 +360,14 @@ const styles = StyleSheet.create({
   content: { minWidth: 0, gap: 32 },
   contentWide: { flex: 1 },
   stack: { gap: 24, minWidth: 0 },
-  factValues: { flexShrink: 1, alignItems: 'flex-end', gap: 2 },
+  factValues: { flexShrink: 1, minWidth: 0, alignItems: 'flex-end', gap: 2 },
   endText: { textAlign: 'right' },
   // Matches the grouped rows' trailing value size (GroupedRow).
   factValue: { fontSize: 16, lineHeight: 22 },
+  // The website's sidebar is narrow and uses the web secondary size (F-TYPE); phones keep theirs.
+  factValueWeb: { fontSize: 14 },
   historyNotes: { paddingVertical: 12 },
   value: { fontSize: 14, lineHeight: 20 },
-  providers: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  providerImage: { width: 40, height: 40, borderRadius: 6 },
   promoted: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, rowGap: 16,
     paddingBottom: 20, marginBottom: 4, borderBottomWidth: 1 },
   promotedFact: { maxWidth: 384, minWidth: 0, gap: 6 },

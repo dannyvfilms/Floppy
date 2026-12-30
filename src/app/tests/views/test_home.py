@@ -1145,7 +1145,7 @@ class HomeArtworkPollTests(TestCase):
         response = self.client.get(reverse("home_rows_artwork_refresh"))
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'id="home-artwork-poller"', response.content)
-        self.assertNotIn(b"every 30s", response.content)
+        self.assertNotIn(b'data-live-poll="30"', response.content)
 
     def test_pending_deferred_rows_keep_poller_armed(self):
         """Rows still loading must not stop the poller before they finish."""
@@ -1154,8 +1154,8 @@ class HomeArtworkPollTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"every 30s", response.content)
-        self.assertIn(b"load delay:1s", response.content)
+        self.assertIn(b'data-live-poll="30"', response.content)
+        self.assertIn(b'data-live-first="1"', response.content)
 
     def _build_cover_row(self):
         from unittest import mock
@@ -1230,4 +1230,4 @@ class HomeArtworkPollTests(TestCase):
         )
         self.assertIn(b'hx-swap-oob="outerHTML"', response.content)
         # No rows still need covers, so the poller must come back inert.
-        self.assertNotIn(b"every 30s", response.content)
+        self.assertNotIn(b'data-live-poll="30"', response.content)

@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { denseItemSize, textRoles } from './textRoles';
+import { infoIconSize } from './infoIconSize';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
@@ -9,35 +10,40 @@ import { ProviderLogo } from './ProviderLogo';
 import { SelectField } from './SelectField';
 import { systemSeparatorColor } from './separatorColor';
 import { groupedVariant } from './groupedVariant';
+import { themePalette } from './themePalette';
 
 // Module constant: the platform never changes, and rows take no variant of their own.
 const ANDROID = groupedVariant() === 'android';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
-  success: '#34d399',
-  warning: '#fbbf24',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'danger', 'success', 'warning',
+], {
   radius: 10,
   radiusSmall: 6,
   overlay: 'rgba(9, 9, 11, 0.72)',
   focusStyle: {},
-};
+});
 
 export function groupPalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
 }
 
 export const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
+
+// C-ROW.8: in a desktop editor the labels of a group share one narrow column and every value starts right
+// beside it. `RowGroup labelWidth` sets it for all its rows; without it rows keep their trailing values.
+const LabelColumnContext = createContext(0);
+export const useLabelColumn = () => useContext(LabelColumnContext);
+
+// L-COLUMNS: two related groups side by side while each keeps a readable width, stacked in the same order
+// when it cannot. The groups wrap by their own measured room, so no caller asks for the window width.
+export function GroupColumns({ children, minWidth = 288 }) {
+  return <View style={styles.groupColumns}>
+    {React.Children.toArray(children).filter(Boolean).map((group, index) =>
+      <View key={group.key ?? index} style={[styles.groupColumn, { flexBasis: minWidth }]}>{group}</View>)}
+  </View>;
+}
 
 // One line of the Collection Summary's breakdown: optional colour swatch, name, optional count.
 // The Summary card and the expandable rows (Platform, Genre) both draw it.
@@ -88,11 +94,19 @@ export function GroupSurface({ children, footer, contentRef, flushY = false, fil
   return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
 }
 
+// The line between two rows of a group. RowGroup draws it; a list inside one group (reorderable rows) uses it too.
+export function RowDivider({ palette: suppliedPalette, variant, inset = ANDROID ? -16 : 0 }) {
+  const palette = groupPalette(suppliedPalette);
+  return <View style={groupedVariant(variant) !== 'web'
+    ? [separatorStyle(palette), { marginLeft: inset }, ANDROID && { marginRight: -16 }]
+    : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} />;
+}
+
 // Grouped-card rows shared by Calendar Links and the Add Copy form: one card per
 // group, 50 pt rows with a leading icon + label and a trailing control, hairline dividers.
 // Expo uses the rounded surface with a 16 pt side inset; web keeps the compact bordered surface.
 // `accessory` (a status chip or link) sits beside the heading, `intro` under it and `note` under the card.
-export function RowGroup({ title, accessory, intro, note, headingLevel = 4, testID = 'row-group',
+export function RowGroup({ title, accessory, intro, note, headingLevel = 4, testID = 'row-group', labelWidth = 0,
   palette: suppliedPalette, variant, children }) {
   const palette = groupPalette(suppliedPalette);
   const resolved = groupedVariant(variant);
@@ -109,19 +123,18 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
     </View> : null}
     {intro ? <GroupNote palette={palette}>{intro}</GroupNote> : null}
     {rows.length ? <GroupSurface palette={palette} variant={variant} flushY>
-      <View style={resolved !== 'web' && styles.groupRows}>
+      <LabelColumnContext.Provider value={labelWidth}><View style={resolved !== 'web' && styles.groupRows}>
         {rows.map((row, index) => <View key={row.key ?? index}>
-          {index ? <View style={resolved !== 'web' ? [separatorStyle(palette), { marginLeft: inset }, ANDROID && { marginRight: -16 }]
-            : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} /> : null}
+          {index ? <RowDivider palette={palette} variant={variant} inset={inset} /> : null}
           {row}
         </View>)}
-      </View>
+      </View></LabelColumnContext.Provider>
     </GroupSurface> : null}
-    {note ? <GroupNote palette={palette}>{note}</GroupNote> : null}
+    {note ? <GroupNote palette={palette} variant={variant}>{note}</GroupNote> : null}
   </View>;
 }
 
-// Explanatory text is at most two lines; anything longer waits behind More (C-ROW). The line
+// Explanatory text is one line on a phone (C-ROW); approved longer text shows two, then More. The line
 // length is estimated from the measured width, so it works the same on web and native.
 export function Explanation({ style, moreColor, children, length = typeof children === 'string' ? children.length : 0, ...props }) {
   const [width, setWidth] = useState(0);
@@ -137,10 +150,11 @@ export function Explanation({ style, moreColor, children, length = typeof childr
 }
 
 // Explanatory text that belongs to a group but sits outside its card.
-export function GroupNote({ children, tone, palette: suppliedPalette }) {
+// `flush` drops the inset for a message that stands on the page instead of under a group.
+export function GroupNote({ children, tone, variant, flush, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const color = tone === 'danger' ? palette.danger : tone === 'success' ? palette.success : palette.textMuted;
-  const style = [styles.groupNote, groupedVariant() !== 'web' && styles.groupNoteNative, { color }];
+  const style = [styles.groupNote, !flush && groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
   // Messages (tone) are never cut off.
   if (tone) return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
     accessibilityLiveRegion="polite" style={style}>{children}</Text>;
@@ -168,20 +182,22 @@ export function separatorStyle(palette) {
   return { height, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
 }
 
-function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link, lock }) {
+function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link, lock, whole, singleLine }) {
+  const labelWidth = useLabelColumn();
   const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
   const content = hovered => <>
     {lock ? <FieldLock {...lock} icon={icon} palette={palette} />
       : image ? <ProviderLogo source={image} style={styles.rowImage} />
-      : icon ? <Icon spec={icon} description={iconHint} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /> : null}
+      // A long value must never squeeze the icon out of its column.
+      : icon ? <View style={styles.rowIcon}><Icon spec={icon} description={iconHint} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /></View> : null}
     {detail ? <View style={styles.rowTitles}>
       <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>
       <Text style={[styles.rowDetail, { color: palette.textMuted }]}>{detail}</Text>
-    </View> : <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>}
+    </View> : <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.rowLabelText, labelWidth && styles.columnText, { color: labelWidth && !tone ? palette.textMuted : color }, hovered && styles.rowLabelHovered]}>{label}</Text>}
     {after}
   </>;
   // `link` ({ label, onPress, ...anchor props }) makes the logo and title open something else.
-  if (!link) return <View style={styles.rowLabel}>{content(false)}</View>;
+  if (!link) return <View style={[styles.rowLabel, whole && styles.rowLabelWhole, labelWidth && { width: labelWidth, flexShrink: 0 }]}>{content(false)}</View>;
   const { label: linkLabel, ...props } = link;
   return <Pressable accessibilityRole="link" accessibilityLabel={linkLabel || label} hitSlop={8} {...props}>
     {({ hovered }) => <View style={styles.rowLabel}>{content(hovered)}</View>}
@@ -190,22 +206,25 @@ function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, 
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLineValue = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLine = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = groupPalette(suppliedPalette);
+  const labelWidth = useLabelColumn();
   const valueText = value !== undefined
-    ? <Text numberOfLines={singleLineValue ? 1 : undefined} style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
+    ? <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]}>{value}</Text>
     : null;
+  // C-ROW: a multiline (facts) row keeps its title whole; its value takes the rest of the line.
+  const whole = multiline && !labelWidth;
   const content = <>
-    <RowLabel lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
+    <RowLabel whole={whole} singleLine={singleLine} lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
     {/* Material rows show no disclosure chevron; the row itself is pressable. */}
     {chevron && !ANDROID ? <View style={styles.expandEnd}>
       {valueText}
       {children}
       <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
-    </View> : <>{valueText}{children}</>}
+    </View> : labelWidth ? <View style={styles.columnValue}>{valueText}{children}</View> : <>{valueText}{children}</>}
   </>;
   // `wrap` lets wide trailing controls drop under the label rather than be cut off on a narrow sheet.
-  const rowStyle = [styles.groupRow, singleLineValue && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap];
+  const rowStyle = [styles.groupRow, singleLine && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap, labelWidth && styles.columnRow];
   // `accessory` is a second target beside the row, so it is never nested inside it.
   const beside = row => accessory ? <View style={styles.rowBeside}>
     <View style={styles.rowMain}>{row}</View>{accessory}
@@ -219,27 +238,34 @@ export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, lab
     style={({ pressed }) => [rowStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>);
 }
 
-// Separate sibling targets keep the action menu accessible when the title opens an editor.
-export function ManagementRow({ title, detail, primary, actions = [], menuLabel, closeLabel, palette: suppliedPalette }) {
+// The overflow menu beside a row: actions are { label, onPress, destructive }.
+export function RowMenu({ actions, label, closeLabel, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const trigger = useRef(null);
   const [anchor, setAnchor] = useState(null);
   function showMenu() {
     trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   }
+  return <View ref={trigger} collapsable={false}>
+    <IconButton icon={actionIcons.ellipsis} label={label} size={48} onPress={showMenu}
+      palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong }} />
+    {anchor ? <DropdownMenu open anchor={anchor} palette={palette} onClose={() => setAnchor(null)} closeLabel={closeLabel}>
+      {actions.map(action => <DropdownItem key={action.label} label={action.label}
+        danger={action.destructive} palette={palette} onPress={() => { setAnchor(null); action.onPress(); }} />)}
+    </DropdownMenu> : null}
+  </View>;
+}
+
+// Separate sibling targets keep the action menu accessible when the title opens an editor.
+export function ManagementRow({ title, detail, primary, actions = [], menuLabel, closeLabel, palette: suppliedPalette }) {
+  const palette = groupPalette(suppliedPalette);
   return <View style={styles.groupRow}>
     <Pressable accessibilityRole="button" accessibilityLabel={primary.label} onPress={primary.onPress}
       style={({ pressed }) => [styles.manageBody, { opacity: pressed ? 0.65 : 1 }]}>
       <Text style={[styles.rowLabelText, { color: palette.text }]}>{title}</Text>
       {detail ? <Text style={[styles.manageDetail, { color: palette.textSecondary }]}>{detail}</Text> : null}
     </Pressable>
-    {actions.length ? <View ref={trigger} collapsable={false}>
-      <IconButton icon={actionIcons.ellipsis} label={menuLabel} size={48} palette={palette} onPress={showMenu} />
-      {anchor ? <DropdownMenu open anchor={anchor} palette={palette} onClose={() => setAnchor(null)} closeLabel={closeLabel}>
-        {[primary, ...actions].map(action => <DropdownItem key={action.label} label={action.label}
-          danger={action.destructive} palette={palette} onPress={() => { setAnchor(null); action.onPress(); }} />)}
-      </DropdownMenu> : null}
-    </View> : null}
+    {actions.length ? <RowMenu actions={[primary, ...actions]} label={menuLabel} closeLabel={closeLabel} palette={suppliedPalette} /> : null}
   </View>;
 }
 
@@ -265,7 +291,7 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
   return <View>
     <GroupedRow icon={icon} image={image} link={link} label={label} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
-        <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
+        <Icon spec={actionIcons.info} size={infoIconSize(textRoles.cardTitle.fontSize)} color={palette.textMuted} />
       </Pressable> : undefined}
       accessibilityLabel={separate ? undefined : toggleLabel}
       expanded={separate ? undefined : expanded} onPress={separate ? undefined : toggle}>
@@ -278,7 +304,8 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
         {action}
       </View>
     </GroupedRow>
-    {expanded ? children ? <View style={styles.expandRows}>{children}</View>
+    {/* C-ROW: the body starts where the label does, so it is indented only past an icon or logo. */}
+    {expanded ? children ? <View style={icon || image ? styles.expandRows : null}>{children}</View>
       : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
         {items.map((item, index) => <BreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
           swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
@@ -360,16 +387,17 @@ export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueCh
 
 // `renderPicker` lets a platform supply its own control (iOS passes the Liquid Glass
 // menu); the shared SelectField is used everywhere else.
-export function GroupedSelectRow({ icon, label, after, help, error, required = false, renderPicker, palette: suppliedPalette, ...select }) {
+export function GroupedSelectRow({ icon, label, detail, after, help, error, required = false, renderPicker, palette: suppliedPalette, ...select }) {
   const palette = groupPalette(suppliedPalette);
+  const labelWidth = useLabelColumn();
   return <View style={select.disabled && styles.disabled}>
-    <GroupedRow icon={icon} label={required ? `${label} *` : label} after={after} palette={palette}>
+    <GroupedRow icon={icon} label={required ? `${label} *` : label} detail={detail} after={after} palette={palette}>
       {renderPicker ? renderPicker({ label, value: select.value, options: select.options, palette,
         customOptions: select.customOptions, customLabel: select.customLabel,
         searchPlaceholder: select.searchPlaceholder,
         onChange: value => select.onChange?.({ target: { value } }) })
-        : <SelectField labelHidden label={label} palette={palette} {...select}
-          triggerStyle={styles.selectTrigger} triggerTextStyle={[styles.rowValue, { color: palette.textSecondary }]} />}
+        : <SelectField labelHidden label={label} palette={palette} menuAlign={labelWidth ? 'start' : undefined} {...select}
+          triggerStyle={[styles.selectTrigger, labelWidth && styles.columnTrigger]} triggerTextStyle={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]} />}
     </GroupedRow>
     {help ? <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text> : null}
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
@@ -387,8 +415,9 @@ function FieldLock({ icon, label, locked, onPress, palette: suppliedPalette }) {
 
 // `multiline` stacks a growing text box under the label, for synopses and name lists.
 // `secure` hides the typed value; `masked` marks a stored one that is never sent here.
-export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, placeholder, keyboardType, maxLength, editable = true, required = false, multiline = false, error, help, masked, secure = false, id, autoComplete, autoCapitalize, lock, palette: suppliedPalette }) {
+export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, onBlur, placeholder, keyboardType, maxLength, editable = true, required = false, multiline = false, error, help, masked, secure = false, id, autoComplete, autoCapitalize, lock, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
+  const labelWidth = useLabelColumn();
   if (multiline) return <View style={styles.rowStacked}>
     <RowLabel lock={lock} icon={icon} label={required ? `${label} *` : label} palette={palette} />
     <TextInput accessibilityLabel={label} editable={editable} multiline numberOfLines={3} maxLength={maxLength}
@@ -405,10 +434,10 @@ export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, plac
       <TextInput accessibilityLabel={label} aria-invalid={error ? true : undefined} editable={editable}
         nativeID={id} secureTextEntry={secure} autoComplete={autoComplete} autoCapitalize={autoCapitalize}
         autoCorrect={autoCapitalize === 'none' ? false : undefined}
-        keyboardType={keyboardType} maxLength={maxLength} onChangeText={onChangeText} onFocus={onFocus} placeholder={placeholder}
+        keyboardType={keyboardType} maxLength={maxLength} onChangeText={onChangeText} onFocus={onFocus} onBlur={onBlur} placeholder={placeholder}
         placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
         value={value == null ? '' : String(value)}
-        style={[styles.rowInput, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
+        style={[styles.rowInput, labelWidth && styles.columnText, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
     </GroupedRow>
     {help ? <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text> : null}
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
@@ -446,6 +475,9 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 
 const styles = StyleSheet.create({
   groupSection: { gap: 10, minWidth: 0 },
+  groupColumns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
+  // A group is never wider than a form (L-WIDTH), so a value stays near its label.
+  groupColumn: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: 720 },
   // A tile in a grid takes the height of its row.
   collectionSurfaceFill: { flexGrow: 1, justifyContent: 'center' },
   explanation: { gap: 2, alignItems: 'flex-start', alignSelf: 'stretch' },
@@ -473,8 +505,14 @@ const styles = StyleSheet.create({
   rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   groupRowMultiline: { paddingVertical: 8 },
+  // C-ROW.8. The label column's width comes from the group.
+  columnRow: { minHeight: 42, justifyContent: 'flex-start', gap: 12 },
+  columnValue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  columnText: { fontSize: 14, textAlign: 'left' },
   groupRowWrap: { flexWrap: 'wrap', rowGap: 4, paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  rowIcon: { width: 20, flexShrink: 0, alignItems: 'center' },
+  rowLabelWhole: { flexShrink: 0, maxWidth: '100%' },
   rowLabelText: { fontSize: textRoles.cardTitle.fontSize, flexShrink: 1 },
   rowValue: { fontSize: 16, flexShrink: 1, textAlign: 'right' },
   rowDivider: { height: 1, opacity: 0.4 },
@@ -486,6 +524,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.65 },
   switchHelp: { fontSize: 13, lineHeight: 18, paddingBottom: 12 },
   switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
+  columnTrigger: { paddingLeft: 0 },
   selectTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   contextSection: { gap: 10 },
   contextLabel: { fontSize: 15, paddingLeft: 16 },

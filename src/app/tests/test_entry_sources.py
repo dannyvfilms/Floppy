@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from app.entry_sources import entry_source_suggestions
 from app.models import (
+    CollectionEntry,
     Episode,
     Game,
     Item,
@@ -127,7 +128,7 @@ class EntrySourceSuggestionsTests(TestCase):
 
     def test_modal_offers_the_values_and_keeps_the_field_blank(self):
         self.game("1", "Theatre")
-        make_item("2")
+        CollectionEntry.objects.create(user=self.user, item=make_item("2"))
         self.client.force_login(self.user)
         response = self.client.get(
             reverse(

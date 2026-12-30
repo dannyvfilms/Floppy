@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}"
       data-img-none="{{ IMG_NONE }}"
+      {% if user.rating_decimals %}data-rating-decimals="true"{% endif %}
       class="{% if user.is_authenticated and user.theme != 'system' %}{{ user.theme }}{% endif %} bg-[var(--color-page-bg)]"
       style="{% custom_theme_style user %}">
   <head>
@@ -49,6 +50,14 @@
     <script defer src="{% javascript_catalog_url %}"></script>
     <script defer src="{% static 'js/libraries/htmx-2.0.4.min.js' %}"></script>
     <script src="{% static 'js/artwork-loading.js' %}{% get_static_file_mtime 'js/artwork-loading.js' %}"></script>
+    <script>
+      // The dragged sidebar width, set before the first paint so the page never jumps.
+      // Written by frontend/ui/useSidebarEdge.web.js.
+      try {
+        const width = Number(localStorage.getItem("floppy:sidebar-width"));
+        if (width >= 208 && width <= 400) document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+      } catch { /* storage is off: the default width stands */ }
+    </script>
     <script>
       (function() {
         function getCookie(name) {
@@ -95,6 +104,8 @@
             // token, so htmx-driven POSTs don't depend on a native form's
             // hidden input surviving DOM insertion/serialization.
             event.detail.headers["X-CSRFToken"] = getCookie("csrftoken");
+            // Lets quick progress buttons date entries by this device's day.
+            event.detail.headers["X-Timezone"] = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
             const path = event.detail && event.detail.path ? event.detail.path : "";
             const needsModalCacheBust = (
@@ -124,6 +135,7 @@
     <script defer src="{% static 'js/libraries/marked-12.0.2.min.js' %}"></script>
     <script type="module"
             src="{% static 'ui/markdown-islands.js' %}{% get_static_file_mtime 'ui/markdown-islands.js' %}"></script>
+    <script src="{% static 'js/fold-text.js' %}{% get_static_file_mtime 'js/fold-text.js' %}"></script>
     <script defer src="{% static 'js/savedViews.js' %}{% get_static_file_mtime 'js/savedViews.js' %}"></script>
     <script defer src="{% static 'js/libraries/alpinejs-3.14.9.min.js' %}"></script>
     <script src="{% static 'js/libraries/lazysizes-5.3.2.min.js' %}" async></script>
@@ -147,7 +159,7 @@
           type="image/png"
           sizes="16x16"
           href="{% static "favicon/favicon-16x16.png" %}">
-    <link rel="manifest" href="{% static "favicon/site.webmanifest" %}">
+    <link rel="manifest" href="{% url 'web_manifest' %}">
     <script>
       // Capture the install prompt here, in the head, so it is not missed.
       // beforeinstallprompt can fire before any body script runs, and settings
@@ -228,7 +240,7 @@
 
         {# Sidebar #}
         {% if not public_view|default:False %}
-          <aside class="fixed top-0 left-0 z-[43] max-lg:z-[10000] h-dvh w-64 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
+          <aside class="fixed top-0 left-0 z-[43] max-lg:z-[10000] h-dvh w-64 lg:w-[var(--sidebar-width,16rem)] shrink-0 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
                  x-data="sidebarNavigation('{% url 'sidebar_pins' %}', '{{ user.pk|escapejs }}')"
                  @sidebar-pins-changed.window="onPinnedListsChanged()"
                  :class="isMobileMenuOpen ? 'translate-x-0' : 'max-lg:invisible'"
@@ -391,6 +403,8 @@
               {# The type the user last picked or searched wins on every page; the page's own type is only the fallback #}
               {% if media_type == MediaTypes.SEASON.value %}
                 {% firstof user.last_search_type MediaTypes.TV.value as search_type %}
+              {% elif media_type == MediaTypes.EPISODE.value %}
+                {% firstof user.last_search_type parent_media_type as search_type %}
               {% else %}
                 {% firstof user.last_search_type media_type as search_type %}
               {% endif %}
@@ -524,7 +538,7 @@
               {% if user.is_authenticated and user.theme|is_basic_theme %}
                 <button type="button"
                         onclick="floppyToggleTheme()"
-                        class="hidden lg:block absolute right-4 top-1/2 -translate-y-1/2 shrink-0 p-2 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] transition-colors duration-200 cursor-pointer"
+                        class="hidden lg:block absolute right-4 top-1/2 -translate-y-1/2 shrink-0 p-2 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] transition-colors duration-200 cursor-pointer"
                         title="{% translate "Toggle theme" %}"
                         aria-label="{% translate "Toggle theme" %}">
                   {% include "app/icons/sun.svg" with classes="w-5 h-5 theme-toggle-icon-sun" %}
@@ -553,7 +567,7 @@
     {% endblock body %}
 
     {% if messages %}
-      <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-64{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none">
+      <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-[var(--sidebar-width,16rem)]{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none">
         <div class="w-full max-w-xl px-4 space-y-2 pointer-events-auto">
           {% for message in messages %}
             {# djlint:off #}
@@ -583,7 +597,7 @@
 
               <p class="text-sm font-medium flex-1">{{ message }}</p>
               <button type="button"
-                      class="text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-white/50"
+                      class="text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer p-1 ui-corner focus:outline-none focus:ring-2 focus:ring-white/50"
                       aria-label="{% translate "Dismiss message" %}"
                       title="{% translate "Dismiss message" %}"
                       @click="$el.parentElement.remove()">
@@ -596,8 +610,9 @@
       </div>
     {% endif %}
 
+    {# max-lg z matches the phone drawer: a failed drawer tap must show its error above the open drawer. #}
     <div id="htmx-toast-outlet"
-         class="fixed top-24 right-0 left-0 lg:left-64 z-50 flex justify-center pointer-events-none"
+         class="fixed top-24 right-0 left-0 lg:left-[var(--sidebar-width,16rem)] z-50 max-lg:z-[10000] flex justify-center pointer-events-none"
          aria-live="polite"
          aria-atomic="true">
       <div class="w-full max-w-xl px-4 space-y-2 pointer-events-auto"></div>
@@ -672,7 +687,7 @@
         });
         document.body.addEventListener('htmx:afterSettle', (evt) => {
           const target = evt.detail.target;
-          if (!target.classList || !target.classList.contains('media-card-progress')) return;
+          if (!target?.classList || !target.classList.contains('media-card-progress')) return;
           const op = target.dataset.lastOperation;
           if (!op) return;
           const selector = op === 'increase' ? '[hx-vals*="increase"]' : '[hx-vals*="decrease"]';
@@ -824,7 +839,7 @@
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/serviceworker.js")
+            .register("{% url 'service_worker' %}")
             .then((registration) => {
               console.log("SW registered: ", registration);
             })

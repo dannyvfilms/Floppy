@@ -8,6 +8,7 @@ from model_utils import FieldTracker
 from app import helpers
 from app.models.choices import Status
 from app.models.media import Media
+from integrations.import_scope import ImportRunQuerySet
 
 COMPLETED_RATIO = 0.8
 
@@ -83,6 +84,7 @@ class Video(Media):
             self.progress = max(self.progress, progress_seconds)
             completed = (
                 self.length_seconds > 0
+                and self.item.video_format != "live"
                 and self.progress >= COMPLETED_RATIO * self.length_seconds
             )
             if completed or self.status == Status.COMPLETED.value:
@@ -161,6 +163,16 @@ class VideoPlay(models.Model):
     # Seen in the account's own history. A play only this saw has an estimated
     # time (the history gives a day) that a Takeout import may correct.
     from_history_sync = models.BooleanField(default=False)
+    import_run = models.ForeignKey(
+        "integrations.ImportRun",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    objects = ImportRunQuerySet.as_manager()
 
     class Meta:
         """Same external id updates one play."""
@@ -181,6 +193,30 @@ class VideoPlay(models.Model):
     def __str__(self):
         """Return the play's external id."""
         return self.external_id
+
+
+class YouTubePositionObservation(models.Model):
+    """A changed history position observed at sync time, never a separate play."""
+
+    play = models.ForeignKey(VideoPlay, on_delete=models.CASCADE, related_name="position_observations")
+    observed_at = models.DateTimeField()
+    percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
+    video_format = models.CharField(max_length=32, blank=True, default="")
+
+    class Meta:
+        """Keep one observation per play and sync time."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["play", "observed_at"], name="app_youtube_position_sample_unique",
+            ),
+        ]
+        ordering = ["observed_at"]
+
+    def __str__(self):
+        """Identify this observation by play and time."""
+        return f"Play {self.play_id} at {self.observed_at}"
 
 
 class DeletedYouTubePlay(models.Model):

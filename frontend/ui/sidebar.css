@@ -39,12 +39,53 @@
   outline: none !important;
 }
 
-/*
- * Web-only carve-out: on a phone the sidebar drawer is the server's <aside> at z-index
- * 10000, above React Native Web's modal layer (9999), so a row's options dropdown would open
- * underneath the menu it belongs to. Lift the modal layer that holds one above the drawer.
- * Native stacks its modals above everything, so it needs nothing.
- */
-body > div:has([data-menu-dropdown]) > div {
-  z-index: 10001 !important;
+/* The server drawer stays above its backdrop but below React Native Web dialogs (9999). */
+aside[data-floppy-mobile-open="true"] {
+  z-index: 9998;
+}
+
+[data-sidebar-backdrop] {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+}
+
+/* The dragged edge sits over the sidebar's border. Below lg the sidebar is a drawer with a fixed width. */
+#sidebar-resize-handle {
+  display: none;
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  #sidebar-resize-handle {
+    cursor: col-resize;
+    display: block;
+    height: 100%;
+    position: absolute;
+    right: -4px;
+    top: 0;
+    touch-action: none;
+    width: 8px;
+    z-index: 1;
+  }
+
+  #sidebar-resize-handle::after {
+    background: var(--color-accent);
+    content: "";
+    inset: 0 3px;
+    opacity: 0;
+    position: absolute;
+    transition: opacity 150ms;
+  }
+
+  #sidebar-resize-handle:hover::after,
+  #sidebar-resize-handle:focus-visible::after,
+  .sidebar-resizing #sidebar-resize-handle::after {
+    opacity: 1;
+  }
+}
+
+.sidebar-resizing,
+.sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }

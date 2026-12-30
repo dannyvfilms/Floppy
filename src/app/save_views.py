@@ -10,7 +10,8 @@ import requests
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import prefetch_related_objects
+from django.core.exceptions import ValidationError
+from django.db.models import Q, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -32,6 +33,7 @@ from app.discover import tab_cache as discover_tab_cache
 from app.forms import EpisodeForm, get_form_class
 from app.history_processor import USER_EDIT_REASON
 from app.identity_track_forms import save_addressed_form, track_identity
+from app.live_updates import live_poll, removed_episodes_since
 from app.models import (
     TV,
     BasicMedia,
@@ -47,7 +49,7 @@ from app.models import (
 )
 from app.providers import services
 from app.request_timing import boundary
-from app.services import metadata_resolution, rewatch_actions
+from app.services import metadata_resolution, rewatch_actions, watch_together
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -182,6 +184,8 @@ def media_save(request):
                 request.user,
                 media_type,
                 instance_id,
+                source=source,
+                media_id=media_id,
             )
             if instance:
                 item = instance.item
@@ -276,6 +280,8 @@ def media_save(request):
             request.user,
             media_type,
             instance_id,
+            source=source,
+            media_id=media_id,
         )
     else:
         try:
@@ -435,17 +441,28 @@ def media_save(request):
                             "That KOReader document ID is already linked to another book."
                         ),
                     )
+        watch_together.share_entry(
+            request.user, movie_play or media, watch_together.parse_people(request.POST.get("watched_with"))
+        )
         with boundary("media_save_progress"):
             BasicMedia.objects.annotate_max_progress([media], media_type)
         image_url = form.cleaned_data.get("image_url")
         if image_url and media.item.image != image_url:
-            media.item.image = image_url
-            media.item.save(
-                update_fields=[
-                    "image",
-                    *custom_metadata.follow_chosen_image(media.item, image_url),
-                ]
-            )
+            try:
+                personal = custom_metadata.save_personal_image(
+                    media.item, request.user, image_url
+                )
+            except ValidationError as error:
+                messages.error(request, " ".join(error.messages))
+            else:
+                if not personal:
+                    media.item.image = image_url
+                    media.item.save(
+                        update_fields=[
+                            "image",
+                            *custom_metadata.follow_chosen_image(media.item, image_url),
+                        ]
+                    )
         logger.info("%s saved successfully.", media)
         display_title = (
             media.item.get_display_title(request.user)
@@ -743,6 +760,8 @@ def media_delete(request):
             request.user,
             media_type,
             instance_id,
+            source=request.POST.get("source"),
+            media_id=request.POST.get("media_id"),
         )
         if media_type == MediaTypes.EPISODE.value:
             episode_item = media.item
@@ -1295,6 +1314,9 @@ def episode_save(request):
         except fork_services_episode.EpisodeWatchConflictError as error:
             return HttpResponse(error.code, status=409)
         episode = result.episode
+    watch_together.share_entry(
+        request.user, episode, watch_together.parse_people(request.POST.get("watched_with"))
+    )
     if episode_instance and hasattr(related_season, "_episode_stats_cache"):
         delattr(related_season, "_episode_stats_cache")
     if episode_instance:
@@ -1476,14 +1498,21 @@ POLL_MAX_GAP_SECONDS = 24 * 60 * 60  # hidden-tab catch-up cap
 
 
 @require_GET
+@live_poll
 def episode_history_poll(request, season_id):
-    """Push OOB updates for episodes whose history changed since the last poll.
+    """Redraw what changed on an open season page since its last poll.
 
-    Plays recorded by webhooks/scrobblers (Plex, generic scrobble API) write
-    directly to the DB with no open HTTP response to attach an OOB swap to,
-    so the season page polls this endpoint to catch up.
+    Plays and ratings from webhooks, scrobblers and the API write directly to
+    the database with no open page to answer, so the page asks. Covers new
+    plays, episode ratings (watched or not), removed plays and ratings, and the
+    season's own score.
     """
-    related_season = get_object_or_404(Season, pk=season_id, user=request.user)
+    # Imported here: score_views reaches this module through the detail views.
+    from app.score_views import changed_score_chip
+
+    related_season = get_object_or_404(
+        Season.objects.select_related("item"), pk=season_id, user=request.user
+    )
     try:
         gap = min(max(int(request.GET.get("gap", 0)), 0), POLL_MAX_GAP_SECONDS)
     except ValueError:
@@ -1491,13 +1520,27 @@ def episode_history_poll(request, season_id):
     lookback = gap + POLL_LOOKBACK_SECONDS
     since = timezone.now() - timedelta(seconds=lookback)
 
-    recent_item_ids = (
-        Episode.objects.filter(related_season=related_season, created_at__gte=since)
-        .values_list("item_id", flat=True)
-        .distinct()
+    season_rows = Episode.ratings.filter(
+        related_season=related_season, order_archived=False
     )
+    recent_item_ids = set(
+        season_rows.filter(Q(created_at__gte=since) | Q(scored_at__gte=since))
+        .values_list("item_id", flat=True)
+    )
+    removed_ids = removed_episodes_since(request.user.id, since)
+    if removed_ids:
+        recent_item_ids |= set(
+            Item.objects.filter(
+                pk__in=removed_ids,
+                media_id=related_season.item.media_id,
+                source=related_season.item.source,
+                season_number=related_season.item.season_number,
+            ).values_list("pk", flat=True)
+        )
 
-    response = HttpResponse()
+    response = HttpResponse(
+        changed_score_chip(request, related_season, MediaTypes.SEASON.value)
+    )
     recent_item_ids = list(recent_item_ids)
     summaries = {}
     if recent_item_ids and not related_season.rewatch_started_at:
@@ -1509,12 +1552,24 @@ def episode_history_poll(request, season_id):
             .select_related("item", "related_season")
             .order_by("-end_date", "-created_at"),
         )
-        if not episode_history:
-            continue
-
-        episode = episode_history[0]
+        if episode_history:
+            episode = episode_history[0]
+        else:
+            # Rated but never watched, or its last play was just removed.
+            episode = Episode(
+                item=Item.objects.get(pk=item_id), related_season=related_season
+            )
+            episode.unwatched_score = (
+                season_rows.filter(item_id=item_id, rating_only=True)
+                .values_list("score", flat=True)
+                .first()
+            )
         episode.history = episode_history
         episode.watch_summary = summaries.get(item_id)
+        # The page renders episode rows from metadata dicts, where
+        # ``episode.episode_number`` is a key; model rows need it set alike
+        # so the rating slot ids match the page's OOB targets.
+        episode.episode_number = episode.item.episode_number
         episode.collection_entry = (
             CollectionEntry.objects.filter(
                 item_id=item_id,
@@ -1554,6 +1609,20 @@ def episode_history_poll(request, season_id):
                 request=request,
             ),
         )
+        for rating_suffix in ("-overlay", "-title"):
+            response.write(
+                render_to_string(
+                    "app/components/episode_card_rating.html",
+                    {
+                        "episode": episode,
+                        "current_instance": related_season,
+                        "user": request.user,
+                        "rating_chip_oob": True,
+                        "rating_target_suffix": rating_suffix,
+                    },
+                    request=request,
+                ),
+            )
 
     response.write(_render_season_progress_oob(related_season))
     response["HX-Trigger-After-Swap"] = json.dumps(

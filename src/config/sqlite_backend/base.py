@@ -9,7 +9,42 @@ from django.db.backends.sqlite3.features import (
 from django.db.backends.sqlite3.schema import (
     DatabaseSchemaEditor as SQLiteDatabaseSchemaEditor,
 )
+from django.db.models.fields.tuple_lookups import TupleIn
+from django.db.models.lookups import In
+from django.db.models.sql.where import WhereNode
 from django.utils.functional import cached_property
+
+# SQLite refuses an expression more than 1000 levels deep, and each term of a
+# flat ``a OR b OR c`` adds a level ("Expression tree is too large").
+_MAX_TERMS = 500
+
+
+def _grouped_where(node, compiler, connection):
+    """Compile a long AND/OR chain as parenthesised groups, so it stays shallow."""
+    if len(node.children) > _MAX_TERMS:
+        groups = [
+            node.create(node.children[i : i + _MAX_TERMS], node.connector)
+            for i in range(0, len(node.children), _MAX_TERMS)
+        ]
+        node = node.create(groups, node.connector, node.negated)
+    return node.as_sql(compiler, connection)
+
+
+def _tuple_in(node, compiler, connection):
+    """Compile a one-column tuple IN as a plain ``column IN (...)``.
+
+    Django 5.2 writes it as ``column = a OR column = b OR ...`` on SQLite, and
+    every foreign-key ``prefetch_related`` goes through it (#2646).
+    """
+    if node.rhs_is_direct_value() and len(node.lhs) == 1:
+        (column,) = node.lhs
+        return compiler.compile(In(column, [value for (value,) in node.rhs]))
+    return node.as_sql(compiler, connection)
+
+
+# Django picks ``as_sqlite`` over ``as_sql`` for SQLite connections only.
+WhereNode.as_sqlite = _grouped_where
+TupleIn.as_sqlite = _tuple_in
 
 
 class DatabaseFeatures(SQLiteDatabaseFeatures):
@@ -147,3 +182,12 @@ class DatabaseWrapper(SQLiteDatabaseWrapper):
 
     features_class = DatabaseFeatures
     SchemaEditorClass = DatabaseSchemaEditor
+
+    def get_new_connection(self, conn_params):
+        """Add the text folding function search uses (``app.text_search``)."""
+        # Imported here: the backend loads before the app's models can.
+        from app.text_search import SQLITE_FUNCTION, fold_text
+
+        connection = super().get_new_connection(conn_params)
+        connection.create_function(SQLITE_FUNCTION, 1, fold_text, deterministic=True)
+        return connection

@@ -118,9 +118,9 @@ class ArtistCoverPollerCostTests(TestCase):
         first = self.client.get(url).content.decode()
         last = self.client.get(url, {"attempt": 24}).content.decode()
 
-        self.assertIn("every 5s", first)
+        self.assertIn('data-live-poll="5"', first)
         self.assertIn("?attempt=1", first)
-        self.assertNotIn("every 5s", last)
+        self.assertNotIn('data-live-poll="5"', last)
 
     @patch("app.tasks.prefetch_album_covers_batch.delay")
     def test_play_counts_do_not_grow_queries_per_track(self, _mock_delay):

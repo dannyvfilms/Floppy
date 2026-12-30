@@ -96,7 +96,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Element | iOS | Android (Material 3) | Web |
 | --- | --- | --- | --- |
 | Press feedback | Background highlight or opacity 0.6 while pressed; no ripple | Ripple (`android_ripple`, bounded to shape; unbounded radius 24 for icon buttons); state layer 10–12 % of content colour | Hover background (surface-hover), pressed darker, `cursor: pointer`, 2 px focus ring in accent with 2 px offset for keyboard focus only |
-| Back | Chevron-left + previous title or "Back", leading | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left |
+| Back | Chevron-left + previous title or "Back", leading; none in the page while the Duo's rail shows it (L-NAV.2) | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left, or the chevron alone beside tabs (L-NAV.2) |
 | Screen title | Centred standard title, or large title (left, 34 pt bold) on root screens | Left-aligned top app bar title (22 sp, weight 400–500) | Left-aligned page heading in content (F-TYPE `pageTitle`) |
 | Overflow | `ellipsis` horizontal, opens a native menu | `more_vert` (vertical dots), opens a dropdown menu | Horizontal ellipsis, opens a popover menu |
 | Share | Square with up-arrow | Three-node share glyph | Square with up-arrow or "Share" text |
@@ -107,7 +107,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Exclusive choice of 2–5 | Segmented control | Segmented buttons (outlined, checkmark on the selected segment) or filter chips | Segmented button group or tabs |
 | Switch | System switch (green or accent track, white thumb) | M3 switch: on = accent track + on-accent thumb (larger); off = outlined track + outline-coloured small thumb | Toggle switch styled like the existing OptionSwitch |
 | Date / time | Inline or compact system picker; wheels only on iOS | Material date picker dialog (calendar) and time dialog | Native `<input type="date">` or the shared calendar popover |
-| Text field | Inline field in a grouped row, value right-aligned **only** for short values in Settings-style rows; otherwise label above | Outlined or filled field with floating label; supporting text below; never right-aligned inline inputs | Label above, bordered input, helper text below |
+| Text field | Inline field in a grouped row, value right-aligned **only** for short values in Settings-style rows; otherwise label above | Outlined or filled field with floating label; supporting text below; never right-aligned inline inputs | In a desktop editor's label column when short (C-ROW.8); otherwise label above, bordered input, helper text below |
 | List row disclosure | Trailing chevron for navigation rows | **No chevron.** Row is pressable; trailing area holds value, switch or nothing | Trailing chevron only in settings-like lists; otherwise the row is a link |
 | Grouped section header | 13 pt secondary colour, as authored (no forced uppercase) | 14 sp, weight 500, **accent colour**, sentence case | 12 px, weight 600, uppercase, 0.05em tracking, muted colour (the baseline) |
 | Separators | Hairline, inset to the text start | 1 dp outline-variant full width, or none (spacing only) | 1 px border colour, full width inside the group |
@@ -154,7 +154,7 @@ the caller must remember**. A `variant` prop may still choose between real web l
 | Text | Selectable by default (titles, synopsis, metadata, notes). Only controls are `user-select: none`. |
 | Density | Desktop rows 40–44 px, controls 32–36 px tall, body 14 px. Touch-width web (< 600 px wide and coarse pointer) grows targets to 44 px but keeps the web anatomy. |
 | Layout | Content has a maximum width (F-SPACE, L-WIDTH); pages never stretch text across a 2,560 px monitor. Side navigation (Sidebar) is the primary nav on wide windows; no bottom tab bar. |
-| Overlays | Menus are popovers anchored to their trigger, opening below (flipping above near the edge). Dialogs are centred modals with a scrim, Escape and focus return. No bottom sheets at ≥ 600 px window width (L-WIDTH); below that, a bottom sheet is acceptable but with no grabber unless it is drag-resizable. |
+| Overlays | Menus are popovers anchored to their trigger, opening below. They open above only when about six rows do not fit below and there is more room above; a longer menu scrolls. Dialogs are centred modals with a scrim, Escape and focus return. No bottom sheets at ≥ 600 px window width (L-WIDTH); below that, a bottom sheet is acceptable but with no grabber unless it is drag-resizable. |
 | Tooltips | Icon-only buttons show their label as a tooltip on hover and focus (after ~500 ms). Truncated text shows the full text in a `title` or tooltip. |
 | Tables | Dense comparable data (library table view, rankings on wide screens) uses a real table: header row, aligned columns, sortable headers, row hover. Phones get lists instead. |
 | Scrolling | The page scrolls, not a nested panel, unless the panel is a sidebar or dialog. Native scrollbars stay visible; no custom momentum or rubber-banding. Horizontal rails show arrow buttons on hover for mouse users. |
@@ -419,7 +419,7 @@ with one value.
 | Element | Radius |
 | --- | --- |
 | Chips, badges, segmented control outer, switches | `pill` |
-| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
+| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen: screen palettes declare no `radius` and `scripts/buttonShape.test.mjs` fails if one does. A hand-written template button uses `ui-corner`, never a `rounded*` class (those take the theme's card radius); the same test enforces it. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
 | Inputs | `sm` web/iOS; Android outlined field 4 |
 | Media artwork in cards | `sm` (posters) |
 | Cards, metric tiles | `lg` |
@@ -440,6 +440,8 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 
 - Use: any glyph, icon button or icon slot.
 - Must: a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).
+- Must: an info icon beside text is no taller than that text's capitals and centred on them (F-ICON.2). Use `Tooltip` with `textSize`, never a fixed size.
+- Must: an info trigger that annotates a title follows the title's last word inside the text, and wraps with it (F-ICON.4).
 - Must: platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.
 - Must: an actionable icon has an accessible label; a status icon is paired with text or a label.
 - Default: icons take the colour of their text; sizes per F-ICON.2.
@@ -461,6 +463,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Context | Glyph | Slot / target |
 | --- | --- | --- |
 | Inline with `meta` / `caption` | 14 | none |
+| Info icon beside a heading, label or caption | text size minus 4, at least 12 (`infoIconSize`) | 24 px web, 44 pt iOS, 48 dp Android, without moving the text |
 | In `sm` button, chip, badge | 16 | label height |
 | In `md`/`lg` button, row leading, menu item | 20 | 24 slot |
 | Toolbar / app bar icon button | 24 | 44 pt iOS, 48 dp Android, 36–40 px web |
@@ -472,9 +475,34 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
   colour), provider logos (brand).
 - Optical alignment: centre the glyph on the **cap height** of the adjacent label, not
   the line box. With a 20 icon and a 14/20 label, `alignItems: 'center'` is correct;
-  with multiline labels, align to the first line (top + 2).
+  with multiline labels, align to the first line (top + 2). In a row that aligns its text on the
+  baseline, the icon still centres itself (`alignSelf: 'center'`); it never sits on the baseline.
 - The text-glyph fallback in `Icon.jsx` (first letter) is an error state, not a design;
   a frame showing it fails review.
+
+### F-ICON.4 Info trigger beside a title
+
+- Place it directly after the last word, as part of the text flow. On a title that
+  wraps, it ends the last line. It never wraps to a line of its own.
+- Never make it a sibling column or row item: that centres it on the whole block
+  (or drops it below), and it stops reading as belonging to the words.
+- Centre it on the capitals of the line it is on. This replaces the "first line"
+  alignment in F-ICON.2, which is for leading icons.
+- The target stays at platform size without adding space to the line (F-ICON.2).
+- Web: keep the last word and the trigger in one `whitespace-nowrap` span.
+  Native: put the trigger inside the title's `Text`, after a no-break space.
+- The bubble opens from the trigger and stays inside the screen.
+- The bubble is closed until asked for, floats above the page without moving
+  anything, and closes on an outside tap, Escape or a tap on the bubble. A panel
+  that pushes content down reads as a permanent part of the page.
+- The bubble hugs its text (240 at most), has even padding, is centred on the
+  trigger where the screen allows and points at it. It has no close button.
+- Use the shared `Tooltip` (`inline` inside text). Do not hand-roll a trigger
+  and panel.
+
+This is Floppy's rule. Apple's Human Interface Guidelines do not say where an
+info button beside a title goes (checked "Buttons" and "Offering help"); the
+rule follows proximity: what annotates a word sits next to that word.
 
 ### F-ICON.3 Icon slots
 
@@ -536,8 +564,11 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Variant | Tone | Visual | Use | Limit |
 | --- | --- | --- | --- | --- |
 | Primary | `primary` | `accentStrong` fill, `onAccentStrong` label | The one commit of a decision (Save, Track, Add) | One per view or sheet |
-| Secondary | `surface` | `surfaceStrong` fill, `text` label; Android: outlined (1 px outline, pill) | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
-| Tertiary / text | `text` (proposed) | No fill, accent label; web: label + hover fill | Low-stakes actions, "See all", "Clear" | Any |
+| Secondary | `surface` | `surfaceStrong` fill, `text` label, `surfaceBorder` edge | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
+| Chosen value | `surface` with `chip` | The platform's neutral fill (iOS: system tertiary fill; elsewhere `surfaceStrong`), no edge | A date or time in a row that opens its picker | Any |
+| Quiet footer | `ghost` | No fill, `textSecondary` label, `border` edge | Cancel beside a full-width primary | One per footer |
+| Tertiary / text | `text` | No fill, no edge, `link` label; hover fill | Low-stakes actions, "See all", "Clear", a sheet's Back, the primary in an Android sheet footer | Any |
+| Quiet text | `text-quiet` | No fill, no edge, `textSecondary` label; hover fill | A sheet's Cancel, so the primary beside it stands out | One per sheet |
 | Destructive | `danger-solid` | Danger fill, white label | Only the confirm button inside a confirmation | Never a page's resting primary |
 | Destructive quiet | `ghost-danger` | Danger label, no fill | Delete/Remove entry points that open a confirmation | Separated from other actions by ≥ 16 or a divider |
 | Icon-only | IconButton | See C-ACTION.4 | Toolbars, cards | Must have a label |
@@ -546,6 +577,16 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 Sizes: `sm` (32 web / 36 native min height, label 13), `md` (36 / 44), `lg` (44 / 50,
 label 16 web, 17 iOS, 14 Android). On touch platforms the visual may be smaller than
 the target; extend the hit area (`hitSlop`) to 44 pt / 48 dp.
+The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js` hold the
+numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
+drift or another rule resizes a button. A button that names no size is 36 high everywhere.
+Screens choose a `size`, never a height or padding.
+
+The shared `Button` also owns every tone's colours. `buttonTones.js` holds them for the apps and
+`controls.css` for the web, both read from the theme, and `scripts/buttonTones.test.mjs` fails if a
+screen passes `Button` a palette, style or unknown tone, or if a tone is below 4.5:1 in a built-in
+theme. Primary is indigo in every built-in theme. A custom palette paints it with its own accent and
+"Text on accent" colours, and mixes the other tones from its surface and text.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
@@ -638,16 +679,22 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
-- Must: explanatory text is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
+- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
+- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
+- Must: the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
+- Must: a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
-- Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
-- Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
-- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
+- Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
+- Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
+- Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
+- Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
+- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size, opened rows indented under a label that has no icon.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and
 controls. **Not** for media (use C-CONTENT-ROW or C-MEDIA-CARD) and not for one
@@ -659,7 +706,7 @@ standalone fact (just text).
  group label (groupLabel role)                         ← 8 below
 ┌──────────────────────────────────────────────────────┐
 │ [lead 24] 12 Primary label                  value  ›  │  ← single line
-│           secondary line (optional)                   │
+│           subtitle (optional, one line)               │
 ├──────────────────────────────────────────────────────┤  ← divider (inset to text on iOS)
 │ [lead 24] 12 Label                          [switch]  │
 └──────────────────────────────────────────────────────┘
@@ -675,7 +722,7 @@ standalone fact (just text).
 | Value | Trailing, `secondary` colour, right-aligned | **Below the label as supporting text**, not trailing (M3 settings pattern); trailing only for short numerics | Trailing, `secondary` colour |
 | Disclosure | Trailing chevron 14 in `textMuted` | None | Chevron only in settings navigation lists |
 | Divider | Hairline inset to label start | None or 1 dp full width | 1 px full width |
-| Text input row | Inline right-aligned input for short values (name, number) | Separate outlined field (label above / floating), not inline | Label above input, full width |
+| Text input row | Inline right-aligned input for short values (name, number) | Separate outlined field (label above / floating), not inline | Short value: in the label column, left-aligned (C-ROW.8). Long text: label above, full width |
 | Switch | System | M3 switch (C-ROW.3) | OptionSwitch |
 
 **C-ROW.3 Switch colours.** iOS: system default (track `accent`, white thumb). Android:
@@ -686,7 +733,8 @@ on → track `accent`, thumb `accentContrast`; off → track `surfaceStrong` wit
 platform), value row (opens selector), switch row (whole row toggles), editable row,
 management row (leading art or icon, primary + meta, trailing overflow — one primary
 target plus one sibling menu per the interaction contract), expandable row (chevron
-rotates 90°/180°, body indented to label start).
+rotates 90°/180°, body starts where the label starts: indented only past a lead icon or
+logo).
 
 **C-ROW.7 Placeholders and wide controls.** The trailing slot is what is left after the
 label, so it holds a value or a short hint. A hint that is clipped ("Or enter a new artist
@@ -698,6 +746,11 @@ field above or below the group, not a row.
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
 first line when the row has more than one line.
+
+A subtitle is one line because of its wording. Drop what the label, the value or the
+group heading already says, or move further facts into their own rows or an expandable
+row. It may still wrap for text a person typed, a longer translation or a larger text
+size. Two lines of explanation belong in the group footer, not under a label.
 
 **C-ROW.6 Pick-and-confirm sheets.** A sheet that picks items and shows what will happen
 (merge, move, replace) is built from rows, not paragraphs:
@@ -712,6 +765,26 @@ first line when the row has more than one line.
 - When the choice becomes valid the result appears on its own and the pair the person
   most likely wants is preselected. There is no Preview button.
 - The commit lives in the sheet toolbar (C-ACTION.5), not as a button under the rows.
+
+**C-ROW.8 Label column (web, from 1024 of window width).** An editor's rows put the label
+in a column of fixed width and the value directly beside it, left-aligned, so the eye never
+crosses empty space to match the two. `RowGroup labelWidth` owns it; no screen sets its own.
+
+- Label column 104, one width for every group in the editor. Rows are 42 high, and no row
+  is made taller to fill space: a group that is one row short ends one row early.
+- No leading icons: the labels already line up. A short number keeps its stepper buttons.
+- Only short values. Notes and other long text sit under the groups at full width.
+- Below 1024, and in native apps, the same rows are inset grouped rows with trailing values.
+
+**C-ROW.9 A row that sets other rows.** When one choice decides several values (when
+something happened sets its status and dates), it is a select row, not a strip of buttons:
+
+- It is the first row of the group it changes, and its value is always the current choice.
+  If the person then edits a row by hand, it says so ("Chosen dates").
+- The rows it changed are tinted for about a second.
+- One line under the group, on a phone too, says what saving will do, in plain words. It does not
+  repeat what the rows already show. Nothing is filled in on save that the form did not show first.
+- What the person typed wins over what a choice would work out.
 
 ## C-FEEDBACK — Loading, empty, pending, error, success, unavailable
 
@@ -836,6 +909,33 @@ left-aligned, iOS per system nav bar, web left in content.
 - Build it with the shared sheet presenters (`RatingSheet`, `AdaptivePresentationSheet`)
   and `SheetBackButton`; a feature passes `title` and `back` and draws no chrome.
 
+#### Read-only sheet header and actions
+
+Applies to every read-only sheet, drill-down or not (Statistics insight, ranking and export
+preview sheets). Added after the export preview shipped with the wrong header and placement.
+
+- Must: the subtitle is one short line a person would say, such as the range and media
+  filter ("All Time · All media"). Never a file name, id or path; it must not wrap, because a
+  two-line subtitle pushes the header into the sheet's top edge.
+- Must: actions that act on the sheet's content (Copy, Share, Download) are passed to the
+  presenter as `actions` (`{ key, label, systemImage, onPress, disabled }`). The feature never
+  draws its own button row or puts actions above the content.
+- Must: actions sit where the platform keeps them, as in A-EDITOR: at the bottom of the sheet,
+  never at the top of the body.
+  - iPhone Duo and any iOS sheet with the system rail: the rail owns them, as a group at the
+    bottom of the rail with Close alone at the top. Order reads top to bottom as the
+    least committing action first and the hand-off last: Copy above Share.
+  - Other phones and tablets: a bottom bar under the scrolling body, right-aligned, with the
+    hand-off (Share, Download) rightmost.
+  - Web: the sheet footer, right-aligned, with the hand-off rightmost (Copy, then Download).
+- Must: a sheet that has actions opens in a layout where they are visible without scrolling
+  (the rail or a bar outside the scroll view); a footer rendered inside the scroll body is not.
+- Default: Copy before Share and Download in every placement; the same labels and icons
+  on every platform (`doc.on.doc`, `square.and.arrow.up`, `arrow.down.circle`).
+- Review: a file name as the subtitle, a subtitle that wraps, Copy or Share above the content,
+  actions in the rail's upper group, a hand-built Dialog where `RatingSheet` and the page's
+  `renderSheet` already exist.
+
 ## C-TOOLBAR — Filter, contextual, bulk and statistics toolbars
 
 #### Card
@@ -843,18 +943,25 @@ left-aligned, iOS per system nav bar, web left in content.
 - Use: filter, sort, period and bulk-action bars.
 - Choose: view toolbar (changes what is shown) or selection toolbar (acts on chosen items, only in selection mode).
 - Must: bulk actions are absent when nothing is selected, and selection mode swaps the toolbar without moving content.
-- Default: one control height per bar; on phones secondary filters collapse into one Filter button and sheet.
-- Review: accent-filled filter triggers, a view toolbar inside a card.
+- Must: a filter toolbar is one line at every width. Labels shorten or end in an ellipsis; controls never wrap to a second line.
+- Must: no Clear button in the bar. "Clear all filters" is the last row of the Filters menu.
+- Must: its menus open down, under their trigger, and scroll when long (`dropdownPlacement`).
+- Must: a view toolbar above a section heading (a stack of titled rows) draws its controls as chips, `<FilterBar above="heading">`; directly above a list or grid it stays plain text, the default `above="list"`.
+- Must: a view toolbar has at most three controls: Filters, Status and Sort. Anything else goes inside Filters.
+- Default: one control height per bar.
+- Review: accent-filled filter triggers, a view toolbar inside a card, a long label where a short one says the same.
 
 **Decision: two archetypes, not five and not one.**
 
 1. **View toolbar** (FilterToolbar, FilterBar, StatisticsToolbar, PeopleToolbar):
    changes *what is shown*. Lives at the top of content, scrolls with it (sticky only
    on web desktop when content is long). Anatomy: `[primary scope select (flex)] 8
-   [secondary selects…] 8 [icon buttons: filter, sort, refresh]`. Phone: the scope
-   select fills the row; secondary selects collapse into one "Filter" icon button that
-   opens a sheet. Web desktop: all controls
-   inline, right-aligned under the page heading. Controls follow C-SELECT.2 trigger sizing; one height for every control
+   [secondary selects…] 8 [icon buttons: filter, sort, refresh]`. The media
+   list is the reference: Filters, Status and Sort as plain text selects on one line, on
+   phones too. An unset filter shows its short name ("Status", not "All statuses"), several
+   set filters show the first and a count ("Anime +2"), and a page with its own wording
+   gives `FilterBar` a shorter `summaryShort` for phones ("Winter 2027" for "Released:
+   Winter 2027"). Controls follow C-SELECT.2 trigger sizing; one height for every control
    in the bar.
 2. **Selection toolbar** (BulkToolbar, BulkActionBar): acts *on chosen items*. Appears
    only in selection mode, replaces the view toolbar or the app bar: leading Close/X,
@@ -864,6 +971,17 @@ left-aligned, iOS per system nav bar, web left in content.
 
 Statistics' toolbar is a view toolbar with a period select as its scope; it is not a
 third archetype.
+
+**C-TOOLBAR.2 What the toolbar sits on.** Plain text controls directly above a heading read
+as a second heading line. There, `FilterBar` takes `above="heading"` and uses the C-SELECT.3
+chip: 32 high, outlined at rest; filled, with an accent outline and a leading check, once it
+narrows the results.
+Sort and its direction share one chip and are never marked as selected, because they always
+have a value. The menus, sheets, options and labels are the same in both styles, so a page
+chooses only the position, never a local chip row. Search uses it above its titled rows.
+A page that has chips shows all three controls, as the media list does: a control whose
+choices apply to only part of the page narrows to that part (a status leaves only your
+library) and is not dropped. The chips stay on one line and long names are shortened.
 
 ## C-ARTWORK — Artwork, scrims and placeholders
 
@@ -899,13 +1017,17 @@ third archetype.
 
 - Use: a media item in a grid or rail. Validate the existing card; do not redesign it.
 - Must: the same item uses the same card on every surface (docs/architecture/media-card.md).
-- Default: title cardTitle up to 2 lines, meta 1 line; press feedback per platform.
+- Default: title cardTitle up to 2 lines, one subtitle, meta 1 line; press feedback per platform.
 - Review: per-card filled buttons instead of quick actions or overflow (C-ACTION.6).
 
 The card's visual language stands (see [media-card.md](media-card.md)). Only these
 foundation alignments apply:
 
 - Title `cardTitle` (2 lines), meta `meta` (1 line). On Android use weight 500.
+- A card shows one subtitle, on one line. Join related facts into a short phrase
+  ("sam, Dec 21") instead of adding a second subtitle, leave out what the row heading
+  already says, and put first what must survive on a narrow card. More lines appear only when the viewer adds them to their card
+  metadata, or the maintainer approves them for that surface.
 - Press feedback per platform (ripple on Android, bounded to the card radius).
 - Quick actions use C-ACTION.6.
 - Rail spacing per F-SPACE; rail heading per C-HEADING.
@@ -961,6 +1083,11 @@ uses one hue (accent) from 15 % to 100 %, with "Less/More" legend. Gridlines and
 in `border` / `textMuted`; axis labels `caption`; no chart backgrounds other than the
 card. A donut's centre total uses `metric`. Every chart has a text alternative
 (the summary sentence or a table on web).
+
+A chart that compares two distributions draws both with the same hue and the same bar
+size: the viewer's at full strength, the comparison faded behind it. The viewer's bars
+never fade on hover, and a text legend names both. With nothing to compare, the chart
+shows one distribution and no comparison legend.
 
 **C-STATS.3 Platform.** The grammar is brand layer and identical everywhere; only
 layout (tile grid columns, legend placement) and press feedback differ.

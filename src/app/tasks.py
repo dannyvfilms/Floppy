@@ -165,6 +165,7 @@ from app.tasks_backfill_state import (  # noqa: E402
     _schedule_metadata_statistics_refresh,
     is_terminal_backfill_error,
 )
+from app.tasks_backloggd import refresh_item_backloggd_score  # noqa: E402,F401
 from app.tasks_bulk_plays import (  # noqa: E402
     bulk_consumption_batch_task,
     bulk_episode_plays_task,
@@ -293,6 +294,9 @@ from app.tasks_providers import (  # noqa: E402
     populate_provider_backfill_queue,
     populate_provider_data_for_items,
     reconcile_provider_backfill,
+)
+from app.tasks_rottentomatoes import (  # noqa: E402
+    backfill_rottentomatoes_scores,  # noqa: F401
 )
 from app.tasks_runtime import (  # noqa: E402
     RUNTIME_BACKFILL_EPISODES_LOCK_PREFIX,
@@ -719,7 +723,7 @@ def build_statistics_days_task(user_id: int, start_token: str, end_token: str):
 
 @shared_task(name="Refresh item game lengths")
 def refresh_item_game_lengths(
-    item_id: int, force: bool = False, fetch_hltb: bool = True
+    item_id: int, force: bool = False, fetch_hltb: bool = True, user_id=None
 ):
     """Refresh persisted game-length metadata for a game item."""
     lock_key = game_length_services.get_game_lengths_refresh_lock_key(
@@ -739,11 +743,12 @@ def refresh_item_game_lengths(
             return {"updated": False, "reason": "unsupported_item"}
 
         try:
-            payload = game_length_services.refresh_game_lengths(
-                item,
-                force=force,
-                fetch_hltb=fetch_hltb,
-            )
+            with provider_key_scope(item, user_id):
+                payload = game_length_services.refresh_game_lengths(
+                    item,
+                    force=force,
+                    fetch_hltb=fetch_hltb,
+                )
         except Exception as exc:
             error_message = _exception_with_details(exc)
             _record_backfill_failure(
@@ -1549,3 +1554,4 @@ __all__ = [
     "warm_history_day_cache_coverage",
     "write_database_snapshot",
 ]
+from app.tasks_watch_together import copy_shared_watch_task  # noqa: E402, F401

@@ -29,7 +29,7 @@ from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services, tmdb, tvdb
 from app.services import episode_evidence, grouped_anime, item_merge
 from integrations import external_references, import_progress
-from integrations.imports import helpers
+from integrations.imports import helpers, media_types
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.imports.history_pages import HistoryPages
 from integrations.matching import unique_title_match
@@ -479,6 +479,8 @@ def retained_destination(event, item=None):
         return None
     season = episode_evidence.coordinate(metadata.get("season_number"))
     number = episode_evidence.coordinate(metadata.get("episode_number"))
+    if item and item.source == Sources.TVDB.value:
+        return _tvdb_destination(metadata, item, season, number)
     reported = episode_evidence.native_id(metadata.get("tmdb_episode_id"))
     if not reported or season is None or number is None or not event.candidate_series:
         return None
@@ -504,9 +506,25 @@ def retained_destination(event, item=None):
                 defaults={"title": f"Episode {number}", "provider_episode_id": reported},
             )
             candidates = [candidate]
-    if len(candidates) != 1 or candidates[0].provider_episode_id != reported:
+    # A blank ID is a row saved before episodes carried one, not a disagreement:
+    # the official listing above already ties these coordinates to ``reported``.
+    if len(candidates) != 1 or candidates[0].provider_episode_id not in ("", reported):
         return None
     return candidates[0]
+
+
+def _tvdb_destination(metadata, item, season, number):
+    """Accept a TheTVDB episode only when Trakt and TheTVDB name the same one."""
+    reported = episode_evidence.native_id(metadata.get("tvdb_episode_id"))
+    if (
+        not reported
+        or item.episode_order_id
+        or (item.media_type, item.season_number, item.episode_number) != ("episode", season, number)
+        or item.provider_episode_id not in ("", reported)
+        or episode_evidence.listed_episode_id("tvdb", item.media_id, season, number) != reported
+    ):
+        return None
+    return item
 
 
 def matches_source_season(season, item):
@@ -647,6 +665,11 @@ class TraktMetadataResolverMixin:
     # Entries kept per import. File exports replay a whole library in date
     # order, so shows and seasons interleave and a tiny memo refetches them.
     metadata_memo_size = METADATA_MEMO_SIZE
+    # Keep every source watch instead of combining nearby ones (export only).
+    keep_plays = False
+
+    def _note(self, outcome, reason):
+        """Record why the current source record was not imported."""
 
     def _get_tmdb_id(self, entry_data, media_type):
         """Extract TMDB ID from entry data, falling back to a title search."""
@@ -656,6 +679,7 @@ class TraktMetadataResolverMixin:
         reference = self._get_trakt_reference(entry_data, media_type)
         self._last_external_reference = (entry_data, media_type, reference)
         if reference and reference.review_status == external_references.ExternalReferenceReviewStatus.IGNORED.value:
+            self._note("skipped", "you chose to ignore it")
             return None
         target = external_references.reference_target(reference, source=Sources.TMDB.value)
         target_type = (
@@ -676,6 +700,7 @@ class TraktMetadataResolverMixin:
         if fallback_id:
             return fallback_id
 
+        self._note("unresolved", "no TMDB match")
         self.warnings.append(
             f"{entry_data['title']}: No {Sources.TMDB.label} ID found.",
         )
@@ -781,17 +806,20 @@ class TraktMetadataResolverMixin:
         )
         return str(result.get("media_id") or result.get("id")) if result else None
 
-    def _get_metadata(self, media_type, tmdb_id, title, season_number=None):
+    def _get_metadata(self, media_type, tmdb_id, title, season_number=None,
+                      language=None):
         """Resolve an import snapshot without repeating warm or absent lookups."""
         coordinate = season_number
         if isinstance(coordinate, str):
             with contextlib.suppress(ValueError):
                 coordinate = int(coordinate)
-        key = (media_type, str(tmdb_id), coordinate, settings.TMDB_LANG)
+        key = (media_type, str(tmdb_id), coordinate,
+               language or settings.TMDB_LANG)
         if not hasattr(self, "_metadata_memo"):
             self._metadata_memo = OrderedDict()
             self._missing_metadata = set()
         if key in self._missing_metadata:
+            self._note("unresolved", "not found on TMDB")
             return None
         if key in self._metadata_memo:
             self._metadata_memo.move_to_end(key)
@@ -805,6 +833,7 @@ class TraktMetadataResolverMixin:
                 media_type,
                 tmdb_id,
                 Sources.TMDB.value,
+                language=language,
                 **kwargs,
             )
         except services.ProviderAPIError as error:
@@ -813,6 +842,7 @@ class TraktMetadataResolverMixin:
                     # One key/warning per absent coordinate for this import,
                     # even if Redis is unavailable or its short TTL expires.
                     self._missing_metadata.add(key)
+                self._note("unresolved", "not found on TMDB")
                 if media_type == MediaTypes.SEASON.value:
                     title = f"{title} S{season_number}"
                 self.warnings.append(
@@ -863,6 +893,7 @@ class TraktMetadataResolverMixin:
         season_number=None,
         episode_number=None,
         library_media_type=None,
+        source=Sources.TMDB.value,
     ):
         """Get or create an item in the database.
 
@@ -876,7 +907,7 @@ class TraktMetadataResolverMixin:
         """
         item_kwargs = {
             "media_id": tmdb_id,
-            "source": Sources.TMDB.value,
+            "source": source,
             "media_type": media_type,
         }
 
@@ -895,7 +926,7 @@ class TraktMetadataResolverMixin:
             or media_type
         )
         memo_key = (
-            media_type, str(tmdb_id), season_number, episode_number,
+            source, media_type, str(tmdb_id), season_number, episode_number,
             desired_bucket, getattr(self.user, "tv_metadata_source_default", ""),
         )
         if not hasattr(self, "_item_memo"):
@@ -919,9 +950,10 @@ class TraktMetadataResolverMixin:
         if item is None and existing and not anime_season:
             item = existing[0]
         if item is None:
-            item = self._find_preferred_provider_item(
-                media_type, tmdb_id, season_number, desired_bucket,
-            )
+            if source == Sources.TMDB.value:
+                item = self._find_preferred_provider_item(
+                    media_type, tmdb_id, season_number, desired_bucket,
+                )
             if item is None:
                 def create_item():
                     # get_or_create rolls back creation and signal writes on
@@ -1015,6 +1047,65 @@ class TraktMetadataResolverMixin:
             media_type,
             season_number=season_number,
             library_media_type=desired_bucket,
+        )
+
+    def _tvdb_episode_items(self, entry, tv_item, season_number, episode_number, anime_bucket):
+        """Address a watch of a TheTVDB-tracked show to TheTVDB's own episode.
+
+        Returns ``(season_item, episode_item, season_metadata)``, or None unless
+        TheTVDB lists the episode Trakt named at these coordinates.
+        """
+        reported = episode_evidence.native_id(
+            ((entry.get("episode") or {}).get("ids") or {}).get("tvdb"),
+        )
+        if not reported:
+            return None
+        metadata = services.get_media_metadata(
+            MediaTypes.SEASON.value,
+            tv_item.media_id,
+            Sources.TVDB.value,
+            season_numbers=[season_number],
+        )
+        matched = next(
+            (
+                ep for ep in (metadata or {}).get("episodes", [])
+                if ep["episode_number"] == episode_number
+                and episode_evidence.native_id(ep.get("provider_episode_id")) == reported
+            ),
+            None,
+        )
+        if not matched:
+            return None
+        season_item = self._get_or_create_item(
+            MediaTypes.SEASON.value,
+            tv_item.media_id,
+            metadata,
+            season_number,
+            library_media_type=anime_bucket,
+            source=Sources.TVDB.value,
+        )
+        episode_item = self._get_or_create_item(
+            MediaTypes.EPISODE.value,
+            tv_item.media_id,
+            {
+                **app.models.Item.title_fields_from_episode_metadata(
+                    matched, fallback_title=tv_item.title,
+                ),
+                "image": matched.get("image") or settings.IMG_NONE,
+                "provider_episode_id": reported,
+            },
+            season_number,
+            episode_number,
+            library_media_type=anime_bucket,
+            source=Sources.TVDB.value,
+        )
+        return season_item, episode_item, metadata
+
+    def _warn_unmatched_episode(self, title, season_number, episode_number, source):
+        """Say which watch was held back; it is retried on the next import."""
+        self.warnings.append(
+            f"{title} S{int(season_number):02d}E{int(episode_number):02d}: not imported. "
+            f"Floppy could not match this Trakt episode to {Sources(source).label}.",
         )
 
     def _get_episode_image(self, episode_number, season_metadata):
@@ -1195,12 +1286,20 @@ class TraktImporter(TraktMetadataResolverMixin):
         if self.full_import:
             self.process_dropped()
         for name in self.stages:
+            self._start_stage(name)
             with _phase(name, self.username):
                 getattr(self, f"process_{name}")()
 
-        with _phase("save media", self.username):
+        self._start_stage("save media")
+        with _phase("save media", self.username), self._save_context():
+            # Before the cleanup, as these ran when the rating was read.
+            self._apply_deferred_writes()
             helpers.cleanup_existing_media(self.to_delete, self.user)
-            helpers.bulk_create_media(self.bulk_media, self.user)
+            helpers.bulk_create_media(
+                self.bulk_media,
+                self.user,
+                backfill_completed=not self.keep_plays,
+            )
 
             if self.completed_seasons:
                 bulk_update_with_history(
@@ -1244,7 +1343,8 @@ class TraktImporter(TraktMetadataResolverMixin):
         with _phase("finish shows", self.username):
             for i, tv_obj in enumerate(touched_tvs.values(), start=1):
                 import_progress.report(i, len(touched_tvs), "Trakt: finishing shows")
-                if tv_obj.status == Status.COMPLETED.value:
+                # Keeping every source watch also means inventing none.
+                if tv_obj.status == Status.COMPLETED.value and not self.keep_plays:
                     pending_date = self.tv_completion_dates.get(f"{tv_obj.item.media_id}")
                     if pending_date is not None:
                         tv_obj._pending_end_date = pending_date
@@ -1395,8 +1495,10 @@ class TraktImporter(TraktMetadataResolverMixin):
                         total,
                         self.username,
                     )
-                watched_at = entry["watched_at"]
+                self._begin_record(entry)
+                watched_at = entry.get("watched_at")
                 try:
+                    watched_at = entry["watched_at"]
                     if entry["type"] == "movie":
                         logger.debug(
                             "Processing movie %s watched at %s",
@@ -1422,6 +1524,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     msg = "Trakt history database write failed. Retry the import after background writes finish."
                     raise MediaImportError(msg) from error
                 except SoftTimeLimitExceeded:
+                    self._note("unresolved", "ran out of time")
                     # Rate-limited Trakt API lookups can sleep long enough to
                     # trip the task's soft time limit. Stop here rather than
                     # losing every entry already staged - "new" mode skips
@@ -1445,6 +1548,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     source_data = entry.get("show") or entry.get("movie") or {}
                     title = source_data.get("title", "Unknown title")
                     self.incomplete = True
+                    self._note("unresolved", "unexpected error")
                     self.warnings.append(
                         f"{title}: skipped a watch entry due to an unexpected error ({e}).",
                     )
@@ -1474,6 +1578,7 @@ class TraktImporter(TraktMetadataResolverMixin):
             **body, "series_title": (entry.get("show") or {}).get("title"),
             "season_number": body.get("season"), "episode_number": body.get("number"),
             "tmdb_episode_id": reported,
+            "tvdb_episode_id": episode_evidence.native_id((body.get("ids") or {}).get("tvdb")),
         }
 
         @transaction.atomic
@@ -1505,6 +1610,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_movie(self, entry):
         """Process a single movie watch event."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            self._note("skipped", "media type not chosen")
+            return
         if helpers.watchlist_only.get():
             return
         movie = entry["movie"]
@@ -1534,8 +1642,9 @@ class TraktImporter(TraktMetadataResolverMixin):
             # below, so an older Trakt watch of a tracked movie is kept (#1423).
             # An undated watch cannot be deduped, so a tracked movie keeps
             # skipping it or every re-import would add another row.
-            skip_existing=watched_at_dt is None and not keyed,
+            skip_existing=watched_at_dt is None and not keyed and not self.keep_plays,
         ):
+            self._note_not_processed(MediaTypes.MOVIE.value, tmdb_id)
             return
 
         metadata = self._get_metadata(MediaTypes.MOVIE.value, tmdb_id, movie["title"])
@@ -1551,7 +1660,8 @@ class TraktImporter(TraktMetadataResolverMixin):
             self._remember_trakt_reference(movie, MediaTypes.MOVIE.value, item)
 
         self.existing_movie_play_times.record_runtime(tmdb_id, item.runtime_minutes)
-        if not keyed and self.existing_movie_play_times.is_duplicate(tmdb_id, watched_at_dt):
+        if repeat := self._is_repeat_movie(tmdb_id, watched_at_dt, keyed):
+            self._note("skipped", repeat)
             logger.debug(
                 "Skipping Trakt movie watch for %s at %s: duplicate of an existing play",
                 movie["title"],
@@ -1581,6 +1691,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def process_watched_episode(self, entry):
         """Process a single episode watch event."""
+        if not media_types.selected(MediaTypes.TV.value):
+            self._note("skipped", "media type not chosen")
+            return
         if helpers.watchlist_only.get():
             return
         show = entry["show"]
@@ -1599,6 +1712,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 "Skipping watch history for deleted TV show: %s (deleted locally)",
                 tmdb_id,
             )
+            self._note("skipped", "you removed it from your library")
             return
 
         # Extract episode data
@@ -1612,25 +1726,16 @@ class TraktImporter(TraktMetadataResolverMixin):
         )
         episode_watch_key = (tmdb_id, season_number, episode_number, watched_at_dt)
 
-        if not keyed and episode_watch_key in self.existing_episode_watch_keys:
-            logger.debug(
-                "Skipping existing episode watch for %s S%sE%s at %s",
-                show["title"],
-                season_number,
-                episode_number,
-                watched_at,
-            )
-            return
-
         episode_key = (tmdb_id, season_number, episode_number)
-        if not keyed and self.existing_episode_play_times.is_duplicate(episode_key, watched_at_dt):
+        if repeat := self._is_repeat_episode(episode_key, watched_at_dt, keyed):
+            self._note("skipped", repeat)
             logger.debug(
-                "Skipping Trakt episode watch for %s S%sE%s at %s: "
-                "duplicate of an existing play",
+                "Skipping Trakt episode watch for %s S%sE%s at %s: %s",
                 show["title"],
                 season_number,
                 episode_number,
                 watched_at,
+                repeat,
             )
             return
 
@@ -1661,6 +1766,7 @@ class TraktImporter(TraktMetadataResolverMixin):
         )
 
         if not episode_exists:
+            self._note("unresolved", "not found on TMDB")
             item_identifier = f"{show['title']} S{int(season_number):02d}E{int(episode_number):02d}"
             self.warnings.append(
                 f"{item_identifier}: not found in {Sources.TMDB.label} "
@@ -1680,6 +1786,7 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         anime_bucket = self._anime_bucket_for_show(tmdb_id, tv_metadata)
         if anime_bucket == "skip":
+            self._note("skipped", f"already tracked as anime on {Sources.MAL.label}")
             if tmdb_id not in self.skipped_flat_anime:
                 self.skipped_flat_anime.add(tmdb_id)
                 self.warnings.append(
@@ -1697,39 +1804,52 @@ class TraktImporter(TraktMetadataResolverMixin):
             "image": episode_image,
             "provider_episode_id": episode_evidence.native_id(matched_episode.get("provider_episode_id")),
         }
-        episode_item = self._get_or_create_item(
-            MediaTypes.EPISODE.value,
-            tmdb_id,
-            episode_metadata,
-            season_number,
-            episode_number,
-            library_media_type=anime_bucket,
-        )
         tv_item = self._get_or_create_item(
             MediaTypes.TV.value,
             tmdb_id,
             tv_metadata,
             library_media_type=anime_bucket,
         )
-        season_item = self._get_or_create_item(
-            MediaTypes.SEASON.value,
-            tmdb_id,
-            season_metadata,
-            season_number,
-            library_media_type=anime_bucket,
-        )
+        if keyed and tv_item.source == Sources.TVDB.value:
+            if tv_item.media_id in self.deleted_media[MediaTypes.TV.value][Sources.TVDB.value]:
+                return
+            tvdb_items = self._tvdb_episode_items(
+                entry, tv_item, season_number, episode_number, anime_bucket,
+            )
+            if not tvdb_items:
+                self._warn_unmatched_episode(show["title"], season_number, episode_number, Sources.TVDB.value)
+                return
+            season_item, episode_item, season_metadata = tvdb_items
+        else:
+            episode_item = self._get_or_create_item(
+                MediaTypes.EPISODE.value,
+                tmdb_id,
+                episode_metadata,
+                season_number,
+                episode_number,
+                library_media_type=anime_bucket,
+            )
+            season_item = self._get_or_create_item(
+                MediaTypes.SEASON.value,
+                tmdb_id,
+                season_metadata,
+                season_number,
+                library_media_type=anime_bucket,
+            )
 
         if keyed:
             grouped = anime_bucket == MediaTypes.ANIME.value
-            if (episode_item.library_media_type == MediaTypes.ANIME.value) != grouped:
-                return
-            if not episode_item.episode_order_id and (
-                (tv_item.source, tv_item.media_id) != (episode_item.source, episode_item.media_id)
-                or (season_item.source, season_item.media_id) != (episode_item.source, episode_item.media_id)
-            ):
-                return
-            target = retained_destination(event, episode_item)
+            matched = (episode_item.library_media_type == MediaTypes.ANIME.value) == grouped
+            if matched and not episode_item.episode_order_id:
+                address = (episode_item.source, episode_item.media_id)
+                matched = (
+                    (tv_item.source, tv_item.media_id) == address
+                    and (season_item.source, season_item.media_id) == address
+                )
+            target = retained_destination(event, episode_item) if matched else None
             if not target or target.pk != episode_item.pk:
+                if event.reference.review_status != "ignored":
+                    self._warn_unmatched_episode(show["title"], season_number, episode_number, episode_item.source)
                 return
         elif not event:
             self._remember_trakt_reference(entry.get("episode") or {}, MediaTypes.EPISODE.value, episode_item)
@@ -1887,6 +2007,7 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         total = len(watchlist_data)
         for i, entry in enumerate(watchlist_data, start=1):
+            self._begin_record(entry)
             import_progress.report(i, total, "Trakt: watchlist")
             try:
                 self._process_generic_entry(
@@ -1898,6 +2019,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 # Rate-limited Trakt API lookups can sleep long enough to
                 # trip the task's soft time limit. Stop here rather than
                 # losing every entry already staged - "new" mode skips
@@ -1926,6 +2048,7 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         total = len(ratings_data)
         for i, entry in enumerate(ratings_data, start=1):
+            self._begin_record(entry)
             import_progress.report(i, total, "Trakt: ratings")
             try:
                 self._process_generic_entry(
@@ -1940,6 +2063,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt ratings import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -1964,9 +2088,11 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         total = len(full_notes)
         for i, entry in enumerate(full_notes, start=1):
+            self._begin_record(entry)
             import_progress.report(i, total, "Trakt: notes")
             note_text = entry.get("note", {}).get("notes")
             if not note_text:
+                self._note("skipped", "empty note")
                 continue
             try:
                 self._process_generic_entry(entry, "note", {"notes": note_text})
@@ -1974,6 +2100,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt notes import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -1998,6 +2125,7 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         total = len(full_comments)
         for i, entry in enumerate(full_comments, start=1):
+            self._begin_record(entry)
             import_progress.report(i, total, "Trakt: comments")
             try:
                 self._process_generic_entry(
@@ -2009,6 +2137,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt comments import for %s hit the time limit at entry %s/%s",
                     self.username,
@@ -2037,10 +2166,12 @@ class TraktImporter(TraktMetadataResolverMixin):
         collected_movies = self._get_paginated_data(movies_endpoint, "collected movies")
         movies_total = len(collected_movies)
         for i, entry in enumerate(collected_movies, start=1):
+            self._begin_record(entry)
             import_progress.report(i, movies_total, "Trakt: collection (movies)")
             try:
                 self._process_collected_movie(entry, trakt_collection)
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt collection import for %s hit the time limit at movie entry %s/%s",
                     self.username,
@@ -2055,6 +2186,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 break
             except Exception as e:
                 logger.exception("Skipping Trakt collection movie entry")
+                self._note("unresolved", "unexpected error")
                 title = entry.get("movie", {}).get("title", "Unknown title")
                 self.warnings.append(
                     f"{title}: skipped a collection entry due to an unexpected "
@@ -2065,10 +2197,12 @@ class TraktImporter(TraktMetadataResolverMixin):
         collected_shows = self._get_paginated_data(shows_endpoint, "collected shows")
         shows_total = len(collected_shows)
         for i, entry in enumerate(collected_shows, start=1):
+            self._begin_record(entry)
             import_progress.report(i, shows_total, "Trakt: collection (shows)")
             try:
                 self._process_collected_show(entry, trakt_collection)
             except SoftTimeLimitExceeded:
+                self._note("unresolved", "ran out of time")
                 logger.warning(
                     "Trakt collection import for %s hit the time limit at show entry %s/%s",
                     self.username,
@@ -2083,6 +2217,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 break
             except Exception as e:
                 logger.exception("Skipping Trakt collection show entry")
+                self._note("unresolved", "unexpected error")
                 title = entry.get("show", {}).get("title", "Unknown title")
                 self.warnings.append(
                     f"{title}: skipped a collection entry due to an unexpected "
@@ -2091,6 +2226,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_movie(self, entry, trakt_collection):
         """Process a single Trakt collection movie entry."""
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            self._note("skipped", "media type not chosen")
+            return
         movie = entry["movie"]
         tmdb_id = self._get_tmdb_id(movie, MediaTypes.MOVIE.value)
         if not tmdb_id:
@@ -2112,6 +2250,9 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_collected_show(self, entry, trakt_collection):
         """Process a single Trakt collection show entry, including its episodes."""
+        if not media_types.selected(MediaTypes.TV.value):
+            self._note("skipped", "media type not chosen")
+            return
         show = entry["show"]
         tmdb_id = self._get_tmdb_id(show, MediaTypes.TV.value)
         if not tmdb_id:
@@ -2123,6 +2264,7 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         anime_bucket = self._anime_bucket_for_show(tmdb_id, tv_metadata)
         if anime_bucket == "skip":
+            self._note("skipped", f"already tracked as anime on {Sources.MAL.label}")
             return
 
         tv_item = self._get_or_create_item(
@@ -2237,6 +2379,47 @@ class TraktImporter(TraktMetadataResolverMixin):
                 show_collected_at=show_collected_at,
             )
 
+    def _note_not_processed(self, media_type, tmdb_id):
+        """Note why ``should_process_media`` turned a record away."""
+        deleted = tmdb_id in self.deleted_media[media_type][Sources.TMDB.value]
+        self._note(
+            "skipped",
+            "you removed it from your library" if deleted else "already in your library",
+        )
+
+    def _start_stage(self, name):
+        """Note which section the following records belong to."""
+
+    def _begin_record(self, entry):
+        """Note the source record about to be processed."""
+
+    def _is_repeat_movie(self, tmdb_id, watched_at, keyed):
+        """Return why a movie watch is a repeat of a stored one, or None."""
+        if not keyed and self.existing_movie_play_times.is_duplicate(tmdb_id, watched_at):
+            return "combined with a nearby watch"
+        return None
+
+    def _is_repeat_episode(self, episode_key, watched_at, keyed):
+        """Return why an episode watch is a repeat of a stored one, or None."""
+        if keyed:
+            return None
+        if (*episode_key, watched_at) in self.existing_episode_watch_keys:
+            return "already in your library"
+        if self.existing_episode_play_times.is_duplicate(episode_key, watched_at):
+            return "combined with a nearby watch"
+        return None
+
+    def _write_stored_rows(self, write):
+        """Change rows that are already stored."""
+        write()
+
+    def _apply_deferred_writes(self):
+        """Run any writes held back for the final save."""
+
+    def _save_context(self):
+        """Wrap the final save; the export makes it all or nothing."""
+        return contextlib.nullcontext()
+
     def _supports_hidden_sections(self):
         """Whether the hidden/progress sections are reachable for this import.
 
@@ -2267,6 +2450,10 @@ class TraktImporter(TraktMetadataResolverMixin):
 
     def _process_generic_entry(self, entry, entry_type, attribute_updates):
         """Process a generic entry (watchlist, rating, or comment)."""
+        kind = MediaTypes.MOVIE if entry["type"] == "movie" else MediaTypes.TV
+        if not media_types.selected(kind.value):
+            self._note("skipped", "media type not chosen")
+            return
         if entry["type"] == "movie":
             logger.debug(
                 "Processing movie %s for %s",
@@ -2366,6 +2553,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 season_obj = season_list[0]
 
         if not season_obj:
+            self._note("skipped", "no watched episode to rate")
             return
 
         # Trakt scores are already on the 0-10 storage scale; converting them
@@ -2379,9 +2567,12 @@ class TraktImporter(TraktMetadataResolverMixin):
                 item__episode_number=episode_number,
             )
             if episodes.exists():
-                episodes.exclude(score=scaled_score).update(
-                    score=scaled_score,
-                    scored_at=timezone.now(),
+                scored_at = timezone.now()
+                self._write_stored_rows(
+                    lambda: episodes.exclude(score=scaled_score).update(
+                        score=scaled_score,
+                        scored_at=scored_at,
+                    ),
                 )
                 return
 
@@ -2438,6 +2629,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 ]
             )
         if not should_process:
+            self._note_not_processed(parent_type, tmdb_id)
             return
 
         metadata = self._get_metadata(

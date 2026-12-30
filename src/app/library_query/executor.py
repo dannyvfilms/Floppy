@@ -33,7 +33,7 @@ from app.library_query import sorts as sort_registry
 from app.library_query.spec import ROUTING_MODEL, STATUS_MATCH_LATEST
 from app.library_query.trackers import episode_media_for_items, tracker_sources
 from app.models.choices import MediaTypes
-from app.models.item import Item
+from app.models.item import RATING_SORTS, Item
 from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr, title_sort_key
 
@@ -64,6 +64,10 @@ _UNRANKED_ITEM_COLUMNS = (
     "provider_episode_count",
     "provider_episode_id",
     "episode_order_id",
+    "backloggd_checked_at",
+    "backloggd_rating",
+    "backloggd_rating_count",
+    "backloggd_url",
     "opencritic_checked_at",
     "opencritic_id",
     "opencritic_percent_recommended",
@@ -74,8 +78,16 @@ _UNRANKED_ITEM_COLUMNS = (
     "provider_franchise_id",
     "provider_franchise_name",
     "narrators",
+    "rt_tomatometer",
+    "rt_popcornmeter",
+    "rt_url",
+    "rt_checked_at",
 )
 _GROUPING_COLUMNS = ("provider_franchise_id", "provider_franchise_name")
+# A rating sort ranked in Python reads these; deferring them is a query per item.
+_RATING_COLUMNS = (
+    "imdb_rating", "mal_rating", "opencritic_score", "rt_tomatometer",
+)
 DEFAULT_BATCH_SIZE = 256
 ASC = "asc"
 DESC = "desc"
@@ -315,7 +327,8 @@ class LibraryQueryExecutor:
         """Game group lists keep the web manager's ascending title ties."""
         grouped_games = self.query.media_types == (MediaTypes.GAME.value,) and self.query.filters.game_group_by != "item"
         ascending_group_ties = grouped_games and self.query.sort.key in {
-            "score", "status", "release_date", "critic_rating", "popularity",
+            "score", "status", "release_date", "audience_rating", "critic_rating",
+            "popularity",
             "last_watched", "start_date", "end_date", "date_added", "updated", "progressed_at",
             "id", "itemid", "mediaid", "source", "type",
         }
@@ -658,7 +671,9 @@ class LibraryQueryExecutor:
         for ctx in self.contexts:
             for definition in self._predicates(ctx):
                 needs |= definition.needs
-        queryset = queryset.defer(*_unranked_columns(needs, self.query.media_types))
+        queryset = queryset.defer(*_unranked_columns(
+            needs, self.query.media_types, sort=self.query.sort.key,
+        ))
         contexts_by_type = {ctx.media_type: ctx for ctx in self.contexts}
         python_key = None
         batch_values = self.sort.batch_values if with_sort and not sql_sort else None
@@ -781,11 +796,13 @@ def first_in_groups(rows, groups, item_id):
     return result
 
 
-def _unranked_columns(needs, media_types, prefix: str = "") -> tuple[str, ...]:
+def _unranked_columns(needs, media_types, prefix: str = "", sort="") -> tuple[str, ...]:
     """Return the ``Item`` columns a scan with ``needs`` never reads."""
     if filter_registry.NEEDS_WATCH_PROVIDERS in needs:
         return ()
     kept = _GROUPING_COLUMNS if MediaTypes.GAME.value in media_types else ()
+    if sort in RATING_SORTS:
+        kept += _RATING_COLUMNS
     return tuple(
         f"{prefix}{column}"
         for column in _UNRANKED_ITEM_COLUMNS

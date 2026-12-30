@@ -24,6 +24,7 @@ from app.services.floppy_identity import (
     member_item_ids,
     owns_catalog_item,
 )
+from app.services.media_associations import user_tracks_item
 from app.services.sync_lock import lock_identity_graph
 from app.view_constants import DETAIL_CAROUSEL_FRAGMENT
 
@@ -37,7 +38,10 @@ FIELDS = (
     "release_date",
 )
 CATALOG_PROVIDERS = ("tmdb", "tvdb", "mal")
-RATING_PROVIDERS = ("tmdb", "tvdb", "imdb", "mal", "trakt", "rottentomatoes", "opencritic")
+RATING_PROVIDERS = (
+    "tmdb", "tvdb", "imdb", "mal", "trakt", "rottentomatoes", "opencritic",
+    "hardcover", "mangabaka", "mangaupdates", "musicbrainz",
+)
 ARTWORK_FIELDS = {"poster", "backdrop", "logo", "episode_thumbnail"}
 DETAIL_KEYS = {
     "title": "title",
@@ -157,6 +161,33 @@ def write_metadata_override(identity, viewer, field, value):
     if field == "episode_thumbnail" and identity.kind != "episode":
         message = "Episode thumbnails are only available for episodes."
         raise ValidationError(message)
+    return _store_override(viewer, field, value, identity=identity)
+
+
+def write_item_override(item, viewer, field, value):
+    """Write a private value for a type without a permanent address."""
+    _validate_item_override(item, viewer, field)
+    return _store_override(viewer, field, value, item=item)
+
+
+def clear_item_override(item, viewer, field):
+    """Remove the viewer's private value from a type without a permanent address."""
+    _validate_item_override(item, viewer, field)
+    MetadataFieldOverride.objects.filter(user=viewer, item=item, field=field).delete()
+    custom_metadata.forget_own_display_values(viewer)
+
+
+def _validate_item_override(item, viewer, field):
+    if getattr(viewer, "is_demo", False) or not (
+        owns_catalog_item(viewer, item.pk) or user_tracks_item(viewer, item)
+    ):
+        raise PermissionDenied
+    if field not in FIELDS:
+        message = "Unknown metadata field."
+        raise ValidationError(message)
+
+
+def _store_override(viewer, field, value, **address):
     if not isinstance(value, str) or len(value) > (
         50000 if field == "description" else 2000
     ):
@@ -172,7 +203,7 @@ def write_metadata_override(identity, viewer, field, value):
     elif (
         value
         and field in ARTWORK_FIELDS
-        and not (value == identity.item.image and local_covers.is_local(value))
+        and not local_covers.is_local(value)
     ):
         URLValidator(schemes=("https", "http"))(value)
         parsed = urlsplit(value)
@@ -180,8 +211,9 @@ def write_metadata_override(identity, viewer, field, value):
             message = "Artwork URLs cannot contain credentials."
             raise ValidationError(message)
     MetadataFieldOverride.objects.update_or_create(
-        user=viewer, identity=identity, field=field, defaults={"value": value}
+        user=viewer, field=field, **address, defaults={"value": value}
     )
+    custom_metadata.forget_own_display_values(viewer)
     return value
 
 
@@ -197,6 +229,7 @@ def clear_metadata_override(identity, viewer, field):
         and can_view_identity(identity, viewer)
     ):
         raise PermissionDenied
+    custom_metadata.forget_own_display_values(viewer)
     overrides = MetadataFieldOverride.objects.filter(user=viewer, field=field)
     if identity.item_id and (identity.has_relationships or identity.shared_group_id):
         lock_identity_graph()

@@ -28,7 +28,7 @@
 
       {# Primary CTA button - same as artist page #}
       <div x-data="{ trackOpen: false }">
-        <button class="mt-4 p-3 rounded-lg w-full flex items-center text-white transition duration-300 cursor-pointer {% if album_tracker %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
+        <button class="mt-4 p-3 ui-corner w-full flex items-center text-white transition duration-300 cursor-pointer {% if album_tracker %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
                 hx-get="{% url 'album_track_modal' album.id %}"
                 hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"}'
                 hx-target="#album-track-modal"
@@ -199,7 +199,7 @@
         {# Delete all plays (red) #}
         <button type="button"
                 title="{% translate "Delete all plays for this album" %}"
-                class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition duration-300 cursor-pointer disabled:opacity-75"
+                class="px-4 py-2 bg-red-600 text-white ui-corner hover:bg-red-700 transition duration-300 cursor-pointer disabled:opacity-75"
                 hx-post="{% url 'delete_all_album_plays' album.id %}"
                 hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-swap="none"
@@ -214,7 +214,7 @@
 
         {# View history - link to history page filtered by album #}
         <a href="{% url 'history' %}?album={{ album.id }}"
-           class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 transition duration-300 cursor-pointer"
+           class="px-4 py-2 bg-amber-600 text-white ui-corner hover:bg-amber-700 transition duration-300 cursor-pointer"
            title="{% translate "View your listening history for this album" %}">
           {% include "app/icons/history.svg" with classes="w-4 h-4" %}
         </a>
@@ -222,7 +222,7 @@
         {# Sync album metadata (fuchsia like Sync Metadata) #}
         <button type="button"
                 title="{% translate "Sync album metadata and tracks from MusicBrainz" %}"
-                class="px-4 py-2 bg-fuchsia-600 text-white rounded-md hover:bg-fuchsia-700 transition duration-300 cursor-pointer disabled:opacity-75"
+                class="px-4 py-2 bg-fuchsia-600 text-white ui-corner hover:bg-fuchsia-700 transition duration-300 cursor-pointer disabled:opacity-75"
                 hx-post="{% url 'sync_album_metadata' album.id %}"
                 hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-swap="none"
@@ -390,7 +390,7 @@
             {% endif %}
           </p>
           <a href="{% url 'search' %}?q={{ album.title|urlencode }}&media_type=music"
-             class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
+             class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white ui-corner hover:bg-rose-700 transition-colors">
             {% translate "Search for tracks" %}
           </a>
         </div>

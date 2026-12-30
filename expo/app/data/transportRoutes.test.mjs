@@ -21,9 +21,8 @@ import { createListTransport, listItemsFromPayload } from './listTransport.js';
 import { calendarModelFromPayload } from './calendarTransport.js';
 import {
   createDiscoverTransport,
-  discoverRowsFromPayload,
-  hiddenFromPayload,
 } from './discoverTransport.js';
+import { discoverRowsFromPayload, hiddenFromPayload } from './discoverTransportCore.js';
 import { createLibraryTransport, mediaRowsFromPayload } from './libraryTransport.js';
 import {
   createSearchTransport,
@@ -156,6 +155,20 @@ test('every type that accepts a source offers the Source field', async () => {
   } finally { resetMediaCardTransport(); }
 });
 
+test('a new entry with a blank progress sends zero, which the server requires', async () => {
+  const { calls, session } = authFixture(path => path.endsWith('/state/') ? { tracked: false, consumptions: [] } : null);
+  configureMediaCardTransport({ auth: session });
+  try {
+    const identity = { mediaType: 'book', source: 'manual', mediaId: 'owned-book' };
+    const { model } = await loadTrack(identity);
+    await saveTrack(identity, model, initialTrackValues(model), false);
+    const created = calls.find(call => call.options.method === 'POST');
+    assert.equal(created.path, '/api/v1/media/book/');
+    assert.equal(created.options.body.progress, 0);
+    assert.equal(created.options.body.media_id, 'owned-book');
+  } finally { resetMediaCardTransport(); }
+});
+
 test('an untracked comic issue submits its required zero progress and date fields', async () => {
   const { calls, session } = authFixture(path => path.endsWith('/state/')
     ? { tracked: false, consumptions: [] }
@@ -260,6 +273,51 @@ test('a manga entry offers a Volumes field beside Progress and other media do no
   } finally { resetMediaCardTransport(); }
 });
 
+test('an episode watch without a date is saved without one', async () => {
+  const { calls, session } = authFixture(() => ({ tracked: false, consumptions: [] }));
+  configureMediaCardTransport({ auth: session });
+  await saveTrack({ mediaType: 'episode', source: 'tmdb', mediaId: '31911', seasonNumber: 1, episodeNumber: 1 },
+    { variant: 'episode', fields: [] }, { end_date: '' }, false);
+  const { body } = calls.find(call => call.options.method === 'POST').options;
+  assert.equal(body.undated, true);
+  assert.equal(body.end_date, null);
+  resetMediaCardTransport();
+});
+
+test('people picked in With are shared after the save, by the entry the server names', async () => {
+  const { calls, session } = authFixture((path, options) => (options.method === 'POST'
+    ? { consumption_id: 7, entry_type: 'episode' } : {}));
+  configureMediaCardTransport({ auth: session });
+  const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '31911', seasonNumber: 1, episodeNumber: 1 };
+  const model = { variant: 'episode', fields: [], people: { selected: [] } };
+  await saveTrack(identity, model, { end_date: '', watched_with: [{ id: 3, name: 'sam' }] }, false);
+  const put = calls.find(call => call.options.method === 'PUT');
+  assert.equal(put.path, '/api/v1/watch-together/entries/episode/7/');
+  assert.deepEqual(put.options.body, { people: [3] });
+  resetMediaCardTransport();
+});
+
+test('an edited entry shares people too, though the save answers with the whole title', async () => {
+  const { calls, session } = authFixture((path, options) => {
+    if (options.method === 'PATCH') return { id: 2, tracked: true };
+    if (path.endsWith('/state/')) return { tracked: true, consumptions: [{ consumption_id: 4, entry_type: 'movie', status: 'Planning' }] };
+    if (path.endsWith('/people/')) return { results: [{ id: 3, name: 'sam' }] };
+    if (path === '/api/v1/media/movie/tmdb/603/') return { details: { release_date: '1999-03-31T00:00:00Z', runtime: '2h 16m' } };
+    return {};
+  });
+  configureMediaCardTransport({ auth: session });
+  try {
+    const identity = { mediaType: 'movie', source: 'tmdb', mediaId: '603' };
+    const loaded = await loadTrack(identity, { trackTime: true });
+    const model = normalizeTrackForm(loaded.model);
+    // Release date and Starting now need these; the server sends them under `details`.
+    const end = model.fields.find(field => field.name === 'end_date');
+    assert.deepEqual([end.suggestionDate, end.runtimeMinutes], ['1999-03-31', '136']);
+    await saveTrack(identity, model, { ...initialTrackValues(model), watched_with: [{ id: 3, name: 'sam' }] }, loaded.tracked);
+    assert.equal(calls.find(call => call.options.method === 'PUT').path, '/api/v1/watch-together/entries/movie/4/');
+  } finally { resetMediaCardTransport(); }
+});
+
 test('track datetime-local values round trip in the viewer timezone without shifting date-only values', async () => {
   const originalTimezone = process.env.TZ;
   const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '31911', seasonNumber: 1, episodeNumber: 1 };
@@ -267,20 +325,26 @@ test('track datetime-local values round trip in the viewer timezone without shif
     for (const [timezone, local, expected] of [
       ['America/Chicago', '2026-11-10T04:00', '2026-11-10T10:00:00.000Z'],
       ['America/Chicago', '2026-07-10T04:00', '2026-07-10T09:00:00.000Z'],
+      ['America/Chicago', '2026-11-10T00:00:57', '2026-11-10T06:00:57.000Z'],
       ['Asia/Tokyo', '2026-11-10T04:00', '2026-11-09T19:00:00.000Z'],
     ]) {
       process.env.TZ = timezone;
       let persisted;
       const { calls, session } = authFixture((path, options) => {
+        if (path === '/api/v1/user/preferences/') return { preferences: { time_format: 'hh_mm_ampm' } };
         if (options.method === 'POST') persisted = options.body.end_date;
         return { tracked: Boolean(persisted), consumptions: persisted ? [{ end_date: persisted }] : [] };
       });
       configureMediaCardTransport({ auth: session });
       const loaded = await loadTrack(identity, { trackTime: true });
+      assert.equal(loaded.model.use12Hour, true);
       await saveTrack(identity, loaded.model, { end_date: local }, false);
       assert.equal(persisted, expected);
+      // Each save adds a watch, so the form reopens for a new one instead of repeating the last date.
       const reopened = await loadTrack(identity, { trackTime: true });
-      assert.equal(reopened.model.fields.find(field => field.name === 'end_date').value, local);
+      assert.equal(reopened.model.fields.find(field => field.name === 'end_date').value, '');
+      const movie = await loadTrack({ mediaType: 'movie', source: 'tmdb', mediaId: '603' }, { trackTime: true });
+      assert.equal(movie.model.fields.find(field => field.name === 'end_date').value, local);
       await saveTrack(identity, reopened.model, { end_date: '2026-11-10' }, true);
       assert.equal(persisted, '2026-11-10');
       await saveTrack({ mediaType: 'movie', source: 'tmdb', mediaId: '603' }, {

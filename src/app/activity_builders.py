@@ -7,6 +7,7 @@ from app import helpers
 from app import statistics as stats
 from app.models import BasicMedia, MediaTypes, Sources, Status
 from app.play_duration import boardgame_recorded_minutes, play_minutes
+from app.providers import credentials
 from app.services import game_lengths as game_length_services
 
 logger = logging.getLogger(__name__)
@@ -664,6 +665,7 @@ def _queue_game_lengths_refresh(detail_item, *, force=False, fetch_hltb=True):
             detail_item.id,
             force=force,
             fetch_hltb=fetch_hltb,
+            user_id=credentials.active_user_id(),
         )
     except Exception:
         cache.delete(lock_key)

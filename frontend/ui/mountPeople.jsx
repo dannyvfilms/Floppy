@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { PeopleView } from '../pages/PeopleView';
 import { ListPeople } from './ListPeople';
 import { personCardModel } from './cardModels';
+import { useCreditAge } from './useCreditAge.web';
 import { MediaCard } from './MediaCard.web';
 import { shelfCardWidth } from './HomeShelves';
 import { rootStyle } from './rootStyle.web';
@@ -15,6 +17,7 @@ import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
 import { usePersonTags } from './usePersonTags';
 import { videoGamePath, videoGameRequest } from './detailSecondaryModel';
 import { PersonalMediaList } from './People';
+import { themePalette } from './themePalette';
 
 const request = createWebRequest();
 
@@ -121,6 +124,12 @@ function readCollapsed(key) {
 }
 
 
+function CastCard({ person }) {
+  const ref = useRef(null);
+  const aged = useCreditAge(person, request, ref);
+  return <View ref={ref} style={{ flex: 1 }}><MediaCard variant="grid" model={personCardModel(aged)} /></View>;
+}
+
 function CastRail({ props, palette }) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(props.collapseKey));
   const [width, setWidth] = useState(() => shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
@@ -149,7 +158,7 @@ function CastRail({ props, palette }) {
     palette={palette}
     web
     castWidth={width}
-    renderPersonCard={person => <MediaCard variant="grid" model={personCardModel(person)} />}
+    renderPersonCard={person => <CastCard person={person} />}
     viewAll={viewAll}
     collapsible={Boolean(props.collapseKey)}
     collapsed={props.collapseKey ? collapsed : undefined}
@@ -232,7 +241,7 @@ function GameGroupHero({ props, palette }) {
     const href = gameGroupHref(props.baseUrl, next);
     if (href) window.location.assign(href);
   };
-  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar" showClear={false}
+  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar"
     filters={filters} options={props.filterBar.options} labels={props.filterBar.labels}
     palette={palette} onChange={change} /> : undefined;
   return <PeopleView
@@ -298,14 +307,10 @@ function PersonIntroWithTags({ props, palette }) {
 // getState must return the same object every time, or the screen re-renders forever.
 const NO_TAGS = {};
 const emptyStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
-const tagPalette = {
-  surface: 'var(--color-surface)', surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)', border: 'var(--color-surface-border)',
-  text: 'var(--color-text)', textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)', accent: 'var(--color-accent)',
-  danger: 'var(--color-error-text)', success: 'var(--color-status-clean)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const tagPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'danger', 'success', 'overlay',
+]);
 
 export function mountPeople(host, props) {
   if (Array.isArray(props)) return mountRoot(host, <PersonalMediaList items={props} palette={readPalette()}

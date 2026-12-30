@@ -16,6 +16,8 @@ class CollectionUpdateModeTest(TestCase):
 
     def setUp(self):
         """Set up test data."""
+        # The section read is refused offline; do not wait between its retries.
+        self.enterContext(patch("integrations.plex.time.sleep"))
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
 

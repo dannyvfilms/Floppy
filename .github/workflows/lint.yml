@@ -7,7 +7,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [latest]
+    branches: [latest, merge-train/group]
   # A new advisory appears without any commit. This is where it is reported.
   schedule:
     - cron: "40 6 * * *"
@@ -76,9 +76,15 @@ jobs:
         run: |
           set -euo pipefail
           audit=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="HEAD^1"
+          elif [ "$GITHUB_REF" = refs/heads/merge-train/group ]; then
+            base=origin/latest
+          fi
+          if [ -n "$base" ] \
             && git rev-parse -q --verify "HEAD^2" >/dev/null \
-            && git diff --quiet --no-renames HEAD^1 HEAD -- \
+            && git diff --quiet --no-renames "$base" HEAD -- \
               pyproject.toml uv.lock mcp_server/pyproject.toml \
               package.json package-lock.json .npmrc \
               expo/package.json expo/package-lock.json scripts/audit_dependencies.sh \
@@ -95,21 +101,68 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci --ignore-scripts
 
-      - name: Verify committed UI bundles
-        run: npm run check:ui
+      # A merge conflict solved by keeping the old files would commit them again.
+      - name: UI bundles are not in Git
+        run: |
+          if [ -n "$(git ls-files src/static/ui)" ]; then
+            echo "::error::src/static/ui/ is built, not committed. Run: git rm -r --cached src/static/ui"
+            exit 1
+          fi
+
+      - name: Build the UI bundles
+        run: npm run build:ui
+
+      # A pull request run checks out the branch merged into the current
+      # latest, which can be newer than the base.sha in the event. Comparing
+      # with base.sha then counts other pull requests' files as this one's, so
+      # take the base parent of the commit that was checked out.
+      #
+      # A newly pushed tag or branch reports an all-zero before SHA, which is
+      # not a commit. Compare those pushes with the commit's first parent.
+      - name: Choose the UI comparison base
+        env:
+          OTHER_BASE: ${{ (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
+        run: |
+          set -euo pipefail
+          zero=0000000000000000000000000000000000000000
+          base="$OTHER_BASE"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ -z "$base" ] || [ "$base" = "$zero" ]; then
+            base=$(git rev-parse --verify -q "HEAD^1" || git rev-parse --verify HEAD)
+          fi
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "::error::UI comparison base is not a commit: $base"
+            exit 1
+          fi
+          echo "UI_ARCH_BASE=$base" >> "$GITHUB_ENV"
+          echo "UI comparison base: $base"
 
       - name: Verify UI architecture and interaction selection
-        env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: |
+          set -euo pipefail
+          differs() {
+            local status=0
+            git diff --quiet "$UI_ARCH_BASE" HEAD -- "$@" || status=$?
+            case "$status" in
+              0) return 1 ;;
+              1) return 0 ;;
+              *)
+                echo "::error::Could not compare UI changes with $UI_ARCH_BASE (git diff exit $status)."
+                exit 1
+                ;;
+            esac
+          }
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
-          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_design.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
-             ! git diff --quiet "$UI_ARCH_BASE" HEAD -- frontend expo/app expo/App.js src/templates; then
+          if differs scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_design.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
+             differs frontend expo/app expo/App.js src/templates; then
             echo "::error::Separate UI policy changes from feature changes. Run npm run ui:find for the existing owners."
             exit 1
           fi
           npm run check:ui-architecture
+
+      # C-ROW: the text is mostly built in Python, which the checks above cannot see.
+      - name: New UI explanations fit one phone line
+        run: python3 scripts/check_ui_copy.py
 
       - name: Install isolated Expo proof dependencies
         working-directory: expo
@@ -119,8 +172,6 @@ jobs:
       # scripts/ and the Expo app's transport tests in expo/app/.
       # scripts/check_js_tests.py fails first if a test file is in no list.
       - name: JavaScript tests
-        env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: npm run test:js
 
       - name: Export Expo platform bundles

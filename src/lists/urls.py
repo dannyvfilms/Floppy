@@ -33,7 +33,7 @@ urlpatterns = [
         name="lists_modal",
     ),
     path(
-        "list/<int:list_id>/columns",
+        "list/<slug:list_reference>/columns",
         views_list_actions.update_list_table_columns,
         name="list_detail_columns",
     ),
@@ -43,7 +43,7 @@ urlpatterns = [
         name="list_smart_rules_update",
     ),
     path(
-        "list/<int:list_id>/sort-default",
+        "list/<slug:list_reference>/sort-default",
         views_sort_defaults.list_sort_default,
         name="list_sort_default",
     ),
@@ -62,6 +62,11 @@ urlpatterns = [
         views_list_actions.bulk_list_add,
         name="bulk_list_add",
     ),
+    path(
+        "list/bulk-remove",
+        views_list_actions.bulk_list_remove,
+        name="bulk_list_remove",
+    ),
     path("list/<slug:list_reference>", views.list_detail, name="list_detail"),
     path("list/<slug:list_reference>/rss", feeds.list_rss_feed, name="list_rss"),
     path("list/<slug:list_reference>/json", feeds.list_json, name="list_json"),
@@ -74,6 +79,11 @@ urlpatterns = [
         "list/<int:list_id>/cover-image",
         views_list_browse.list_cover_image,
         name="list_cover_image",
+    ),
+    path(
+        "list/<int:list_id>/refresh-metadata",
+        views_list_actions.refresh_metadata,
+        name="list_refresh_metadata",
     ),
     path(
         "list/<int:list_id>/reorder",
@@ -106,7 +116,7 @@ urlpatterns = [
         name="list_tier_fill_undo",
     ),
     path(
-        "list/<int:list_id>/tiers/export.png",
+        "list/<slug:list_reference>/tiers/export.png",
         views_tiers.export_tiers,
         name="list_tier_export",
     ),

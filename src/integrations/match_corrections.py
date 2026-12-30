@@ -581,10 +581,12 @@ def _move_movie(user, source_item, destination_item, decisions):
 def _announce_movie_move(user, destination_item):
     """Refresh the readers for the moved film; its queryset writes fire no signals."""
     from app import history_cache, signals
+    from app.library_changes import touch_tracking_rows
 
     kept = Movie.objects.filter(user=user, item=destination_item).first()
     if kept is None:
         return
+    touch_tracking_rows(user.id, destination_item.id)
     dates = [kept.start_date, kept.end_date]
     dates.extend(kept.plays.values_list("end_date", flat=True))
     day_keys = sorted(

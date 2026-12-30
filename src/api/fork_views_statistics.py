@@ -15,7 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import statistics_cache, stats_cast_crew
+from app import statistics_cache, statistics_export, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
 from app.statistics_deferred import lean_streak_data, streak_rankings_detail
@@ -502,6 +502,46 @@ class StatisticsStreakRankingsView(drf_views.APIView):
         if data.get("statistics_building"):
             return Response({"building": True}, status=HTTP.ACCEPTED)
         return Response(_json_safe(streak_rankings_detail(data.get("streaks"), kind)))
+
+
+# /api/v1/statistics/export/
+class StatisticsExportView(drf_views.APIView):
+    """Every statistic for a range and media filter as one text or CSV document."""
+
+    @extend_schema(
+        operation_id="getStatisticsExport",
+        parameters=[
+            OpenApiParameter("media_type", str, description="Comma-separated media types; omit for all."),
+            OpenApiParameter("range_name", str),
+            OpenApiParameter("start_date", str),
+            OpenApiParameter("end_date", str),
+            OpenApiParameter("format", str, enum=["text", "csv"], description="Default text."),
+            OpenApiParameter("per_year", bool, description="Add a section per calendar year (default true)."),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        """Return the export as ``{filename, content_type, content}``."""
+        kind = request.query_params.get("format", "text")
+        if kind not in ("text", "csv"):
+            return Response({"detail": "format must be text or csv."}, status=HTTP.BAD_REQUEST)
+        start_date, end_date, range_name, error = _resolve_range(request)
+        if error:
+            return error
+        media_types = web_statistics._normalize_statistics_media_types(
+            request.query_params.get("media_type", ""),
+            allowed=set(request.user.get_enabled_media_types())
+            | {MediaTypes.TV.value, MediaTypes.MOVIE.value,
+               MediaTypes.ANIME.value, MediaTypes.GAME.value},
+        )
+        filename, content_type, content = statistics_export.build_document(
+            request.user, start_date, end_date, range_name, media_types, kind,
+            per_year=request.query_params.get("per_year", "true").lower() not in ("0", "false"),
+        )
+        return Response(
+            {"filename": filename, "content_type": content_type, "content": content},
+            status=HTTP.OK,
+        )
 
 
 # /api/v1/statistics/refresh/

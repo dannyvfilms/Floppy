@@ -28,7 +28,7 @@
           <div class="flex items-center gap-1">
             {% if periodic_import.editable %}
               <button @click="editing = !editing"
-                      class="text-[var(--color-text-muted)] hover:text-white p-2 rounded-md transition-all duration-200 hover:bg-indigo-500 cursor-pointer"
+                      class="text-[var(--color-text-muted)] hover:text-white p-2 ui-corner transition-all duration-200 hover:bg-indigo-500 cursor-pointer"
                       aria-label="{% translate 'Edit schedule' %}">
                 {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
               </button>
@@ -38,7 +38,7 @@
               <input type="hidden"
                      name="task_name"
                      value="{{ periodic_import.task.name }}">
-              <button class="text-red-400 hover:text-white p-2 rounded-md transition-all duration-200 hover:bg-red-500 cursor-pointer"
+              <button class="text-red-400 hover:text-white p-2 ui-corner transition-all duration-200 hover:bg-red-500 cursor-pointer"
                       aria-label="{% translate 'Remove schedule' %}">
                 {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
               </button>
@@ -87,7 +87,7 @@
                      type="time">
             </div>
             <button type="submit"
-                    class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-500 rounded-md text-white text-sm font-medium transition-colors cursor-pointer">{% translate "Save schedule" %}</button>
+                    class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-500 ui-corner text-white text-sm font-medium transition-colors cursor-pointer">{% translate "Save schedule" %}</button>
           </form>
         {% endif %}
       </div>

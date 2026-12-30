@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PlaybackCard } from '../../../frontend/ui/PlaybackCard';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
-import { createPlaybackTransport, subscribePlaybackChanges } from '../data/playbackTransport';
+import { createPlaybackTransport, playbackFailureIsLasting, subscribePlaybackChanges } from '../data/playbackTransport';
 import { palette, playbackPalette, spacing } from '../theme';
+import { usePoller } from '../../../frontend/ui/usePoller';
 import { playbackCardWidth } from '../../../frontend/ui/mediaCardSizing';
 import { createSettingsTransport } from '../data/settingsTransport';
 
@@ -19,6 +20,7 @@ const labels = {
   nowPlaying: 'Now Playing',
   playing: 'Playing',
   paused: 'Paused',
+  saving: 'Saving to your library',
   stale: 'Last updated',
   pauseCheckIn: 'Pause check-in',
   stopCheckIn: 'Stop check-in',
@@ -42,6 +44,7 @@ export default function PlaybackSlot({ onOpenDetail }) {
   const [message, setMessage] = useState('');
   const [busyCard, setBusyCard] = useState(null);
   const mounted = useRef(true);
+  const failures = useRef(0);
   // The span formula assumes 16 pt screen gutters; Home's gutters are wider, so the card is
   // clamped to the width the row really has (native only: web sizes the card in CSS).
   const [rowWidth, setRowWidth] = useState(0);
@@ -67,35 +70,41 @@ export default function PlaybackSlot({ onOpenDetail }) {
 
   useEffect(() => {
     mounted.current = true;
+    // Another account's cards must not outlive the switch.
+    failures.current = 0;
+    setCards([]);
     const transport = createPlaybackTransport({ auth: session });
     if (!transport) {
-      setCards([]);
       return () => { mounted.current = false; };
     }
-    let cancelled = false;
-    const load = () => {
-      transport.load().then(next => {
-        if (!cancelled && mounted.current) {
-          setCards(next);
-          setMessage('');
-        }
-      }).catch(cause => {
-        if (!cancelled && mounted.current) {
-          setCards([]);
-          setMessage(cause?.message || 'Now Playing could not be loaded from the server.');
-        }
-      });
-    };
-    load();
-    const unsubscribe = subscribePlaybackChanges(load);
-    const timer = setInterval(load, POLL_MS);
+    const unsubscribe = subscribePlaybackChanges(() => poller.current?.checkNow());
     return () => {
-      cancelled = true;
       mounted.current = false;
-      clearInterval(timer);
       unsubscribe();
     };
   }, [session]);
+
+  const poller = usePoller(async ({ isCurrent }) => {
+    const transport = createPlaybackTransport({ auth: session });
+    if (!transport) return false;
+    try {
+      const next = await transport.load();
+      if (!isCurrent()) return false;
+      failures.current = 0;
+      setCards(next);
+      setMessage('');
+    } catch (cause) {
+      if (isCurrent()) {
+        failures.current += 1;
+        if (playbackFailureIsLasting(failures.current)) {
+          setCards([]);
+          setMessage(cause?.message || 'Now Playing could not be loaded from the server.');
+        }
+      }
+      throw cause;
+    }
+    return true;
+  }, { enabled: !!session, restartKey: session, intervalMs: POLL_MS, firstDelayMs: 0 });
 
   if (!cards.length) {
     return message ? <Text style={styles.copy}>{message}</Text> : null;

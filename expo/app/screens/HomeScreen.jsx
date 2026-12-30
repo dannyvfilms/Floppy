@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { HomeView } from '../../../frontend/pages/HomeView';
+import { WatchInvitations } from '../../../frontend/ui/WatchTogether';
+import { createWatchTogether } from '../../../frontend/ui/watchTogetherApi';
 import { Icon } from '../../../frontend/ui/Icon';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
@@ -63,6 +65,7 @@ export default function HomeScreen({ navigate }) {
     [session],
   );
   const serverMode = transport.mode === 'server';
+  const together = useMemo(() => session?.request ? createWatchTogether(session.request) : null, [session]);
   const [model, setModel] = useState(emptyModel);
   const [loading, setLoading] = useState(serverMode);
   const [error, setError] = useState('');
@@ -154,9 +157,12 @@ export default function HomeScreen({ navigate }) {
   // Web retains its existing in-place controls; the approved native shelf opens Detail.
   return <Screen chrome={false} onScroll={rowWatcher.check} onContentSizeChange={rowWatcher.check}>
     <HomeView
-      notice={serverMode ? null : <View style={[styles.signedOut, { borderColor: palette.border }]}>
+      notice={serverMode ? <WatchInvitations api={together} palette={palette} itemWidth={itemWidth} RailComponent={WindowedRail}
+        renderCard={(card, onAction) => <MediaCard model={card} palette={palette} width={itemWidth} onAction={onAction}
+          onOpen={() => openCard(card)} onOpenLink={() => openCard(card)} />}
+        onAdded={() => setRefreshSignal(n => n + 1)} /> : <View style={[styles.signedOut, { borderColor: palette.border }]}>
         <Text style={[styles.signedOutText, { color: palette.textSecondary }]}>Sign in to your Floppy server to see Home.</Text>
-        <Button label="Connect server" tone="surface" palette={palette}
+        <Button label="Connect server" tone="surface"
           onPress={() => navigate?.('Auth')} />
       </View>}
       playback={serverMode ? <PlaybackSlot onOpenDetail={card => navigate?.('Detail', { item: playbackDetailItem(card) })} /> : null}

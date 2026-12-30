@@ -1,7 +1,11 @@
+import { Tooltip } from './controls/Tooltip';
 import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Spinner } from './Spinner';
+import { actionIcons } from './actionIcons';
+import { Icon } from './Icon';
+import { themePalette } from './themePalette';
 
 // Native loads every mounted image at once, a few at a time in order, so a row
 // of 14 covers keeps the ones a person is waiting for in a queue. Mount only the
@@ -13,26 +17,20 @@ const INITIAL_WINDOW = 7;
 
 const sortHitSlop = { top: 14, bottom: 14, left: 10, right: 12 };
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceHover', 'border', 'accent', 'focus',
+], {
   arrow: '#d4d4d8',
   arrowDisabled: '#52525b',
   loading: '#6366f1',
-  focus: '#6366f1',
-};
+});
 
 // A row can hold one item twice (two plays of an episode, which share the item's
 // id), so a repeat gets a numbered key. Appending a page keeps earlier keys.
 function itemKeys(items) {
   const seen = new Map();
   return items.map((item, index) => {
-    const id = item?.id ?? index;
+    const id = item?.id ?? item?.cardKey ?? index;
     const repeat = seen.get(id) || 0;
     seen.set(id, repeat + 1);
     return repeat ? `${id}#${repeat}` : id;
@@ -65,6 +63,8 @@ export function Rail({
   onSort,
   sortLabel,
   onTitlePress,
+  // Short help beside the title, for example what selecting the title does.
+  titleInfo,
   onLoadMore,
   loadingLabel = 'Loading more',
   emptyLabel,
@@ -72,11 +72,13 @@ export function Rail({
   collapsed,
   defaultCollapsed = false,
   onCollapsedChange,
-  collapseLabel = 'Toggle section',
+  // A control at the end of the heading, before the arrows (the recommendation source).
+  headerAccessory,
   scrollLeftLabel = 'Scroll left',
   scrollRightLabel = 'Scroll right',
-  // Removed, not hidden, when false so the header keeps no empty space. The native app
-  // passes false (see WindowedRail): touch devices swipe the row; web keeps mouse arrows.
+  // Removed, not hidden, when false so the header keeps no empty space. Touch devices swipe
+  // the row, so arrows are for a mouse: the native app passes false (see WindowedRail), the
+  // web adapter passes false on touch screens, and phone widths never show them.
   showArrows = true,
   accessibilityLabel,
   palette: paletteOverrides,
@@ -201,8 +203,11 @@ export function Rail({
       : INITIAL_WINDOW;
   const onGroupLayout = event => setGroupWidth(event.nativeEvent.layout.width);
   const groupStyle = [styles.titleLink, { maxWidth: collapseSort && rowWidth > 0 ? Math.max(rowWidth - 32, 0) : '100%' }];
+  // Tapping the title collapses the row; there is no separate button. A title that is a
+  // link keeps its link, so that row does not collapse.
+  const titleToggles = collapsible && !onTitlePress;
   const titleContent = <>
-    <RailTitle compact={compact} color={palette.text}>{title}</RailTitle>
+    <RailTitle compact={compact} plain={titleToggles} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
       <Text aria-hidden style={[styles.bullet, compact && styles.titleCompact, { color: palette.text }]}>•</Text>
       <Text role="heading" aria-level={3} numberOfLines={1} style={[styles.detail, compact && styles.titleCompact, { color: palette.text }]}>{titleDetail}</Text>
@@ -212,12 +217,21 @@ export function Rail({
   const keys = itemKeys(items);
 
   return <View style={styles.wrapper} testID={testID}>
-    {(title || summaryInline || viewAll || collapsible) ? <View style={styles.headingRow}>
+    {(title || summaryInline || viewAll || collapsible || headerAccessory) ? <View style={[styles.headingRow, !summary && styles.headingCentered]}>
       <View style={styles.headingText}>
         <View style={styles.titleRow} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
           {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
+            : titleToggles ? <View role="heading" aria-level={3} onLayout={onGroupLayout} style={groupStyle}>
+              <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={!isCollapsed}
+                onPress={toggleCollapsed} hitSlop={sortHitSlop} style={({ pressed }) => [styles.titleLink, pressed && styles.pressed]}>
+                {titleContent}
+                {isCollapsed ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
+              </Pressable>
+            </View>
             : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
+          {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
+            palette={{ textSecondary: palette.textMuted }} /> : null}
           {summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}
               onPress={onSort} hitSlop={sortHitSlop}
@@ -236,7 +250,8 @@ export function Rail({
         {summary ? <Text style={[styles.summary, { color: palette.textMuted }]}>{summary}</Text> : null}
       </View>
       <View style={styles.controls}>
-        {showArrows ? <>
+        {headerAccessory || null}
+        {showArrows && !compact ? <>
         <Pressable accessibilityRole="button" accessibilityLabel={scrollLeftLabel}
           accessibilityState={{ disabled: !canScrollPrev }} disabled={!canScrollPrev}
           onPress={() => scrollByPage(-1)} style={[styles.iconButton, !canScrollPrev && styles.hiddenControl]}>
@@ -248,11 +263,6 @@ export function Rail({
           <Text aria-hidden style={[styles.arrow, { color: palette.arrow }]}>›</Text>
         </Pressable>
         </> : null}
-        {collapsible ? <Pressable accessibilityRole="button" accessibilityLabel={collapseLabel}
-          accessibilityState={{ expanded: !isCollapsed }} onPress={toggleCollapsed}
-          style={[styles.iconButton, styles.toggleButton]}>
-          <Text aria-hidden style={[styles.chevron, { color: palette.textMuted, transform: [{ rotate: isCollapsed ? '0deg' : '180deg' }] }]}>⌄</Text>
-        </Pressable> : null}
       </View>
     </View> : null}
     {!isCollapsed ? <View accessibilityRole="list" accessibilityLabel={label} accessibilityState={{ busy: sorting }}
@@ -282,6 +292,8 @@ export function Rail({
 const styles = StyleSheet.create({
   wrapper: { gap: 8 },
   headingRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  // Title, chip and arrows share one centre line; a two-line heading keeps them at the top.
+  headingCentered: { alignItems: 'center' },
   headingText: { flex: 1, minWidth: 0, gap: 2 },
   titleRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, minWidth: 0 },
   titleLink: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, flexShrink: 0, minWidth: 0 },
@@ -296,11 +308,10 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
   iconButton: { padding: 4, borderRadius: 4 },
-  toggleButton: { marginLeft: 4 },
   disabled: { opacity: 0.4 },
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
-  chevron: { fontSize: 16, lineHeight: 16 },
+  chevron: { alignSelf: 'center' },
   scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },

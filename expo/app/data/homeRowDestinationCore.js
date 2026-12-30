@@ -26,3 +26,14 @@ export function libraryParamsForRowUrl(href) {
   });
   return { mediaType, query: query.toString() };
 }
+
+// Types with no library of their own are listed under their parent's.
+const LISTED_UNDER = { episode: { mediaType: 'tv' }, comicissue: { mediaType: 'comic', subview: 'issues' } };
+
+// A detail page's library link (a genre). The server may sit behind a base path.
+export function libraryParamsForDetailUrl(href) {
+  if (typeof href !== 'string' || !href.startsWith('/')) return null;
+  const at = href.indexOf('/medialist/');
+  const target = at < 0 ? null : libraryParamsForRowUrl(href.slice(at));
+  return target && { ...target, ...LISTED_UNDER[target.mediaType] };
+}

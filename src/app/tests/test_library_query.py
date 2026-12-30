@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor, SortSpec
 from app.library_query import executor as executor_module
+from app.library_query.adapters import from_home_row_filters
 from app.library_query.sorts import SORTS
 from app.library_query.spec import STATUS_MATCH_ANY
 from app.models import (
@@ -33,6 +34,7 @@ from app.models import (
     Sources,
     Status,
     Tag,
+    Video,
 )
 from app.services.floppy_identity import identity_for_item, set_relationship
 from app.title_sort import title_sort_key
@@ -93,6 +95,40 @@ class LibraryQueryTestCase(TestCase):
     def run_query(self, query, offset=0, limit=100):
         """Return one page."""
         return LibraryQueryExecutor(self.user, query).page(offset, limit)
+
+
+class LiveVisitShelfTests(LibraryQueryTestCase):
+    """Home's In Progress shelf leaves out videos with nothing to resume."""
+
+    def test_in_progress_shelf_skips_shorts_and_live_visits(self):
+        """Every row stays in the library; Home hides just the brief visits."""
+        rows = (
+            ("live start", "live", 0, 0, "youtube"),
+            ("replay at edge", "archive", 59566, 59566, "youtube"),
+            ("replay partway", "archive", 4000, 1200, "youtube"),
+            ("ordinary", "", 600, 0, "youtube"),
+            ("added by hand", "live", 0, 0, ""),
+            ("synced short", "short", 30, 0, "youtube"),
+        )
+        for name, kind, length, progress, source in rows:
+            item = Item.objects.create(
+                media_id=name, title=name, source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value, video_format=kind,
+            )
+            self.track(item, Video, status=Status.IN_PROGRESS.value, length_seconds=length,
+                       progress=progress, entry_source=source)
+
+        def titles(filters):
+            query = from_home_row_filters(
+                self.user, filters, (MediaTypes.VIDEO.value,), sort_key="title", direction="asc",
+            )
+            return {item.title for item in self.run_query(query).items}
+
+        self.assertEqual(
+            titles({"status": [Status.IN_PROGRESS.value]}),
+            {"replay partway", "ordinary", "added by hand"},
+        )
+        self.assertEqual(len(titles({"status": []})), 6)
 
 
 class SqlAndScanAgreeTests(LibraryQueryTestCase):

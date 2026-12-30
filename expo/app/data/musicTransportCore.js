@@ -340,7 +340,8 @@ export function mapShowPayload(payload) {
     rssFeedUrl: payload.rss_feed_url || '',
     source: payload.source || '',
     // Only a manual show's episodes are edited by hand; feed shows own theirs.
-    isManual: payload.source === 'manual',
+    // Servers from before this field let every follower edit them.
+    isManual: payload.source === 'manual' && payload.can_manage_episodes !== false,
     episodeTotal: payload.episode_count == null ? null : Number(payload.episode_count),
     listenedCount: payload.listened_count == null ? null : Number(payload.listened_count),
   };

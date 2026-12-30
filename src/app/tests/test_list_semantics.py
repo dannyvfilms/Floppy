@@ -74,10 +74,15 @@ ORDERS: dict[str, Order | None] = {
         (("Indigo", "Willow", "Hazel", "Umber", "Glacier", "Thistle"), ("Cinder", "Comet", "Delta")),
         (("Jasper", "Anchor", "Kestrel", "Aspen", "Larch", "Lotus"), ("Basil", "Arrow", "Acorn")),
     ),
-    "critic_rating": Order(
-        MOVIE, "Lowest critic rating first; unrated last both ways.",
+    "audience_rating": Order(
+        MOVIE, "Lowest audience rating first; unrated last both ways.",
         (("Ripple", "Pine", "Nectar", "Maple", "Glacier", "Larch"), ("Quartz", "Sage", "Umber")),
         (("Arrow", "Basil", "Bramble", "Cinder", "Comet", "Heron"), ("Linden", "Juniper", "Acorn")),
+    ),
+    "critic_rating": Order(
+        MOVIE, "Lowest Tomatometer first; unrated last both ways.",
+        (("Arrow", "Basil", "Bramble", "Cinder", "Comet", "Delta"), ("Quartz", "Sage", "Umber")),
+        (("Ripple", "Pine", "Nectar", "Maple", "Larch", "Glacier"), ("Linden", "Juniper", "Acorn")),
     ),
     "popularity": Order(
         MOVIE, "Ascending is most popular (rank 1) first; unranked last both ways.",

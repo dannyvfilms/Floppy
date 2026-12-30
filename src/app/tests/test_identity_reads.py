@@ -4,7 +4,9 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -12,7 +14,12 @@ from app.history_cache_day_builder import build_history_day
 from app.history_cache_range_prefetch import HistoryRangePrefetch
 from app.history_cache_utils import history_day_key
 from app.models import TV, Episode, Item, Movie, Season
-from app.services.identity_watches import completed_addresses, episode_plays
+from app.services.floppy_identity import identity_for_item
+from app.services.identity_watches import (
+    completed_addresses,
+    episode_plays,
+    episode_watch_summary,
+)
 from app.statistics_aggregator import _group_catalog_statistics, _RangeAccumulators
 from app.statistics_day_builder import _movie_stat_rows
 from integrations.exports import generate_rows
@@ -96,6 +103,49 @@ class IdentityReadTests(TestCase):
             self.assertEqual(set(seen.values_list("pk", flat=True)), individual)
             self.assertEqual(list(episode_plays(address, self.other)), [private])
 
+    def test_reading_one_episode_never_resolves_the_viewers_other_plays(self):
+        """The play rules cost seconds on a long history, so only candidates get them (#2649)."""
+        _, local = self.track("tmdb", self.viewer)
+        plays = {number: self.play("tmdb", number, local) for number in range(1, 9)}
+        addressed = identity_for_item(self.episodes["tmdb", 8])
+        reads = {
+            "episode page": (
+                lambda: list(episode_plays(addressed, self.viewer)), [plays[8]],
+            ),
+            "season rows": (
+                lambda: episode_watch_summary(self.viewer, [addressed.item_id]),
+                {addressed.item_id: (1, plays[8].end_date)},
+            ),
+        }
+        for name, (read, expected) in reads.items():
+            with self.subTest(name), CaptureQueriesContext(connection) as queries:
+                self.assertEqual(read(), expected)
+            resolving = [
+                query["sql"] for query in queries
+                if "CASE WHEN" in query["sql"] and 'FROM "app_episode"' in query["sql"]
+            ]
+            self.assertEqual(len(resolving), 1, name)
+            self.assertIn(f'"app_episode"."id" IN ({plays[8].pk})', resolving[0], name)
+
+    def test_watch_summary_reports_the_latest_dated_play(self):
+        _, local = self.track("tmdb", self.viewer)
+        older, latest, undated = (self.play("tmdb", 8, local) for _ in range(3))
+        Episode.objects.filter(pk=older.pk).update(
+            end_date=latest.end_date - timedelta(days=1), notes="older",
+        )
+        Episode.objects.filter(pk=undated.pk).update(end_date=None, notes="undated")
+        item_id = self.episodes["tmdb", 8].pk
+        self.assertEqual(
+            episode_watch_summary(self.viewer, [item_id], include_latest=True),
+            {item_id: {
+                "count": 3, "end_date": latest.end_date,
+                "start_date": latest.start_date, "notes": False,
+            }},
+        )
+        self.assertEqual(
+            episode_watch_summary(self.viewer, [item_id]), {item_id: (3, latest.end_date)},
+        )
+
     def test_progress_counts_episode_members_and_history_counts_plays(self):
         tv, local = self.track("tmdb", self.viewer)
         _, peer = self.track("tvdb", self.viewer)
@@ -171,6 +221,36 @@ class IdentityReadTests(TestCase):
         completed, duplicates = completed_addresses(tv, listed={(1, 1), (1, 2)})
         self.assertEqual(completed, {1: {1}})
         self.assertEqual(duplicates, {1: {2}})
+
+    def test_progress_follows_a_corrected_source_play(self):
+        shown, _ = self.track("tmdb", self.viewer)
+        played, tracker = self.track("tvdb", self.viewer)
+        watch = self.play("tvdb", 1, tracker)
+        reference = ExternalReference.objects.create(
+            user=self.viewer, integration="jellyfin", source_account="test-account",
+            external_namespace="server-item", external_identity="native-episode",
+            media_type="episode",
+        )
+        event = retain_playback_event(
+            reference, account_key="test-account", server_key="test-server",
+            event_id="one-episode-play", occurred_at=watch.end_date,
+        )
+        bind_source_play(event, watch)
+        self.assertEqual(completed_addresses(shown)[0], {})
+        self.assertEqual(completed_addresses(played)[0], {1: {1}})
+
+        set_playback_source_target(self.viewer, reference.pk, self.episodes["tmdb", 3])
+        self.assertEqual(completed_addresses(shown)[0], {1: {3}})
+        self.assertEqual(completed_addresses(played)[0], {})
+
+    def test_progress_never_builds_one_oversized_statement(self):
+        """PostgreSQL took 9 seconds to compile the former 48,000 character query."""
+        tv, tracker = self.track("tmdb", self.viewer)
+        self.play("tmdb", 1, tracker)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(completed_addresses(tv)[0], {1: {1}})
+        self.assertLess(max(len(query["sql"]) for query in queries), 15_000)
+        self.assertLessEqual(len(queries), 9)
 
     def test_daily_history_follows_the_viewers_source_binding_but_preserves_its_play(self):
         _, physical = self.track("tmdb", self.viewer)

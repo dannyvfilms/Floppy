@@ -343,6 +343,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -570,6 +578,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -724,6 +740,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -2110,6 +2134,12 @@ paths:
           - all
           - collected
           - not_collected
+          - on_jellyfin
+          - on_kapowarr
+          - on_mylar
+          - on_plex
+          - on_radarr
+          - on_sonarr
       - in: query
         name: completed_date_from
         schema:
@@ -2378,6 +2408,7 @@ paths:
           enum:
           - activity_or_release
           - added
+          - audience_rating
           - author
           - critic_rating
           - date_added
@@ -2509,6 +2540,12 @@ paths:
           - all
           - collected
           - not_collected
+          - on_jellyfin
+          - on_kapowarr
+          - on_mylar
+          - on_plex
+          - on_radarr
+          - on_sonarr
       - in: query
         name: completed_date_from
         schema:
@@ -2773,6 +2810,7 @@ paths:
           enum:
           - activity_or_release
           - added
+          - audience_rating
           - author
           - critic_rating
           - date_added
@@ -3693,6 +3731,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -3985,6 +4031,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -4398,6 +4452,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -5092,6 +5154,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -5602,6 +5672,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
                   metadata_field_url_template:
                     type: string
                     description: Private edit URL. Replace {field} with the field
@@ -6106,6 +6184,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrackedMediaResponse'
           description: ''
+  /api/v1/provider-preference/:
+    get:
+      operationId: api_v1_provider_preference_retrieve
+      description: Return the user's preferred metadata provider (tvdb or tmdb) for
+        a TV show, based on which provider the show is tracked under. Used by third-party
+        clients to select the coordinate_source.
+      parameters:
+      - in: query
+        name: tmdb
+        schema:
+          type: string
+        description: TMDB series ID
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preferred_provider:
+                    type: string
+                    enum:
+                    - tmdb
+                    - tvdb
+                required:
+                - preferred_provider
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+      x-required-scope: any
   /api/v1/scrobble/:
     post:
       operationId: api_v1_scrobble_create
@@ -7428,6 +7550,14 @@ paths:
                         type: boolean
                       opencritic:
                         type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
+                        type: boolean
           description: ''
       x-required-scope: user:read
     patch:
@@ -7536,6 +7666,14 @@ paths:
                       type: boolean
                     opencritic:
                       type: boolean
+                    hardcover:
+                      type: boolean
+                    mangabaka:
+                      type: boolean
+                    mangaupdates:
+                      type: boolean
+                    musicbrainz:
+                      type: boolean
       security:
       - bearerAuth: []
       - ApiKeyAuth: []
@@ -7641,6 +7779,14 @@ paths:
                       rottentomatoes:
                         type: boolean
                       opencritic:
+                        type: boolean
+                      hardcover:
+                        type: boolean
+                      mangabaka:
+                        type: boolean
+                      mangaupdates:
+                        type: boolean
+                      musicbrainz:
                         type: boolean
           description: ''
         '400':
@@ -8772,6 +8918,9 @@ components:
       properties:
         consumption_id:
           type: integer
+        entry_type:
+          type: string
+          description: The record consumption_id belongs to, such as movie or movieplay.
         created:
           type: string
           format: date-time
@@ -8825,6 +8974,7 @@ components:
       - consumption_id
       - created
       - end_date
+      - entry_type
       - external_id
       - notes
       - progress
@@ -8841,6 +8991,9 @@ components:
       properties:
         consumption_id:
           type: integer
+        entry_type:
+          type: string
+          description: The record consumption_id belongs to, such as movie or movieplay.
         created:
           type: string
           format: date-time
@@ -8890,6 +9043,7 @@ components:
       - consumption_id
       - created
       - end_date
+      - entry_type
       - external_id
       - notes
       - progress
@@ -8956,6 +9110,9 @@ components:
           type: string
           description: ISO 8601 date or date-time accepted by this deployment.
           nullable: true
+        undated:
+          type: boolean
+          description: Record the watch without a date instead of now.
         status:
           oneOf:
           - type: integer
@@ -9031,6 +9188,9 @@ components:
           format: uuid
         played_at:
           type: string
+        undated:
+          type: boolean
+          description: 'Episodes only: record the watch without a date.'
         operation_id:
           type: string
           format: uuid
@@ -9234,6 +9394,12 @@ components:
           type: number
           format: double
           nullable: true
+        total_progress:
+          type: number
+          format: double
+          nullable: true
+          description: 'Games and board games: progress summed across the title''s
+            entries.'
         progress_volumes:
           type: integer
           nullable: true
@@ -10179,6 +10345,12 @@ components:
           type: number
           format: double
           nullable: true
+        total_progress:
+          type: number
+          format: double
+          nullable: true
+          description: 'Games and board games: progress summed across the title''s
+            entries.'
         progress_volumes:
           type: integer
           nullable: true

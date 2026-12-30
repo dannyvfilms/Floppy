@@ -46,6 +46,21 @@ def sync_smart_list_task(list_id: int) -> None:
         raise
 
 
+@shared_task(name="Refresh List Metadata")
+def refresh_list_metadata_task(list_id, user_id, started_at, after_id=0):
+    """Refresh one batch of a list's titles, then queue the next batch."""
+    from lists import metadata_refresh
+    from lists.models import CustomList
+
+    custom_list = CustomList.objects.filter(pk=list_id).first()
+    user = User.objects.filter(pk=user_id).first()
+    if custom_list is None or user is None:
+        return
+    last_id = metadata_refresh.run_batch(custom_list, user, started_at, after_id)
+    if last_id is not None:
+        refresh_list_metadata_task.delay(list_id, user_id, started_at, last_id)
+
+
 def schedule_smart_list_sync(custom_list, debounce_seconds=60):
     """Queue a background membership sync for a smart list, debounced.
 

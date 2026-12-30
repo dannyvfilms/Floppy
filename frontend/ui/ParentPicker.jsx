@@ -2,19 +2,14 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Spinner } from './Spinner';
 import { SearchIcon } from './Icon';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentText: '#ffffff',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'border', 'accent', 'accentText',
+  'danger',
+], {
   radius: 8,
-};
+});
 
 const defaultLabels = {
   placeholder: 'Search for a parent…',

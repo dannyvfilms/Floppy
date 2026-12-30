@@ -113,16 +113,26 @@ class VideoPlayApiTests(FloppyApiTestCase):
             lengthSeconds=4145, progressSeconds=600,
         )
         self._post(lengthSeconds=4145, progressSeconds=4145)
-        timeline = str(
-            self.client.get(
+
+        def days():
+            return self.client.get(
                 "/api/v1/media/video/youtube/vid1/activity-timeline/",
                 **self.auth_headers,
-            ).data,
-        )
-        self.assertIn("Watched up to 10:00", timeline)
-        self.assertIn("Watched up to 1:09:05", timeline)
+            ).data["days"]
+
+        # A recorded play is one watch with its time; its progress records add nothing.
+        recorded = days()
+        watches = [watch for day in recorded for watch in day["watches"]]
+        self.assertEqual([watch["seconds"] for watch in watches], [4145])
+        self.assertEqual([entry for day in recorded for entry in day["entries"]], [])
+
+        # Without a play, the progress records are all there is, and they read as time.
+        VideoPlay.objects.all().delete()
+        changes = str([entry["changes"] for day in days() for entry in day["entries"]])
+        self.assertIn("Watched up to 10:00", changes)
+        self.assertIn("Watched up to 1:09:05", changes)
         for technical in ("length seconds", "watch url", "A Channel", "up to second", "seconds"):
-            self.assertNotIn(technical, timeline)
+            self.assertNotIn(technical, changes)
 
     def test_a_completed_video_stays_completed_on_a_later_low_report(self):
         """A rewatch that starts at 10% must not undo the completion."""

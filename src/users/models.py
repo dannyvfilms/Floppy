@@ -101,6 +101,7 @@ class MediaSortChoices(models.TextChoices):
     """Choices for media list sort options."""
 
     SCORE = "score", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
     CRITIC_RATING = "critic_rating", _("Critic Rating")
     TITLE = "title", _("Title")
     AUTHOR = "author", _("Author")
@@ -217,6 +218,8 @@ class ListDetailSortChoices(models.TextChoices):
     TITLE = "title", _("Title")
     MEDIA_TYPE = "media_type", _("Media Type")
     RATING = "rating", _("Rating")
+    AUDIENCE_RATING = "audience_rating", _("Audience Rating")
+    CRITIC_RATING = "critic_rating", _("Critic Rating")
     PROGRESS = "progress", _("Progress")
     STATUS = "status", _("Status")
     RELEASE_DATE = "release_date", _("Release Date")
@@ -874,6 +877,10 @@ class User(AbstractUser):
         default=False,
         help_text="Hide hover overlay on touch devices",
     )
+    card_collection_badge = models.BooleanField(
+        default=False,
+        help_text="Show collection instead of status in the top-left of media cards",
+    )
     title_display_preference = models.CharField(
         max_length=20,
         default=TitleDisplayPreferenceChoices.LOCALIZED,
@@ -893,6 +900,15 @@ class User(AbstractUser):
         default=RatingScaleChoices.TEN,
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
+    )
+    rating_decimals = models.BooleanField(
+        default=False,
+        help_text="Let the built-in star scales take tenths instead of whole stars",
+    )
+    rating_compare_forgotten = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Item id to times a rating comparison was answered Don't remember",
     )
     custom_rating_scale = models.ForeignKey(
         "users.RatingScale",
@@ -1358,6 +1374,8 @@ class User(AbstractUser):
     watchlist_import_tag = models.ForeignKey("app.Tag", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     clz_wishlist_status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNING.value, blank=True)
     clz_wishlist_tag = models.CharField(max_length=50, default="", blank=True)
+    # Media types chosen for each connected account's sync; absent means all.
+    import_media_types = models.JSONField(default=dict, blank=True)
 
     onboarding_status = models.CharField(
         max_length=20,
@@ -2077,6 +2095,17 @@ class User(AbstractUser):
 
         return enabled_types
 
+    def get_search_media_types(self):
+        """Return the enabled media types the search bar can search.
+
+        Seasons are found through their show, so either TV switch offers TV.
+        """
+        enabled_types = [
+            MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+            for media_type in self.get_enabled_media_types()
+        ]
+        return list(dict.fromkeys(enabled_types))
+
     def get_sidebar_media_types(self):
         """Return enabled media types in the user's preferred sidebar order."""
         enabled_types = [
@@ -2155,6 +2184,11 @@ class User(AbstractUser):
             "kitsu": ["Import from Kitsu"],
             "mangabaka": ["Import from MangaBaka"],
             "yamtrack": ["Import from Yamtrack"],
+            "netflix": [
+                "Import from Netflix",
+                "Retry Netflix auto-matching",
+            ],
+            "calibre": ["Import from Calibre"],
             "hltb": ["Import from HowLongToBeat"],
             "grouvee": ["Import from Grouvee"],
             "steam": ["Import from Steam"],
@@ -2175,6 +2209,7 @@ class User(AbstractUser):
             "jellyfin_playback_reporting": [
                 "Import from Jellyfin Playback Reporting",
             ],
+            "jellyfin_library": ["Import from Jellyfin Library"],
             "radarr": ["Import from Radarr", "Import from Radarr (Recurring)"],
             "sonarr": ["Import from Sonarr", "Import from Sonarr (Recurring)"],
             "mylar": ["Import from Mylar3", "Import from Mylar3 (Recurring)"],
@@ -2189,6 +2224,9 @@ class User(AbstractUser):
                 "Import from BookOrbit",
                 "Import from BookOrbit (Recurring)",
             ],
+            "romm": ["Import from RomM", "Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus", "Import from TubeHaus (Recurring)"],
+            "vestigo": ["Import from Vestigo", "Import from Vestigo (Recurring)"],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2209,7 +2247,10 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
-            "listenbrainz": ["Import from ListenBrainz"],
+            "listenbrainz": [
+                "Import from ListenBrainz",
+                "Import from ListenBrainz History",
+            ],
             "youtube": [
                 "Import from YouTube Takeout",
                 "Import from YouTube History",
@@ -2228,6 +2269,9 @@ class User(AbstractUser):
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
             "bookorbit": ["Import from BookOrbit (Recurring)"],
+            "romm": ["Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus (Recurring)"],
+            "vestigo": ["Import from Vestigo (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],
@@ -2238,6 +2282,7 @@ class User(AbstractUser):
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "listenbrainz": ["Poll ListenBrainz for user"],
             "tautulli": ["Import from Tautulli (Recurring)"],
             "youtube": ["Import from YouTube History (Recurring)"],
         }

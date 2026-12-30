@@ -1,14 +1,11 @@
 import { Modal, ModalCloseButton } from './Modal';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
+const FALLBACK_PALETTE = themePalette(['surface', 'border', 'text', 'textMuted'], {
   backdrop: 'rgba(0, 0, 0, 0.6)',
-};
+});
 
 export function MediaCardActionHost({ action, open = false, labels = {}, palette, onClose, children }) {
   const colors = { ...FALLBACK_PALETTE, ...(palette || {}) };

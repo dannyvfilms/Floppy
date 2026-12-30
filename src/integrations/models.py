@@ -95,6 +95,35 @@ class PlexAccount(models.Model):
             return None
         return f"{machine_identifier}::{section_id}"
 
+    def store_sections(self, sections):
+        """Persist freshly listed sections and follow any address change."""
+        previous = self.sections
+        self.sections = sections
+        self.sections_refreshed_at = timezone.now()
+        self.save(update_fields=["sections", "sections_refreshed_at"])
+        self.follow_server_addresses(previous)
+
+    def follow_server_addresses(self, previous):
+        """Point cached collection copies at each server's current address."""
+        from app.models import CollectionEntry
+
+        current = {
+            section.get("machine_identifier"): section.get("uri")
+            for section in self.sections or []
+            if isinstance(section, dict)
+        }
+        moves = {
+            section.get("uri"): current.get(section.get("machine_identifier"))
+            for section in previous or []
+            if isinstance(section, dict) and section.get("uri")
+        }
+        for old, new in moves.items():
+            if new and new != old:
+                CollectionEntry.objects.filter(
+                    user_id=self.user_id,
+                    plex_uri=old,
+                ).update(plex_uri=new)
+
     def content_kind(self, machine_identifier, section_id):
         """Return how a library should be imported: auto, music or audiobook."""
         from integrations.imports.plex_audiobooks import (
@@ -302,6 +331,10 @@ class PocketCastsAccount(models.Model):
         default=False,
         help_text="True if connection is broken (refresh failed) but credentials are preserved",
     )
+    history_server_modified = models.BigIntegerField(
+        default=0,
+        help_text="Listening-history marker last received from Pocket Casts",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -477,7 +510,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by the self-hosted readers."""
+    """Connection settings and sync state shared by the self-hosted servers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -516,6 +549,11 @@ class KomgaAccount(ReadingServerAccount):
         on_delete=models.CASCADE,
         related_name="komga_account",
     )
+    libraries = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="The server's libraries and what each one holds",
+    )
 
     class Meta:
         """Model options."""
@@ -536,7 +574,9 @@ class KomgaBookLink(models.Model):
         on_delete=models.CASCADE,
         related_name="komga_book_links",
     )
+    # A Komga book id, or "series:<id>" for a manga or comic series.
     komga_book_id = models.CharField(max_length=64)
+    cover_checked_at = models.DateTimeField(null=True, blank=True)
     item = models.ForeignKey(
         "app.Item",
         on_delete=models.CASCADE,
@@ -581,6 +621,51 @@ class BookOrbitAccount(ReadingServerAccount):
         return f"BookOrbitAccount({self.user.username})"
 
 
+class TubeHausAccount(models.Model):
+    """One user's connection to a self-hosted TubeHaus server."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tubehaus_account",
+    )
+    base_url = models.URLField(help_text="Server URL")
+    username = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Empty for a server without sign-in",
+    )
+    password = models.TextField(blank=True, default="", help_text="Encrypted password")
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    # {video id: [resume position, unix time]} as of the last reading.
+    seen = models.JSONField(default=dict, blank=True)
+    # For a server that records sittings: {"since": unix time, "counted":
+    # {"<video id>:<start>": [seconds, end]}}. Null for one that doesn't.
+    sittings = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "TubeHaus account"
+        verbose_name_plural = "TubeHaus accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"TubeHausAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.base_url) and not self.connection_broken
+
+
 class BookOrbitBookLink(models.Model):
     """Remember a BookOrbit book's Floppy item and what was last imported."""
 
@@ -599,6 +684,11 @@ class BookOrbitBookLink(models.Model):
         related_name="bookorbit_book_links",
     )
     remote_state = models.TextField(blank=True, default="")
+    details_state = models.TextField(
+        blank=True,
+        default="",
+        help_text="Which cover and series were last taken from BookOrbit",
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -616,6 +706,152 @@ class BookOrbitBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
+
+
+class VestigoAccount(ReadingServerAccount):
+    """Store Vestigo connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo account"
+        verbose_name_plural = "Vestigo accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoAccount({self.user.username})"
+
+
+class VestigoGameLink(models.Model):
+    """Remember a Vestigo game's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    vestigo_game_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the game's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="vestigo_game_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Vestigo game link"
+        verbose_name_plural = "Vestigo game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "vestigo_game_id"],
+                name="integrations_vestigogamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
+
+
+class RommAccount(ReadingServerAccount):
+    """Store RomM connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM account"
+        verbose_name_plural = "RomM accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommAccount({self.user.username})"
+
+
+class RommGameLink(models.Model):
+    """Remember which Floppy item a RomM game was matched to for a user."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    romm_rom_key = models.CharField(
+        max_length=255,
+        help_text="Server address and RomM game id",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    imported = models.BooleanField(
+        default=False,
+        help_text="Set once a sync has saved this game, not only matched it",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM game link"
+        verbose_name_plural = "RomM game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "romm_rom_key"],
+                name="integrations_rommgamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommGameLink({self.user.username}, {self.romm_rom_key})"
+
+
+class RommPlaySession(models.Model):
+    """A RomM play session already imported, so it is logged only once.
+
+    Keyed by RomM game id and start time, not by server address, so it
+    survives reconnecting the same RomM library elsewhere.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_play_sessions",
+    )
+    rom_id = models.PositiveBigIntegerField()
+    started_at = models.DateTimeField()
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "rom_id", "started_at"],
+                name="integrations_rommplaysession_unique_user_start",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommPlaySession({self.user.username}, {self.started_at})"
 
 
 class KavitaAccount(ReadingServerAccount):
@@ -792,11 +1028,12 @@ STALE_FULL_SYNC_AGE = timedelta(minutes=15)
 
 
 class MALAccount(models.Model):
-    """Store a user's MyAnimeList OAuth connection, used to sync watch status.
+    """Store a user's MyAnimeList OAuth connection for private imports and sync.
 
-    Floppy pushes status/progress/score to MyAnimeList. A full sync can also
-    adopt higher MAL progress and missing ratings locally, when enabled
-    (pull_higher_progress_enabled, pull_ratings_enabled).
+    Outgoing status/progress/score sync is separately opt-in through
+    ``sync_enabled``. A full sync can also adopt higher MAL progress and
+    missing ratings locally, when enabled (pull_higher_progress_enabled,
+    pull_ratings_enabled).
     """
 
     user = models.OneToOneField(
@@ -981,6 +1218,90 @@ class KoitoAccount(models.Model):
         self.history_import_started_at = None
         self.history_import_completed_at = None
         self.history_import_last_error_message = ""
+
+
+
+class ListenBrainzAccount(models.Model):
+    """A hosted listenbrainz.org account Floppy reads listens from.
+
+    Receive-only. Unrelated to the ListenBrainz-compatible API Floppy serves for
+    scrobblers. The token is optional: recent listens are public by user name,
+    but the full-history export needs it.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="listenbrainz_account",
+    )
+    username = models.CharField(max_length=255, help_text="ListenBrainz user name")
+    token = models.TextField(
+        blank=True, default="", help_text="Encrypted ListenBrainz user token"
+    )
+    auto_sync = models.BooleanField(
+        default=True, help_text="Check for new listens on a schedule"
+    )
+    last_fetch_timestamp_uts = models.BigIntegerField(
+        null=True,
+        blank=True,
+        help_text="listened_at of the newest listen read so far",
+    )
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(
+        default=False, help_text="True when ListenBrainz rejected the token"
+    )
+    failure_count = models.IntegerField(default=0)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    history_import_status = models.CharField(
+        max_length=20,
+        choices=LastFMHistoryImportStatus.choices,
+        default=LastFMHistoryImportStatus.IDLE,
+    )
+    # Names the one task chain allowed to work on the import. Cancelling or
+    # restarting changes it, so an older chain stops at its next step.
+    history_import_token = models.CharField(max_length=32, blank=True, default="")
+    history_export_id = models.BigIntegerField(null=True, blank=True)
+    history_import_stage = models.CharField(max_length=20, blank=True, default="")
+    history_import_heartbeat_at = models.DateTimeField(null=True, blank=True)
+    history_import_completed_at = models.DateTimeField(null=True, blank=True)
+    history_import_last_error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    # An import that has not reported for this long died with its worker.
+    HISTORY_IMPORT_STALE_AFTER = timedelta(hours=5)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "ListenBrainz account"
+        verbose_name_plural = "ListenBrainz accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"ListenBrainzAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.username) and not self.connection_broken
+
+    @property
+    def history_import_is_active(self):
+        """Return True while a live task chain is importing the history."""
+        return (
+            self.history_import_status
+            in {LastFMHistoryImportStatus.QUEUED, LastFMHistoryImportStatus.RUNNING}
+            and self.history_import_heartbeat_at is not None
+            and timezone.now() - self.history_import_heartbeat_at
+            < self.HISTORY_IMPORT_STALE_AFTER
+        )
+
+    @property
+    def history_import_can_start(self):
+        """Return True when a full import can be requested."""
+        return bool(self.token) and self.is_connected and not self.history_import_is_active
 
 
 class RadarrInstance(models.Model):
@@ -1841,6 +2162,8 @@ class ImportRun(models.Model):
     remaining_estimate = models.PositiveIntegerField(null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # False only for runs from before every row they created named them.
+    rows_stamped = models.BooleanField(default=True, editable=False)
     cancel_requested = models.BooleanField(default=False)
     phase = models.CharField(max_length=24, blank=True, default="")
     prepared_state = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
@@ -1880,6 +2203,107 @@ class ImportRun(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"ImportRun({self.source}, {self.user.username}, {self.status})"
+
+
+class NetflixPendingRow(models.Model):
+    """A Netflix viewing-history row the importer could not resolve.
+
+    Netflix's CSV carries only a title and a date, so rows whose title
+    search came up empty (or whose season/episode could not be parsed) are
+    parked here instead of dropped. The review page resolves them against a
+    TMDB search or dismisses them; each row keeps its parsed season/episode
+    hints so the play can still be recorded.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle states for a pending row."""
+
+        PENDING = "pending", "Pending"
+        RESOLVED = "resolved", "Resolved"
+        DISMISSED = "dismissed", "Dismissed"
+
+    class Reason(models.TextChoices):
+        """Why the importer could not record a row on its own."""
+
+        DATE = "date", "Unreadable date"
+        NO_MATCH = "no_match", "No matching title"
+        AMBIGUOUS = "ambiguous", "Several titles match"
+        NO_EPISODE = "no_episode", "No episode in the title"
+        EPISODE_NOT_FOUND = "episode_not_found", "Episode not found"
+        PROVIDER = "provider", "TMDB unavailable"
+        UNKNOWN = "unknown", "Not matched"
+
+    class MediaType(models.TextChoices):
+        """The media type the row was guessed as."""
+
+        MOVIE = "movie", "Movie"
+        TV = "tv", "TV show"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="netflix_pending_rows",
+    )
+    title = models.CharField(max_length=300)
+    watched_at = models.DateField(null=True, blank=True)
+    raw_date = models.CharField(max_length=32, blank=True, default="")
+    media_type = models.CharField(max_length=16, choices=MediaType)
+    season_number = models.PositiveIntegerField(null=True, blank=True)
+    episode_number = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status,
+        default=Status.PENDING,
+    )
+    resolved_item = models.ForeignKey(
+        "app.Item",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    import_run = models.ForeignKey(
+        "ImportRun",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        help_text="The import run that parked this row, if any.",
+    )
+    series_key = models.CharField(max_length=300, blank=True, default="")
+    reason = models.CharField(
+        max_length=24,
+        choices=Reason,
+        blank=True,
+        default="",
+    )
+    candidates = models.JSONField(blank=True, default=list)
+    suggestion = models.JSONField(
+        blank=True,
+        default=dict,
+        help_text="The likeliest title and episode, for a person to confirm.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Netflix pending row"
+        verbose_name_plural = "Netflix pending rows"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "title", "watched_at"],
+                condition=models.Q(status="pending"),
+                name="one_pending_netflix_row",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"NetflixPendingRow({self.title}, {self.watched_at}, {self.status})"
 
 
 class PreparedImportEntry(models.Model):
@@ -2281,6 +2705,13 @@ class SyncClientKind(models.TextChoices):
     TMDB = "tmdb", "TMDb"
     WETRAKR = "wetrakr", "WeTrakr"
     SIMKL = "simkl", "SIMKL"
+    TRAKT = "trakt", "Trakt"
+    MAL = "mal", "MyAnimeList"
+    HARDCOVER = "hardcover", "Hardcover"
+    MANGABAKA = "mangabaka", "MangaBaka"
+    MANGAUPDATES = "mangaupdates", "MangaUpdates"
+    MUSICBRAINZ = "musicbrainz", "MusicBrainz"
+    TVMAZE = "tvmaze", "TVmaze"
 
 
 class SyncDirection(models.TextChoices):
@@ -2309,6 +2740,7 @@ CAPABILITY_WATCHED_PUSH_PLAYED = "watched.push_played"
 CAPABILITY_WATCHED_PUSH_UNPLAYED = "watched.push_unplayed"
 CAPABILITY_LISTEN_READ = "listen.read"
 CAPABILITY_RATING_PUSH = "rating.push"
+CAPABILITY_RATING_PULL = "rating.pull"
 CAPABILITY_PLAY_PUSH = "play.push"
 CAPABILITY_STATUS_PUSH = "status.push"
 CAPABILITY_PLAY_REMOVE = "play.remove"
@@ -2368,6 +2800,8 @@ class SyncBinding(models.Model):
     )
     last_flushed_at = models.DateTimeField(null=True, blank=True)
     last_reconciled_at = models.DateTimeField(null=True, blank=True)
+    # Outcome of the last incoming-rating run, shown on the provider's Sync tab.
+    rating_report = models.JSONField(default=dict, blank=True)
     last_error_message = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2981,6 +3415,76 @@ class RatingSyncEdit(models.Model):
     def __str__(self):
         """Identify the edit without loading its related rows."""
         return f"RatingSyncEdit(user={self.user_id}, item={self.item_id})"
+
+
+class RatingSyncBaseline(models.Model):
+    """The rating a provider and Floppy last agreed on for one item.
+
+    Comparing each side with this says which one changed. Without it a
+    difference cannot be told from a disagreement, so it is left to the user.
+    """
+
+    binding = models.ForeignKey(
+        SyncBinding, on_delete=models.CASCADE, related_name="rating_baselines"
+    )
+    item = models.ForeignKey("app.Item", on_delete=models.CASCADE)
+    # Agreed score in the provider's scale; null means both sides were unrated.
+    score = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    # False while the two sides have only ever disagreed.
+    synced = models.BooleanField(default=False)
+    conflict = models.BooleanField(default=False)
+    remote_score = models.DecimalField(
+        max_digits=3, decimal_places=1, null=True, blank=True
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One baseline per connected profile and item."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["binding", "item"], name="unique_rating_sync_baseline"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the baseline without loading its related rows."""
+        return f"RatingSyncBaseline(binding={self.binding_id}, item={self.item_id})"
+
+
+class RatingAccount(models.Model):
+    """A login used only to sync ratings, for services with no other account."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="rating_accounts",
+    )
+    provider = models.CharField(max_length=32, choices=SyncClientKind)
+    account_id = models.CharField(max_length=255, blank=True, default="")
+    username = models.CharField(max_length=255, blank=True, default="")
+    # Encrypted JSON of whatever the service needs; see rating_services.
+    secret = models.TextField(blank=True, default="")
+    # A two-step login that is waiting for the user's approval.
+    pending = models.BooleanField(default=False)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One login per user and service."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider"], name="unique_rating_account"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the login without exposing a credential."""
+        return f"RatingAccount({self.provider}, {self.user_id})"
 
 
 class TMDbAccount(models.Model):

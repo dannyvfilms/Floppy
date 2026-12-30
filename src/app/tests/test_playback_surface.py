@@ -213,6 +213,15 @@ class PlaybackSurfaceTests(TestCase):
         self.assert_shared_backdrop("/covers/" + "a" * 64 + ".jpg")
         archive.assert_called_with("tmdb", "movie", "42")
 
+    @patch("app.tasks_interactive.resolve_playback_image.delay")
+    @patch("app.carousel.resolve_carousel_media", return_value=None)
+    def test_poster_fallback_stays_on_home(self, _gallery, _task):
+        item = Item.objects.create(media_id="42", source="tmdb", media_type="movie", title="Movie")
+        poster = "https://image.tmdb.org/season-poster.jpg"
+        self.seed_playback(item, image=poster, image_poster_url=poster, image_source="fallback")
+        card, _ = self.assert_shared_backdrop("")
+        self.assertEqual((card["image"], card["image_source"]), (poster, "fallback"))
+
     def test_other_media_keeps_explicit_artwork(self):
         item = Item.objects.create(media_id="99", source="manual", media_type="book", title="Book")
         artwork = "https://image.tmdb.org/explicit.jpg"

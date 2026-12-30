@@ -26,6 +26,8 @@ from app.models import (
 )
 from app.models.manager import TITLE_FILTER_LOOKUPS
 from app.templatetags.app_tags import media_url
+from integrations.availability import COLLECTION_FILTER_VALUES, filter_provider
+from integrations.models import CollectionSourceState
 from users.models import MediaSortChoices
 
 MEDIA_LIST_MEDIA_TYPES = tuple(
@@ -513,7 +515,7 @@ def parse_media_list_filters(request, *, strict: bool = True) -> MediaListFilter
         collection=_parse_choice(
             params,
             "collection",
-            {"all", "collected", "not_collected"},
+            COLLECTION_FILTER_VALUES,
             "all",
         ),
         progress=_parse_choice(
@@ -623,15 +625,19 @@ def _apply_rating_filter(entries, rating):
 def _apply_collection_filter(user, entries, collection):
     if collection == "all":
         return entries
-    collected_ids = set(
-        CollectionEntry.objects.filter(user=user).values_list("item_id", flat=True)
+    provider = filter_provider(collection)
+    rows = (
+        CollectionSourceState.objects.filter(user=user, source=provider)
+        if provider
+        else CollectionEntry.objects.filter(user=user)
     )
+    collected_ids = set(rows.values_list("item_id", flat=True))
     result = []
     for entry in entries:
         collected = entry.item.id in collected_ids or _show_has_episode_collection(
             user, entry.item, collected_ids
         )
-        if (collection == "collected") == collected:
+        if (collection != "not_collected") == collected:
             result.append(entry)
     return result
 
@@ -948,6 +954,17 @@ def _next_episode_for_media(media):
         return None
     return _enrich_next_episode(base, media.item, media)
 
+def progress_sort_value(media):
+    """Return the number a progress sort ranks by: the one the card shows."""
+    aggregated = getattr(media, "aggregated_progress", None)
+    if aggregated is not None:
+        return aggregated
+    item = getattr(media, "item", None)
+    if getattr(item, "media_type", None) in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
+        return media.completed_episode_count
+    return getattr(media, "progress", 0) or 0
+
+
 def _sort_value(entry, sort, next_episode):
     media = entry.media
     item = entry.item
@@ -956,13 +973,12 @@ def _sort_value(entry, sort, next_episode):
     if sort == "score":
         score = getattr(media, "aggregated_score", None)
         return score if score is not None else getattr(media, "score", None)
-    if sort == "critic_rating":
-        return getattr(item, "provider_rating", None)
+    if sort in {"audience_rating", "critic_rating"}:
+        return getattr(item, sort, None)
     if sort == "popularity":
         return getattr(item, "trakt_popularity_rank", None)
     if sort in {"progress", "plays"}:
-        progress = getattr(media, "aggregated_progress", None)
-        return progress if progress is not None else getattr(media, "progress", 0)
+        return progress_sort_value(media)
     if sort == "runtime":
         return getattr(media, "total_runtime_minutes", None)
     if sort == "time_watched":

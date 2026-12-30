@@ -42,7 +42,7 @@
           <div :data-cf-group-client-id="group.client_id" class="border-t border-[var(--color-surface-strong)] first:border-t-0">
             <div class="flex h-10 items-center gap-2 bg-[var(--color-hover-dim)] px-3">
               <button type="button"
-                      class="cf-group-handle drag-handle hidden h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] text-slate-400 transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing lg:inline-flex"
+                      class="cf-group-handle drag-handle hidden h-8 w-8 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] text-slate-400 transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing lg:inline-flex"
                       @click.stop>
                 {% include "app/icons/drag-handle.svg" with classes="h-4 w-4" %}
               </button>
@@ -57,7 +57,7 @@
                        class="w-full truncate rounded border border-transparent bg-transparent px-1 -mx-1 text-sm font-medium text-[var(--color-text)] hover:border-[var(--color-surface-hover)] focus:border-indigo-500 focus:outline-none">
               </div>
               <button type="button"
-                      class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-400 hover:text-red-400 hover:bg-red-400/10 cursor-pointer"
+                      class="inline-flex h-8 w-8 shrink-0 items-center justify-center ui-corner text-gray-400 hover:text-red-400 hover:bg-red-400/10 cursor-pointer"
                       @click.stop="removeGroup(group.client_id)">
                 {% include "app/icons/trashcan.svg" with classes="w-5 h-5" %}
               </button>
@@ -69,7 +69,7 @@
                      class="border-t border-[var(--color-surface-strong)]">
                   <div class="flex h-10 items-center gap-2 px-3">
                     <button type="button"
-                            class="cf-field-handle drag-handle hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] text-slate-400 transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing lg:inline-flex"
+                            class="cf-field-handle drag-handle hidden h-7 w-7 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] text-slate-400 transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing lg:inline-flex"
                             @click.stop>
                       {% include "app/icons/drag-handle.svg" with classes="h-3.5 w-3.5" %}
                     </button>
@@ -86,7 +86,7 @@
 
                     <div class="relative filter-control">
                       <button type="button"
-                              class="flex items-center rounded-md px-2 py-2 text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text)] cursor-pointer"
+                              class="flex items-center ui-corner px-2 py-2 text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text)] cursor-pointer"
                               @click="toggleMenu(field.client_id + ':type', $event)">
                         <span x-text="fieldTypeLabel(field)"></span>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="w-4 h-4 ml-2 text-[var(--color-text-muted)]" aria-hidden="true">
@@ -112,7 +112,7 @@
 
                     <div class="relative filter-control">
                       <button type="button"
-                              class="flex items-center rounded-md px-2 py-2 text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text)] cursor-pointer"
+                              class="flex items-center ui-corner px-2 py-2 text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text)] cursor-pointer"
                               @click="toggleMenu(field.client_id + ':mediaTypes', $event)">
                         <span class="block min-w-0 max-w-[8rem] truncate" x-text="mediaTypesLabel(field)"></span>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="w-4 h-4 ml-2 text-[var(--color-text-muted)]" aria-hidden="true">
@@ -137,7 +137,7 @@
                     </div>
 
                     <button type="button"
-                            class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 hover:text-red-400 hover:bg-red-400/10 cursor-pointer"
+                            class="inline-flex h-7 w-7 shrink-0 items-center justify-center ui-corner text-gray-400 hover:text-red-400 hover:bg-red-400/10 cursor-pointer"
                             @click.stop="removeField(group, field.client_id)">
                       {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                     </button>
@@ -162,7 +162,7 @@
 
       <button type="button"
               @click="addGroup()"
-              class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-panel)] px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-strong)] cursor-pointer">
+              class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-panel)] px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-strong)] cursor-pointer">
         {% include "app/icons/plus.svg" with classes="mr-2 h-4 w-4" %} {% translate "Add group" %}
       </button>
 
@@ -174,14 +174,14 @@
                 x-show="dirty"
                 x-cloak
                 @click="resetFields()"
-                class="rounded-md border border-gray-600 px-3 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] cursor-pointer">
+                class="ui-corner border border-gray-600 px-3 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] cursor-pointer">
           {% translate "Discard" %}
         </button>
         <button type="button"
                 @click="saveFields()"
                 :disabled="saving"
                 :class="saving ? 'opacity-60 cursor-not-allowed' : 'hover:bg-indigo-700 cursor-pointer'"
-                class="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors">
+                class="inline-flex items-center ui-corner bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors">
           {% translate "Saving…" as media_i18n_63 %}{% translate "Save Fields" as media_i18n_64 %}<span x-text="saving ? '{{ media_i18n_63|escapejs }}' : '{{ media_i18n_64|escapejs }}'"></span>
         </button>
       </div>

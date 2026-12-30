@@ -97,12 +97,12 @@ class DuoHeaderGeometryBrowserTests(SimpleTestCase):
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch()
         cls.page = cls.browser.new_page()
+        # Motion off before the styles land: adding them starts a transition on
+        # the input's size, and a slow runner would read it mid-flight.
+        cls.page.emulate_media(reduced_motion="reduce")
         cls.page.set_content(HEADER_FIXTURE)
         css = Path(settings.BASE_DIR) / "static" / "css" / "main.css"
         cls.page.add_style_tag(content=css.read_text(encoding="utf-8"))
-        # Motion off, so a resize cannot leave a transition mid-flight when
-        # the geometry is read.
-        cls.page.emulate_media(reduced_motion="reduce")
 
     @classmethod
     def tearDownClass(cls):

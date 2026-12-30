@@ -117,6 +117,7 @@ test('mapTracksPayload defaults numbers and drops junk rows', () => {
 test('mapShowPayload flags only manual shows', () => {
   assert.equal(mapShowPayload(null), null);
   assert.equal(mapShowPayload({ source: 'manual' }).isManual, true);
+  assert.equal(mapShowPayload({ source: 'manual', can_manage_episodes: false }).isManual, false);
   assert.equal(mapShowPayload({}).isManual, false);
   assert.equal(mapShowPayload({ source: 'podcastindex' }).isManual, false);
 });

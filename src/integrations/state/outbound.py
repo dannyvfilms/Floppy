@@ -40,6 +40,7 @@ from app.services.watch_state import is_importing_watch_state
 from integrations.models import (
     CAPABILITY_PLAY_PUSH,
     CAPABILITY_PLAY_REMOVE,
+    CAPABILITY_RATING_PULL,
     CAPABILITY_RATING_PUSH,
     CAPABILITY_STATUS_PUSH,
     CAPABILITY_WATCHED_PUSH_PLAYED,
@@ -79,6 +80,8 @@ MAX_FLUSH_ROUNDS = 20
 # Operations where only the latest intent matters. A play is the opposite: each
 # one is a dated event of its own and is never replaced by a later one.
 COALESCED_OPERATIONS = frozenset({"watched", "rating", "status"})
+# What every rating destination is offered.
+VIDEO_MEDIA_TYPES = ("movie", "tv", "season", "episode")
 
 _OPERATION_CAPABILITIES = {
     "rating": CAPABILITY_RATING_PUSH,
@@ -362,6 +365,13 @@ def _enqueue_latest(user, item, operation, *, client_kind, payload=None, rating=
         adapter = _usable_adapter(binding, capability, importing=importing)
         if adapter is None:
             continue
+        # A video rating a service cannot hold is queued and reported as skipped;
+        # other kinds are only queued where the service takes them.
+        if operation == "rating" and item.media_type not in {
+            *VIDEO_MEDIA_TYPES,
+            *getattr(adapter, "media_types", ()),
+        }:
+            continue
         previous = OutboundStateDelivery.objects.filter(
             binding=binding,
             item=item,
@@ -591,8 +601,10 @@ def run_delivery(delivery_id):
             if delivery.attempts > 1:
                 remote = adapter.read_rating(external_id)
                 if remote is not None and remote.score == target:
+                    _record_rating_sent(binding, adapter, delivery.item, target)
                     return _finish(delivery, OutboundDeliveryStatus.DELIVERED.value)
             adapter.write_rating(external_id, score=target)
+            _record_rating_sent(binding, adapter, delivery.item, target)
             return _finish(delivery, OutboundDeliveryStatus.DELIVERED.value)
 
         # Retry by reading first: a previous attempt may have applied before
@@ -626,6 +638,15 @@ def run_delivery(delivery_id):
         OutboundDeliveryStatus.DELIVERED.value,
         readback_digest=_remote_digest(readback),
     )
+
+
+def _record_rating_sent(binding, adapter, item, score):
+    """Note what the provider now holds, so incoming sync does not echo it."""
+    if CAPABILITY_RATING_PULL not in adapter.CAPABILITIES:
+        return
+    from integrations.state.rating_pull import record_agreement
+
+    record_agreement(binding, item, score)
 
 
 def _record_unresolved(binding, item):

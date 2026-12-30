@@ -351,7 +351,7 @@
   }">
 
   {# Manual refresh / first-build notice #}
-  <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-64{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none mb-4">
+  <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-[var(--sidebar-width,16rem)]{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none mb-4">
     <div class="w-full max-w-xl px-4 pointer-events-auto">
       <div x-show="cacheRefreshing || buildingFirstTime"
            x-cloak
@@ -379,6 +379,7 @@
     initialEndDate: '{{ end_date_str|default:""|escapejs }}',
     initialCompareMode: '{{ selected_compare_mode|default:"previous_period"|escapejs }}',
     refreshUrl: '{% url "refresh_statistics" %}',
+    exportUrl: '{% url "statistics_export" %}',
     cacheStatusUrl: '{% url "cache_status" %}',
     compareModeUpdateUrl: '{% url "update_statistics_compare_mode" %}',
     mediaTypesUpdateUrl: '{% url "update_statistics_media_types" %}',
@@ -549,7 +550,6 @@
        data-csrf="{{ csrf_token }}"
        data-duration-format="{{ user.duration_format|default:'hours_minutes' }}"
        data-week-start-day="{{ user.week_start_day|default:'monday' }}"
-       data-rating-scale="{{ user.rating_scale|default:'10' }}"
        {% if not user.anime_enabled and tvdb_enabled %}
          data-anime-split="{{ user.stats_split_tv_anime|yesno:'true,false' }}"
        {% endif %}></div>

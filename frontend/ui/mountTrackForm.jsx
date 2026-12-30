@@ -8,6 +8,8 @@ import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
 import { rootStyle } from './rootStyle.web';
 import { shareLink } from './shareLink.web';
+import { createWebRequest } from './webRequest.web';
+import { createWatchTogether } from './watchTogetherApi';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -233,6 +235,8 @@ function Adapter({ host, props }) {
       .then(minutes => { if (active && minutes) setRuntime(minutes); });
     return () => { active = false; };
   }, [baseModel]);
+  const together = useMemo(() => model.people
+    ? createWatchTogether(createWebRequest({ csrfToken: model.csrfToken })) : null, [Boolean(model.people), model.csrfToken]);
   const initialValues = useMemo(() => initialTrackValues(model), [model]);
   const [values, setValues] = useState(initialValues);
   const [tabs, setTabs] = useState(() => props?.tabs || model.tabs || []);
@@ -240,6 +244,7 @@ function Adapter({ host, props }) {
   const [serverError, setServerError] = useState('');
   const [palette, setPalette] = useState(readPalette);
   const popupOpen = useLegacyPopupOpen(host);
+  const pending = useRef(false);
   const startCleared = useRef(false);
 
   useEffect(() => {
@@ -291,30 +296,50 @@ function Adapter({ host, props }) {
     }
   }
 
-  function send(url, extra = {}, submitted = values) {
+  async function send(url, extra = {}, submitted = values) {
     const ajax = window.htmx?.ajax;
-    if (!ajax || !url) return;
+    if (!ajax || !url || pending.current) return;
     const payload = {
       ...(model.hidden || {}),
       ...submitted,
       csrfmiddlewaretoken: model.csrfToken || '',
       ...extra,
     };
+    // Always sent when the row is shown, so removing the last person is saved too.
+    if (Array.isArray(payload.watched_with)) payload.watched_with = payload.watched_with.map(person => person.id).join(',');
     if (startCleared.current && 'start_date_cleared' in payload) {
       payload.start_date_cleared = '1';
     }
     const target = (model.target && document.querySelector(model.target))
       || legacyForm()
       || host;
+    pending.current = true;
     setBusy(true);
     setServerError('');
-    const request = ajax('POST', url, {
-      values: payload,
-      target,
-      swap: model.swap || 'none',
-    });
-    if (request?.finally) request.finally(() => setBusy(false));
-    else setBusy(false);
+    const reportFailure = () => setServerError(model.labels?.saveFailed || 'The change could not be saved. Try again.');
+    // HTMX rejects transport errors but resolves HTTP errors after handling the response.
+    function afterRequest(event) {
+      if (event.target === host && event.detail?.failed) reportFailure();
+    }
+    host.addEventListener('htmx:afterRequest', afterRequest);
+    try {
+      await ajax('POST', url, { source: host, values: payload, target, swap: model.swap || 'none' });
+    } catch {
+      reportFailure();
+    } finally {
+      host.removeEventListener('htmx:afterRequest', afterRequest);
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function requestClose() {
+    if (pending.current) return;
+    // The popup stays in the page, so a dropped draft must not be there when it opens again.
+    setValues(initialValues);
+    startCleared.current = false;
+    setServerError('');
+    window.closeTrackModal?.(findPopup(host) || legacyForm() || host);
   }
 
   function updateTagTab(nextTags) {
@@ -379,6 +404,7 @@ function Adapter({ host, props }) {
     tabs={decorated}
     generalPrefix={model.variant === 'song' ? <ServerTabBody host={host} selector="song-details" /> : null}
     onChange={change}
+    onSearchPeople={together?.search}
     onSubmit={next => send(model.action, {}, next)}
     onDelete={next => send(model.deleteAction, {}, next)}
     onRewatch={(action, next) => send(model.repeatIdentity?.rewatchUrl, {}, next)}
@@ -386,7 +412,7 @@ function Adapter({ host, props }) {
     onDiscoverToggle={toggleDiscover}
     onSecondaryAction={(action, next) => send(action.url, action.body || {}, next)}
     onRetry={() => setServerError('')}
-    onClose={() => window.closeTrackModal?.(findPopup(host) || legacyForm() || host)} />;
+    onClose={requestClose} />;
 }
 
 export function mountTrackForm(host, props) {

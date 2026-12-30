@@ -26,6 +26,7 @@ from app.services.episode_evidence import (
     native_id,
 )
 from integrations import external_references, import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
@@ -398,8 +399,11 @@ class JellyfinPlaybackReportingImporter:
             api_key,
             self.account.jellyfin_user_id,
         )
-        library = self._load_library(client)
         user_id = str(self.account.jellyfin_user_id)
+        library = self._load_items(
+            client,
+            (row.item_id for row in parse_result.rows if row.user_id == user_id),
+        )
 
         total = len(parse_result.rows)
         for index, row in enumerate(parse_result.rows, start=1):
@@ -461,7 +465,14 @@ class JellyfinPlaybackReportingImporter:
             api_key,
             self.account.jellyfin_user_id,
         )
-        library = self._load_library(client)
+        # Read only what the pending events name. Paging a large library can
+        # outlast the task's time limit, leaving every event pending for good.
+        item_ids = retry_on_lock(
+            lambda: set(
+                pending.values_list("reference__external_identity", flat=True)
+            )
+        )
+        library = self._load_items(client, item_ids)
         index = last_pk = 0
 
         def next_batch():
@@ -665,7 +676,7 @@ class JellyfinPlaybackReportingImporter:
             api_key,
             self.account.jellyfin_user_id,
         )
-        library = self._load_library(client)
+        library = self._load_played_items(client)
         played_items = [
             item
             for item in library.values()
@@ -696,17 +707,38 @@ class JellyfinPlaybackReportingImporter:
             )
         return self.counts, "\n".join(dict.fromkeys(self.warnings))
 
-    def _load_library(self, client: JellyfinClient) -> dict[str, dict]:
-        """Hydrate source ItemIds from the connected user's Jellyfin library."""
+    def _load_items(self, client: JellyfinClient, item_ids) -> dict[str, dict]:
+        """Read these ItemIds, plus the parent series of any episode."""
+        return self._read_items(client, lambda: client.iter_items_by_id(item_ids))
+
+    def _load_played_items(self, client: JellyfinClient) -> dict[str, dict]:
+        """Read the viewer's played movies and episodes, plus their series."""
+        return self._read_items(
+            client,
+            lambda: client.iter_library_items(
+                Filters="IsPlayed",
+                IncludeItemTypes="Movie,Episode",
+            ),
+        )
+
+    def _read_items(self, client: JellyfinClient, fetch) -> dict[str, dict]:
+        """Key items by ItemId and add the series that episodes belong to."""
         try:
-            return {
-                str(item["Id"]): item
-                for item in client.iter_library_items()
-                if item.get("Id")
+            library = {str(item["Id"]): item for item in fetch() if item.get("Id")}
+            series_ids = {
+                str(item["SeriesId"])
+                for item in library.values()
+                if str(item.get("Type", "")).casefold() == "episode"
+                and item.get("SeriesId")
             }
+            library.update(
+                (str(item["Id"]), item)
+                for item in client.iter_items_by_id(series_ids - library.keys())
+            )
         except (JellyfinAuthError, JellyfinClientError) as error:
             message = f"Could not read Jellyfin library: {error}"
             raise MediaImportError(message) from error
+        return library
 
     def _import_row(
         self,
@@ -720,6 +752,11 @@ class JellyfinPlaybackReportingImporter:
     ):
         item = library.get(row.item_id)
         normalized_type = row.item_type.casefold()
+        if not media_types.selected(normalized_type):
+            # Settled, so a later retry of this held event does not add it.
+            if event:
+                event.status = "ineligible"
+            return None
         if item is None:
             self._skip(
                 f"Line {row.line_number}: Jellyfin item {row.item_id} was not found."
@@ -873,7 +910,7 @@ class JellyfinPlaybackReportingImporter:
                     and not target
                     and (
                         actual.episode_order_id
-                        or actual.provider_episode_id != official
+                        or actual.provider_episode_id not in ("", official)
                     )
                 ):
                     self._skip(
@@ -923,7 +960,9 @@ class JellyfinPlaybackReportingImporter:
                             and normalized_type == "episode"
                             and (
                                 actual.episode_order_id
-                                or actual.provider_episode_id != official
+                                # Blank means saved before episodes carried an
+                                # ID; the listing check below still applies.
+                                or actual.provider_episode_id not in ("", official)
                                 or listed_episode_id(source, media_id, *episode_numbers)
                                 != official
                             )
@@ -931,6 +970,12 @@ class JellyfinPlaybackReportingImporter:
                     ):
                         transaction.set_rollback(True)
                         self.counts[normalized_type] = prior_count
+                        # The "created successfully" line above is now undone.
+                        logger.warning(
+                            "Jellyfin play of item %s was not saved: "
+                            "playback target changed during resolution",
+                            actual.pk,
+                        )
                         self._skip(
                             f"Line {row.line_number}: playback target changed during resolution."
                         )

@@ -166,6 +166,28 @@ class ForkProgressEndpointTests(FloppyApiTestCase):
         self.media.refresh_from_db()
         self.assertEqual(self.media.progress, 1)
 
+    def test_first_book_increment_records_start_without_completing(self):
+        """The API records when reading started, including the time of day."""
+        book = self.book_medias[0]
+        book.status = Status.IN_PROGRESS.value
+        book.save()
+        instant = datetime(2026, 1, 31, 23, 30, tzinfo=UTC)
+        with (
+            patch("django.utils.timezone.now", return_value=instant),
+            patch("app.models.providers.services.get_media_metadata", return_value={"max_progress": 200}),
+        ):
+            response = self.client.post(
+                "/api/v1/media/book/openlibrary/5001/progress",
+                {"operation": "increase"},
+                format="json",
+                **self.auth_headers,
+            )
+        self.assertEqual(response.status_code, HTTP.OK)
+        book.refresh_from_db()
+        self.assertEqual(book.progress, 1)
+        self.assertEqual(book.start_date, instant)
+        self.assertIsNone(book.end_date)
+
     def test_progress_invalid_operation(self):
         """Unknown operations are rejected."""
         response = self.client.post(

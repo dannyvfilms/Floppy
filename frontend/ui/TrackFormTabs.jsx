@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 import { GroupedTabBody } from './TrackTabsGrouped';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   general: 'General',
@@ -44,20 +45,13 @@ const DEFAULT_LABELS = {
   discoverFailed: "Couldn't update Discover.",
 };
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 function resolvePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -147,7 +141,7 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
           setError(failure.message || labels.tagFailed);
         }
         setBusy(false);
-      }} palette={palette} />
+      }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
@@ -179,7 +173,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
             setError(failure.message || labels.artworkFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
@@ -275,7 +269,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle }) {
             setError(failure.message || labels.discoverFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
@@ -295,7 +289,7 @@ function TabContent({ tab, palette, labels, handlers }) {
   if (tab.status === 'error') {
     return <View style={styles.stack}>
       <FormError message={tab.error || labels.loadFailed} palette={palette} />
-      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} palette={palette} />
+      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} />
     </View>;
   }
   const grouped = handlers.grouped && GroupedTabBody({ tab, palette, labels, handlers });
@@ -346,13 +340,14 @@ export function TrackTabs({
     // The 576 px floor is capped to the room the shell has left under its header; on a short window
     // a fixed floor pushed the footer (Delete / Update) past the clipped shell with no way to scroll to it.
     const minHeight = Math.min(576, Math.max(240, Math.min(height * 0.92, height - 64) - 80));
+    const stripColors = { backgroundColor: palette.background, borderColor: palette.border };
+    const sideTabs = allTabs.map(tab => <SideTab key={tab.id} tab={tab} active={tab.id === active.id}
+      onSelect={onChange} palette={palette} labels={labels} wide={wide} />);
     return <View style={[styles.sideRoot, wide && styles.sideRootWide, wide && { minHeight }]}>
-      <View style={[wide ? styles.aside : styles.asideNarrow, {
-        backgroundColor: palette.background, borderColor: palette.border,
-      }]}>
-        {allTabs.map(tab => <SideTab key={tab.id} tab={tab} active={tab.id === active.id}
-          onSelect={onChange} palette={palette} labels={labels} wide={wide} />)}
-      </View>
+      {wide ? <View style={[styles.aside, stripColors]}>{sideTabs}</View>
+        // A phone cannot fit every tab: the strip scrolls rather than squeezing the icons away.
+        : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.stripNarrow, stripColors]}
+            contentContainerStyle={styles.asideNarrow}>{sideTabs}</ScrollView>}
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.sideBody}
         contentContainerStyle={[styles.sideBodyContent, wide && styles.sideBodyWide]}>{body}</ScrollView>
     </View>;
@@ -388,10 +383,11 @@ const styles = StyleSheet.create({
   sideRoot: { flexShrink: 1, minHeight: 0 },
   sideRootWide: { flexDirection: 'row', minHeight: 576 },
   aside: { width: 224, flexShrink: 0, padding: 12, gap: 4, borderRightWidth: 1 },
-  asideNarrow: { flexDirection: 'row', padding: 8, borderBottomWidth: 1 },
+  stripNarrow: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1 },
+  asideNarrow: { flexGrow: 1, flexDirection: 'row', padding: 8 },
   sideTab: { flexDirection: 'row', alignItems: 'center', borderRadius: 8 },
   sideTabWide: { gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  sideTabNarrow: { flex: 1, justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  sideTabNarrow: { flexGrow: 1, flexShrink: 0, justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   sideTabText: { fontWeight: '500' },
   sideBody: { flex: 1, minWidth: 0 },
   sideBodyContent: { padding: 16, gap: 12 },

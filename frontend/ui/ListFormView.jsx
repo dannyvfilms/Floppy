@@ -6,24 +6,16 @@ import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { FormError } from './MediaCardFormControls';
+import { EditorActions, FormError } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border',
+  'accent', 'accentStrong', 'accentText', 'danger',
+], {
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   createTitle: 'Create New List',
@@ -110,6 +102,11 @@ function chipPalette(colors) {
   };
 }
 
+// A switch's help, then why it is off. Translated help may come without its full stop.
+function withReason(help, reason) {
+  return reason ? `${help.replace(/\.$/, '')}. ${reason}.` : help;
+}
+
 function normalizeTag(text) {
   return String(text || '').trim().replace(/\s+/g, ' ');
 }
@@ -161,7 +158,7 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
         borderColor: colors.border,
         backgroundColor: colors.surfaceStrong,
       }]} />
-    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} palette={colors} />
+    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} />
   </View>;
 }
 
@@ -187,7 +184,7 @@ function MemberRow({ member, colors, badges, copy, onRemove, onChangeRole, rende
           accessibilityLabel={roleName} triggerStyle={styles.roleTrigger}
           triggerTextStyle={[styles.roleTriggerText, { color: colors.textSecondary }]}
           onChange={event => onChangeRole?.(member.id, event.target.value)} />}
-      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} palette={colors} />
+      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} />
     </View>
   </GroupedRow>;
 }
@@ -343,20 +340,11 @@ export function ListForm({
   const title = isEdit ? copy.editTitle : copy.createTitle;
   const visibilityHelp = visibility === 'public' ? copy.publicHelp
     : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
-  // Fallback Dialog footer: a quiet Cancel beside the one full-width primary
-  // action, pinned by the Dialog's actions slot. The sheet path uses the
+  // Browser dialog footer (A-EDITOR): Cancel, then the one primary action. The sheet path uses the
   // editor toolbar instead (below), so no second action bar is rendered there.
-  const ghostPalette = { ...colors, ghost: {
-    background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
-    text: colors.textSecondary, border: colors.border,
-  } };
   const submitLabel = isEdit ? copy.submitEdit : copy.submitCreate;
-  const footer = <View style={[styles.footer, { borderColor: colors.border }]}>
-    <View style={styles.footerButton}><Button label={copy.cancel} tone="ghost" size="lg" width="full"
-      disabled={Boolean(pendingAction)} onPress={requestClose} palette={ghostPalette} /></View>
-    <View style={styles.footerButton}><Button label={submitLabel} pendingLabel={copy.saving}
-      size="lg" width="full" busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} onPress={submit} palette={colors} /></View>
-  </View>;
+  const footer = <EditorActions align="end" label={submitLabel} pendingLabel={copy.saving} cancelLabel={copy.cancel}
+    onCancel={requestClose} onSubmit={submit} busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} />;
   // One confirmation mechanism for both hosts: ConfirmDialog renders through
   // the platform Modal, which registers with the sheet host when inside a
   // sheet and presents as a modal on the fallback path.
@@ -370,7 +358,7 @@ export function ListForm({
     onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />;
   // The native host owns the close control. Keep one form body for both hosts:
   // the sheet scrolls it above the footer, the fallback Dialog scrolls it too.
-  const body = <View style={styles.body}>
+  const body = <View style={renderSheet ? styles.body : styles.dialogBody}>
     <RowGroup variant="inset" palette={colors}>
       <GroupedTextRow label={copy.name} required value={name} onChangeText={setName}
         error={errors.name} palette={colors} />
@@ -398,10 +386,10 @@ export function ListForm({
 
     <RowGroup variant="inset" palette={colors}>
       <GroupedSwitchRow variant="inset" label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
-        help={[copy.includeNotesHelp, !isLinkVisible && copy.publicOnly].filter(Boolean).join(' ')}
+        help={withReason(copy.includeNotesHelp, !isLinkVisible && copy.publicOnly)}
         onValueChange={setIncludeNotes} palette={colors} />
       <GroupedSwitchRow variant="inset" label={copy.allowRecommendations} value={allowRecommendations} disabled={!isPublic}
-        help={[copy.allowRecommendationsHelp, !isPublic && copy.publicOnly].filter(Boolean).join(' ')}
+        help={withReason(copy.allowRecommendationsHelp, !isPublic && copy.publicOnly)}
         onValueChange={setAllowRecommendations} palette={colors} />
       <GroupedSwitchRow variant="inset" label={copy.smart} value={isSmart} help={copy.smartHelp}
         onValueChange={setIsSmart} palette={colors} />
@@ -466,7 +454,7 @@ export function ListForm({
       <Button label={copy.delete} pendingLabel={copy.deleting} tone="ghost-danger"
         busy={pendingAction === 'delete'} disabled={!canDelete || Boolean(pendingAction)}
         accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
-        onPress={() => setConfirmDelete(true)} palette={colors} />
+        onPress={() => setConfirmDelete(true)} />
     </View> : null}
   </View>;
   // Sheet path: the host toolbar carries Cancel (leading) and the one
@@ -501,6 +489,7 @@ const styles = StyleSheet.create({
   usernameInput: { flex: 1, minWidth: 0, minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, fontSize: 14 },
   sheetScroll: { flex: 1 },
   body: { paddingHorizontal: 20, paddingBottom: 20, gap: 14 },
+  dialogBody: { gap: 14 },
   groupPad: { paddingVertical: 10, gap: 8 },
   field: { gap: 6 },
   groupLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -510,6 +499,4 @@ const styles = StyleSheet.create({
   deleteRow: { alignItems: 'flex-start' },
   roleTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   roleTriggerText: { fontSize: 16 },
-  footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderTopWidth: 1 },
-  footerButton: { flex: 1 },
 });

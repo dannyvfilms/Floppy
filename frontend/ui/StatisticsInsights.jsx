@@ -431,7 +431,7 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
     </View>
     {sorted.length > visible ? <View testID="stats-streak-load-more">
       <Button label={`Show more (${sorted.length - visible})`} accessibilityLabel="Show more ranked titles"
-        size="sm" tone="surface" palette={palette} onPress={() => setVisible(value => value + 20)} />
+        size="sm" tone="surface" onPress={() => setVisible(value => value + 20)} />
     </View> : null}
   </>;
 }

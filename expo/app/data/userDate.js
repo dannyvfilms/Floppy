@@ -15,6 +15,18 @@ export function setDatePreferences(next = {}) {
   };
 }
 
+// Use the interface language for the system clock, as Django does on web.
+export function uses12HourClock(preferences = {}) {
+  const { time_format: format, ui_language: language } = preferences;
+  if (format && format !== 'system_default') return format === 'h_mm_ampm' || format === 'hh_mm_ampm';
+  try {
+    const locale = language === 'auto' ? undefined : language || 'en-US';
+    return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12;
+  } catch {
+    return true; // The server's default language is US English.
+  }
+}
+
 let loading = null;
 
 /**

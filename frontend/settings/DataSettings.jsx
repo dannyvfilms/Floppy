@@ -1,78 +1,43 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
-import { ToggleChip } from '../ui/ToggleChip';
+import { ExpandableRow, GroupBody, GroupNote, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { BackupStatus } from './BackupStatus';
+import { MediaTypesRow } from '../providers/MediaTypesRow';
+import { actionIcons } from '../ui/actionIcons';
 import { ConfirmDialog } from './ConfirmDialog';
-import { SettingsCard } from './SettingsCard';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultLabels = {
-  title: 'Export Data',
-  description: 'Export your media, ratings, and lists as CSV, or create a recurring export schedule and download the initial CSV immediately. This is a data export, not a database backup. It does not restore your account, integrations, or preferences, and it cannot replace a damaged database file.',
-  frequency: 'Export Frequency',
-  time: 'Export Time',
-  content: 'Export Content',
-  contentHelp: 'Keep at least one media type, Custom Lists, or Collection enabled. Keep every media type and both additional content options enabled for a full export; turn off all media types and leave Lists or Collection enabled for a subset export.',
+  title: 'Export CSV',
+  description: 'A data export, not a database backup.',
+  frequency: 'Repeat',
+  time: 'Time',
+  mediaTypes: 'Media types',
   lists: 'Custom Lists',
   collection: 'Collection',
-  submitOnce: 'Export as CSV',
-  submitScheduled: 'Export as CSV and Save Schedule',
+  submitOnce: 'Export CSV',
+  submitScheduled: 'Export and Save Schedule',
   submitBusy: 'Preparing export…',
-  noneSelected: 'Choose at least one media type, Custom Lists, or Collection.',
-  scheduledTitle: 'Active Scheduled Exports',
-  scheduledDescription: 'Automated exports that run on a schedule. These will continue until disabled.',
-  scheduledEmpty: 'No scheduled exports configured',
-  scheduledEmptyHint: 'Set up a schedule above to automatically export your data',
+  noneSelected: 'Choose at least one thing to export.',
+  scheduledTitle: 'Schedules',
+  scheduledEmpty: 'No schedules',
   deleteSchedule: 'Delete schedule',
   deleteScheduleTitle: 'Delete export schedule?',
   deleteScheduleCopy: 'This stops the recurring CSV export. Files already written stay on the server.',
-  historyTitle: 'Export History',
-  historyDescription: 'Showing export activity from the last 7 days.',
-  historyEmpty: 'No exports in the last 7 days',
-  historyEmptyHint: 'Set up a schedule to see the history here',
-  restoreTitle: 'Restore a Floppy backup',
-  restoreDescription: 'Restore replaces tracked media, progress and history from a Floppy backup file.',
-  restoreWarning: 'Restoring is destructive. Entries created after the backup may be lost.',
-  chooseBackup: 'Choose backup file',
-  restore: 'Restore backup',
-  restoreBusy: 'Restoring…',
-  restoreTitleConfirm: 'Restore this backup?',
-  restoreCopy: 'Type RESTORE to replace the current library with the selected backup.',
+  historyTitle: 'History',
+  historyNote: 'The last 7 days.',
+  historyEmpty: 'No recent exports',
   rssTitle: 'RSS feed',
-  rssDescription: 'Turn a Discover row into a feed for Radarr, Sonarr or another RSS reader.',
+  rssDescription: 'Feed a Discover row to another app.',
   mediaType: 'Media type',
   row: 'Row',
   skipPlanning: 'Skip Planning',
@@ -81,151 +46,85 @@ const defaultLabels = {
   copy: 'Copy',
   preview: 'Preview',
   previewLoading: 'Loading preview…',
-  previewEmpty: 'This row has no items to preview.',
-  previewReady: 'Feed preview ready.',
-  feedHint: 'Regenerating your API token from Access & Tokens invalidates old feed links.',
+  previewEmpty: 'Nothing in this row',
+  feedHint: 'A new API token breaks old feed links.',
 };
 
 const frequencyOptions = [
-  { value: 'once', label: 'Export Once' },
+  { value: 'once', label: 'Once' },
   { value: 'daily', label: 'Every Day' },
   { value: '2days', label: 'Every 2 Days' },
   { value: 'weekly', label: 'Weekly' },
 ];
 
-const statusTones = {
-  SUCCESS: { label: 'Success', color: '#34d399' },
-  STARTED: { label: 'Started', color: '#60a5fa' },
-  FAILURE: { label: 'Failed', color: '#f87171' },
-  PENDING: { label: 'Pending', color: '#fbbf24' },
-};
+const statusLabels = { SUCCESS: 'Success', STARTED: 'Started', FAILURE: 'Failed', PENDING: 'Pending' };
 
-function StatusLine({ busy, error, success, palette }) {
-  if (!busy && !error && !success) return null;
-  const color = error ? palette.danger : success ? palette.success : palette.textMuted;
-  return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
-    style={[styles.status, { color }]}>{error || success || (typeof busy === 'string' ? busy : 'Working…')}</Text>;
-}
+const SESSION_NOTE = 'Sign in with your username and password to manage this.';
 
-function Meta({ label, value, palette }) {
-  return <View style={styles.metaRow}>
-    <Text style={[styles.metaLabel, { color: palette.textMuted }]}>{label}</Text>
-    <Text style={[styles.metaValue, { color: palette.textSecondary }]}>{value}</Text>
-  </View>;
+function StatusNote({ busy, error, success, palette }) {
+  if (error) return <GroupNote tone="danger" palette={palette}>{error}</GroupNote>;
+  if (success) return <GroupNote tone="success" palette={palette}>{success}</GroupNote>;
+  return busy ? <GroupNote palette={palette}>{typeof busy === 'string' ? busy : 'Working…'}</GroupNote> : null;
 }
 
 export function ExportScheduleCard({
-  icon,
   model = {},
   busy = false,
   error,
   success,
   palette = {},
-  buttonPalette = {},
   backup = [],
   onChange,
   onSubmit,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const selected = model.selectedMediaTypes || [];
-  const options = model.frequencyOptions || frequencyOptions;
   const scheduled = model.frequency && model.frequency !== 'once';
   const hasContent = selected.length > 0 || model.includeLists || model.includeCollection;
   const update = changes => onChange?.({ ...model, ...changes });
 
-  function toggleMediaType(value, active) {
-    update({ selectedMediaTypes: active ? [...selected, value] : selected.filter(item => item !== value) });
-  }
-
-  return <SettingsCard title={labels.title} icon={icon} palette={colors}>
-    <View style={{ gap: colors.pageCards ? 0 : 12 }}>
-      <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && [styles.pageCopy, { marginBottom: 8 }]]}>{labels.description}</Text>
-      <BackupStatus sections={backup} palette={colors} />
-    </View>
-    <View style={styles.grid}>
-      <View style={styles.column}>
-        <SelectField label={labels.frequency} name="frequency" value={model.frequency}
-          options={options} palette={colors} onChange={event => update({ frequency: event.target.value })} />
-      </View>
-      <View style={styles.column}>
-        <TextField label={labels.time} name="time" value={model.time} type="text"
-          placeholder="03:00" disabled={!scheduled} palette={colors}
-          onChangeText={value => update({ time: value })} />
-      </View>
-    </View>
-    <View style={styles.sectionHeading}>
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>{labels.content}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.contentHelp}</Text>
-    </View>
-    <View style={styles.toggleList}>
-      {(model.mediaTypes || []).map(item => <ToggleChip key={item.value} label={item.label}
-        value={selected.includes(item.value)} offLabel="Excluded" onLabel="Included"
-        palette={colors} onChange={active => toggleMediaType(item.value, active)} />)}
-      <ToggleChip label={labels.lists} value={Boolean(model.includeLists)} offLabel="Excluded"
-        onLabel="Included" palette={colors} onChange={value => update({ includeLists: value })} />
-      <ToggleChip label={labels.collection} value={Boolean(model.includeCollection)} offLabel="Excluded"
-        onLabel="Included" palette={colors} onChange={value => update({ includeCollection: value })} />
-    </View>
-    {!hasContent ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{labels.noneSelected}</Text> : null}
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
+  return <View style={styles.stack}>
+    <RowGroup title={labels.title} note={labels.description} palette={colors}>
+      <GroupedSelectRow label={labels.frequency} name="frequency" value={model.frequency}
+        options={model.frequencyOptions || frequencyOptions} palette={colors}
+        onChange={event => update({ frequency: event.target.value })} />
+      {scheduled ? <GroupedTextRow label={labels.time} value={model.time} placeholder="03:00" palette={colors}
+        onChangeText={time => update({ time })} /> : null}
+      <GroupedSwitchRow id="export-lists" label={labels.lists} value={Boolean(model.includeLists)} palette={colors}
+        onValueChange={includeLists => update({ includeLists })} />
+      <GroupedSwitchRow id="export-collection" label={labels.collection} value={Boolean(model.includeCollection)} palette={colors}
+        onValueChange={includeCollection => update({ includeCollection })} />
+      {/* The long list of types comes last and stays closed, with everything on. */}
+      <MediaTypesRow id="export-types" palette={colors} allowEmpty value={selected}
+        field={{ label: labels.mediaTypes, allLabel: 'All', options: model.mediaTypes || [] }}
+        onChange={selectedMediaTypes => update({ selectedMediaTypes })} />
+    </RowGroup>
+    {!hasContent ? <GroupNote tone="danger" palette={colors}>{labels.noneSelected}</GroupNote> : null}
+    <StatusNote error={error} success={success} palette={colors} />
     <Button label={busy ? labels.submitBusy : scheduled ? labels.submitScheduled : labels.submitOnce}
-      busy={busy} disabled={!hasContent || busy} onPress={onSubmit} palette={buttons} />
-  </SettingsCard>;
+      busy={busy} width="full" disabled={!hasContent || busy} onPress={onSubmit} />
+    <BackupStatus sections={backup} palette={colors} />
+  </View>;
 }
 
-export function ExportOtherSitesCard({ icon, busy = false, error, success, palette = {}, buttonPalette = {}, onLetterboxd }) {
+// Copies of the library in shapes other apps read. `onPortable` is web only: native
+// has no flow that saves a binary ZIP yet.
+export function ExportOtherSitesCard({ busy = false, error, success, palette = {}, letterboxdLogo, onLetterboxd, onPortable }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
-  return <SettingsCard title="Export for Other Websites" icon={icon} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>Unlike the export above, these exports are trimmed and reshaped to match what a specific external site expects.</Text>
-    <View style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>Letterboxd</Text>
-      <Text style={[styles.rowCopy, { color: colors.textMuted }]}>Watched movies with ratings and diary dates, ready for Letterboxd's CSV import.</Text>
-      <Button label={busy ? 'Preparing export\u2026' : 'Export for Letterboxd'} tone="surface" busy={busy} disabled={busy}
-        onPress={onLetterboxd} palette={buttons} />
-    </View>
-    <StatusLine busy={false} error={error} success={success} palette={colors} />
-  </SettingsCard>;
+  return <View style={styles.stack}>
+    <RowGroup title="Export to other apps" palette={colors}>
+      <GroupedRow image={letterboxdLogo} label="Letterboxd" detail="Watched movies and ratings" chevron
+        disabled={busy} palette={colors} onPress={onLetterboxd} />
+      {onPortable ? <GroupedRow icon={actionIcons.download} label="Spreadsheets" detail="ZIP of plain CSV files" chevron
+        palette={colors} onPress={onPortable} /> : null}
+    </RowGroup>
+    <StatusNote busy={busy ? 'Preparing export…' : false} error={error} success={success} palette={colors} />
+  </View>;
 }
 
-export function ImportSettingsCard({
-  values = {}, frequencies = [], modes = [], busy = false, error, success, palette = {}, onChange,
-}) {
+export function ScheduledExportsCard({ schedules = [], busyId, error, success, palette = {}, onDelete }) {
   const colors = { ...defaultPalette, ...palette };
-  const update = changes => onChange?.({ ...values, ...changes });
-  return <SettingsCard title="Import Settings" palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>These preferences are shared across imports that support them.</Text>
-    <View style={styles.grid}>
-      <View style={styles.column}>
-        <SelectField label="Import Frequency" name="frequency" value={values.frequency}
-          options={frequencies} palette={colors} onChange={event => update({ frequency: event.target.value })} />
-      </View>
-      <View style={styles.column}>
-        <SelectField label="Import Mode" name="mode" value={values.mode}
-          options={modes} palette={colors} onChange={event => update({ mode: event.target.value })} />
-      </View>
-    </View>
-    {values.frequency && values.frequency !== 'once' ? <TextField label="Import Time" name="time"
-      value={values.time} type="text" placeholder="03:00" palette={colors}
-      onChangeText={value => update({ time: value })} /> : null}
-    <StatusLine busy={busy ? 'Saving\u2026' : false} error={error} success={success} palette={colors} />
-  </SettingsCard>;
-}
-
-export function ScheduledExportsCard({
-  icon,
-  schedules = [],
-  busyId,
-  error,
-  success,
-  palette = {},
-  buttonPalette = {},
-  onDelete,
-}) {
-  const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = defaultLabels;
   const [pending, setPending] = useState(null);
   const [confirmError, setConfirmError] = useState('');
@@ -241,105 +140,40 @@ export function ScheduledExportsCard({
     }
   }
 
-  return <SettingsCard title={labels.scheduledTitle} icon={icon} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.scheduledDescription}</Text>
-    <StatusLine busy={false} error={error} success={success} palette={colors} />
-    {schedules.length ? schedules.map(schedule => <View key={schedule.id}
-      style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <View style={styles.rowBody}>
-        <Text style={[styles.rowTitle, { color: colors.text }]}>CSV export · {schedule.schedule}</Text>
-        <Text style={[styles.rowCopy, { color: colors.textMuted }]}>Media types: {schedule.mediaTypesLabel}</Text>
-        <Text style={[styles.rowCopy, { color: colors.textMuted }]}>Lists: {schedule.includeLists ? 'Included' : 'Excluded'} · Collection: {schedule.includeCollection ? 'Included' : 'Excluded'}</Text>
-        <Text style={[styles.rowCopy, { color: colors.textMuted }]}>Last dispatched: {schedule.lastRun || 'Never'}</Text>
-        <Text style={[styles.rowCopy, { color: colors.textMuted }]}>Next backup: {schedule.nextRun || 'Not scheduled'}</Text>
-      </View>
-      <Button label={labels.deleteSchedule} tone="ghost-danger" busy={busyId === schedule.id}
-        disabled={busy} onPress={() => { setConfirmError(''); setPending(schedule); }} palette={buttons} />
-    </View>) : <View style={[styles.empty, { borderColor: colors.border }]}>
-      <Text style={[styles.rowCopy, { color: colors.textSecondary }]}>{labels.scheduledEmpty}</Text>
-      <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{labels.scheduledEmptyHint}</Text>
-    </View>}
+  return <View style={styles.stack}>
+    <RowGroup title={labels.scheduledTitle} palette={colors}>
+      {schedules.length ? schedules.map(schedule => <ExpandableRow key={schedule.id} label={schedule.schedule} palette={colors}>
+        <GroupedRow label="Media types" value={schedule.mediaTypesLabel} multiline wrap palette={colors} />
+        <GroupedRow label={labels.lists} value={schedule.includeLists ? 'Included' : 'Excluded'} palette={colors} />
+        <GroupedRow label={labels.collection} value={schedule.includeCollection ? 'Included' : 'Excluded'} palette={colors} />
+        <GroupedRow label="Last run" value={schedule.lastRun || 'Never'} multiline palette={colors} />
+        <GroupedRow label="Next run" value={schedule.nextRun || 'Not scheduled'} multiline palette={colors} />
+        <GroupedRow label={labels.deleteSchedule} tone="danger" disabled={busy} palette={colors}
+          onPress={() => { setConfirmError(''); setPending(schedule); }} />
+      </ExpandableRow>) : <GroupedRow label={labels.scheduledEmpty} palette={colors} />}
+    </RowGroup>
+    <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={Boolean(pending)} title={labels.deleteScheduleTitle} message={labels.deleteScheduleCopy}
       warning={pending ? `${pending.schedule} stops running immediately.` : undefined}
-      confirmLabel={labels.deleteSchedule} busy={Boolean(busyId)} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      confirmLabel={labels.deleteSchedule} busy={busy} error={confirmError}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={confirm} />
-  </SettingsCard>;
+  </View>;
 }
 
-export function ExportHistoryCard({ icon, results = [], palette = {} }) {
+export function ExportHistoryCard({ results = [], palette = {} }) {
   const colors = { ...defaultPalette, ...palette };
   const labels = defaultLabels;
-  const [openId, setOpenId] = useState(null);
-  return <SettingsCard title={labels.historyTitle} icon={icon} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.historyDescription}</Text>
+  return <RowGroup title={labels.historyTitle} note={labels.historyNote} palette={colors}>
     {results.length ? results.map(result => {
-      const tone = statusTones[result.status] || statusTones.PENDING;
-      const expanded = openId === result.id;
-      return <View key={result.id} style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-        <View style={styles.historyHeading}>
-          <Text style={[styles.statusLabel, { color: tone.color }]}>{tone.label}</Text>
-          <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{result.date}</Text>
-        </View>
-        {result.summary ? <Text style={[styles.rowCopy, { color: colors.textSecondary }]}>{result.summary}</Text> : null}
-        {result.errors ? <>
-          <Button label={expanded ? 'Hide details' : 'Show details'} tone="surface"
-            onPress={() => setOpenId(expanded ? null : result.id)} palette={defaultButtonPalette} />
-          {expanded ? <View style={[styles.errorBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            {String(result.errors).split('\n').map((line, index) => <Text key={index} style={[styles.errorLine, { color: colors.danger }]}>{line}</Text>)}
-          </View> : null}
-        </> : null}
-      </View>;
-    }) : <View style={[styles.empty, { borderColor: colors.border }]}>
-      <Text style={[styles.rowCopy, { color: colors.textSecondary }]}>{labels.historyEmpty}</Text>
-      <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{labels.historyEmptyHint}</Text>
-    </View>}
-  </SettingsCard>;
-}
-
-
-export function RestoreBackupCard({
-  fileName,
-  busy = false,
-  error,
-  success,
-  palette = {},
-  buttonPalette = {},
-  onChoose,
-  onRestore,
-}) {
-  const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
-  const labels = defaultLabels;
-  const [confirming, setConfirming] = useState(false);
-  const [confirmError, setConfirmError] = useState('');
-
-  async function restore() {
-    setConfirmError('');
-    try {
-      await onRestore?.();
-      setConfirming(false);
-    } catch (failure) {
-      setConfirmError(failure?.message || 'Could not restore the backup.');
-    }
-  }
-
-  return <SettingsCard title={labels.restoreTitle} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.restoreDescription}</Text>
-    <Text style={[styles.warning, { color: colors.warning }]}>{labels.restoreWarning}</Text>
-    <View style={[styles.fileRow, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <Text style={[styles.fileName, { color: fileName ? colors.textSecondary : colors.textMuted }]}>{fileName || 'No backup selected'}</Text>
-      <Button label={labels.chooseBackup} tone="surface" onPress={onChoose} palette={buttons} />
-    </View>
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    <Button label={busy ? labels.restoreBusy : labels.restore} tone="danger-solid" busy={busy}
-      disabled={!fileName || busy} onPress={() => { setConfirmError(''); setConfirming(true); }} palette={buttons} />
-    <ConfirmDialog visible={confirming} title={labels.restoreTitleConfirm} message={labels.restoreCopy}
-      warning={fileName ? `Selected file: ${fileName}` : undefined} requirePhrase="RESTORE"
-      phraseLabel="Type RESTORE to confirm." confirmLabel={labels.restore} busy={busy}
-      error={confirmError} palette={colors} buttonPalette={buttons}
-      onCancel={() => setConfirming(false)} onConfirm={restore} />
-  </SettingsCard>;
+      const status = statusLabels[result.status] || statusLabels.PENDING;
+      const lines = [result.summary, ...String(result.errors || '').split('\n')].filter(Boolean);
+      return <ExpandableRow key={result.id} label={result.date} summary={status} palette={colors}>
+        {lines.length ? <GroupBody>{lines.map((line, index) => <Text key={index} selectable
+          style={[styles.line, { color: index || !result.summary ? colors.danger : colors.textSecondary }]}>{line}</Text>)}</GroupBody> : null}
+      </ExpandableRow>;
+    }) : <GroupedRow label={labels.historyEmpty} palette={colors} />}
+  </RowGroup>;
 }
 
 export function RssFeedCard({
@@ -348,183 +182,135 @@ export function RssFeedCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
+  feedSlot,
   onChange,
   onCopy,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const values = model.values || {};
-  const mediaTypes = model.mediaTypes || [];
-  const rows = model.rows || [];
   const preview = model.preview || {};
   const update = changes => onChange?.({ ...values, ...changes });
 
-  if (model.sessionRequired) return <SettingsCard title={labels.rssTitle} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text>
-  </SettingsCard>;
+  if (model.sessionRequired) return <RowGroup title={labels.rssTitle} note={SESSION_NOTE} palette={colors} />;
 
-  return <SettingsCard title={labels.rssTitle} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.rssDescription}</Text>
-    <View style={styles.grid}>
-      <View style={styles.column}>
-        <SelectField label={labels.mediaType} name="mediaType" value={values.mediaType}
-          options={mediaTypes} palette={colors} onChange={event => update({ mediaType: event.target.value })} />
-      </View>
-      <View style={styles.column}>
-        <SelectField label={labels.row} name="rowKey" value={values.rowKey}
-          options={rows} palette={colors} onChange={event => update({ rowKey: event.target.value })} />
-      </View>
-    </View>
-    <View style={styles.toggleRow}>
-      <View style={styles.column}>
-        <ToggleChip label={labels.skipPlanning} value={Boolean(values.skipPlanning)} offLabel="Include"
-          onLabel="Skipped" palette={colors} onChange={value => update({ skipPlanning: value })} />
-      </View>
-      <View style={styles.column}>
-        <ToggleChip label={labels.skipCollected} value={Boolean(values.skipCollected)} offLabel="Include"
-          onLabel="Skipped" palette={colors} onChange={value => update({ skipCollected: value })} />
-      </View>
-    </View>
-    <View style={[styles.previewBox, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>{labels.preview}</Text>
-      {preview.state === 'loading' ? <View style={styles.previewRow}>
-        <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{labels.previewLoading}</Text>
-      </View> : preview.state === 'empty' ? <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{labels.previewEmpty}</Text>
-        : preview.items?.length ? <>
-          {preview.title ? <Text style={[styles.rowCopy, { color: colors.textSecondary }]}>{preview.title}</Text> : null}
-          {preview.items.map(item => <View key={item.id} style={styles.previewRow}>
-            <Text style={[styles.rowTitle, { color: colors.textSecondary }]}>{item.title}</Text>
-            <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{item.subtitle}</Text>
-          </View>)}
-        </> : <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{labels.previewReady}</Text>}
-    </View>
-    <Text style={[styles.metaLabel, { color: colors.textMuted }]}>{labels.feedUrl}</Text>
-    <View style={[styles.feedRow, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <Text selectable style={[styles.feedUrl, { color: colors.textSecondary }]}>{model.feedUrl || 'Choose a media type and row.'}</Text>
-      <Button label={labels.copy} tone="surface" disabled={!model.feedUrl} onPress={onCopy} palette={buttons} />
-    </View>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.feedHint}</Text>
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-  </SettingsCard>;
+  return <View style={styles.stack}>
+    <RowGroup title={labels.rssTitle} note={labels.rssDescription} palette={colors}>
+      <GroupedSelectRow label={labels.mediaType} name="mediaType" value={values.mediaType} options={model.mediaTypes || []}
+        palette={colors} onChange={event => update({ mediaType: event.target.value })} />
+      <GroupedSelectRow label={labels.row} name="rowKey" value={values.rowKey} options={model.rows || []}
+        palette={colors} onChange={event => update({ rowKey: event.target.value })} />
+      <GroupedSwitchRow id="rss-planning" label={labels.skipPlanning} value={Boolean(values.skipPlanning)} palette={colors}
+        onValueChange={skipPlanning => update({ skipPlanning })} />
+      <GroupedSwitchRow id="rss-collected" label={labels.skipCollected} value={Boolean(values.skipCollected)} palette={colors}
+        onValueChange={skipCollected => update({ skipCollected })} />
+    </RowGroup>
+    <RowGroup title={labels.feedUrl} note={labels.feedHint} palette={colors}>
+      <GroupBody style={styles.feedRow}>
+        {feedSlot || <>
+          <Text selectable style={[styles.feedUrl, { color: colors.textSecondary }]}>{model.feedUrl || 'Choose a media type and row.'}</Text>
+          <Button label={labels.copy} tone="surface" size="sm" width="auto" disabled={!model.feedUrl} onPress={onCopy} />
+        </>}
+      </GroupBody>
+    </RowGroup>
+    <RowGroup title={labels.preview} palette={colors}>
+      {preview.state === 'loading' ? <GroupedRow label={labels.previewLoading} palette={colors} />
+        : preview.items?.length ? preview.items.map(item => <GroupedRow key={item.id} label={item.title}
+          detail={item.subtitle} multiline palette={colors} />)
+          : <GroupedRow label={labels.previewEmpty} palette={colors} />}
+    </RowGroup>
+    <StatusNote busy={busy} error={error} success={success} palette={colors} />
+  </View>;
 }
 
 const maintenanceLabels = {
-  title: 'Library maintenance',
-  templateCopy: 'Download a CSV template for importing your own data.',
-  template: 'Download an import template',
-  repairCopy: 'Fold duplicated Anime and TV tracking rows back together, or move tracked TV shows to your default TV provider. These run in the background.',
-  repair: 'Repair duplicate anime libraries',
-  convert: 'Move TV shows to default provider',
-  dangerTitle: 'Danger Zone',
-  dangerCopy: 'Permanently delete every tracked entry for one media type in your account, including its progress, ratings, notes, and history. This cannot be undone.',
-  mediaTypeToDelete: 'Media type to delete',
-  choose: 'Choose a media type...',
-  deleteMetadata: 'Also remove metadata no one else uses',
+  repairTitle: 'Library repair',
+  repairCopy: 'Runs in the background.',
+  repair: 'Repair duplicate anime',
+  convert: 'Move TV to default provider',
+  sourcesTitle: 'Imported media',
+  sourcesCopy: 'Delete one source before re-importing.',
+  dangerTitle: 'Delete library',
+  dangerCopy: 'Removes all tracking for a type.',
+  mediaTypeToDelete: 'Media type',
+  choose: 'Choose',
+  deleteMetadata: 'Remove unused metadata',
   deleteType: 'Delete Selected Type',
   confirmTitle: 'Are you sure?',
 };
 
-// Import template, library repair and the media-type danger zone from the web
-// Data page. The adapter supplies the deletable media types and the actions;
-// every action resolves with a message or rejects with an Error.
+// Library repair and permanent deletion, on the Advanced page. The adapter
+// supplies what can be deleted; every action resolves or rejects with an Error.
 export function LibraryMaintenanceCard({
   mediaTypes = [],
+  importSources = [],
   duplicateAnimeCount,
   busy = false,
   error,
   success,
   palette = {},
-  buttonPalette = {},
   labels = {},
-  onDownloadTemplate,
   onRepairAnime,
-  onConvertTv,
+  onDeleteSource,
   onDelete,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...maintenanceLabels, ...labels };
   const [mediaType, setMediaType] = useState('');
   const [deleteMetadata, setDeleteMetadata] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(null);
   const [confirmError, setConfirmError] = useState('');
   const options = [{ value: '', label: copy.choose }, ...mediaTypes];
+  const label = mediaTypes.find(option => option.value === mediaType)?.label || mediaType;
 
-  async function confirmDelete() {
+  async function confirm() {
     setConfirmError('');
     try {
-      await onDelete?.({ mediaType, deleteMetadata });
-      setConfirming(false);
+      if (pending.source) await onDeleteSource?.(pending);
+      else await onDelete?.({ mediaType, deleteMetadata });
+      setPending(null);
       setMediaType('');
       setDeleteMetadata(false);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not delete the library.');
+      setConfirmError(failure?.message || 'Could not delete.');
     }
   }
 
-  const label = mediaTypes.find(option => option.value === mediaType)?.label || mediaType;
-  return <SettingsCard title={colors.pageCards ? undefined : copy.title} framed={!colors.pageCards} palette={colors}>
-    {!colors.pageCards ? <>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.templateCopy}</Text>
-      <Button label={copy.template} tone="surface" disabled={busy} onPress={onDownloadTemplate} palette={buttons} />
-    </> : null}
-    {duplicateAnimeCount == null || duplicateAnimeCount > 0 ? <>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.repairCopy}</Text>
-      <View style={styles.toggleRow}>
-        <Button label={copy.repair} tone="surface" disabled={busy} onPress={onRepairAnime} palette={buttons} />
-        {onConvertTv ? <Button label={copy.convert} tone="surface" disabled={busy} onPress={onConvertTv} palette={buttons} /> : null}
-      </View>
-    </> : null}
-    <View style={[styles.previewBox, { backgroundColor: colors.surfaceStrong, borderColor: colors.danger }, colors.pageCards && { padding: 20, borderWidth: 0, gap: 16 }]}>
-      <Text style={[styles.sectionTitle, { color: colors.danger }, colors.pageCards && { fontSize: 16, lineHeight: 24, fontWeight: '500' }]}>{copy.dangerTitle}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && styles.pageCopy]}>{copy.dangerCopy}</Text>
-      <SelectField label={copy.mediaTypeToDelete} name="mediaType" value={mediaType} options={options}
+  const open = item => { setConfirmError(''); setPending(item); };
+
+  return <View style={styles.stack}>
+    {duplicateAnimeCount == null || duplicateAnimeCount > 0 ? <RowGroup title={copy.repairTitle} note={copy.repairCopy} palette={colors}>
+      <GroupedRow label={copy.repair} disabled={busy} chevron palette={colors} onPress={onRepairAnime} />
+    </RowGroup> : null}
+    {importSources.length ? <RowGroup title={copy.sourcesTitle} note={copy.sourcesCopy} palette={colors}>
+      {importSources.map(row => <GroupedRow key={`${row.source}-${row.media_type}`} label={row.label}
+        detail={`${row.count} ${row.count === 1 ? 'item' : 'items'}`} palette={colors}
+        accessory={<Button label="Delete all" tone="ghost-danger" size="sm" width="auto" disabled={busy}
+          onPress={() => open(row)} />} />)}
+    </RowGroup> : null}
+    <RowGroup title={copy.dangerTitle} note={copy.dangerCopy} palette={colors}>
+      <GroupedSelectRow label={copy.mediaTypeToDelete} name="mediaType" value={mediaType} options={options}
         palette={colors} onChange={event => setMediaType(event.target.value)} />
-      {!colors.pageCards ? <ToggleChip label={copy.deleteMetadata} value={deleteMetadata} offLabel="Keep" onLabel="Remove"
-        palette={colors} onChange={setDeleteMetadata} /> : null}
-      <Button label={copy.deleteType} tone="danger-solid" disabled={!mediaType || busy}
-        onPress={() => { setConfirmError(''); setConfirming(true); }} palette={buttons} />
-    </View>
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    <ConfirmDialog visible={confirming} title={copy.confirmTitle}
-      message={`This permanently deletes every ${label} entry in your account.`}
+      <GroupedRow label={copy.deleteType} tone="danger" disabled={!mediaType || busy} palette={colors}
+        onPress={() => open({ mediaType })} />
+    </RowGroup>
+    <StatusNote busy={busy} error={error} success={success} palette={colors} />
+    <ConfirmDialog visible={Boolean(pending)} title={copy.confirmTitle}
+      message={pending?.source ? `This permanently deletes every ${pending.label} entry.` : `This permanently deletes every ${label} entry in your account.`}
       warning="This cannot be undone." requirePhrase="DELETE" phraseLabel="Type DELETE to confirm."
-      confirmLabel={copy.deleteType} busy={busy} error={confirmError} palette={colors}
-      buttonPalette={buttons} onCancel={() => setConfirming(false)} onConfirm={confirmDelete}>
-      {colors.pageCards ? <ToggleChip label={copy.deleteMetadata} value={deleteMetadata} offLabel="Keep" onLabel="Remove"
-        palette={colors} onChange={setDeleteMetadata} /> : null}
+      confirmLabel={pending?.source ? 'Delete all' : copy.deleteType} busy={busy} error={confirmError} palette={colors}
+      onCancel={() => setPending(null)} onConfirm={confirm}>
+      {pending && !pending.source ? <RowGroup palette={colors}>
+        <GroupedSwitchRow id="delete-metadata" label={copy.deleteMetadata} value={deleteMetadata} palette={colors}
+          onValueChange={setDeleteMetadata} />
+      </RowGroup> : null}
     </ConfirmDialog>
-  </SettingsCard>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  pageCopy: { fontSize: 14, lineHeight: 20 },
-  copy: { fontSize: 12, lineHeight: 18 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  column: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0 },
-  toggleList: { gap: 10 },
-  toggleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  sectionHeading: { gap: 4 },
-  sectionTitle: { fontSize: 14, fontWeight: '600' },
-  status: { fontSize: 12, lineHeight: 18 },
-  error: { fontSize: 12, lineHeight: 18 },
-  rowCard: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
-  rowBody: { gap: 3 },
-  rowTitle: { fontSize: 13, fontWeight: '600' },
-  rowCopy: { fontSize: 12, lineHeight: 17 },
-  empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, padding: 14, alignItems: 'center' },
-  historyHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  statusLabel: { fontSize: 12, fontWeight: '700' },
-  errorBox: { borderWidth: 1, borderRadius: 6, padding: 8, gap: 2 },
-  errorLine: { fontSize: 12, lineHeight: 17 },
-  warning: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
-  fileRow: { borderWidth: 1, borderRadius: 8, padding: 10, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  fileName: { fontSize: 13, flexShrink: 1 },
-  previewBox: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
-  previewRow: { gap: 2 },
-  metaLabel: { fontSize: 12, fontWeight: '600' },
-  feedRow: { borderWidth: 1, borderRadius: 8, padding: 10, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  feedUrl: { fontSize: 12, flexShrink: 1, flexGrow: 1, minWidth: 180 },
+  stack: { gap: 12, minWidth: 0 },
+  line: { fontSize: 13, lineHeight: 18 },
+  feedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  feedUrl: { fontSize: 13, flexShrink: 1, flexGrow: 1, minWidth: 180 },
 });

@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, View } from 'react-native';
+import { MaintenanceController } from '../../../frontend/settings/MaintenanceController';
 import { SettingsAdvancedView } from '../../../frontend/pages/SettingsAdvancedView';
-import { SettingsCard } from '../../../frontend/settings/SettingsCard';
-import { Icon } from '../../../frontend/ui/Icon';
-import { settingsNavIcons } from '../settingsNavIcons';
 import { saveTextFile } from '../data/fileFlows';
 import { advancedFromPayload } from '../data/settingsTransport';
 import SettingsLoadState from './SettingsLoadState';
@@ -23,7 +21,7 @@ function stamp() {
 }
 
 function AdvancedBody({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const initial = advancedFromPayload(payload);
   const [logs, setLogs] = useState({ busy: false, success: '', error: '' });
   const [image, setImage] = useState({ ...initial.imageCache, busy: false, success: '', error: '' });
@@ -123,9 +121,7 @@ function AdvancedBody({ transport, payload }) {
     }
   }
 
-  return <SettingsCard title="Advanced" palette={{ ...settingsPalette, pageCards: true }}
-    icon={<Icon spec={settingsNavIcons['vertical-sliders']} color={settingsPalette.link} size={24} />}>
-    <SettingsAdvancedView heading={false} labels={payload.labels || {}} icons={payload.icons || {}}
+  return <SettingsAdvancedView labels={payload.labels || {}} icons={payload.icons || {}}
     logs={{ ...initial.logs, ...logs, onDownloadLogs: downloadLogs, onDownloadDiagnostics: downloadDiagnostics, onOpenUrl: openUrl }}
     imageCache={{ ...image, isSuperuser: initial.isSuperuser, archiveBusy: archive.busy, archiveSuccess: archive.success, archiveError: archive.error, onReconcile: reconcileArchive, onSave: saveImageCache, onClear: clearImageCache }}
     cacheManagement={{ ...cache, onClear: clearCache }}
@@ -134,8 +130,7 @@ function AdvancedBody({ transport, payload }) {
       onSave: value => applyPortResult(() => transport.saveServerPort(value)),
       onReset: () => applyPortResult(() => transport.resetServerPort()),
     }}
-    palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />
-  </SettingsCard>;
+    palette={settingsPalette} />;
 }
 
 export default function AdvancedSettingsSlot() {
@@ -143,5 +138,17 @@ export default function AdvancedSettingsSlot() {
   if (resource.state !== 'ready') {
     return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
   }
-  return <AdvancedBody transport={resource.transport} payload={resource.data} />;
+  return <View style={{ gap: 12 }}>
+    <AdvancedBody transport={resource.transport} payload={resource.data} />
+    <Maintenance />
+  </View>;
+}
+
+function Maintenance() {
+  const { settingsPalette } = useSettingsPalettes();
+  const resource = useSettingsResource(transport => transport.loadLibraryMaintenance());
+  if (resource.state !== 'ready') {
+    return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
+  }
+  return <MaintenanceController transport={resource.transport} data={resource.data} palette={settingsPalette} />;
 }

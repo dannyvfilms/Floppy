@@ -12,6 +12,7 @@ from django.db.models import Q
 from app import cache_utils
 from app.db_retry import run_retryable_db_operation
 from app.models import TV, Episode, Item, MediaTypes, Season, Status
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.sync_lock import is_stale_switch_address
@@ -181,6 +182,44 @@ def create_episode_watch(
     ).value
 
 
+def _reuse_or_save_season(related_season):
+    """Reuse an existing row, including one hidden from active projections."""
+    related_season.related_tv = related_season.get_tv()
+    existing = (
+        Season.all_objects.filter(
+            related_tv=related_season.related_tv,
+            item=related_season.item,
+        )
+        .select_related("item", "related_tv", "related_tv__item")
+        .first()
+    )
+    if existing is not None:
+        if existing.order_archived:
+            existing.order_archived = False
+            existing.save(update_fields=["order_archived"])
+        return existing, False
+
+    try:
+        with transaction.atomic():
+            related_season.save()
+    except IntegrityError:
+        existing = (
+            Season.all_objects.filter(
+                related_tv=related_season.related_tv,
+                item=related_season.item,
+            )
+            .select_related("item", "related_tv", "related_tv__item")
+            .first()
+        )
+        if existing is None:
+            raise
+        if existing.order_archived:
+            existing.order_archived = False
+            existing.save(update_fields=["order_archived"])
+        return existing, False
+    return related_season, True
+
+
 def resolve_or_create_season(
     user,
     media_id,
@@ -254,10 +293,13 @@ def resolve_or_create_season(
             # its identity without committing a tracking parent before sealing.
             related_season.related_tv = related_season.get_tv()
         else:
-            related_season.save()
-
-        if not prepare_only:
-            logger.info("%s did not exist, it was created successfully.", related_season)
+            related_season, created = _reuse_or_save_season(related_season)
+            if created:
+                logger.info(
+                    "%s did not exist, it was created successfully.", related_season
+                )
+            else:
+                logger.info("%s already existed and was reused.", related_season)
 
     _sync_library_media_type(related_season, library_media_type)
     return related_season
@@ -295,14 +337,28 @@ def _sync_library_media_type(related_season, library_media_type):
     """Propagate an explicit library bucket to the season and TV items."""
     if not library_media_type:
         return
-    if related_season.item.library_media_type != library_media_type:
-        related_season.item.library_media_type = library_media_type
-        related_season.item.save(update_fields=["library_media_type"])
+    item = related_season.item
+    season_bucket = stored_bucket(item.media_type, library_media_type)
+    if (
+        item.library_media_type != season_bucket
+        # The library already holds its own copy of this season; relabelling
+        # this one would make a second.
+        and not Item.objects.filter(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=item.media_type,
+            season_number=item.season_number,
+            library_media_type=season_bucket,
+        ).exists()
+    ):
+        item.library_media_type = season_bucket
+        item.save(update_fields=["library_media_type"])
+    show_bucket = stored_bucket(MediaTypes.TV.value, library_media_type)
     if (
         related_season.related_tv
-        and related_season.related_tv.item.library_media_type != library_media_type
+        and related_season.related_tv.item.library_media_type != show_bucket
     ):
-        related_season.related_tv.item.library_media_type = library_media_type
+        related_season.related_tv.item.library_media_type = show_bucket
         related_season.related_tv.item.save(update_fields=["library_media_type"])
 
 

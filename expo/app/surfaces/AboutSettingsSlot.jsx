@@ -22,7 +22,7 @@ export const surface = {
 const SEEN_KEY = 'seen_release';
 
 function AboutBody({ transport, payload, onNavigate }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const about = aboutFromPayload(payload, transport.serverUrl);
   const [releases, setReleases] = useState(about.releases);
   const [loadingReleases, setLoadingReleases] = useState(!about.releasesLoaded && !about.releases.length);
@@ -88,11 +88,11 @@ function AboutBody({ transport, payload, onNavigate }) {
     attributions={{ attributions: about.attributions, onOpenUrl: openUrl }}
     licenses={{ licenses: about.licenses, onOpenUrl: openUrl }}
     version={{ version: about.version, commit: about.commit }}
-    palette={{ ...settingsPalette, pageCards: true, pageGap: 32 }} buttonPalette={buttonPalette} />
+    palette={{ ...settingsPalette, pageCards: true, pageGap: 32 }} />
     <SettingsCard title="Clipboard and install" palette={settingsPalette}>
-      <Button label="Open Utilities" tone="surface" palette={buttonPalette} onPress={() => onNavigate?.('Utilities')} />
+      <Button label="Open Utilities" tone="surface" onPress={() => onNavigate?.('Utilities')} />
     </SettingsCard>
-    <AboutSpecificationPreview model={preview} palette={settingsPalette} buttonPalette={buttonPalette}
+    <AboutSpecificationPreview model={preview} palette={settingsPalette}
       copyLabel={Platform.OS === 'web' ? 'Copy' : 'Share'} copiedLabel={Platform.OS === 'web' ? 'Copied!' : 'Shared'}
       onClose={() => { previewSequence.current += 1; setPreview(null); }}
       onRetry={() => previewSpecification(preview.spec)} onDownload={() => downloadSpecification(preview.spec)}

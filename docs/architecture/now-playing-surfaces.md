@@ -15,6 +15,19 @@ Meaningful changes and seeks are sent immediately. Routine progress is limited
 to one delivery per 15 seconds. The server serializes delivery per device and
 uses increasing revisions for Android and timestamps for ActivityKit.
 
+```mermaid
+sequenceDiagram
+    participant W as Playback state writer
+    participant S as Server
+    participant D as Phone, Lock Screen or Live Update
+    W->>S: queue a refresh after commit
+    S->>S: project the playback cache and the actions on offer
+    S->>D: deliver the new state, routine progress at most every 15 s
+    D->>S: system action such as Pause or Done, with its reference
+    S->>S: check the session and the action again, then write
+    Note over S,D: Each minute a task retries missed deliveries and removes expired surfaces.
+```
+
 The signed-in app registers at `/api/v1/playback/surfaces/devices/`. It stores
 the returned device credential in the platform keychain or Android Keystore
 and reports token rotations to the device endpoint. Provider tokens are
@@ -39,7 +52,10 @@ artwork and cached or archived backdrops. It reads only local data on the reques
 path. Missing artwork can be warmed by the existing playback image task on the
 background queue. Updating the playback state refreshes registered surfaces.
 
-Home may display a stored poster as a fallback. System surfaces exclude that
+TVDB episodes prefer the season or show backdrop over the stored still.
+Manually mapped films are not looked up with a provider for artwork.
+
+Home may display a poster as a fallback. System surfaces exclude that
 poster and the separate title logo. A missing backdrop leaves the system
 placeholder visible.
 
@@ -54,7 +70,9 @@ activities locally with `pushType: nil`, even if the server has APNs configured.
 The Android notification and FCM configuration are unaffected.
 
 For a Personal Team device build, run `scripts/build-ios-personal.sh` with the
-usual Expo `run:ios` arguments. It first attempts App Groups for both targets.
+usual Expo `run:ios` arguments. Personal Team provisioning profiles expire after
+seven days, so the script clears the saved team from the generated project on
+each run. Expo then selects it again and lets Xcode create new profiles. It first attempts App Groups for both targets.
 If provisioning explicitly rejects the group, it regenerates the project with
 `FLOPPY_IOS_APP_GROUP=disabled` and retries once. Other build errors are returned
 unchanged. The setting can also be supplied directly for a known unsupported

@@ -35,6 +35,7 @@ from app import (
     helpers,
     history_cache,
     history_cache_reader,
+    history_processor,
 )
 from app import statistics as stats
 from app.history_artwork import attach_list_art
@@ -1066,6 +1067,7 @@ def activity_sessions_modal(request):
         timezone.localdate(),
     )
     visible_days = history_days[:SESSION_HISTORY_MAX_DAYS]
+    history_processor.attach_video_evidence(visible_days, request.user)
     visible_marker_days = sorted(
         {day["date"].isoformat() for day in visible_days if day.get("date")},
     )
@@ -1601,6 +1603,55 @@ def _history_feed_verb(entry):
     return _("Read")
 
 
+def _history_row_date_line(entry, media_type, history_mode, user):
+    """Return a list row's line: when it happened and for how long."""
+    from users.templatetags import user_tags
+
+    played_at = entry.get("played_at_local")
+    if not played_at:
+        return ""
+    if history_mode == "release":
+        return user_tags.user_date_format(played_at, user)
+
+    duration = entry.get("runtime_display")
+    heard = entry.get("time_range_display")
+    if media_type == MediaTypes.PODCAST.value and heard:
+        # From when to when, so the break between two sittings can be read.
+        when = f"{user_tags.user_date_format(played_at, user)} {heard}"
+    else:
+        # A repeats game entry is one per day, stamped midnight. When the play
+        # stayed within that day, its saved end is the time it was played.
+        ended = entry.get("end_date")
+        if (
+            media_type in (MediaTypes.GAME.value, MediaTypes.BOARDGAME.value)
+            and _is_date_only(played_at)
+            and ended
+            and all(
+                timezone.localdate(value) == timezone.localdate(played_at)
+                for value in (entry.get("start_date"), ended)
+                if value
+            )
+        ):
+            played_at = ended
+        # Exact midnight means only the date is known.
+        when = (
+            user_tags.user_date_format(played_at, user)
+            if _is_date_only(played_at)
+            else user_tags.user_datetime_format(played_at, user)
+        )
+    # A video row prints its own watch time under this line.
+    if media_type == MediaTypes.VIDEO.value:
+        duration = None
+    # Non-breaking, so a narrow row wraps before the duration, not inside it.
+    duration = str(duration or "").replace(" ", "\u00a0")
+    return " · ".join(filter(None, (when, duration)))
+
+
+def _is_date_only(value):
+    local = timezone.localtime(value)
+    return local.hour == 0 and local.minute == 0
+
+
 def _history_feed_entry(entry, history_mode, user, request, index=0):
     """Convert one cached history entry into the shared feed row contract."""
     from app.media_card_model import history_actions, history_card_model
@@ -1655,6 +1706,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
     elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
         subtitle = ""
+    date_line = _history_row_date_line(entry, media_type, history_mode, user)
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1673,8 +1725,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else getattr(item, "season_number", None),
         "episodeNumber": item.get("episode_number") if isinstance(item, dict)
         else getattr(item, "episode_number", None),
-        "dateLine": (user_tags.user_date_format(played_at, user) if history_mode == "release"
-                     else user_tags.user_datetime_format(played_at, user)) if played_at else "",
+        "dateLine": date_line,
         "landscape": entry.get("landscape"),
         "landscapePending": entry.get("landscape_pending", False),
         "releaseYear": entry.get("release_year"),

@@ -75,6 +75,13 @@ class SerialStaticLiveServerTestCase(StaticLiveServerTestCase):
 
     server_thread_class = SerialLiveServerThread
 
+    # Django's default, "localhost", also resolves to ::1, where nothing
+    # listens. Chromium tries ::1 first, and when the system picks the server's
+    # own port number as the source port, that socket connects to itself: the
+    # browser reads its request back as the reply, and a random script or
+    # stylesheet fails with ERR_INVALID_HTTP_RESPONSE.
+    host = "127.0.0.1"
+
     def _post_teardown(self):
         httpd = getattr(getattr(self, "server_thread", None), "httpd", None)
         if httpd is None:

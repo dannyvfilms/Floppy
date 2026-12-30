@@ -35,6 +35,9 @@
       <span class="mt-1 block text-xs text-[var(--color-text-muted)]">
         {% if entry.media_type == MediaTypes.MUSIC.value %}
           {% blocktranslate trimmed with value_1=entry.play_count|default:1 count count=entry.play_count|default:1 %}{{ value_1 }} play{% plural %}{{ value_1 }} plays{% endblocktranslate %}{% if entry.time_range_display %} · {{ entry.time_range_display }}{% endif %}
+        {% elif entry.watch_evidence and entry.played_at_local %}
+          {# One line on a phone (C-ROW.5): the page names the channel and the day heading the date. #}
+          {{ entry.played_at_local|time_format:user }}
         {% elif entry.episode_label %}
           {{ entry.episode_label }}{% if entry.played_at_local %} · {{ entry.played_at_local|user_datetime_format:user }}{% endif %}
         {% elif entry.played_at_local %}
@@ -82,6 +85,20 @@
       {% endif %}
     </span>
   </button>
+
+  {% if entry.watch_evidence.reason or entry.watch_evidence.positions %}
+    {# Beside the row's button, not in it: the positions open on their own. #}
+    {% with props_id="watch-evidence-"|add:entry.entry_key %}
+      <div class="flex gap-3 px-3 pb-3">
+        {# As wide as the artwork, so the lines start under the title. #}
+        <span class="w-10 shrink-0" aria-hidden="true"></span>
+        {{ entry.watch_evidence|json_script:props_id }}
+        <div class="min-w-0 flex-1" data-watch-evidence-root data-props-id="{{ props_id }}">
+          <p class="text-xs text-[var(--color-text-muted)]">{{ entry.watch_evidence.reason }}</p>
+        </div>
+      </div>
+    {% endwith %}
+  {% endif %}
 
   <div x-show="trackOpen"
        x-cloak

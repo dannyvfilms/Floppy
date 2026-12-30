@@ -16,7 +16,7 @@ function ManualEntryPage({ props }) {
   const form = useManualEntryForm(transport);
   if (!form.options) return <>
     <Text style={{ color: palette.textMuted }}>{form.error || props.loading}</Text>
-    {form.error ? <Button label={props.retry} palette={palette} onPress={form.retry} /> : null}
+    {form.error ? <Button label={props.retry} onPress={form.retry} /> : null}
   </>;
   return <ManualEntryView palette={palette} {...form.viewProps} />;
 }

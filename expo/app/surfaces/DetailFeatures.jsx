@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
+import { ActivityTimeline } from '../../../frontend/ui/ActivityTimeline';
 import { HistoryActivityCalendar } from '../../../frontend/ui/HistoryFeed';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import WindowedRail from './WindowedRail';
@@ -15,6 +16,7 @@ import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './Tr
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
 import { subscribePlaybackChanges } from '../data/playbackTransport';
+import { SheetBodyScrollView } from '../components/SheetHost';
 import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
@@ -52,9 +54,9 @@ import {
 } from '../../../frontend/ui/DetailPage';
 import { DetailTrackingHistory } from '../../../frontend/ui/DetailSecondary';
 import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
-import { ArtworkPicker, EditionPicker } from '../../../frontend/ui/ArtworkPicker';
+import { EditionPicker } from '../../../frontend/ui/ArtworkPicker';
 import { createListTransport } from '../data/listTransport';
-import { pickCoverImage } from '../data/imagePicker';
+import { CoverDialog } from './CoverDialog';
 import { formatUserDate } from '../data/userDate';
 import { floppyEditionOptions } from '../../../frontend/ui/floppyIdentity';
 import { listLabels } from './MediaCardSlot';
@@ -113,7 +115,7 @@ import {
   saveCriteria,
   saveFavorite,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -131,6 +133,7 @@ import {
   createLatestGate,
   storedScore,
 } from './detailActions.mjs';
+import { useLibraryChanges } from '../data/libraryChanges';
 
 // The detail page's own controls on top of the server page payload: the track
 // dialog and check-in, tags, notes, lists, activity history, the progress card,
@@ -154,6 +157,7 @@ export const detailPagePalette = {
     imdb: { fill: 'rgba(251, 191, 36, 0.10)', border: 'rgba(251, 191, 36, 0.26)' },
     mal: { fill: 'rgba(129, 140, 248, 0.10)', border: 'rgba(129, 140, 248, 0.26)' },
     opencritic: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
+    backloggd: { fill: 'rgba(129, 140, 248, 0.10)', border: 'rgba(129, 140, 248, 0.26)' },
     tomatometer: { fill: 'rgba(248, 113, 113, 0.10)', border: 'rgba(248, 113, 113, 0.26)' },
     popcornmeter: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
   },
@@ -161,13 +165,6 @@ export const detailPagePalette = {
   placeholder: themePalette.surfaceStrong,
   mediaCard: mediaCardPalette,
   rating: { ...ratingPalette, focusStyle: {} },
-  button: {
-    primary: { background: themePalette.accentStrong, pressed: themePalette.accent, hovered: themePalette.accent, text: accentContrast, border: themePalette.accentStrong },
-    surface: { background: themePalette.surfaceStrong, pressed: themePalette.surfaceMuted, hovered: themePalette.surfaceMuted, text: themePalette.text, border: themePalette.border },
-    'danger-solid': { background: themePalette.danger, pressed: themePalette.danger, hovered: themePalette.danger, text: accentContrast, border: themePalette.danger },
-    'ghost-danger': { background: 'transparent', pressed: themePalette.surfaceStrong, hovered: themePalette.surfaceStrong, text: themePalette.danger, border: 'transparent' },
-    radius: 8,
-  },
 };
 
 const palette = detailPagePalette;
@@ -267,6 +264,7 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
   const [timeline, setTimeline] = useState({ status: 'idle', days: [], multiple: false });
   const [activity, setActivity] = useState(null);
   const [selectedDay, setSelectedDay] = useState('');
+  const [removing, setRemoving] = useState(null);
   useEffect(() => {
     if (!open || !identity) return undefined;
     let cancelled = false;
@@ -279,82 +277,27 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
       .catch(() => { if (!cancelled) setTimeline({ status: 'error', days: [], multiple: false }); });
     return () => { cancelled = true; };
   }, [open, identity, entries.length]);
-  return <MediaCardActionHost open={open} action={{ title: 'Activity History' }} palette={palette} onClose={onClose}>
-    <ScrollView style={styles.dialogScroll}>
-      {activity?.sessions?.length ? <HistoryActivityCalendar sessions={activity.sessions}
-        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
-        onSelectDay={setSelectedDay} palette={palette} /> : null}
+  const sessions = activity?.sessions || [];
+  const calendar = new Set(sessions.map(session => session.date).filter(Boolean)).size > 1;
+  const empty = timeline.status === 'ready' && !timeline.days.length && !entries.length;
+  return <AdaptivePresentationSheet isPresented={!!open} onDismiss={onClose} onClose={onClose}
+    title="Activity History" titleColor={formPalette.text} containerColor={themePalette.sidebar}>
+    <SheetBodyScrollView contentContainerStyle={styles.historySheet}>
       {timeline.status === 'loading' ? <ActivityIndicator color={palette.accent} /> : null}
-      {timeline.days.map(day => <View key={day.day} style={styles.dayGroup}>
-        <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>{day.label}</Text>
-        {day.entries.map(entry => <View key={entry.id} style={[styles.dayEntry, { backgroundColor: palette.surfaceStrong }]}>
-          <Text style={styles.playMeta}>{[entry.instance && timeline.multiple ? `Instance #${entry.instance}` : '', entry.date].filter(Boolean).join(' · ')}</Text>
-          {entry.changes.map((change, index) => <Text key={index} style={[styles.dialogText, { color: palette.text }]}>{change}</Text>)}
-        </View>)}
-      </View>)}
-      {timeline.status === 'ready' && !timeline.days.length ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
-      {timeline.status === 'error' ? <Text style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
-      {entries.length ? <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>Plays</Text> : null}
-      {entries.map(entry => <View key={entry.id} style={styles.playRow}>
-        <View style={styles.playBody}>
-          <Text style={[styles.dialogText, { color: palette.text }]}>{entry.title}</Text>
-          <Text style={styles.playMeta}>{[entry.date, entry.detail].filter(Boolean).join(' · ')}</Text>
-        </View>
-        {entry.editable !== false ? <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} /> : null}
-      </View>)}
-    </ScrollView>
-  </MediaCardActionHost>;
-}
-
-function CoverDialog({ open, itemId, onSaved, onClose }) {
-  const [state, setState] = useState({ status: 'loading', current: '', candidates: [] });
-  const [selected, setSelected] = useState(null);
-  const [url, setUrl] = useState('');
-  const [showUrl, setShowUrl] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const load = useCallback(() => {
-    setState(current => ({ ...current, status: 'loading' }));
-    loadCoverCandidates(itemId)
-      .then(next => setState({ status: 'ready', ...next }))
-      .catch(() => setState(current => ({ ...current, status: 'error' })));
-  }, [itemId]);
-  useEffect(() => {
-    if (!open) return;
-    setSelected(null); setUrl(''); setShowUrl(false); setError('');
-    load();
-  }, [open, load]);
-  const choose = async () => {
-    try {
-      const picked = await pickCoverImage();
-      if (picked) setSelected({ kind: 'file', uri: picked.uri, base64: picked.base64 });
-    } catch {
-      setError('That image could not be read.');
-    }
-  };
-  const save = async () => {
-    setSaving(true); setError('');
-    try {
-      await saveCover(itemId, selected?.kind === 'file' ? { base64: selected.base64 }
-        : { url: selected?.kind === 'candidate' ? selected.image : url.trim() });
-      onSaved();
-    } catch (cause) {
-      setError(cause?.message || 'The cover could not be saved.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  return <MediaCardActionHost open={open} action={{ title: 'Cover' }} palette={formPalette} onClose={onClose}>
-    <ArtworkPicker
-      current={state.current} candidates={state.candidates} candidatesState={state.status}
-      selected={selected} url={url} showUrl={showUrl} supportsDrag={false} saving={saving} error={error}
-      palette={{ ...formPalette, radius: 8, radiusSmall: 6, button: formPalette.button, accentText: formPalette.accentContrast }}
-      onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
-      onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
-      onPickCandidate={candidate => setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title })}
-      onReset={() => { setSelected(null); setUrl(''); }}
-      onSave={save} onRetryCandidates={load} />
-  </MediaCardActionHost>;
+      {timeline.status === 'error' ? <Text accessibilityRole="alert" style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
+      {empty ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
+      <ActivityTimeline days={timeline.days} multiple={timeline.multiple} entries={entries}
+        palette={formPalette} onRemove={setRemoving} />
+      {/* After the days: a month grid would fill the half-height sheet by itself. */}
+      {calendar ? <HistoryActivityCalendar sessions={sessions}
+        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
+        onSelectDay={setSelectedDay} palette={formPalette} /> : null}
+    </SheetBodyScrollView>
+    <ConfirmDialog systemAlert visible={Boolean(removing)} title="Remove this entry?"
+      message="Its dates, rating and notes are deleted. This cannot be undone."
+      confirmLabel="Remove" cancelLabel="Cancel" palette={formPalette} onCancel={() => setRemoving(null)}
+      onConfirm={() => { onRemove(removing); setRemoving(null); }} />
+  </AdaptivePresentationSheet>;
 }
 
 function EditionDialog({ open, itemId, onSaved, onClose }) {
@@ -512,6 +455,14 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     }
   }, [reload]);
 
+  // Ratings and plays recorded elsewhere reach an open page; web polls the
+  // same change stamp from detail_score_chips.html and detail_title_block.html.
+  useLibraryChanges(() => {
+    if (pendingActions.current.count > 0) return false;
+    reload(['page', 'header', 'episodes']);
+    return true;
+  }, { enabled, restartKey: identityKey });
+
   const cancelProgressRewatch = useCallback(async () => {
     const runKey = progress.data?.model?.runKey;
     if (!runKey) return;
@@ -660,6 +611,16 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [enabled, identity, isEpisode]);
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), []);
+  const trackRequest = useRef(false);
+  // The editor asks before it drops a draft, so the sheet's own close button goes through it.
+  const trackClose = useRef(null);
+  const [trackDirty, setTrackDirty] = useState(false);
+  const closeTrack = useCallback(() => {
+    if (!trackRequest.current) setTrack(EMPTY_TRACK);
+  }, []);
+  const coverItemId = tracking.catalogItemId;
+  const loadCover = useCallback(() => loadCoverCandidates(coverItemId), [coverItemId]);
+  const storeCover = useCallback(cover => saveCover(coverItemId, cover), [coverItemId]);
 
   const openTrack = useCallback(async (fresh = false, target = identity) => {
     if (!target) return;
@@ -702,16 +663,20 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [identity, model?.floppy]);
 
   const runTrackMutation = useCallback(async (action, fallbackError, after) => {
-    if (!track.identity || !track.model) return;
+    if (!track.identity || !track.model || trackRequest.current) return;
+    trackRequest.current = true;
     setTrack(current => ({ ...current, busy: true, serverError: '' }));
     try {
       await action(track.identity, track.model);
-      after?.();
-      setTrack(EMPTY_TRACK);
-      reload();
     } catch (cause) {
       setTrack(current => ({ ...current, busy: false, serverError: cause?.message || fallbackError }));
+      return;
+    } finally {
+      trackRequest.current = false;
     }
+    after?.();
+    setTrack(EMPTY_TRACK);
+    reload();
   }, [reload, track.identity, track.model]);
 
   const submitTrack = useCallback(values => runTrackMutation(
@@ -1240,7 +1205,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const savedEpisodes = isSeason && !episodes.rows.length && model.children?.episodes?.length > 0;
   const episodeError = episodes.error ? <View style={styles.errorRow}>
     <Text style={[styles.dialogText, { color: palette.danger }]}>{episodes.error}</Text>
-    <Button label="Try again" tone="surface" palette={palette.button} onPress={() => loadEpisodes()} />
+    <Button label="Try again" tone="surface" onPress={() => loadEpisodes()} />
   </View> : null;
   const noticeSlot = <>
     {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
@@ -1326,7 +1291,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const childrenSlot = seasonsSlot || issuesSlot || episodesSlot;
 
   const overlays = <>
-    <TrackPresentation open={track.open} onClose={() => setTrack(EMPTY_TRACK)}
+    <TrackPresentation open={track.open} busy={track.busy} dirty={trackDirty} onClose={() => (trackClose.current || closeTrack)()}
       tabs={track.status === 'ready' ? track.tabs : []} activeTab={trackTab} onTabChange={setTrackTab}
       // New entry and Edit entry follow the web's add-versus-edit flow; a loading or failed form keeps "Tracking".
       title={track.status !== 'ready' ? 'Tracking' : track.tracked ? 'Edit Entry' : 'New Entry'}
@@ -1334,6 +1299,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
       onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}
@@ -1362,7 +1328,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onSubmit={submitTrack}
       onSaveAsNew={saveAsNewTrack}
       onDelete={track.tracked ? removeTrack : undefined}
-      onClose={() => setTrack(EMPTY_TRACK)}
+      onClose={closeTrack}
+      closeRef={trackClose}
+      onDirtyChange={setTrackDirty}
       onRetry={() => openTrack(false, track.identity)}
       onRetryTabs={retryTabs}
       onTagToggle={toggleTrackTag}
@@ -1455,7 +1423,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType } : null}
       context={copy.editingId ? undefined : copy.context}
       showExisting={collectionCopies.length > 0 && !copy.editingId}
-      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Collected seasons' : auditKind === 'episodes' && auditRows.length ? 'Collected episodes' : 'Collected items' }}
+      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
       copies={collectionCopies}
       copyLimit={5}
       editingId={copy.editingId}
@@ -1488,7 +1456,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         <Text style={[styles.dialogText, { color: palette.text }]}>{item.label}</Text>
       </Pressable>)}
     </MediaCardActionHost>
-    <CoverDialog open={dialog.kind === 'cover'} itemId={tracking.catalogItemId}
+    <CoverDialog open={dialog.kind === 'cover'} load={loadCover} save={storeCover} palette={formPalette}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />
     <EditionDialog open={dialog.kind === 'edition'} itemId={tracking.catalogItemId}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />
@@ -1531,12 +1499,7 @@ const styles = StyleSheet.create({
   errorRow: { gap: spacing.sm },
   dialogText: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-  dialogScroll: { maxHeight: 360 },
-  dayGroup: { gap: spacing.sm, marginBottom: spacing.md },
-  dayHeading: { fontWeight: '700', fontSize: 16 },
-  dayEntry: { borderRadius: 8, padding: spacing.sm, gap: 2 },
-  playRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  playBody: { flex: 1, minWidth: 0 },
+  historySheet: { paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
   playMeta: { color: palette.textMuted, fontSize: 12 },
   notice: { color: palette.textMuted, fontSize: 13 },
 });

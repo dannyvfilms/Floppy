@@ -22,19 +22,19 @@
       <div class="flex flex-wrap gap-2">
         {% if match_item and media_type == MediaTypes.MOVIE.value or match_item and media_type == MediaTypes.TV.value %}
           <a href="{% url 'match_fix' match_item.id %}"
-             class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
+             class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
             {% translate "Fix match" %}
           </a>
         {% endif %}
         {% if tv_provider_switch_target %}
           <a href="{% url 'switch_tv_provider' match_item.id %}"
-             class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
+             class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
             {% if tv_provider_switch_target == "tvdb" %}{% translate "Move tracking to TVDB" %}{% else %}{% translate "Move tracking to TMDB" %}{% endif %}
           </a>
         {% endif %}
         {% if media_type == MediaTypes.TV.value and current_instance %}
           <a href="{% url 'episode_ordering_settings' current_instance.pk %}"
-             class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
+             class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
             {% translate "Episode ordering" %}
           </a>
         {% endif %}
@@ -116,7 +116,7 @@
           </div>
 
           <button type="submit"
-                  class="shrink-0 inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="shrink-0 inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% translate "Save Provider" %}
           </button>
         </div>
@@ -202,7 +202,7 @@
           </div>
 
           <button type="submit"
-                  class="shrink-0 inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="shrink-0 inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% translate "Save Language" %}
           </button>
         </div>
@@ -317,7 +317,7 @@
 
         <div class="flex justify-end">
           <button type="submit"
-                  class="inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% translate "Save Metadata" %}
           </button>
         </div>
@@ -352,7 +352,7 @@
             <input type="hidden" name="return_url" value="{{ return_url }}">
             <input type="hidden" name="image_url" x-model="imageUrl">
             <button type="submit"
-                    class="inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                    class="inline-flex h-10 w-48 items-center justify-center px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
               {% translate "Save Image" %}
             </button>
           </form>
@@ -455,7 +455,7 @@
             <input type="hidden" name="provider" value="{{ display_provider }}">
             <input type="hidden" name="return_url" value="{{ return_url }}">
             <button type="submit"
-                    class="px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors text-sm cursor-pointer">
+                    class="px-4 py-2 bg-emerald-600 text-white ui-corner hover:bg-emerald-700 transition-colors text-sm cursor-pointer">
               {% translate "Convert to Grouped Series" %}
             </button>
           </form>

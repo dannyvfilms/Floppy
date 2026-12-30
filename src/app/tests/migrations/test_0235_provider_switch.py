@@ -4,11 +4,12 @@ from unittest import skipIf
 
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
 from app.tests.migrations import RollbackExecutor, roll_back
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class ProviderSwitchUpgradeTests(TransactionTestCase):
     def test_sqlite_install_replaces_an_existing_trigger(self):

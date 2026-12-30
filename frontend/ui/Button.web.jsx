@@ -1,14 +1,23 @@
 import React from 'react';
+import { Button as SharedButton } from './Button.jsx';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 
-function buttonClasses({ tone, small, auto, flat, danger, secondary }) {
+// Top alignment keeps an icon or spinner from stretching the line, and so the button.
+const contentRow = { display: 'inline-flex', alignItems: 'center', gap: '0.375em', verticalAlign: 'top' };
+const sizedContent = { ...contentRow, gridArea: '1 / 1', justifyContent: 'center' };
+const sizingContent = { ...sizedContent, visibility: 'hidden' };
+const pendingContent = { display: 'inline-grid', maxWidth: '100%', verticalAlign: 'top' };
+const iconSlot = { display: 'inline-flex', fontSize: '1em', flexShrink: 0 };
+
+function buttonClasses({ tone, size, small, auto, flat, danger, secondary }) {
   let classes = 'ui-button';
   if (flat) classes += ' ui-button-flat';
   if (danger) classes += ' ui-button-danger';
   if (secondary) classes += ' ui-button-secondary';
   if (tone) classes += ` ui-button-tone-${tone}`;
   if (small) classes += ' ui-button-small';
+  if (size === 'sm' || size === 'lg') classes += ` ui-button-${size}`;
   if (auto) classes += ' ui-button-auto';
   return classes;
 }
@@ -31,60 +40,61 @@ export function Button({
   type = 'button',
   attrs = {},
   onPress,
-  busy = false,
+  busy: pending,
   pendingLabel,
   width,
   size,
   accessibilityLabel,
-  palette,
   icon,
   expanded,
   iconOnly = false,
+  chip = false,
   paddingX,
+  navigation = false,
   ...props
 }) {
-  const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
+  if (navigation) {
+    return <SharedButton navigation {...props} label={label} tone={tone} size={size} disabled={disabled}
+      expanded={expanded} onPress={onPress}>{children}</SharedButton>;
+  }
+  const busy = Boolean(pending);
+  const shared = width !== undefined || size !== undefined || onPress !== undefined;
+  const autoWidth = shared ? width !== 'full' : auto;
   const className = buttonClasses({
     tone,
-    small: shared ? size !== 'base' && size !== 'lg' : small,
-    auto: shared ? width !== 'full' : auto,
+    size,
+    small: !shared && small,
+    auto: autoWidth,
     flat,
     danger,
     secondary,
   });
   const content = children ?? label;
-  const classes = iconOnly ? `${className} ui-button-icon-only` : className;
-  // Pending keeps the resting label (or an explicit pending label) beside a
-  // spinner; the accessible name below stays the resting label.
-  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
-  const spinnerColor = ['primary', 'danger-solid', 'danger-deep'].includes(tone) ? '#ffffff' : 'currentColor';
-  const body = busy ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
-    <Spinner size={size === 'sm' ? 12 : 14} color={spinnerColor} />
-    {shown}
-  </span> : icon ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
-    <span style={{ display: 'inline-flex', fontSize: '1em' }}><Icon spec={icon} /></span>
-    {shown}
-  </span> : shown;
+  const classes = `${className}${iconOnly ? ' ui-button-icon-only' : ''}${chip ? ' ui-button-chip' : ''}`;
+  const pendingText = typeof pendingLabel === 'string' ? pendingLabel : content;
+  const spinnerSize = icon && !iconOnly ? '1em' : size === 'sm' ? 12 : 14;
+  const spinner = <Spinner size={spinnerSize} color="currentColor" />;
+  const glyph = icon ? <span style={iconSlot}><Icon spec={icon} /></span> : null;
+  const shown = busy ? pendingText : content;
+  const adornment = busy ? spinner : glyph;
+  let body = adornment ? <span style={contentRow}>{adornment}{shown}</span> : shown;
+  if (pending !== undefined && typeof content === 'string' && autoWidth && !iconOnly) {
+    // Both labels contribute to the grid's intrinsic width. Only the active
+    // label is painted or announced, and the hidden state never animates.
+    const hiddenWidth = busy ? (icon ? '1em' : undefined) : spinnerSize;
+    body = <span style={pendingContent}>
+      <span style={sizedContent}>{adornment}{shown}</span>
+      <span aria-hidden="true" style={sizingContent}>
+        {hiddenWidth ? <span style={{ width: hiddenWidth, flexShrink: 0 }} /> : null}
+        {busy ? content : pendingText}
+      </span>
+    </span>;
+  }
   const onClick = onPress || props.onClick;
   const { onClick: _legacyClick, ...rest } = props;
-  const sharedStyle = shared
-    ? {
-      // Mirror the native editor scale while retaining the browser theme and focus ring.
-      ...(size === 'lg' ? { minHeight: 48, fontSize: '1rem', lineHeight: 1.5, padding: '0.625rem 1rem' } : {}),
-      ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
-      ...(palette?.radius ? { borderRadius: palette.radius } : {}),
-      ...(paddingX === undefined ? {} : { paddingInline: paddingX }),
-      // A surface tone object fills the button with its own colour, as on native.
-      ...(tone === 'surface' && palette?.surface?.background
-        ? { background: palette.surface.background, borderColor: palette.surface.border, color: palette.surface.text } : {}),
-      // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
-      ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
-      ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),
-    }
-    : undefined;
   const common = {
     className: classes,
-    style: sharedStyle,
+    style: paddingX === undefined ? undefined : { paddingInline: paddingX },
     'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,

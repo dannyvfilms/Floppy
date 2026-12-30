@@ -1,6 +1,7 @@
 import React, { useContext, useEffect } from 'react';
 import { ShellLayoutContext } from '../surfaces/shellContext';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ShellBackContext } from '../../../frontend/ui/PageBack';
 import { Title } from '../../../frontend/ui/Title';
 import { palette, spacing } from '../theme';
 
@@ -9,7 +10,7 @@ import { palette, spacing } from '../theme';
 // `renderScroll(scrollProps)`: a page whose list scrolls itself (the native
 // Library's windowed grid) draws the body with the props this ScrollView would
 // have had, so its padding, safe-area and side-rail handling are the same.
-export function Screen({ title, subtitle, children, scroll = true, onBack, chrome = true, contentStyle, scrollStyle, floating, artworkBleed = false, onScroll, onContentSizeChange, renderScroll, topInset = 0 }) {
+export function Screen({ title, subtitle, children, scroll = true, onBack, chrome = true, contentStyle, scrollStyle, floating, artworkBleed = false, onScroll, onContentSizeChange, onScrollLayout, scrollRef, renderScroll, topInset = 0 }) {
   // `topInset` is the height of a floating search bar: the page starts below it and then scrolls
   // underneath. The heading scrolls with the page so nothing is cut off at the bar.
   // A floating search bar's shell wants to know when the page has moved off its top.
@@ -28,9 +29,11 @@ export function Screen({ title, subtitle, children, scroll = true, onBack, chrom
     keyboardShouldPersistTaps: 'handled',
     ...(report ? { onScroll: handleScroll, scrollEventThrottle: 48 } : null),
   };
+  // The Duo's rail already shows Back, so the header does not repeat it (L-NAV.2).
+  const showBack = Boolean(onBack && !useContext(ShellBackContext)?.shown);
   const headerInside = Boolean(topInset && scroll && !renderScroll);
-  const header = chrome && (title || subtitle || onBack) ? <View style={[styles.header, headerInside && styles.headerInside]}>
-    {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+  const header = chrome && (title || subtitle || showBack) ? <View style={[styles.header, headerInside && styles.headerInside]}>
+    {showBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
       <Text style={[styles.backText, { color: palette.accent }]}>Back</Text>
     </Pressable> : null}
     {title || subtitle ? <View style={styles.heading}>
@@ -41,7 +44,7 @@ export function Screen({ title, subtitle, children, scroll = true, onBack, chrom
   const body = renderScroll
     ? renderScroll(scrollProps)
     : scroll
-      ? <ScrollView {...scrollProps} onScroll={handleScroll} scrollEventThrottle={report ? 48 : onScroll ? 100 : undefined}
+      ? <ScrollView {...scrollProps} ref={scrollRef} onLayout={onScrollLayout} onScroll={handleScroll} scrollEventThrottle={report ? 48 : onScroll ? 100 : undefined}
         onContentSizeChange={onContentSizeChange}>{headerInside ? header : null}{children}</ScrollView>
       : <View style={scrollProps.contentContainerStyle}>{children}</View>;
   return <View style={[styles.screen, artworkBleed && styles.bleed]}>

@@ -25,6 +25,7 @@ REFERENCE_METADATA_KEYS = frozenset(
         "episode_number",
         "tmdb_episode_id",
         "tmdb_movie_id",
+        "tvdb_episode_id",
         "media_source_id",
         "rating_key",
         "guid",

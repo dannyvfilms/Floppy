@@ -31,7 +31,7 @@ def _missing_item_ids_response():
 @require_POST
 def bulk_status_update(request):
     """Update the selected user's item-backed media trackers."""
-    item_ids = bulk_actions.posted_item_ids(request.POST)
+    item_ids = bulk_actions.posted_item_ids(request)
     if not item_ids:
         return _missing_item_ids_response()
 
@@ -62,7 +62,7 @@ def bulk_status_update(request):
 @require_POST
 def bulk_collection_quick_add(request):
     """Quick-add selected Items to the user's collection."""
-    item_ids = bulk_actions.posted_item_ids(request.POST)
+    item_ids = bulk_actions.posted_item_ids(request)
     if not item_ids:
         return _missing_item_ids_response()
 
@@ -114,7 +114,7 @@ def bulk_collection_quick_add(request):
 @require_POST
 def bulk_delete(request):
     """Delete the selected user's item-backed media trackers."""
-    item_ids = bulk_actions.posted_item_ids(request.POST)
+    item_ids = bulk_actions.posted_item_ids(request)
     if not item_ids:
         return _missing_item_ids_response()
 
@@ -131,7 +131,7 @@ def bulk_delete(request):
 @require_POST
 def bulk_show_plays_start(request):
     """Start a preview (``dry_run``) or a real run of Add Plays to History."""
-    item_ids = bulk_actions.posted_item_ids(request.POST)
+    item_ids = bulk_actions.posted_item_ids(request)
     if not item_ids:
         return _missing_item_ids_response()
     if len(item_ids) > bulk_show_plays.MAX_SHOWS:

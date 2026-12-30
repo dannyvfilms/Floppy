@@ -18,7 +18,6 @@
 
 {% block content %}
   {# Form CSS lives in the content block so boosted navigation keeps it #}
-  {{ form.media.css }}
   <div data-page-slot-scope x-data="{ showModal: false, listMode: 'manual', showTraktModal: false, showMdblistModal: false, showCsvImportModal: false, traktDefaultStep: {% if trakt_has_credentials %}3{% else %}1{% endif %}, traktStep: {% if trakt_has_credentials %}3{% else %}1{% endif %} }">
     <div data-lists-page-root data-props-id="lists-page-model">
       {{ lists_page_model|json_script:"lists-page-model" }}
@@ -32,7 +31,7 @@
       </div>
       <div class="flex items-center gap-2">
         <a href="{% url 'user_profile' request.user.username %}"
-           class="flex items-center px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+           class="flex items-center px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
           {% include "app/icons/person.svg" with classes="w-5 h-5 mr-2" %}
           {% translate "Public Profile" %}
         </a>
@@ -121,7 +120,7 @@
 
       <div class="flex gap-4 md:gap-2 flex-wrap filter-toolbar lists-filter-toolbar">
         <div class="relative filter-control" x-data="{ open: false }">
-          <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+          <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                   @click="open = !open"
                   type="button">
             {% include "app/icons/funnel.svg" with classes="w-4 h-4" %}
@@ -161,7 +160,7 @@
         </div>
 
         <div class="relative filter-control" x-data="{ open: false }">
-          <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+          <button class="h-10 flex items-center gap-2 px-4 bg-[var(--color-surface-strong)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                   @click="open = !open"
                   type="button">
             <span class="text-sm" x-text="sortLabels[sort] || sort"></span>
@@ -223,7 +222,7 @@
             <h3 class="text-xl font-semibold mb-2">{% translate "No Lists Created Yet" %}</h3>
             <p class="text-[var(--color-text-muted)] mb-6">{% translate "Create custom lists to organize your media collection and share with friends." %}</p>
             <button @click="showModal = true"
-                    class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer">
+                    class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer">
               {% translate "Create Your First List" %}
             </button>
           </div>
@@ -240,10 +239,14 @@
     </div>
 
     <div data-page-slot="lists-dialogs">
-    {% include "lists/components/list_form.html" %}
+    {# The New List buttons set these; the React window opens on the event. #}
+    <div x-effect="if (showModal) { $dispatch(listMode === 'smart' ? 'open-smart-list-create' : 'open-list-edit-modal'); showModal = false; listMode = 'manual' }">
+      {% include "lists/components/list_form.html" %}
+    </div>
 
     {# Trakt OAuth Setup Modal #}
     <div x-cloak
+         data-list-import
          x-show="showTraktModal"
          @click.away="showTraktModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
@@ -291,7 +294,7 @@
                          readonly
                          class="flex-1 text-sm text-[var(--color-link)] font-mono bg-[var(--color-surface-dim)] p-3 rounded border-0 focus:ring-0 focus:outline-none cursor-text">
                   <button type="button"
-                          class="flex items-center justify-center w-10 h-10 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] hover:bg-[var(--color-surface-hover)] rounded transition-colors cursor-pointer"
+                          class="flex items-center justify-center w-10 h-10 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] hover:bg-[var(--color-surface-hover)] ui-corner transition-colors cursor-pointer"
                           data-copy-target="#trakt-redirect-uri-step-1"
                           title="{% translate "Copy redirect URI" %}">
                     {% include "app/icons/copy.svg" with classes="w-5 h-5" %}
@@ -318,14 +321,14 @@
             <div class="flex gap-3 pt-4">
               <button type="button"
                       @click="showTraktModal = false"
-                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                 {% translate "Cancel" %}
               </button>
               <a href="https://trakt.tv/oauth/applications/new"
                  target="_blank"
                  rel="noopener noreferrer"
                  @click="traktStep = 2"
-                 class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer text-center">
+                 class="flex-1 px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer text-center">
                 {% translate "Create Trakt Application" %}
               </a>
             </div>
@@ -348,7 +351,7 @@
                          readonly
                          class="flex-1 text-sm text-[var(--color-link)] font-mono bg-[var(--color-surface-dim)] p-3 rounded border-0 focus:ring-0 focus:outline-none cursor-text">
                   <button type="button"
-                          class="flex items-center justify-center w-10 h-10 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] hover:bg-[var(--color-surface-hover)] rounded transition-colors cursor-pointer"
+                          class="flex items-center justify-center w-10 h-10 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] hover:bg-[var(--color-surface-hover)] ui-corner transition-colors cursor-pointer"
                           data-copy-target="#trakt-redirect-uri-step-2"
                           title="{% translate "Copy redirect URI" %}">
                     {% include "app/icons/copy.svg" with classes="w-5 h-5" %}
@@ -381,11 +384,11 @@
               <div class="flex gap-3 pt-2">
                 <button type="button"
                         @click="traktStep = 1"
-                        class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                        class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                   {% translate "Back" %}
                 </button>
                 <button type="submit"
-                        class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer text-center">
+                        class="flex-1 px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer text-center">
                   {% translate "Save Credentials" %}
                 </button>
               </div>
@@ -406,12 +409,12 @@
             <div class="flex gap-3">
               <button type="button"
                       @click="traktStep = 2"
-                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                 {% translate "Update Credentials" %}
               </button>
               <button type="button"
                       @click="showTraktModal = false"
-                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                 {% translate "Cancel" %}
               </button>
             </div>
@@ -422,6 +425,7 @@
 
     {# MDBList Import Modal #}
     <div x-cloak
+         data-list-import
          x-show="showMdblistModal"
          @click.away="showMdblistModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
@@ -482,7 +486,7 @@
               <form method="post" action="{% url 'mdblist_disconnect' %}" class="flex-1">
                 {% csrf_token %}
                 <button type="submit"
-                        class="w-full px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                        class="w-full px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                   {% translate "Disconnect" %}
                 </button>
               </form>
@@ -565,11 +569,11 @@
               <div class="flex gap-3 pt-2">
                 <button type="button"
                         @click="showMdblistModal = false"
-                        class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                        class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                   {% translate "Cancel" %}
                 </button>
                 <button type="submit"
-                        class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer text-center">
+                        class="flex-1 px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer text-center">
                   {% translate "Connect &amp; Import" %}
                 </button>
               </div>
@@ -581,6 +585,7 @@
 
     {# CSV Import Modal #}
     <div x-cloak
+         data-list-import
          x-show="showCsvImportModal"
          @click.away="showCsvImportModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
@@ -624,11 +629,11 @@
             <div class="flex gap-3 pt-2">
               <button type="button"
                       @click="showCsvImportModal = false"
-                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
+                      class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center">
                 {% translate "Cancel" %}
               </button>
               <button type="submit"
-                      class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer text-center">
+                      class="flex-1 px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer text-center">
                 {% translate "Import" %}
               </button>
             </div>
@@ -641,7 +646,6 @@
 {% endblock content %}
 
 {% block js %}
-  {{ form.media.js }}
   <script src="{% static 'js/copy-item.js' %}{% get_static_file_mtime 'js/copy-item.js' %}"></script>
   <script>
     // Reload page if restored from Safari's back/forward cache to prevent stale list data

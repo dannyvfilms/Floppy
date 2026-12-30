@@ -4,6 +4,9 @@ on:
   # No paths filter: "test (3.12)" is a required check, and a workflow that
   # does not start never reports it. The docs_scope job below decides instead.
   pull_request:
+  # Several approved pull requests tested as one commit (merge_train_groups.py).
+  push:
+    branches: [merge-train/group]
   workflow_call:
     inputs:
       release_quality_gates:
@@ -63,9 +66,9 @@ jobs:
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "Documentation only: $docs_only"
-      # The upgrade replay is not required to merge, and the publish gate runs it
-      # on every push to latest before an image is published. A pull request runs
-      # it only when it changes what an upgrade does.
+      # The publish gate runs the upgrade replay and the migration replay tests on
+      # every push to latest before an image is published. A pull request runs
+      # them only when it changes what an upgrade does.
       - name: Look for changes to the upgrade path
         id: upgrade
         run: |
@@ -74,7 +77,8 @@ jobs:
           if git rev-parse -q --verify "HEAD^2" >/dev/null \
             && git diff --quiet --no-renames HEAD^1 HEAD -- \
               'src/*/migrations/**' 'src/*/*models.py' 'src/*/models/**' 'src/config/**' \
-              src/app/migration_operations.py src/app/mixins.py \
+              src/app/migration_operations.py src/app/mixins.py 'src/*/tests/*migration*.py' \
+              scripts/ci_tests.sh scripts/test_postgres.sh \
               src/manage.py pyproject.toml uv.lock mcp_server/pyproject.toml \
               scripts/replay_upgrade_matrix.sh .github/workflows/app-tests.yml; then
             upgrade=skip
@@ -476,39 +480,13 @@ jobs:
         run: python3 scripts/latest_health.py pr-note --run-id "$RUN_ID"
 
   oauth_postgres:
-    name: PostgreSQL (${{ matrix.suite }})
+    name: PostgreSQL
     needs: [docs_scope, quick_checks]
     if: >-
       ${{ !cancelled() && needs.quick_checks.result == 'success' &&
       needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Two jobs, because the migration replays take most of the time and together
-    # they outlasted every test shard. Keep the two sides about level.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: provider switch
-            tests: >-
-              app.tests.migrations.test_0235_provider_switch
-              app.tests.test_provider_switch_concurrency
-              api.tests.test_reliable_sync api.tests.test_reliable_sync_postgres
-              api.tests.test_episode_provider_identity
-          - suite: sync and OAuth
-            tests: >-
-              app.tests.test_reliable_sync_migration
-              app.tests.migrations.test_0240_floppy_identities
-              app.tests.test_floppy_identity
-              app.tests.test_episode_evidence
-              app.tests.test_statistics_custom_range_cache
-              app.tests.test_check_data_invariants
-              app.tests.views.test_collection_custom_field_list
-              api.tests.test_movie_completion_v1
-              api.tests.test_episode_completion_v1
-              integrations.tests.test_oauth_device_flow
-              integrations.tests.test_atomic_delivery_receipts
-              lists.tests.test_list_filter_options
     env:
       SECRET: ci-tests-only-not-a-production-secret
       FLOPPY_TEST_FAST_DB: "0"
@@ -529,9 +507,87 @@ jobs:
         run: uv sync --locked --no-default-groups --group test
       - name: Run the PostgreSQL tests
         env:
-          TESTS: ${{ matrix.tests }}
+          TESTS: >-
+            app.tests.test_provider_switch_concurrency
+            api.tests.test_reliable_sync api.tests.test_reliable_sync_postgres
+            api.tests.test_episode_provider_identity
+            app.tests.test_floppy_identity
+            app.tests.test_episode_evidence
+            app.tests.test_statistics_custom_range_cache
+            app.tests.test_check_data_invariants
+            app.tests.views.test_collection_custom_field_list
+            api.tests.test_movie_completion_v1
+            api.tests.test_episode_completion_v1
+            integrations.tests.test_oauth_device_flow
+            integrations.tests.test_atomic_delivery_receipts
+            lists.tests.test_list_filter_options
         # Unquoted on purpose: one argument per test module.
         run: scripts/test_postgres.sh $TESTS --durations 15
+
+  # Tests tagged migration_replay roll the database back to an old schema and
+  # upgrade it again. They read migrations, models and nothing else of the app,
+  # and take about 24 runner minutes, so a pull request runs them only when it
+  # changes what an upgrade does (docs_scope). Every other event, the publish
+  # gate included, always runs them, even when it reuses the test shards.
+  migration_replays:
+    name: Migration replays (${{ matrix.suite }})
+    needs: [docs_scope, quick_checks, test_db_template]
+    if: >-
+      ${{ !cancelled() && needs.quick_checks.result == 'success' &&
+      needs.docs_scope.outputs.docs_only != 'true' &&
+      needs.docs_scope.outputs.upgrade != 'skip' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: sqlite-1
+            shard: 1/2
+          - suite: sqlite-2
+            shard: 2/2
+          - suite: postgres
+            shard: ""
+    env:
+      SECRET: ci-tests-only-not-a-production-secret
+      FLOPPY_TEST_FAST_DB: "0"
+      FLOPPY_TEST_PARALLEL: "1"
+      FLOPPY_TEST_DB_TEMPLATE: ${{ vars.TEST_DB_TEMPLATE != 'false' && '1' || '0' }}
+      FLOPPY_TEST_SHARD: ${{ matrix.shard }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+      - name: Install dependencies
+        run: uv sync --locked --all-packages --all-extras
+      # Missing is not an error: the runner then replays every migration first.
+      - name: Fetch the migrated test database
+        if: matrix.suite != 'postgres' && vars.TEST_DB_TEMPLATE != 'false'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: test-db-template
+          path: .floppy
+      - name: Replay on SQLite
+        if: matrix.suite != 'postgres'
+        run: scripts/ci_tests.sh replay
+      - name: Replay on PostgreSQL
+        if: matrix.suite == 'postgres'
+        run: >-
+          scripts/test_postgres.sh
+          app.tests.migrations.test_0235_provider_switch
+          app.tests.test_reliable_sync_migration
+          app.tests.migrations.test_0240_floppy_identities
+          --durations 15
 
   # The migration checks read more than the tree: hygiene compares against the
   # upstream baseline fetched at run time. They run on every commit, in their
@@ -581,7 +637,7 @@ jobs:
     name: test (3.12)
     needs:
       [docs_scope, quick_checks, docs_checks, reuse_decision, discover, test_shards,
-      migration_checks, oauth_postgres]
+      migration_checks, migration_replays, oauth_postgres]
     # Runs whatever its needs did, except in a cancelled run. There GitHub marks
     # it cancelled, which never satisfies a required check. With always() it
     # would wait for a runner, and the newer push's run waits for this one to end.
@@ -602,6 +658,8 @@ jobs:
           SHARD_RESULT: ${{ needs.test_shards.result }}
           MIGRATION_RESULT: ${{ needs.migration_checks.result }}
           OAUTH_RESULT: ${{ needs.oauth_postgres.result }}
+          UPGRADE: ${{ needs.docs_scope.outputs.upgrade }}
+          REPLAY_RESULT: ${{ needs.migration_replays.result }}
         run: |
           set -eu
           if [ "$QUICK_RESULT" != success ]; then
@@ -616,6 +674,7 @@ jobs:
             test "$SHARD_RESULT" = skipped
             test "$MIGRATION_RESULT" = skipped
             test "$OAUTH_RESULT" = skipped
+            test "$REPLAY_RESULT" = skipped
             echo "accounting=skip" >> "$GITHUB_OUTPUT"
             echo "::notice::Documentation-only pull request: the test suite was not run."
             exit 0
@@ -637,6 +696,14 @@ jobs:
           fi
           test "$MIGRATION_RESULT" = success
           test "$OAUTH_RESULT" = success
+          # Skipped is a pass only when docs_scope itself said the pull request
+          # changes nothing an upgrade reads.
+          if [ "$REPLAY_RESULT" = skipped ]; then
+            test "$SCOPE_RESULT" = success
+            test "$UPGRADE" = skip
+          else
+            test "$REPLAY_RESULT" = success
+          fi
 
       - name: Checkout the accounting check
         if: always() && steps.jobs.outputs.accounting == 'run'
@@ -669,7 +736,8 @@ jobs:
   release_lint:
     name: release lint
     # Keep this check separate from the required PR lint job.
-    if: github.event_name != 'pull_request'
+    # A merge train group gets that required check from lint.yml as well.
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/merge-train/group'
     uses: ./.github/workflows/lint.yml
 
   upgrade:

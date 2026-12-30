@@ -19,7 +19,7 @@ from app.history_cache_utils import (
     history_deferred_item_fields,
 )
 from app.models import Item, MediaTypes, Movie, MoviePlay
-from app.play_duration import is_reported_video_position, tracked_video_play_seconds
+from app.play_duration import tracked_video_play_seconds
 from app.services.video_format import effective_format
 
 logger = logging.getLogger(__name__)
@@ -574,10 +574,7 @@ def _build_video_play_entry(play):
             "watch_seconds": seconds,
             "resume_seconds": play.progress,
             "duration_evidence": play.duration_evidence,
-            "is_estimate": (
-                seconds is not None and play.observed_seconds is None
-                and not is_reported_video_position(play.progress, seconds, play.duration_evidence)
-            ),
+            "is_estimate": seconds is not None and play.observed_seconds is None,
             "unknown_label": gettext("Watch time unknown"),
             "timestamp_source": (
                 "playback" if play.observed_started_at else

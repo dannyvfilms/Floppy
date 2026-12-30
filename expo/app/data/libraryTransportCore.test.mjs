@@ -313,3 +313,19 @@ test('recorded library answers carry every field a library row reads', () => {
   assert.deepEqual(mediaRowsFromPayload(empty), []);
   assert.equal(empty.pagination.total, 0);
 });
+
+test('library cards use the web card shape: posters for games, landscape only for video', () => {
+  const shape = media_type => mediaCardModelFromRow({ item: { media_type, title: 'T' } }).shape;
+  assert.deepEqual(['game', 'boardgame', 'movie', 'video', 'music'].map(shape),
+    ['poster', 'poster', 'poster', 'landscape', 'square']);
+});
+
+test('a game with several plays shows their total and edits its own entry', () => {
+  const [row] = mediaRowsFromPayload([{
+    item: { media_type: 'game', title: 'Game' }, progress: 42, total_progress: 105, progress_unit: 'minutes',
+  }]);
+  assert.equal(row.cells.progress.text, '1h 45m');
+  assert.match(JSON.stringify(mediaCardModelFromRow(row.media).lines), /1h 45m played/);
+  assert.equal(row.sort.progress, 105);
+  assert.equal(row.track.progressValue, '42');
+});

@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from integrations import (
     plex_push_views,
     plex_watchlist_push_views,
+    rating_views,
     simkl_views,
     tautulli_views,
     tmdb_views,
@@ -34,13 +35,24 @@ urlpatterns = [
     ),
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
     path("tmdb/callback", tmdb_views.tmdb_callback, name="tmdb_callback"),
-    path("tmdb/settings", tmdb_views.tmdb_settings, name="tmdb_settings"),
+    path("tmdb/settings", rating_views.settings, {"slug": "tmdb"}, name="tmdb_settings"),
+    path("tmdb/sync-ratings", rating_views.sync, {"slug": "tmdb"}, name="tmdb_sync_ratings"),
+    path("tmdb/resolve-conflicts", rating_views.resolve_conflicts, {"slug": "tmdb"}, name="tmdb_resolve_conflicts"),
+    path("tmdb/display-ratings", rating_views.display_ratings, {"slug": "tmdb"}, name="tmdb_display_ratings"),
     path("tmdb/disconnect", tmdb_views.tmdb_disconnect, name="tmdb_disconnect"),
     path(
         "tmdb/export-ratings",
-        tmdb_views.tmdb_export_ratings,
+        rating_views.export,
+        {"slug": "tmdb"},
         name="tmdb_export_ratings",
     ),
+    path("ratings/<slug:slug>/settings", rating_views.settings, name="rating_settings"),
+    path("ratings/<slug:slug>/sync", rating_views.sync, name="rating_sync"),
+    path("ratings/<slug:slug>/resolve", rating_views.resolve_conflicts, name="rating_resolve"),
+    path("ratings/<slug:slug>/display", rating_views.display_ratings, name="rating_display"),
+    path("ratings/<slug:slug>/export", rating_views.export, name="rating_export"),
+    path("ratings/<slug:slug>/login", rating_views.login, name="rating_login"),
+    path("ratings/<slug:slug>/disconnect", rating_views.disconnect, name="rating_disconnect"),
     path("wetrakr/connect", wetrakr_views.wetrakr_connect, name="wetrakr_connect"),
     path("wetrakr/poll", wetrakr_views.wetrakr_poll, name="wetrakr_poll"),
     path("wetrakr/cancel", wetrakr_views.wetrakr_cancel, name="wetrakr_cancel"),
@@ -138,7 +150,50 @@ urlpatterns = [
     ),
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
+    path("import/calibre", views.import_calibre, name="import_calibre"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
+    path("import/netflix", views.import_netflix, name="import_netflix"),
+    path("import/netflix/pending", views.netflix_pending, name="netflix_pending"),
+    path(
+        "import/netflix/triage",
+        views.netflix_triage_groups,
+        name="netflix_triage_groups",
+    ),
+    path(
+        "import/netflix/triage/search",
+        views.netflix_triage_search,
+        name="netflix_triage_search",
+    ),
+    path(
+        "import/netflix/triage/preview",
+        views.netflix_triage_preview,
+        name="netflix_triage_preview",
+    ),
+    path(
+        "import/netflix/triage/apply",
+        views.netflix_triage_apply,
+        name="netflix_triage_apply",
+    ),
+    path(
+        "import/netflix/triage/dismiss",
+        views.netflix_triage_dismiss,
+        name="netflix_triage_dismiss",
+    ),
+    path(
+        "import/netflix/triage/restore",
+        views.netflix_triage_restore,
+        name="netflix_triage_restore",
+    ),
+    path(
+        "import/netflix/triage/history",
+        views.netflix_triage_history,
+        name="netflix_triage_history",
+    ),
+    path(
+        "import/netflix/triage/rematch",
+        views.netflix_triage_rematch,
+        name="netflix_triage_rematch",
+    ),
     path("import/playnite", views.import_playnite, name="import_playnite"),
     path("import/grouvee", views.import_grouvee, name="import_grouvee"),
     path("import/steam", views.import_steam, name="import_steam"),
@@ -175,6 +230,11 @@ urlpatterns = [
     path("jellyfin/push", views.jellyfin_push_now, name="jellyfin_push_now"),
     path("jellyfin/pull", views.jellyfin_pull_now, name="jellyfin_pull_now"),
     path(
+        "jellyfin/library-import",
+        views.jellyfin_library_import,
+        name="jellyfin_library_import",
+    ),
+    path(
         "jellyfin/playback-reporting/import",
         views.jellyfin_playback_reporting_import,
         name="jellyfin_playback_reporting_import",
@@ -183,6 +243,36 @@ urlpatterns = [
     path("import/goodreads", views.import_goodreads, name="import_goodreads"),
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
+    path(
+        "import/listenbrainz/connect",
+        views.listenbrainz_connect,
+        name="listenbrainz_connect",
+    ),
+    path(
+        "import/listenbrainz/disconnect",
+        views.listenbrainz_disconnect,
+        name="listenbrainz_disconnect",
+    ),
+    path(
+        "import/listenbrainz/poll",
+        views.poll_listenbrainz_manual,
+        name="poll_listenbrainz_manual",
+    ),
+    path(
+        "import/listenbrainz/history",
+        views.import_listenbrainz_history_manual,
+        name="import_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/history/cancel",
+        views.cancel_listenbrainz_history,
+        name="cancel_listenbrainz_history",
+    ),
+    path(
+        "import/listenbrainz/auto-sync",
+        views.listenbrainz_auto_sync,
+        name="listenbrainz_auto_sync",
+    ),
     path(
         "import/listenbrainz",
         views.import_listenbrainz,
@@ -257,6 +347,47 @@ urlpatterns = [
         name="import_bookorbit",
     ),
     path(
+        "import/romm/connect",
+        views.romm_connect,
+        name="romm_connect",
+    ),
+    path(
+        "import/romm/disconnect",
+        views.romm_disconnect,
+        name="romm_disconnect",
+    ),
+    path(
+        "import/romm",
+        views.import_romm,
+        name="import_romm",
+    ),
+    path(
+        "import/tubehaus/connect",
+        views.tubehaus_connect,
+        name="tubehaus_connect",
+    ),
+    path(
+        "import/tubehaus/disconnect",
+        views.tubehaus_disconnect,
+        name="tubehaus_disconnect",
+    ),
+    path("import/tubehaus", views.import_tubehaus, name="import_tubehaus"),
+    path(
+        "import/vestigo/connect",
+        views.vestigo_connect,
+        name="vestigo_connect",
+    ),
+    path(
+        "import/vestigo/disconnect",
+        views.vestigo_disconnect,
+        name="vestigo_disconnect",
+    ),
+    path(
+        "import/vestigo",
+        views.import_vestigo,
+        name="import_vestigo",
+    ),
+    path(
         "import/komga/connect",
         views.komga_connect,
         name="komga_connect",
@@ -265,6 +396,11 @@ urlpatterns = [
         "import/komga/disconnect",
         views.komga_disconnect,
         name="komga_disconnect",
+    ),
+    path(
+        "import/komga/libraries",
+        views.komga_libraries,
+        name="komga_libraries",
     ),
     path(
         "import/komga",
@@ -585,5 +721,17 @@ urlpatterns = [
         r"(?P<extra>[^/]*)\.json$",
         views.stremio_addon_library,
         name="stremio_addon_library",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/push/"
+        r"(?P<media_type>[^/]+)/(?P<media_id>[^/]+)\.json$",
+        views.stremio_addon_watch_state_push,
+        name="stremio_addon_watch_state_push",
+    ),
+    re_path(
+        r"^stremio-addon/(?P<token>[^/]+)/(?:c/(?P<config>[^/]+)/)?watch_state/"
+        r"pull\.json$",
+        views.stremio_addon_watch_state_pull,
+        name="stremio_addon_watch_state_pull",
     ),
 ]

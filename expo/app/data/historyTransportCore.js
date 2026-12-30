@@ -197,6 +197,10 @@ function mapEntries(day, dayIndex) {
       mediaType,
       title,
       musicGrouped: Boolean(entry.music_grouped),
+      // From when to when a podcast sitting was heard.
+      timeRange: mediaType === 'podcast' ? entry.time_range_display || '' : '',
+      // Listening sessions on this card; "plays" means completions.
+      sessionCount: mediaType === 'podcast' && entry.time_range_display ? entry.session_count || 1 : 0,
       playCount: entry.play_count || 1,
       subtitle: entry.music_grouped
         ? entry.time_range_display || ''
@@ -204,6 +208,10 @@ function mapEntries(day, dayIndex) {
         : entry.episode_label || entry.episode_code || entry.show?.title || '',
       runtime,
       runtimeMinutes: entry.runtime_minutes || 0,
+      // The list row's line: time spent, and the saved start and end.
+      duration: entry.runtime_display || '',
+      startedAt: entry.start_date || '',
+      endedAt: entry.end_date || '',
       ...(entry.video_history ? {
         videoHistory: entry.video_history,
         dateLine: date ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })

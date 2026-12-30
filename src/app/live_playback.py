@@ -11,15 +11,16 @@ from urllib.parse import quote
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db.models import Q
 from django.urls import get_script_prefix
 from django.utils import timezone
 from django.utils.http import RFC3986_SUBDELIMS, escape_leading_slashes
 from django.utils.text import slugify
 
-from app import backdrops, carousel, helpers
+from app import backdrops, helpers
 from app.helpers import coerce_int as _coerce_int
 from app.metadata_utils import ANIME_SUPPLEMENT_GENRE, genre_list_has_name
-from app.models import Item, MediaTypes, Sources
+from app.models import Item, ItemProviderLink, MediaTypes, Sources
 from app.models.episode_runtimes import (
     EXCLUDED_RUNTIME_SENTINELS,
     usable_runtime_minutes,
@@ -42,6 +43,10 @@ PLAYBACK_STOP_GRACE_SECONDS = 60
 PLAYBACK_STATUS_PLAYING = "playing"
 PLAYBACK_STATUS_PAUSED = "paused"
 PLAYBACK_STATUS_STOPPED = "stopped"
+# A stop the receiver has accepted but the worker has not applied yet. Only the
+# Home cards show it; the public now-playing API keeps its three statuses.
+PLAYBACK_STATUS_SAVING = "saving"
+PLAYBACK_SAVING_TIMEOUT_SECONDS = 60 * 60
 
 PLAYBACK_PROGRESS_EVENTS = (
     "media.pause",
@@ -111,6 +116,10 @@ IMAGE_RESOLVE_GUARD_SECONDS = 60
 EPISODE_STILL_CACHE_PREFIX = "playback_ep_still"
 EPISODE_STILL_SUCCESS_SECONDS = 60 * 60 * 24 * 7
 EPISODE_STILL_FAILURE_SECONDS = 60 * 60
+PLAYBACK_IMAGE_RESOLVER_VERSION = 2
+SEASON_BACKDROP_CACHE_PREFIX = "playback_season_backdrop"
+SEASON_BACKDROP_SUCCESS_SECONDS = 60 * 60 * 24 * 7
+SEASON_BACKDROP_FAILURE_SECONDS = 60 * 60
 
 
 # Manual check-ins each get their own card, one per media type (see
@@ -267,6 +276,51 @@ def clear_user_playback_state(user_id: int, slot: str | None = None) -> None:
         _queue_system_surfaces(user_id)
 
 
+def _saving_key(user_id: int) -> str:
+    return f"{_cache_key(user_id)}:saving"
+
+
+def mark_playback_saving(
+    user_id: int,
+    *,
+    event_id: str,
+    rating_key: str | None,
+    received_ts: float,
+) -> None:
+    """Note a stop that is queued, so the card does not just disappear.
+
+    Called by the webhook receiver, so it is one cache write and never touches
+    the card state the worker orders events against.
+    """
+    cache.set(
+        _saving_key(user_id),
+        {"event_id": event_id, "rating_key": rating_key, "at": received_ts},
+        timeout=PLAYBACK_SAVING_TIMEOUT_SECONDS,
+    )
+
+
+def finish_playback_saving(user_id: int, event_id: str | None) -> None:
+    """Drop the note once the worker is done with that event."""
+    pending = cache.get(_saving_key(user_id))
+    if pending and pending.get("event_id") == event_id:
+        cache.delete(_saving_key(user_id))
+
+
+def _is_saving(user_id: int, state: dict) -> bool:
+    """Whether a queued stop applies to this card."""
+    pending = cache.get(_saving_key(user_id))
+    if not pending or state.get("checkin_token"):
+        return False
+    rating_key = str(pending.get("rating_key") or "").strip()
+    if rating_key and rating_key != str(state.get("rating_key") or "").strip():
+        return False
+    # A later play of the same title is playing again, not saving.
+    state_ts = _coerce_float(
+        state.get("event_ts"), _coerce_int(state.get("updated_at_ts"), 0)
+    )
+    return state_ts <= pending["at"]
+
+
 def get_session_start(
     user_id: int,
     *,
@@ -306,9 +360,25 @@ def _state_matches(
     rating_key: str | None,
     media_id: str | None,
     playback_media_type: str | None,
+    season_number: int | None = None,
+    episode_number: int | None = None,
 ) -> bool:
     if not state:
         return False
+
+    if playback_media_type == MediaTypes.EPISODE.value and (
+        season_number is not None or episode_number is not None
+    ):
+        if state.get("media_type") != playback_media_type:
+            return False
+        if season_number is not None and _coerce_int(
+            state.get("season_number")
+        ) != _coerce_int(season_number):
+            return False
+        if episode_number is not None and _coerce_int(
+            state.get("episode_number")
+        ) != _coerce_int(episode_number):
+            return False
 
     stored_rating_key = str(state.get("rating_key") or "").strip()
     if rating_key and stored_rating_key:
@@ -344,6 +414,65 @@ def _identifiers_from_state(
         season_number if season_number is not None else state.get("season_number"),
         episode_number if episode_number is not None else state.get("episode_number"),
     )
+
+
+def _state_matches_item(state: dict | None, item: Item | None) -> bool:
+    if not state or item is None:
+        return False
+    if state.get("mapped_item_id") is not None:
+        return str(state["mapped_item_id"]) == str(item.pk)
+    if state.get("media_type") != item.media_type:
+        return False
+    if item.media_type == MediaTypes.EPISODE.value and (
+        _coerce_int(state.get("season_number")) != item.season_number
+        or _coerce_int(state.get("episode_number")) != item.episode_number
+    ):
+        return False
+    return (state.get("source") or Sources.TMDB.value) == item.source and str(
+        state.get("media_id") or ""
+    ) == str(item.media_id)
+
+
+def update_playback_position(
+    *,
+    user_id: int,
+    item: Item,
+    position_seconds: int,
+    duration_seconds: int | None = None,
+) -> bool:
+    """Move an existing real playback card without changing its session state."""
+    state = get_user_playback_state(user_id)
+    if (
+        not state
+        or state.get("checkin_token")
+        or state.get("status") not in (PLAYBACK_STATUS_PLAYING, PLAYBACK_STATUS_PAUSED)
+        or not _state_matches_item(state, item)
+    ):
+        return False
+
+    now_ts = _now_ts()
+    updated = dict(state)
+    updated.pop("estimated_progress_seconds", None)
+    updated.update(
+        {
+            "view_offset_seconds": max(0, int(position_seconds)),
+            "updated_at_ts": now_ts,
+            "event_ts": float(now_ts),
+            "expires_at_ts": now_ts + PLAYBACK_HARD_STALE_SECONDS,
+            "progress_percent": None,
+            "scrobble_expires_at_ts": None,
+            "stop_expires_at_ts": None,
+        }
+    )
+    if duration_seconds is not None:
+        updated["duration_seconds"] = max(0, int(duration_seconds))
+    updated["pause_expires_at_ts"] = (
+        now_ts + PLAYBACK_PAUSE_STALE_SECONDS
+        if updated.get("status") == PLAYBACK_STATUS_PAUSED
+        else None
+    )
+    set_user_playback_state(user_id, updated)
+    return True
 
 
 def _store_playback_progress(
@@ -517,6 +646,7 @@ def apply_playback_event(
     provider_completed: bool | None = None,
     image: str | None = None,
     mapped_item: Item | None = None,
+    allow_provider_reads: bool | None = None,
     checkin_token: str | None = None,
     ends_at_ts: int | None = None,
     event_ts: float | None = None,
@@ -576,6 +706,8 @@ def apply_playback_event(
             rating_key=rating_key,
             media_id=media_id,
             playback_media_type=playback_media_type,
+            season_number=season_number,
+            episode_number=episode_number,
         )
         # Cards written before ``event_ts`` was stored, or by a write with no
         # receipt time, only have the whole-second ``updated_at_ts``.
@@ -603,6 +735,8 @@ def apply_playback_event(
                     rating_key=rating_key,
                     media_id=media_id,
                     playback_media_type=playback_media_type,
+                    season_number=season_number,
+                    episode_number=episode_number,
                 )
                 or not rating_key
             )
@@ -699,6 +833,8 @@ def apply_playback_event(
             rating_key=rating_key,
             media_id=media_id,
             playback_media_type=playback_media_type,
+            season_number=season_number,
+            episode_number=episode_number,
         )
         offset_seconds = _offset_from_percent(
             progress_percent,
@@ -720,6 +856,8 @@ def apply_playback_event(
         rating_key=rating_key,
         media_id=media_id,
         playback_media_type=playback_media_type,
+        season_number=season_number,
+        episode_number=episode_number,
     ):
         if offset_seconds is None:
             # **The estimate, not the raw stored offset.**
@@ -749,6 +887,8 @@ def apply_playback_event(
         rating_key=rating_key,
         media_id=media_id,
         playback_media_type=playback_media_type,
+        season_number=season_number,
+        episode_number=episode_number,
     ):
         existing_started_at_ts = _coerce_int(
             existing_state.get("started_at_ts"),
@@ -814,7 +954,9 @@ def apply_playback_event(
                 effective_ts + PLAYBACK_SCROBBLE_FALLBACK_SECONDS
             )
 
-    if image:
+    state["image_resolver_version"] = PLAYBACK_IMAGE_RESOLVER_VERSION
+
+    if helpers.has_real_image(image):
         # A caller can supply artwork for identities the provider resolver cannot map.
         state["image"] = image
         state["image_source"] = "primary"
@@ -825,8 +967,11 @@ def apply_playback_event(
         rating_key=rating_key,
         media_id=media_id,
         playback_media_type=playback_media_type,
+        season_number=season_number,
+        episode_number=episode_number,
     ) and (
-        existing_state.get("image")
+        existing_state.get("image_resolver_version") == PLAYBACK_IMAGE_RESOLVER_VERSION
+        and helpers.has_real_image(existing_state.get("image"))
         and existing_state.get("mapped_item_id") == state.get("mapped_item_id")
         and not (
             mapped_item
@@ -839,6 +984,8 @@ def apply_playback_event(
         state["image_source"] = existing_state.get("image_source")
         if existing_state.get("image_explicit"):
             state["image_explicit"] = True
+        if existing_state.get("image_poster_url"):
+            state["image_poster_url"] = existing_state["image_poster_url"]
         state["image_resolved_at_ts"] = existing_state.get(
             "image_resolved_at_ts",
         )
@@ -847,7 +994,11 @@ def apply_playback_event(
         # allowed here; the request path only ever reads the result.
         from app.providers.services import cached_provider_reads
 
-        with cached_provider_reads(enabled=mapped_item is not None):
+        if allow_provider_reads is None:
+            allow_provider_reads = (
+                mapped_item is None or playback_media_type == MediaTypes.EPISODE.value
+            )
+        with cached_provider_reads(enabled=not allow_provider_reads):
             _attach_resolved_image(state)
 
     set_user_playback_state(user_id, state, slot)
@@ -910,6 +1061,9 @@ def apply_plex_event(
         media_id=media_id,
         source=source,
         mapped_item=mapped_item,
+        allow_provider_reads=(
+            mapped_item is None or playback_media_type == MediaTypes.EPISODE.value
+        ),
         rating_key=str(raw_rk).strip() or None,
         title=metadata.get("title"),
         series_title=metadata.get("grandparentTitle"),
@@ -949,6 +1103,8 @@ def get_user_playback_state(
     user_id: int,
     now=None,
     slot: str | None = None,
+    *,
+    include_saving: bool = False,
 ) -> dict | None:
     """Return active playback state if it is still valid."""
     state = cache.get(_cache_key(user_id, slot))
@@ -956,6 +1112,14 @@ def get_user_playback_state(
         return None
 
     now_ts = _now_ts(now)
+    # Ahead of every expiry: a finished film is past its estimated end exactly
+    # when its stop is waiting in the queue.
+    if include_saving and slot is None and _is_saving(user_id, state):
+        saving = {**state, "status": PLAYBACK_STATUS_SAVING}
+        saving["estimated_progress_seconds"] = _estimate_progress_seconds(
+            state, now_ts
+        )
+        return saving
     expires_at_ts = _coerce_int(state.get("expires_at_ts"), 0)
     if expires_at_ts and now_ts >= expires_at_ts:
         clear_user_playback_state(user_id, slot)
@@ -1239,6 +1403,57 @@ def _resolve_show_media_id(state, state_item, source):
     return state_media_id
 
 
+def _resolve_tvdb_show_id(state, state_item):
+    """Resolve a TVDB series to one stored TMDB series cross-reference."""
+    media_id = state_item.media_id if state_item else state.get("media_id")
+    tvdb_series_id = str(media_id or "").strip()
+    if not tvdb_series_id:
+        return ""
+
+    show_item = Item.objects.filter(
+        media_id=tvdb_series_id,
+        source=Sources.TVDB.value,
+        media_type=MediaTypes.TV.value,
+    ).first()
+    if show_item is not None:
+        tmdb_id = (show_item.provider_external_ids or {}).get("tmdb_id")
+        if tmdb_id:
+            return str(tmdb_id)
+    if state_item:
+        tmdb_id = (state_item.provider_external_ids or {}).get("tmdb_id")
+        if tmdb_id:
+            return str(tmdb_id)
+
+    external_id_filter = Q(provider_external_ids__tvdb_id=tvdb_series_id)
+    if tvdb_series_id.isdecimal():
+        external_id_filter |= Q(
+            provider_external_ids__tvdb_id=int(tvdb_series_id),
+        )
+    candidates = set(
+        Item.objects.filter(
+            external_id_filter,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+        )
+        .values_list("media_id", flat=True)
+        .distinct()[:2]
+    )
+    candidates.update(
+        ItemProviderLink.objects.filter(
+            provider=Sources.TVDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id=tvdb_series_id,
+            item__source=Sources.TMDB.value,
+            item__media_type=MediaTypes.TV.value,
+        )
+        .values_list("item__media_id", flat=True)
+        .distinct()[:2]
+    )
+    if len(candidates) == 1:
+        return str(candidates.pop())
+    return ""
+
+
 def _fetch_episode_still(show_id, season_number, episode_number):
     """Fetch episode artwork from TMDB episode API.
 
@@ -1270,6 +1485,52 @@ def _fetch_episode_still(show_id, season_number, episode_number):
     return result
 
 
+def _fetch_tmdb_season_backdrop(show_id, season_number):
+    """Return TMDB season artwork shared by all episodes in that season.
+
+    The season carousel payload is cached by TMDB itself; this small result
+    cache also keeps repeated playback events from repeating the lookup.
+    """
+    cache_key = f"{SEASON_BACKDROP_CACHE_PREFIX}:{show_id}:{season_number}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    from app.providers import services, tmdb
+
+    result = (None, "none")
+    try:
+        data = tmdb.carousel_media(
+            MediaTypes.SEASON.value,
+            show_id,
+            season_number=season_number,
+        )
+        backdrop_path = data.get("backdrop_path") or next(
+            (
+                photo["file_path"]
+                for photo in data.get("photos") or []
+                if photo.get("file_path")
+            ),
+            None,
+        )
+        if backdrop_path:
+            image = tmdb.get_carousel_image_url(backdrop_path, size="w1280")
+            if helpers.has_real_image(image):
+                result = (image, "primary")
+    except services.ProviderCacheMissError:
+        return result
+    except Exception:  # noqa: S110
+        pass
+
+    ttl = (
+        SEASON_BACKDROP_SUCCESS_SECONDS
+        if result[0]
+        else SEASON_BACKDROP_FAILURE_SECONDS
+    )
+    cache.set(cache_key, result, ttl)
+    return result
+
+
 def _attach_resolved_image(state: dict) -> None:
     """Resolve artwork for a playback state and store it on the dict.
 
@@ -1282,11 +1543,12 @@ def _attach_resolved_image(state: dict) -> None:
     except Exception:
         logger.debug("Live playback image resolution failed", exc_info=True)
         return
-    if image:
+    if helpers.has_real_image(image):
         state.pop("image_explicit", None)
         state["image"] = image
         state["image_source"] = image_source
         state["image_resolved_at_ts"] = _now_ts()
+        state["image_resolver_version"] = PLAYBACK_IMAGE_RESOLVER_VERSION
 
 
 def resolve_state_image(user_id: int, slot: str | None = None) -> None:
@@ -1304,9 +1566,15 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
         state.pop("image_explicit", None)
         state.update(image=backdrop, image_source="primary", image_resolved_at_ts=_now_ts())
     else:
-        with cached_provider_reads(enabled=bool(state.get("mapped_item_id"))):
+        allow_provider_reads = (
+            state.get("mapped_item_id") is None
+            or state.get("media_type") == MediaTypes.EPISODE.value
+        )
+        with cached_provider_reads(enabled=not allow_provider_reads):
             _attach_resolved_image(state)
-        if not _cached_playback_backdrop(state, _resolve_state_item(state)):
+        if allow_provider_reads and not _cached_playback_backdrop(
+            state, _resolve_state_item(state)
+        ):
             # Warm through the shared backdrop cache on the worker. Publishing
             # the new image also refreshes registered system surfaces.
             item = _resolve_state_item(state) or state
@@ -1314,7 +1582,11 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
                 state.pop("image_explicit", None)
                 state.update(image=backdrop, image_source="primary", image_resolved_at_ts=_now_ts())
     # A later playback event may have replaced the session while artwork loaded.
-    if state.get("image") != original.get("image") and cache.get(_cache_key(user_id, slot)) == original:
+    if (
+        state.get("image") != original.get("image")
+        and helpers.has_real_image(state.get("image"))
+        and cache.get(_cache_key(user_id, slot)) == original
+    ):
         set_user_playback_state(user_id, state, slot)
 
 
@@ -1351,6 +1623,70 @@ def _stored_episode_image_is_inherited(state_item):
     )
 
 
+def _stored_episode_parent_image(state, state_item):
+    """Return stored season or show artwork for an episode without a still."""
+    if state_item:
+        media_id = state_item.media_id
+        source = state_item.source
+        season_number = state_item.season_number
+    else:
+        media_id = state.get("media_id")
+        source = state.get("source") or Sources.TMDB.value
+        season_number = _coerce_int(state.get("season_number"))
+
+    media_id = str(media_id or "").strip()
+    if not media_id:
+        return None
+
+    shared_filters = {"media_id": media_id, "source": source}
+    season_image = None
+    if season_number is not None:
+        season_image = (
+            Item.objects.filter(
+                **shared_filters,
+                media_type=MediaTypes.SEASON.value,
+                season_number=season_number,
+            )
+            .values_list("image", flat=True)
+            .first()
+        )
+    show_image = (
+        Item.objects.filter(
+            **shared_filters,
+            media_type=MediaTypes.TV.value,
+        )
+        .values_list("image", flat=True)
+        .first()
+    )
+    return helpers.first_real_image(season_image, show_image, default=None)
+
+
+def _tmdb_show_poster(show_id):
+    """Return stored or provider artwork for a resolved TMDB series."""
+    if not show_id:
+        return None
+    stored = (
+        Item.objects.filter(
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            media_id=str(show_id),
+        )
+        .values_list("image", flat=True)
+        .order_by("id")
+        .first()
+    )
+    if helpers.has_real_image(stored):
+        return stored
+    try:
+        from app.providers import tmdb
+
+        poster = tmdb.tv(show_id).get("image")
+    except Exception:
+        logger.debug("TMDB show poster lookup failed", exc_info=True)
+        return None
+    return poster if helpers.has_real_image(poster) else None
+
+
 def _cached_playback_backdrop(state, state_item, fields=None):
     """Select landscape artwork for every Now Playing surface without network reads."""
     fields = fields or {}
@@ -1375,8 +1711,17 @@ def _cached_playback_backdrop(state, state_item, fields=None):
         thumbnail = fields.get("episode_thumbnail", {})
         if thumbnail.get("origin") in {"manual", "provider"} and helpers.has_real_image(thumbnail.get("value")):
             return thumbnail["value"]
+        # TVDB prefers season and show backdrops to the stored still, so the
+        # worker's pick wins over it here; see _resolve_landscape_image.
+        tvdb = state.get("source") == Sources.TVDB.value
         if episode_still and thumbnail.get("origin") != "manual":
-            return stored_image
+            if not tvdb:
+                return stored_image
+            if (
+                helpers.has_real_image(image)
+                and image != state.get("image_poster_url")
+            ):
+                return image
         if (state.get("source") or Sources.TMDB.value) == Sources.TMDB.value and thumbnail.get("origin") != "manual":
             show_id = _resolve_show_media_id(state, state_item, Sources.TMDB.value)
             season = _coerce_int(state.get("season_number"))
@@ -1392,6 +1737,9 @@ def _cached_playback_backdrop(state, state_item, fields=None):
     source = state_item.source if state_item else state.get("source") or Sources.TMDB.value
     media_type = state_item.media_type if state_item else state.get("media_type")
     media_id = state_item.media_id if state_item else state.get("media_id")
+    # Imported here: carousel reaches the providers package, which imports this module.
+    from app import carousel
+
     if media_id and carousel.carousel_supported(media_type, source):
         try:
             gallery = carousel.resolve_carousel_media(
@@ -1419,17 +1767,28 @@ def _cached_playback_backdrop(state, state_item, fields=None):
 
     # Older cached states can contain resolved landscape art without an explicit marker.
     # A stored item image is usually a portrait poster, except for episode stills.
-    if helpers.has_real_image(image) and (image != stored_image or episode_still):
+    if (
+        helpers.has_real_image(image)
+        and image != state.get("image_poster_url")
+        and (image != stored_image or episode_still)
+    ):
         return image
     return None
+
+
+def _poster(state, image, image_source):
+    """Return poster fallback art, noting it so system surfaces can exclude it."""
+    state["image_poster_url"] = image
+    return image, image_source
 
 
 def _resolve_landscape_image(state, state_item):
     """Resolve a landscape image for the playback card.
 
-    For episodes: prefers the episode-specific still (the same image
-    shown on the media-details page) over the TV show backdrop.
-    For movies: uses the TMDB movie backdrop.
+    TMDB episodes prefer the episode still (the same image shown on the
+    media-details page) over the show backdrop. TVDB episodes use the season or
+    show backdrop from their TMDB cross-reference, then stored artwork.
+    Movies use the TMDB movie backdrop.
     """
     cached = _cached_playback_backdrop(state, state_item)
     if cached:
@@ -1438,7 +1797,6 @@ def _resolve_landscape_image(state, state_item):
     media_type = state.get("media_type")
     source = state.get("source") or Sources.TMDB.value
 
-    # ── Episode: prefer the episode still ──────────────────────
     if media_type == MediaTypes.EPISODE.value and source == Sources.TMDB.value:
         show_id = _resolve_show_media_id(state, state_item, source)
 
@@ -1464,7 +1822,38 @@ def _resolve_landscape_image(state, state_item):
         if backdrop:
             return backdrop, "fallback"
         if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
-            return state_item.image, "fallback"
+            return _poster(state, state_item.image, "fallback")
+        # A poster beats an empty card when there is no still or backdrop.
+        poster = _tmdb_show_poster(show_id)
+        if poster:
+            return _poster(state, poster, "fallback")
+        return settings.IMG_NONE, "none"
+
+    if media_type == MediaTypes.EPISODE.value and source == Sources.TVDB.value:
+        show_id = _resolve_tvdb_show_id(state, state_item)
+        season = _coerce_int(state.get("season_number"))
+        if show_id and season is not None:
+            backdrop, image_source = _fetch_tmdb_season_backdrop(show_id, season)
+            if backdrop:
+                return backdrop, image_source
+        if show_id:
+            backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
+            if backdrop:
+                return backdrop, "fallback"
+        parent_image = _stored_episode_parent_image(state, state_item)
+        if parent_image:
+            return _poster(state, parent_image, "fallback")
+        if (
+            state_item
+            and helpers.has_real_image(state_item.image)
+            and not _stored_episode_image_is_inherited(state_item)
+        ):
+            return state_item.image, "primary"
+        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+            return _poster(state, state_item.image, "fallback")
+        poster = _tmdb_show_poster(show_id)
+        if poster:
+            return _poster(state, poster, "fallback")
         return settings.IMG_NONE, "none"
 
     # ── Movie / other: use backdrop ────────────────────────────
@@ -1482,18 +1871,29 @@ def _resolve_landscape_image(state, state_item):
             return backdrop, "primary"
 
     if state_item and helpers.has_real_image(getattr(state_item, "image", None)):
-        return state_item.image, "fallback" if state.get("mapped_item_id") else "primary"
+        return _poster(
+            state,
+            state_item.image,
+            "fallback" if state.get("mapped_item_id") else "primary",
+        )
+
+    if media_type == MediaTypes.EPISODE.value:
+        parent_image = _stored_episode_parent_image(state, state_item)
+        if parent_image:
+            return _poster(state, parent_image, "fallback")
 
     return settings.IMG_NONE, "none"
 
 
-def active_slots(user_id: int) -> list[str | None]:
+def active_slots(
+    user_id: int, *, include_saving: bool = False
+) -> list[str | None]:
     """Return the cards showing now: the real playback first (``None``), then check-ins.
 
     Check-ins are ordered by when they started, oldest first.
     """
     slots: list[str | None] = []
-    if get_user_playback_state(user_id):
+    if get_user_playback_state(user_id, include_saving=include_saving):
         slots.append(None)
     running = []
     for slot in CHECKIN_SLOTS:
@@ -1509,16 +1909,20 @@ def active_slots(user_id: int) -> list[str | None]:
 def build_home_playback_cards(user) -> list[dict]:
     """Build the template context for every live playback card on Home."""
     cards = []
-    for slot in active_slots(user.id):
-        card = build_home_playback_card(user, slot=slot)
+    for slot in active_slots(user.id, include_saving=True):
+        card = build_home_playback_card(user, slot=slot, include_saving=True)
         if card:
             cards.append(card)
     return cards
 
 
-def build_home_playback_card(user, slot: str | None = None) -> dict | None:
+def build_home_playback_card(
+    user, slot: str | None = None, *, include_saving: bool = False
+) -> dict | None:
     """Build template context for one home-page live playback card."""
-    state = get_user_playback_state(user.id, slot=slot)
+    state = get_user_playback_state(
+        user.id, slot=slot, include_saving=include_saving
+    )
     if not state:
         return None
 
@@ -1535,7 +1939,7 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
     )
 
     # Both Home and system surfaces use this landscape selection. Home can
-    # additionally display the stored poster while a backdrop is unavailable.
+    # additionally display a poster while a backdrop is unavailable.
     selection = (
         metadata_fields.select_metadata_fields(state_item, user)
         if state_item and identity_for_item(state_item) else None
@@ -1543,16 +1947,38 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
     fields = selection["field_selection"] if selection else {}
     backdrop = _cached_playback_backdrop(state, state_item, fields)
     image = backdrop
-    image_source = "primary" if backdrop else state.get("image_source") or "primary"
+    image_source = state.get("image_source") or "primary"
+    if backdrop and backdrop != state.get("image"):
+        image_source = "primary"
     if not image:
-        if state_item and helpers.has_real_image(
+        cached_image = state.get("image")
+        if (
+            helpers.has_real_image(cached_image)
+            and cached_image == state.get("image_poster_url")
+        ):
+            image = cached_image
+        elif state_item and helpers.has_real_image(
             getattr(state_item, "image", None),
         ):
             image, image_source = state_item.image, "primary"
         else:
-            image, image_source = settings.IMG_NONE, "pending"
-    if (not backdrop and fields.get("backdrop", {}).get("origin") != "manual"
-            and (not state.get("image") or backdrops.backdrop_cache_key(state_item or state))):
+            parent_image = (
+                _stored_episode_parent_image(state, state_item)
+                if state.get("media_type") == MediaTypes.EPISODE.value
+                else None
+            )
+            if parent_image:
+                image, image_source = parent_image, "fallback"
+            else:
+                image, image_source = settings.IMG_NONE, "pending"
+    if (
+        not backdrop
+        and fields.get("backdrop", {}).get("origin") != "manual"
+        and (
+            not helpers.has_real_image(state.get("image"))
+            or backdrops.backdrop_cache_key(state_item or state)
+        )
+    ):
         guard_key = f"{IMAGE_RESOLVE_GUARD_PREFIX}:{user.id}:{slot or ''}"
         if cache.add(guard_key, True, IMAGE_RESOLVE_GUARD_SECONDS):
             from app.tasks_interactive import resolve_playback_image

@@ -18,20 +18,45 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { Platform } from 'react-native';
       export { Button } from './frontend/ui/Button.native.jsx';
       export { Button as WebButton } from './frontend/ui/Button.web.jsx';
-      export { Spinner } from './frontend/ui/Spinner.jsx';
+      export { Spinner } from './frontend/ui/Spinner';
+      export { ListImportDialog } from './expo/app/components/ListImportDialog.jsx';
+      export { fixture } from 'import-fixture';
       export { ListForm } from './frontend/ui/ListFormView.jsx';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies.jsx';
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';
       export { RailModalProvider as WebRailModalProvider, RailModalHost as WebRailModalHost, Modal as WebModal } from './frontend/ui/Modal.web.jsx';
       export { SelectField } from './frontend/ui/SelectField.jsx';
+      export { FilterBar, SystemMenuContext } from './frontend/ui/FilterBar.jsx';
       export { renderSelectRowPicker } from './expo/app/surfaces/SelectRowPicker.jsx';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet.jsx';
+      export { AdaptivePresentationSheet } from './expo/app/components/AdaptivePresentationSheet.jsx';
+      export { ImageCacheCard } from './frontend/settings/AdvancedSettings.jsx';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor.jsx';
     ` },
     outfile, bundle: true, platform: 'node', format: 'cjs', logLevel: 'error',
     resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs', '.ts', '.tsx'],
+    plugins: [{
+      name: 'sheet-host-primitives',
+      setup(builder) {
+        builder.onResolve({ filter: /^import-fixture$|\/(AdaptivePresentationSheet|fileFlows)$/ }, ({ path, importer }) => {
+          if (path === 'import-fixture' || importer.endsWith('/ListImportDialog.jsx')) {
+            return { path: 'fixture', namespace: 'imports' };
+          }
+        });
+        builder.onLoad({ filter: /.*/, namespace: 'imports' }, () => ({
+          contents: `export const fixture = {};
+            export const renderBrowseSheet = sheet => { fixture.sheet = sheet; return sheet.children; };
+            export const pickTextFile = () => fixture.pick();`,
+        }));
+        builder.onResolve({ filter: /^@expo\/ui(\/community\/bottom-sheet)?$/ }, ({ path }) => ({ path, namespace: 'expo' }));
+        builder.onLoad({ filter: /.*/, namespace: 'expo' }, () => ({
+          contents: 'export const RNHostView = ({ children }) => children, BottomSheet = RNHostView;',
+        }));
+      },
+    }],
     alias: {
       react: join(root, 'node_modules/react'),
       'react-native': join(root, 'node_modules/react-native-web'),
@@ -44,8 +69,9 @@ async function loadRenderer() {
 }
 
 const {
-  React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListForm, CollectionCopyDialog,
-  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
+  React, act, createRoot, renderToStaticMarkup, Platform, Button, WebButton, Spinner, ListImportDialog, fixture, ListForm, CollectionCopyDialog,
+  AdaptivePresentationSheet, ImageCacheCard, ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
+  FilterBar, SystemMenuContext,
 } = await loadRenderer();
 
 const RATING_PALETTE = {
@@ -99,6 +125,23 @@ const clickNode = node => {
   else assert.fail('node has no click/press handler');
 };
 
+test('the plain sheet close button respects a close request and falls back to onClose', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const calls = [];
+  const render = onRequestClose => act(async () => rootEl.render(React.createElement(AdaptivePresentationSheet, {
+    title: 'Notes', isPresented: true, dismissGuarded: Boolean(onRequestClose),
+    onClose: () => calls.push('closed'), onRequestClose,
+  })));
+  await render(() => calls.push('requested'));
+  await act(async () => clickNode(findByLabel(host, 'Close sheet')));
+  assert.deepEqual(calls, ['requested']);
+  await render();
+  await act(async () => clickNode(findByLabel(host, 'Close sheet')));
+  assert.deepEqual(calls, ['requested', 'closed']);
+});
+
 test('Button pending shows a spinner beside the label on both adapters and keeps the resting name', () => {
   const onPress = () => {};
   const nativeOuter = Button({ label: 'Save', busy: true, pendingLabel: 'Saving…', onPress, palette: {} });
@@ -125,11 +168,34 @@ test('Button pending shows a spinner beside the label on both adapters and keeps
   assert.ok(textsOf(web).includes('Saving…'));
 });
 
-test('a confirmation inside the web rail host renders in the host overlay', async t => {
+test('Button reserves alternate async copy without exposing it or changing legacy submit classes', () => {
+  const native = Button({ label: 'Save', pendingLabel: 'Saving settings…', busy: false });
+  const nativeSizing = findAll(native.type(native.props), node => node.props?.['aria-hidden']);
+  assert.deepEqual(nativeSizing.flatMap(textsOf), ['Saving settings…']);
+
+  const ready = WebButton({ label: 'Save', pendingLabel: 'Saving settings…', busy: false, width: 'auto' });
+  const webSizing = findAll(ready, node => node.props?.['aria-hidden'] === 'true');
+  assert.deepEqual(webSizing.flatMap(textsOf), ['Saving settings…']);
+  assert.equal(findAll(ready, node => node.type === Spinner).length, 0);
+
+  const formProps = { label: 'Save', type: 'submit', small: true, attrs: { form: 'preferences' } };
+  const legacyReady = WebButton({ ...formProps, busy: false });
+  const legacyPending = WebButton({ ...formProps, busy: true });
+  assert.equal(legacyReady.props.className, 'ui-button ui-button-small');
+  assert.equal(legacyPending.props.className, legacyReady.props.className);
+  assert.equal(legacyPending.props.type, 'submit');
+  assert.equal(legacyPending.props.form, 'preferences');
+  assert.equal(legacyPending.props.disabled, true);
+});
+
+test('a hosted confirmation restores its connected opener only when focus falls to the body', async t => {
   const doc = installFakeDom();
   const host = doc.createElement('div');
   const rootEl = createRoot(host);
   t.after(async () => { await act(() => rootEl.unmount()); });
+  let restored;
+  const opener = { isConnected: true, focus: options => { restored = options; } };
+  doc.activeElement = opener;
   const tree = React.createElement(WebRailModalProvider, { enabled: true },
     React.createElement(React.Fragment, null,
       React.createElement(ConfirmDialog, {
@@ -141,6 +207,23 @@ test('a confirmation inside the web rail host renders in the host overlay', asyn
   const text = doc.body.textContent || host.textContent;
   assert.match(text, /Delete this list\? This cannot be undone\./);
   assert.match(text, /Delete list/);
+  doc.activeElement = doc.body;
+  await act(async () => rootEl.render(null));
+  assert.deepEqual(restored, { preventScroll: true });
+
+  restored = null;
+  doc.activeElement = opener;
+  await act(async () => rootEl.render(tree));
+  doc.activeElement = doc.createElement('button');
+  await act(async () => rootEl.render(null));
+  assert.equal(restored, null, 'a chosen focus target wins');
+
+  doc.activeElement = opener;
+  await act(async () => rootEl.render(tree));
+  opener.isConnected = false;
+  doc.activeElement = doc.body;
+  await act(async () => rootEl.render(null));
+  assert.equal(restored, null, 'a removed opener cannot take focus');
 });
 
 test('list editor guards dirty dismissal and restores cleanliness when reverted', async t => {
@@ -370,10 +453,216 @@ test('rating scale editor guards dirty dismissal, confirms delete, and keeps pen
   assert.equal(pending.dismissGuarded, true, 'dismissal is guarded while save runs');
 });
 
+test('a rating draft survives validation and failed save, and pending blocks repeat save and close', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let sheet;
+  const saves = [];
+  const draft = { name: 'Film', tiers: 1, criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
+  const render = (name, state = {}) => act(async () => rootEl.render(React.createElement(RatingScaleEditor, {
+    open: true, draft: { ...draft, name }, palette: RATING_PALETTE, ...state,
+    onSave: value => saves.push(value.name), onClose: () => assert.fail('unexpected close'),
+    renderSheet: props => { sheet = props; return props.children; },
+  })));
+  await render('Film');
+  await render(' ');
+  await act(async () => sheet.primaryAction.onPress());
+  assert.match(host.textContent, /Give the rating scale a name/);
+  assert.deepEqual(saves, []);
+  await render('Movies');
+  await act(async () => sheet.primaryAction.onPress());
+  await render('Movies', { pendingAction: 'save' });
+  await act(async () => { sheet.onRequestClose(); sheet.primaryAction.onPress(); });
+  assert.deepEqual(saves, ['Movies']);
+  await render('Movies', { error: 'Try again' });
+  assert.match(host.textContent, /Try again/);
+  assert.equal(sheet.dismissGuarded, true);
+  await act(async () => sheet.primaryAction.onPress());
+  assert.deepEqual(saves, ['Movies', 'Movies']);
+});
+
+test('image cache preferences retain edits through failure and block saves when pending or saved', async t => {
+  const host = installFakeDom().createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const saves = [];
+  const render = state => act(async () => rootEl.render(React.createElement(ImageCacheCard, {
+    isSuperuser: true, onSave: value => saves.push(value), ...state,
+  })));
+  const save = () => domNodes(host).find(node => node.nodeName === 'BUTTON' && /Sav/.test(node.textContent));
+  await render();
+  assert.equal(reactProps(save()).disabled, true);
+  const toggle = findByLabel(host, 'Cache external images');
+  await act(async () => reactProps(toggle).onChange({ nativeEvent: { target: { checked: true } } }));
+  assert.match(host.textContent, /Unsaved changes/);
+  await act(async () => clickNode(save()));
+  await render({ busy: true });
+  assert.equal(reactProps(save()).onClick, undefined);
+  await render({ error: 'Try again' });
+  assert.match(host.textContent, /Try again/);
+  await act(async () => clickNode(save()));
+  assert.deepEqual(saves, [true, true]);
+  await render({ configured: true });
+  assert.match(host.textContent, /All changes saved/);
+  assert.equal(reactProps(save()).disabled, true);
+});
+
 test('the Android row picker names a choice that only the long list holds', () => {
   const html = renderToStaticMarkup(renderSelectRowPicker({
     label: 'Platform', value: 'Dreamcast', options: [{ value: '', label: 'Select' }],
     customOptions: ['Dreamcast'], palette: RATING_PALETTE, onChange() {},
   }));
   assert.match(html, /aria-label="Platform: Dreamcast"/);
+});
+
+test('the system filter menu exposes search for long lists and hides the previous lookup results', async t => {
+  const doc = installFakeDom();
+  const createElement = doc.createElement;
+  doc.createElement = name => {
+    const element = createElement(name);
+    element.focus = () => { doc.activeElement = element; };
+    return element;
+  };
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let entries = [];
+  let sheet;
+  const Menu = ({ label, items }) => {
+    if (label.startsWith('Filters')) entries = items;
+    return null;
+  };
+  Menu.Sheet = props => {
+    sheet = props;
+    return props.open ? props.children : null;
+  };
+  const choices = Array.from({ length: 9 }, (_, index) => ({ value: String(index), label: `Tag ${index + 1}` }));
+  const section = { type: 'multi', searchable: true };
+  const sections = [
+    { ...section, key: 'short', label: 'Short list', options: choices.slice(0, 8) },
+    { ...section, key: 'long', label: 'Long list', options: choices },
+    { ...section, key: 'people', label: 'People', lookup: true },
+  ];
+  const onLookup = (_section, query) => Promise.resolve([{ value: query, label: query }]);
+  await act(() => {
+    rootEl.render(React.createElement(SystemMenuContext.Provider, { value: Menu },
+      React.createElement(FilterBar, {
+        variant: 'toolbar',
+        filters: { fields: { long: ['8'] } },
+        options: { sections },
+        palette: RATING_PALETTE,
+        onLookup,
+      })));
+  });
+  assert.equal(entries.find(item => item.key === 'short').items.length, 9);
+  const long = entries.find(item => item.key === 'long');
+  assert.equal(long.detail, 'Tag 9');
+  await act(() => long.onPress());
+  assert.equal(findByLabel(host, 'Tag 9').attributes['aria-checked'], 'true');
+  await act(() => setInputValue(host, 'Search options', 'Tag 1'));
+  assert.equal(findByLabel(host, 'Tag 9'), undefined);
+  await act(() => setInputValue(host, 'Search options', ''));
+  assert.equal(findByLabel(host, 'Tag 9').attributes['aria-checked'], 'true');
+  await act(() => sheet.onClose());
+  await act(() => entries.find(item => item.key === 'people').onPress());
+  await act(() => setInputValue(host, 'Search people', 'Ada'));
+  await act(() => new Promise(resolve => setTimeout(resolve, 280)));
+  assert.ok(findByLabel(host, 'Ada'));
+  await act(() => setInputValue(host, 'Search people', 'Grace'));
+  assert.equal(findByLabel(host, 'Ada'), undefined);
+  assert.match(host.textContent, /Searching…/);
+  await act(() => new Promise(resolve => setTimeout(resolve, 280)));
+  assert.ok(findByLabel(host, 'Grace'));
+});
+
+test('list import holds dismissal and repeat taps through file selection, cancellation and retry', async t => {
+  const host = installFakeDom().createElement('div');
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); });
+  let picks = 0;
+  let writes = 0;
+  let closes = 0;
+  let done = 0;
+  let choose;
+  fixture.pick = () => new Promise(resolve => { picks++; choose = resolve; });
+  const transport = {
+    async importCsv({ text }) {
+      assert.equal(text, 'Title');
+      if (++writes === 1) throw new Error('Try another file');
+      return { detail: 'Queued' };
+    },
+  };
+  await act(async () => root.render(React.createElement(ListImportDialog, {
+    kind: 'csv', transport, onDone: () => done++, onClose: () => closes++,
+  })));
+  const start = fixture.sheet.primaryAction.onPress;
+  await act(async () => { start(); start(); fixture.sheet.onRequestClose(); });
+  assert.equal(picks, 1);
+  assert.equal(fixture.sheet.dismissGuarded, true);
+  fixture.sheet.onClose();
+  assert.equal(closes, 0);
+  await act(async () => choose(null));
+  assert.equal(writes, 0);
+  assert.equal(fixture.sheet.dismissGuarded, false);
+  await act(async () => { start(); choose({ text: 'Title' }); });
+  assert.match(host.textContent, /Try another file/);
+  await act(async () => { start(); choose({ text: 'Title' }); });
+  assert.equal(writes, 2);
+  assert.equal(done, 1);
+  assert.equal(fixture.sheet.cancelLabel, 'Done');
+  assert.equal(fixture.sheet.primaryAction, undefined);
+  fixture.sheet.onClose();
+  assert.equal(closes, 1);
+});
+
+test('MDBList connection retains a failed draft, locks a delayed request and finishes once', async t => {
+  const host = installFakeDom().createElement('div');
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); });
+  let calls = 0;
+  let finish;
+  let done = 0;
+  const transport = {
+    async loadImportStatus() {
+      return { mdblist: { default_frequency: 'daily', frequency_choices: [{ value: 'daily', label: 'Daily' }] } };
+    },
+    async importMdblist(body) {
+      assert.equal(body.action, 'connect');
+      assert.equal(body.sync_frequency, 'daily');
+      if (++calls === 1) throw new Error('Connection failed');
+      return new Promise(resolve => { finish = resolve; });
+    },
+  };
+  await act(async () => root.render(React.createElement(ListImportDialog, {
+    kind: 'mdblist', transport, onDone: () => done++, onClose: () => assert.fail('closed early'),
+  })));
+  assert.equal(fixture.sheet.primaryAction.disabled, true);
+  await act(async () => setInputValue(host, 'API key', 'fixture'));
+  await act(async () => fixture.sheet.primaryAction.onPress());
+  assert.match(host.textContent, /Connection failed/);
+  assert.equal(fixture.sheet.primaryAction.disabled, false);
+  const connect = fixture.sheet.primaryAction.onPress;
+  await act(async () => { connect(); connect(); fixture.sheet.onRequestClose(); });
+  assert.equal(calls, 2);
+  assert.equal(fixture.sheet.primaryAction.busy, true);
+  assert.equal(fixture.sheet.dismissGuarded, true);
+  await act(async () => finish({ detail: 'Connected' }));
+  assert.equal(done, 1);
+  assert.equal(fixture.sheet.dismissGuarded, false);
+});
+
+// The iOS host sizes itself to a body in flow, so a long form grew past the screen and could not
+// scroll to its Save button. Out of flow, the body is held to the sheet's own height.
+test('an iOS sheet holds a tall body to the height of the sheet', t => {
+  const original = Platform.OS;
+  t.after(() => { Platform.OS = original; });
+  const render = os => {
+    Platform.OS = os;
+    return renderToStaticMarkup(React.createElement(AdaptivePresentationSheet, { title: 'Tracking', onClose() {} },
+      React.createElement('i', null, 'form')));
+  };
+  const outOfFlow = /<div class="(?=[^"]*r-position-u8s1d)(?=[^"]*r-top-ipm5af)(?=[^"]*r-bottom-1p0dtai)[^"]*"><i>form<\/i>/;
+  assert.match(render('ios'), outOfFlow);
+  assert.doesNotMatch(render('android'), outOfFlow);
 });

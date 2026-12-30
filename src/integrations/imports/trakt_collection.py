@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_datetime
 
 from app.models import CollectionEntry, MediaTypes, Sources
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import MediaImportError, retry_on_lock
 from integrations.imports.trakt import TraktMetadataResolverMixin
 
@@ -231,6 +232,8 @@ class TraktCollectionCsvImporter(TraktMetadataResolverMixin):
         }
 
     def _process_movie_row(self, row):
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return False
         tmdb_id = (row.get("tmdb_id") or "").strip()
         title = row.get("title") or "Unknown title"
         if not tmdb_id:
@@ -252,6 +255,8 @@ class TraktCollectionCsvImporter(TraktMetadataResolverMixin):
         return True
 
     def _process_episode_row(self, row):
+        if not media_types.selected(MediaTypes.EPISODE.value):
+            return False
         tmdb_id = (row.get("tmdb_id") or "").strip()
         title = row.get("title") or "Unknown title"
         season_number_raw = (row.get("season_number") or "").strip()

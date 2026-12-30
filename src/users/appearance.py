@@ -141,9 +141,9 @@ DETAIL_LAYOUT_FAMILIES = {
     "episode": {
         "label": "Episodes",
         "zones": {
+            "sidebar": _zone("Information column", ("genres", "Genres")),
             "content": _zone(
                 "Content",
-                ("genres", "Genres"),
                 ("notes", "Notes"),
                 ("cast", "Cast"),
                 ("crew", "Crew"),
@@ -174,9 +174,17 @@ DETAIL_LAYOUT_FAMILIES = {
         "zones": {
             "sidebar": _zone(
                 "Information column",
+                ("history", "Your history"),
                 ("details", "Details"),
-                ("authors", "Authors"),
+                ("genres", "Genres"),
+                ("studios", "Studios"),
                 ("collection", "Collection"),
+            ),
+            "content": _zone(
+                "Main content",
+                ("notes", "Notes"),
+                ("cast", "Cast"),
+                ("crew", "Crew"),
             ),
         },
     },
@@ -269,7 +277,19 @@ def resolved_detail_layouts(saved_layouts):
             continue
         for zone_key, section_keys in family_layout.items():
             if zone_key in resolved[family_key] and isinstance(section_keys, list):
-                resolved[family_key][zone_key] = section_keys
+                # A saved section a page no longer has would fail the next save.
+                allowed = {
+                    section["key"]
+                    for section in DETAIL_LAYOUT_FAMILIES[family_key]["zones"][zone_key]["sections"]
+                }
+                resolved[family_key][zone_key] = [key for key in section_keys if key in allowed]
+    # Episode Genres moved from Content to the information column; keep it hidden
+    # for a layout saved before the move.
+    episode = saved_layouts.get("episode")
+    if isinstance(episode, dict) and "sidebar" not in episode:
+        content = episode.get("content")
+        if isinstance(content, list) and "genres" not in content:
+            resolved["episode"]["sidebar"] = []
     return resolved
 
 

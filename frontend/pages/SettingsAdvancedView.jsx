@@ -23,17 +23,16 @@ export function SettingsAdvancedView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const copy = { ...settingsAdvancedCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
     {content || <>
-    <LogsCard {...logs} palette={palette} buttonPalette={buttonPalette} labels={labels.logs || labels} icons={icons} />
-    <ImageCacheCard {...imageCache} palette={palette} buttonPalette={buttonPalette} labels={labels.imageCache || labels} icons={icons} />
-    <CacheManagementCard {...cacheManagement} palette={palette} buttonPalette={buttonPalette} labels={labels.cache || labels} icons={icons} />
-    <ServerPortCard {...serverPort} palette={palette} buttonPalette={buttonPalette} labels={labels.serverPort || labels} icons={icons} />
+    <LogsCard {...logs} palette={palette} labels={labels.logs || labels} icons={icons} />
+    <ImageCacheCard {...imageCache} palette={palette} labels={labels.imageCache || labels} icons={icons} />
+    <CacheManagementCard {...cacheManagement} palette={palette} labels={labels.cache || labels} icons={icons} />
+    <ServerPortCard {...serverPort} palette={palette} labels={labels.serverPort || labels} icons={icons} />
     </>}
   </SettingsPage></View>;
 }

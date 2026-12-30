@@ -1,16 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accentContrast:onAccentStrong',
+], {
   accent: '#4f46e5',
-  accentContrast: '#ffffff',
   dangerTint: 'rgba(239, 68, 68, 0.1)',
   dangerBorder: 'rgba(239, 68, 68, 0.4)',
   successTint: 'rgba(74, 222, 128, 0.1)',
@@ -19,7 +15,7 @@ const DEFAULT_PALETTE = {
   warningBorder: 'rgba(245, 158, 11, 0.4)',
   mono: 'Courier',
   focusStyle: {},
-};
+});
 
 function Notice({ tone, colors, children }) {
   return <View style={[styles.notice, { backgroundColor: colors[`${tone}Tint`], borderColor: colors[`${tone}Border`] }]}>

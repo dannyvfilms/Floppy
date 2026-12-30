@@ -1,9 +1,9 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -55,49 +55,87 @@ class PersonDetailViewTests(TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    @override_settings(TMDB_NSFW=True)
     @patch("app.providers.tmdb.person")
-    def test_filter_toolbar_omits_filters_this_page_cannot_run(self, mock_person):
-        """The shared filter menu must not render controls with no state here.
-
-        This page has no completed-date support and a single-select platform,
-        so emitting those controls would bind Alpine expressions to variables
-        that do not exist and throw on every render.
-        """
+    def test_tmdb_filmography_filter_menu_includes_adult_mode(self, mock_person):
         mock_person.return_value = {
             "person_id": "123",
             "source": Sources.TMDB.value,
             "name": "Jane Star",
-            "image": "http://example.com/jane.jpg",
+            "image": "",
             "biography": "",
             "known_for_department": "Acting",
-            "gender": "female",
-            "birth_date": "1990-01-01",
+            "gender": "unknown",
+            "birth_date": None,
             "death_date": None,
-            "place_of_birth": "Los Angeles",
+            "place_of_birth": "",
             "filmography": [],
         }
 
         response = self.client.get(
             reverse(
                 "person_detail",
-                kwargs={
-                    "source": Sources.TMDB.value,
-                    "person_id": "123",
-                    "name": "jane-star",
-                },
+                kwargs={"source": Sources.TMDB.value, "person_id": "123", "name": "jane-star"},
             ),
+            {"adult_mode": "only"},
         )
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
 
-        for name in (
-            "completed_date_from",
-            "completed_date_within",
-            "release_date_within",
-            "date_added_within",
-            "platform_mode",
-        ):
-            self.assertNotIn(f'name="{name}"', content, name)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="adult_mode"')
+        self.assertContains(response, "Adult titles")
+        self.assertContains(response, "Only Adult")
+        self.assertEqual(response.context["current_adult_mode"], "only")
+
+        from app.filter_bar import build_filter_bar_props
+
+        props = build_filter_bar_props(
+            {
+                "filter_data": {"show_adult_filter": True},
+                "current_adult_mode": "only",
+            },
+            endpoint="/person/tmdb/123/jane-star",
+            target="#filmography-content",
+            form_id="filter-form",
+            surface="library",
+            state={},
+        )
+        adult_section = next(section for section in props["options"]["sections"]
+                             if section["key"] == "adultMode")
+        self.assertEqual(
+            [option["value"] for option in adult_section["options"]],
+            ["default", "no_adult", "only"],
+        )
+        self.assertEqual(props["filters"]["fields"]["adultMode"], "only")
+
+    @override_settings(TMDB_NSFW=False)
+    @patch("app.providers.tmdb.person")
+    def test_tmdb_adult_filmography_is_hidden_when_nsfw_is_disabled(self, mock_person):
+        mock_person.return_value = {
+            "person_id": "123",
+            "source": Sources.TMDB.value,
+            "name": "Jane Star",
+            "filmography": [
+                {
+                    "media_id": "987",
+                    "media_type": MediaTypes.MOVIE.value,
+                    "title": "Adult-only title",
+                    "adult": True,
+                },
+            ],
+        }
+
+        response = self.client.get(
+            reverse(
+                "person_detail",
+                kwargs={"source": Sources.TMDB.value, "person_id": "123", "name": "jane-star"},
+            ),
+            {"adult_mode": "only"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Adult-only title")
+        self.assertEqual(response.context["current_adult_mode"], "no_adult")
+        self.assertFalse(response.context["filter_data"]["show_adult_filter"])
 
     @staticmethod
     def _credit(person, role="Lead", sort_order=0):
@@ -314,6 +352,142 @@ class PersonDetailViewTests(TestCase):
         self.assertEqual(sum(1 for m in models if m["actions"]), 3)
         self.assertEqual(sum(1 for m in models if m["statusChip"]), 2)
         self.assertNotContains(response, "Tracked Titles")
+
+    @patch("app.providers.tmdb.person")
+    def test_person_detail_shows_release_age_for_posthumous_credit(self, mock_person):
+        """A posthumous release shows release age and the death year."""
+        mock_person.return_value = {
+            "person_id": "123",
+            "source": Sources.TMDB.value,
+            "name": "Jane Star",
+            "birth_date": "1930-01-01",
+            "death_date": "2010-05-01",
+            "filmography": [
+                {
+                    "media_id": "900",
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "title": "Posthumous Release",
+                    "year": 2015,
+                    "release_date": timezone.make_aware(datetime(2015, 7, 1)),
+                    "credit_type": "cast",
+                    "role": "Lead",
+                },
+                {
+                    "media_id": "901",
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.TV.value,
+                    "title": "Earlier Show",
+                    "year": 2008,
+                    "release_date": "2008-01-01",
+                    "credit_type": "cast",
+                    "role": "Guest",
+                },
+            ],
+        }
+        response = self.client.get(
+            reverse(
+                "person_detail",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "person_id": "123",
+                    "name": "jane-star",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["filmography"][0]["age_label"],
+            "Died at 80",
+        )
+        self.assertEqual(
+            response.context["filmography"][1]["age_label"],
+            "Age 78",
+        )
+        credit_models = card_models(response.content)
+        # The role and the age share one line that shows without a hover.
+        drawn = [
+            ([part.get("text") for part in line.get("parts", [])], line.get("dormant"))
+            for model in credit_models
+            for line in model["lines"]
+        ]
+        self.assertIn((["Guest", "Age 78"], True), drawn)
+        json_response = self.client.get(
+            reverse(
+                "person_detail",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "person_id": "123",
+                    "name": "jane-star",
+                },
+            ),
+            {"format": "json"},
+        )
+        self.assertEqual(
+            json_response.json()["filmography"][0]["ageLabel"],
+            "Died at 80",
+        )
+
+    @patch(
+        "app.providers.tmdb.person_dates",
+        return_value={"birth_date": "1965-02-01", "death_date": "1993-03-31"},
+    )
+    def test_cast_card_for_a_posthumous_release_shows_the_age_at_death(self, mock_person_dates):
+        """A posthumous release never shows an age the person did not reach."""
+        response = self.client.get(
+            reverse(
+                "person_credit_facts",
+                kwargs={"source": Sources.TMDB.value, "person_id": "57700"},
+            ),
+            {"event_date": "1994-05-11"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ageLabel": "Died at 28"})
+        mock_person_dates.assert_called_once_with("57700")
+        person = Person.objects.get(
+            source=Sources.TMDB.value,
+            source_person_id="57700",
+        )
+        self.assertEqual(person.birth_date.isoformat(), "1965-02-01")
+        self.assertEqual(person.death_date.isoformat(), "1993-03-31")
+        self.assertIsNotNone(person.profile_dates_checked_at)
+
+    @patch(
+        "app.providers.tmdb.person_dates",
+        return_value={"birth_date": "1965-02-01", "death_date": "1993-03-31"},
+    )
+    def test_cast_card_uses_filming_age_before_death(self, _mock_person_dates):
+        """A credit before death shows its event age without future death info."""
+        response = self.client.get(
+            reverse(
+                "person_credit_facts",
+                kwargs={"source": Sources.TMDB.value, "person_id": "57700"},
+            ),
+            {"event_date": "1990-01-01"},
+        )
+
+        self.assertEqual(response.json(), {"ageLabel": "Age 24"})
+
+    @patch("app.providers.tmdb.person_dates")
+    def test_durable_empty_person_dates_result_is_not_refetched(self, mock_person_dates):
+        Person.objects.create(
+            source=Sources.TMDB.value,
+            source_person_id="57701",
+            name="Unknown Dates",
+            profile_dates_checked_at=timezone.now(),
+        )
+
+        response = self.client.get(
+            reverse(
+                "person_credit_facts",
+                kwargs={"source": Sources.TMDB.value, "person_id": "57701"},
+            ),
+        )
+
+        self.assertEqual(response.json(), {"ageLabel": ""})
+        mock_person_dates.assert_not_called()
 
     @patch("app.providers.tmdb.person")
     def test_watched_content_includes_completed_titles_without_end_date(

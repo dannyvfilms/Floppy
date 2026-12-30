@@ -64,12 +64,12 @@ if (!window.__floppyMatchFixReviewBound) {
       },
 
       pickerResults() {
-        const needle = this.query.trim().toLowerCase();
+        const needle = floppyFoldText(this.query.trim());
         if (!needle) {
           return this.episodes;
         }
         return this.episodes.filter((item) =>
-          `${item.code} ${item.title} ${item.air_date}`.toLowerCase().includes(needle),
+          floppyFoldText(`${item.code} ${item.title} ${item.air_date}`).includes(needle),
         );
       },
 

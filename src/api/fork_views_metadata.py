@@ -27,6 +27,7 @@ from app.models import (
 from app.models.episode_runtimes import usable_runtime_minutes
 from app.providers import services, tmdb
 from app.services import metadata_fields, metadata_resolution
+from app.services.episode_matching import EpisodeCatalogue, match_episode
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
     can_view_identity,
@@ -43,14 +44,17 @@ from .contract_serializers import (
     EpisodeRuntimeResponseSerializer,
 )
 from .errors import failure_response
+from .fork_views_playback import AmbiguousEpisode
 from .fork_views_settings import _demo_denied
 from .helpers import (
+    AmbiguousSeasonError,
     apply_episode_score,
     body_too_large_response,
     check_valid_type,
     filter_item_bucket,
     get_tracked_season,
     resolve_episode_coordinate_for_request,
+    resolve_tracked_season_by_provider_alias,
     validate_episode_score,
 )
 from .schema import (
@@ -105,6 +109,8 @@ def _project_fields(request, item, viewer):
             if "episode_thumbnail" in selection["active_fields"]:
                 payload["fields"]["image"] = displayed["episode_thumbnail"]
         payload["field_selection"] = metadata_fields.display_field_sources(displayed, selection)
+    else:
+        payload["fields"] = custom_metadata.overlay_own_columns(payload["fields"], item, viewer)
     return payload
 
 
@@ -119,10 +125,14 @@ def _visible_metadata_item(item, viewer, public_list):
 def _metadata_response(request, **lookup):
     """Project one catalog item, adding the viewer's region watch providers."""
     viewer = request.user if request.query_params.get("public_view") != "1" else None
+    library = request.query_params.get("library_media_type")
     rows = filter_item_bucket(
         Item.objects.filter(**lookup), lookup["media_type"],
-        library_media_type=request.query_params.get("library_media_type"),
+        library_media_type=library,
     )
+    # As filter_media does: a show stored only as grouped anime is still this show.
+    if not library and not rows.exists():
+        rows = Item.objects.filter(**lookup)
     item = rows.select_related("floppy_identity").order_by("pk").first()
     if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
@@ -378,6 +388,12 @@ class ItemImageView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
+        try:
+            personal = custom_metadata.save_personal_image(item, request.user, image_url)
+        except ValidationError as error:
+            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+        if personal:
+            return Response({"id": item.id, "image": image_url}, status=HTTP.OK)
         if item.image != image_url:
             item.image = image_url
             item.save(
@@ -527,6 +543,29 @@ class MediaProviderPreferenceView(drf_views.APIView):
         return Response({"provider": provider}, status=HTTP.OK)
 
 
+def _translated_coordinate(requested, home, coordinate):
+    """Return the home provider's season and episode, or None if unclear.
+
+    A verified cross-reference wins. With no cross-reference stored at all the
+    numbers are kept, which is right whenever both providers agree.
+    """
+    source = EpisodeCatalogue(requested[0], requested[1], home[0])
+    target = EpisodeCatalogue(home[0], home[1], requested[0])
+    match = match_episode(source, target, *coordinate)
+    if match:
+        return match[0], match[1]
+    native_id, conflict = source.identity(coordinate)
+    if conflict or (
+        native_id
+        and (
+            source.claims.get(("episode", native_id, home[0]))
+            or target.claimants.get(("episode", requested[0], native_id))
+        )
+    ):
+        return None
+    return coordinate
+
+
 # /api/v1/media/[...]/[season_number]/episodes/[episode_number]/score/
 class MediaEpisodeScoreView(drf_views.APIView):
     """Set or clear the score on all plays of an episode."""
@@ -559,6 +598,54 @@ class MediaEpisodeScoreView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
+        library_media_type = request.query_params.get("library_media_type") or None
+        try:
+            season, tracked_show = resolve_tracked_season_by_provider_alias(
+                request.user,
+                media_id,
+                source,
+                season_number,
+                library_media_type,
+            )
+        except AmbiguousSeasonError:
+            return Response(
+                {
+                    "detail": "Multiple tracked seasons match this episode.",
+                    "code": "ambiguous_season",
+                },
+                status=HTTP.CONFLICT,
+            )
+        home = season.item if season is not None else tracked_show
+        if home is not None and home.source != source:
+            # The two providers may number this episode differently.
+            translated = _translated_coordinate(
+                (source, media_id),
+                (home.source, home.media_id),
+                (int(season_number), int(episode_number)),
+            )
+            if translated is None:
+                return Response(
+                    AmbiguousEpisode.default_detail, status=HTTP.CONFLICT
+                )
+            if translated[0] != int(season_number):
+                season = None
+            season_number, episode_number = translated
+            media_id = home.media_id
+            source = home.source
+        if season is None:
+            season = get_tracked_season(
+                request.user,
+                media_id,
+                source,
+                season_number,
+                library_media_type,
+            )
+        if season is not None:
+            media_id = season.item.media_id
+            source = season.item.source
+            if season.order_archived:
+                season = None
+
         try:
             _, coordinate_error = resolve_episode_coordinate_for_request(
                 request.user,
@@ -584,14 +671,6 @@ class MediaEpisodeScoreView(drf_views.APIView):
         if error:
             return error
 
-        library_media_type = request.query_params.get("library_media_type") or None
-        season = get_tracked_season(
-            request.user,
-            media_id,
-            source,
-            season_number,
-            library_media_type,
-        )
         if season is None and score is not None:
             # Like movies, shows and seasons, rating an untracked episode
             # starts tracking it as Planning; the rating is not a watch.
@@ -655,7 +734,9 @@ class ItemCoverView(drf_views.APIView):
         if item is None:
             return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
         return Response({
-            "current": image_cache.rewrite_image_url(item.image),
+            "current": image_cache.rewrite_image_url(
+                custom_metadata.personal_image(item, request.user) or item.image,
+            ),
             "candidates": [
                 {"title": row["title"], "image": image_cache.rewrite_image_url(row["image"])}
                 for row in cover_views._candidates(request.user, item)
@@ -663,7 +744,7 @@ class ItemCoverView(drf_views.APIView):
         })
 
     @staticmethod
-    def _stored_cover(request, local_covers):
+    def stored_cover(request, local_covers):
         """Store the picked file, base64 image or link; CoverError says what is wrong."""
         upload = request.FILES.get("cover_file")
         link = str(request.data.get("cover_url") or "").strip()
@@ -702,13 +783,16 @@ class ItemCoverView(drf_views.APIView):
         item = self._item(request, item_id)
         if item is None:
             return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+        if not custom_metadata.may_set_image(item, request.user):
+            return Response(
+                {"detail": custom_metadata.creator_only_message()}, status=HTTP.BAD_REQUEST,
+            )
         try:
-            value = self._stored_cover(request, local_covers)
+            value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
-        if item.image != value:
-            cover_views._set_cover(item, value)
-        return Response({"id": item.id, "image": item.image}, status=HTTP.OK)
+        cover_views.set_cover(request.user, item, value)
+        return Response({"id": item.id, "image": value}, status=HTTP.OK)
 
 
 # /api/v1/metadata/items/[item_id]/hardcover-editions/

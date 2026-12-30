@@ -11,6 +11,7 @@ import sys
 import tempfile
 import warnings
 import zoneinfo
+from importlib.util import find_spec
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -218,6 +219,13 @@ ENABLE_DEBUG_TOOLBAR = DEBUG and config(
     default=True,
     cast=bool,
 )
+# django_browser_reload is a dev-group dependency the Docker image never
+# installs, so DEBUG alone must not enable it.
+ENABLE_BROWSER_RELOAD = (
+    DEBUG
+    and config("ENABLE_BROWSER_RELOAD", default=True, cast=bool)
+    and find_spec("django_browser_reload") is not None
+)
 DEBUG_TOOLBAR_INCLUDE_TEMPLATES_PANEL = config(
     "DEBUG_TOOLBAR_INCLUDE_TEMPLATES_PANEL",
     default=False,
@@ -302,8 +310,9 @@ else:
         "django.contrib.contenttypes",
         "django.contrib.sessions",
         "django.contrib.messages",
-        "django.contrib.staticfiles",
         "app",
+        # After "app", so its collectstatic command replaces this one.
+        "django.contrib.staticfiles",
         "events",
         "integrations",
         "lists",
@@ -344,6 +353,7 @@ REST_FRAMEWORK = {
         # forgotten. Views that must stay public set ``permission_classes = []``.
         "api.authentication.HasScope",
         "api.authentication.CanWriteBoundList",
+        "api.authentication.CanOpenManualTitle",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "api.authentication.BearerAuthentication",
@@ -376,6 +386,8 @@ SPECTACULAR_SETTINGS = {
 
 if ENABLE_DEBUG_TOOLBAR:
     INSTALLED_APPS.append("debug_toolbar")
+if ENABLE_BROWSER_RELOAD:
+    INSTALLED_APPS.append("django_browser_reload")
 
 # Performance instrumentation: thresholded request and task summaries.
 PERF_LOG_ENABLED = config("PERF_LOG_ENABLED", default=True, cast=bool)
@@ -485,6 +497,9 @@ MIDDLEWARE = [
     "app.middleware.DemoAccountGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    # After sign-in is settled, so a signed-out visitor is asked to sign in
+    # instead of being told a title does not exist.
+    "app.middleware.ManualTitleAccessMiddleware",
     # Answer htmx requests with HX-Redirect instead of a followable 302 to the
     # login page, which htmx would otherwise swap into a fragment slot (#386)
     "app.middleware.HtmxAuthRedirectMiddleware",
@@ -499,6 +514,8 @@ if not _CELERY_PROCESS:
 
 if ENABLE_DEBUG_TOOLBAR:
     MIDDLEWARE.insert(0, "debug_toolbar.middleware.DebugToolbarMiddleware")
+if ENABLE_BROWSER_RELOAD:
+    MIDDLEWARE.append("django_browser_reload.middleware.BrowserReloadMiddleware")
 
 # YAMTRACK_* env names stay readable as a fallback for pre-rename deployments.
 FLOPPY_AUTO_LOGIN_USERNAME = config(
@@ -829,6 +846,11 @@ LOG_FILE = str(Path(LOG_DIR) / "floppy.log")
 # download in Settings > Advanced is complete without asking anyone to change a
 # setting before reporting a problem (#1831).
 
+_default_log_level = "DEBUG" if DEBUG else "INFO"
+LOG_LEVEL = os.getenv("LOG_LEVEL", _default_log_level).upper()
+if LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+    LOG_LEVEL = _default_log_level
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -862,7 +884,7 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
             "filters": [] if DEBUG else ["console_noise"],
         },
         "file": {
@@ -871,10 +893,10 @@ LOGGING = {
             "maxBytes": 10 * 1024 * 1024,
             "backupCount": 5,
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
         },
     },
-    "root": {"handlers": ["console", "file"], "level": "DEBUG" if DEBUG else "INFO"},
+    "root": {"handlers": ["console", "file"], "level": LOG_LEVEL},
 }
 
 # Internationalization
@@ -1178,7 +1200,12 @@ def _get_fork_owner():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1205,7 +1232,12 @@ def _get_fork_repository():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1504,6 +1536,10 @@ YOUTUBE_API_KEY = config(
     default=secret("YOUTUBE_API_KEY_FILE", ""),
 )
 
+# Backloggd community game scores, read from its public pages. Unofficial and
+# experimental, so off unless the operator turns it on.
+BACKLOGGD_ENABLED = config("BACKLOGGD_ENABLED", default=False, cast=bool)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(
@@ -1769,11 +1805,15 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "app.tasks_local_archive",
+        "app.tasks_import_undo",
         "integrations.tasks._change_log",
+        "integrations.tasks._availability",
         "integrations.tasks._jellyfin_collection",
+        "integrations.tasks._jellyfin_library",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
+        "integrations.tasks._listenbrainz",
         "integrations.tasks._mal_sync",
         "integrations.tasks._media_imports",
         "integrations.tasks._plex_collection",
@@ -1861,12 +1901,15 @@ if not CELERY_TASK_SOFT_TIME_LIMIT:
 # those keys in ascending order, so it drains "celery" first and "celery:9" last.
 # Lower number == higher priority. Keep these ordered accordingly; assigning 9 to
 # interactive work strands it behind every background batch.
-CELERY_TASK_PRIORITY_INTERACTIVE = 0
+# Media server webhooks alone take 0: a play goes ahead of everything waiting,
+# including other work a page is waiting on.
+CELERY_TASK_PRIORITY_WEBHOOK = 0
+CELERY_TASK_PRIORITY_INTERACTIVE = 1
 CELERY_TASK_PRIORITY_FOLLOWUP = 3
-# A background Statistics sync yields to webhooks (0) but, on the minimal-tier
+# A background Statistics sync yields to webhooks and page refreshes but, on the minimal-tier
 # combined worker, still drains ahead of FOLLOWUP imports and backfills: at 3 a
 # chunk of the old refresh run could wait behind them indefinitely (#1272).
-CELERY_TASK_PRIORITY_STATISTICS_SYNC = 1
+CELERY_TASK_PRIORITY_STATISTICS_SYNC = 2
 CELERY_TASK_PRIORITY_DEFAULT = 5
 CELERY_TASK_PRIORITY_BACKGROUND = 9
 # Celery copies task_default_priority onto every task before it consults the
@@ -1920,6 +1963,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
+    "Sync server availability": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Refresh playback surfaces": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     "Reconcile playback surfaces": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.populate_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
@@ -1933,6 +1977,7 @@ CELERY_TASK_ROUTES = {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },
     "Backfill item metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
+    "Refresh List Metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure genre backfill reconcile": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure watch provider backfill reconcile": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
@@ -2038,15 +2083,15 @@ CELERY_TASK_ROUTES = {
     # interactive worker at top priority — never behind imports or backfills.
     "Process media server webhook": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     "Process Stremio playback webhook": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     "Process Stremio tracker event": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     # Backdrop warming can call providers. Keep it off the interactive worker
     # used for playback events and system-surface refreshes.
@@ -2071,9 +2116,13 @@ CELERY_TASK_ROUTES = {
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from RomM (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from TubeHaus (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from Vestigo (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Check Pocket Casts listening": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from YouTube History (Recurring)": {
         "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
@@ -2191,10 +2240,25 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    # Only users who show availability on cards cost anything here.
+    "sync_server_availability": {
+        "task": "Sync server availability",
+        "schedule": crontab(minute=41, hour="*/6"),
+    },
+    # One light request per connected account; the full import stays two-hourly.
+    "check_pocketcasts_listening": {
+        "task": "Check Pocket Casts listening",
+        "schedule": crontab(minute="7-59/15"),
+    },
     "reconcile_playback_surfaces": {
         "task": "Reconcile playback surfaces",
         "schedule": 60,
         "options": {"expire_seconds": 60},
+    },
+    # Only profiles that turned incoming ratings on and ran a first import.
+    "sync_incoming_ratings": {
+        "task": "Schedule incoming rating sync",
+        "schedule": crontab(minute="41", hour="*/6"),
     },
     "cleanup_task_results": {
         "task": "Cleanup task results",
@@ -2257,6 +2321,7 @@ CELERY_BEAT_SCHEDULE = {
     "reconcile_local_archive": {
         "task": "Reconcile local archive",
         "schedule": crontab(hour=2, minute=45),
+        "kwargs": {"full": True},
     },
     "purge_expired_discover_caches": {
         "task": "Purge expired Discover caches",
@@ -2402,6 +2467,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Backfill OpenCritic scores",
         # Only spends quota in the hour before the daily reset; other runs no-op.
         "schedule": crontab(minute="*/20"),
+    },
+    "backfill_rottentomatoes_scores": {
+        "task": "Backfill Rotten Tomatoes scores",
+        # One rate-limited batch; does nothing when ROTTEN_TOMATOES is off.
+        "schedule": crontab(minute="7,22,37,52"),
     },
 }
 

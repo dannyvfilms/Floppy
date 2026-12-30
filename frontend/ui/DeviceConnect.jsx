@@ -3,24 +3,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Title } from './Title';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'text', 'textSecondary', 'textMuted', 'border', 'surfaceStrong', 'surfaceHover',
+  'accentContrast:onAccentStrong', 'success', 'warning', 'danger',
+], {
   codeBackground: '#18181b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
   accent: '#4f46e5',
-  accentContrast: '#ffffff',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   copy: 'Copy code',
@@ -42,27 +35,6 @@ function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
 }
 
-function buttonPalette(colors) {
-  return {
-    primary: {
-      background: colors.accent,
-      pressed: colors.accent,
-      hovered: colors.accent,
-      text: colors.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surfaceHover,
-      hovered: colors.surfaceHover,
-      text: colors.text,
-      border: colors.border,
-    },
-    radius: colors.radius,
-    focusStyle: colors.focusStyle,
-  };
-}
-
 export function DeviceConnectCard({
   code = '',
   state = 'waiting',
@@ -78,7 +50,6 @@ export function DeviceConnectCard({
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  const buttons = buttonPalette(colors);
   const [copied, setCopied] = useState(false);
   const waiting = state === 'waiting';
   const approved = state === 'approved';
@@ -119,11 +90,11 @@ export function DeviceConnectCard({
     </View>
 
     <View style={styles.copyRow}>
-      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyCode} palette={buttons} />
+      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyCode} />
     </View>
 
     <Button label={copy.open} width="full" disabled={!waiting}
-      onPress={() => onOpen?.()} palette={buttons} />
+      onPress={() => onOpen?.()} />
 
     <View accessibilityLiveRegion="polite" style={styles.status}>
       {waiting ? <Spinner size={16} color={colors.accent} /> : null}
@@ -131,7 +102,7 @@ export function DeviceConnectCard({
     </View>
 
     <View style={styles.actions}>
-      {(expired || failed) && onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} palette={buttons} /> : null}
+      {(expired || failed) && onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
       {onCancel ? <Pressable accessibilityRole="button" accessibilityLabel={copy.cancel}
         onPress={onCancel} style={styles.cancel}>
         <Text style={[styles.cancelText, { color: colors.textMuted }]}>{copy.cancel}</Text>

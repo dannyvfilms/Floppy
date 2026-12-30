@@ -42,7 +42,7 @@
                                       action="{% url 'approve_recommendation' custom_list.id rec.id %}?next={% url 'list_recommendations' custom_list.id %}">
                                     {% csrf_token %}
                                     <button type="submit"
-                                            class="w-full h-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors cursor-pointer text-sm flex items-center justify-center gap-2 px-3">
+                                            class="w-full h-full bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors cursor-pointer text-sm flex items-center justify-center gap-2 px-3">
                                         {% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}
                                         {% translate "Approve and add" %}
                                     </button>
@@ -52,7 +52,7 @@
                                       action="{% url 'deny_recommendation' custom_list.id rec.id %}?next={% url 'list_recommendations' custom_list.id %}">
                                     {% csrf_token %}
                                     <button type="submit"
-                                            class="w-full h-full bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors cursor-pointer text-sm flex items-center justify-center gap-2 px-3">
+                                            class="w-full h-full bg-red-600 hover:bg-red-700 text-white ui-corner transition-colors cursor-pointer text-sm flex items-center justify-center gap-2 px-3">
                                         {% include "app/icons/x.svg" with classes="w-4 h-4" %}
                                         {% translate "Deny" %}
                                     </button>

@@ -12,7 +12,7 @@ from django.db import OperationalError, transaction
 from django.db.models import Q
 
 from app import cache_utils, history_cache, metadata_utils, statistics_cache
-from app.db_retry import is_contention_error
+from app.db_retry import is_contention_error, run_retryable_db_operation
 from app.models import (
     TV,
     Episode,
@@ -1121,7 +1121,7 @@ def migrate_tv_item_to_tvdb(
     if dry_run:
         return TvMigrationResult(False, target_media_id=target_id)
 
-    try:
+    def move():
         with transaction.atomic(), suppress_media_change_side_effects():
             lock_identity_graph()
             lock_switch_inventory()
@@ -1164,6 +1164,14 @@ def migrate_tv_item_to_tvdb(
             transaction.on_commit(
                 lambda: _refresh_shared_switch(user_ids, target.pk), robust=True
             )
+        return TvMigrationResult(True, target_media_id=target_id)
+
+    try:
+        return run_retryable_db_operation(
+            move,
+            operation_name="shared TV provider move",
+            retry_postgres_contention=True,
+        ).value
     except LibraryMigrationError as error:
         return TvMigrationResult(False, str(error), target_id)
     except OperationalError as error:
@@ -1172,4 +1180,3 @@ def migrate_tv_item_to_tvdb(
         return TvMigrationResult(
             False, "Another write is in progress. Retry the move.", target_id
         )
-    return TvMigrationResult(True, target_media_id=target_id)

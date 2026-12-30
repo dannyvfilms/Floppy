@@ -13,7 +13,7 @@ and docs/ui/component-register.md (owner sign-off). A file counts as signed off 
 `- Sign-off:` line in the register lists it; the format is in docs/ui/expo-dashboard.md.
 Requires Node and the repository's locked npm dependencies.
 """
-import argparse, collections, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
+import argparse, collections, html, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'expo_dashboard.template.html')
@@ -21,10 +21,9 @@ OUT = os.path.join(ROOT, '.floppy', 'expo-dashboard.html')
 
 LABELS = dict(home='Home', discover='Discover', library='Library', search='Search', detail='Detail', people='People', music='Music', collection='Collection', lists='Lists', listDetail='List detail', tags='Tags', history='History', statistics='Statistics', calendar='Release calendar', settings='Settings shell', settingsAccount='Account', settingsPreferences='Preferences', settingsNotifications='Notifications', settingsAppearance='Appearance', settingsCards='Media cards', settingsHome='Home screen', settingsData='Data management', settingsAccess='Access & tokens', settingsUsers='Users', settingsSidebar='Sidebar', settingsAbout='About', settingsAdvanced='Advanced', providers='Providers', providerDetail='Provider detail', auth='Sign in', onboarding='Onboarding', errors='Errors & API docs', connections='Connections', metadataReview='Metadata review', utilities='Utilities')
 GROUPS = [('Browse', ['home', 'discover', 'library', 'search', 'detail', 'people', 'music']), ('Collections', ['collection', 'lists', 'listDetail', 'tags']), ('Activity', ['history', 'statistics', 'calendar']), ('Settings', ['settings', 'settingsAccount', 'settingsPreferences', 'settingsNotifications', 'settingsAppearance', 'settingsCards', 'settingsHome', 'settingsData', 'settingsAccess', 'settingsUsers', 'settingsSidebar', 'settingsAbout', 'settingsAdvanced']), ('Account & setup', ['auth', 'onboarding', 'providers', 'providerDetail', 'connections', 'metadataReview', 'utilities', 'errors'])]
-EXTS_N = ['.native.jsx', '.ios.jsx', '.native.js', '.ios.js', '.jsx', '.js', '.mjs', '.tsx', '.ts']
 EXTS_W = ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs', '.tsx', '.ts']
 SRC_EXT = re.compile(r'\.(jsx?|mjs|tsx?)$')
-VARIANT = re.compile(r'\.(native|ios|web)(?=\.\w+$)')
+VARIANT = re.compile(r'\.(native|ios|android|web)(?=\.\w+$)')
 IMPORT = re.compile(r"(?:import|export)\s[^'\"]*?from\s*['\"]([^'\"]+)['\"]|import\s*['\"]([^'\"]+)['\"]|require\(\s*['\"]([^'\"]+)['\"]\s*\)|import\(\s*['\"]([^'\"]+)['\"]\s*\)", re.S)
 
 
@@ -60,7 +59,8 @@ class Source:
 
     def read(self, path):
         if not self.ref:
-            return open(os.path.join(ROOT, path), errors='ignore').read()
+            with open(os.path.join(ROOT, path), errors='ignore') as stream:
+                return stream.read()
         sha = self.index[path]
         if sha not in Source.blobs:
             Source.blobs[sha] = Source.cat(sha)
@@ -133,6 +133,25 @@ class Scan:
             for f in re.findall(r'`([^`\s]+/[^`\s]+\.(?:jsx?|mjs|tsx?))`', line):
                 if f not in out or (date and date.group(0) >= (out[f]['date'] or '')):
                     out[f] = dict(by=who.group(1) if who else '', date=date.group(0) if date else '', note=evidence)
+        if not out:
+            return out
+        dirty = set()
+        if not self.src.ref:
+            try:
+                status = git('status', '--porcelain=v1', '-z', '--no-renames', '--', *out)
+            except (FileNotFoundError, RuntimeError):
+                # An exported checkout has no history to corroborate the register.
+                for record in out.values():
+                    record.update(stale=True, changed='(history unavailable)')
+                return out
+            dirty = {entry[3:] for entry in status.split('\0') if entry}
+        for path, record in out.items():
+            if path in dirty:
+                record.update(stale=True, changed='in this checkout')
+            elif record['date'] and self.src.isfile(path):
+                ref = self.src.commit if self.src.ref else 'HEAD'
+                last = git('log', '-1', '--format=%cs', ref, '--', path).strip()
+                record.update(stale=last > record['date'], changed=last)
         return out
 
     def resolve(self, frm, spec, plat):
@@ -141,18 +160,17 @@ class Scan:
         base = os.path.normpath(os.path.join(os.path.dirname(frm), spec))
         if SRC_EXT.search(base) and self.src.isfile(base):  # an explicit extension names that exact file (how .native wrappers import their shared base)
             return base
-        stem = SRC_EXT.sub('', base) if SRC_EXT.search(base) and self.src.isfile(base) else base
         if plat in ('ios', 'android'):
             exts = ['.' + platform + ext for platform in (plat, 'native') for ext in ('.tsx', '.ts', '.jsx', '.js')]
             exts += ['.tsx', '.ts', '.jsx', '.js', '.mjs']
         else:
-            exts = EXTS_N if plat == 'n' else EXTS_W
+            exts = EXTS_W
         for e in exts:
-            if self.src.isfile(stem + e):
-                return stem + e
+            if self.src.isfile(base + e):
+                return base + e
         for e in exts:
-            if self.src.isfile(os.path.join(stem, 'index' + e)):
-                return os.path.join(stem, 'index' + e)
+            if self.src.isfile(os.path.join(base, 'index' + e)):
+                return os.path.join(base, 'index' + e)
         return None
 
     def info(self, f):
@@ -201,6 +219,37 @@ class Scan:
     def entry(self, f):
         return self.reg.get(f) or self.reg.get(stem_of(f) + '.jsx') or self.reg.get(stem_of(f) + '.js')
 
+    def shell(self):
+        """Trace the app frame independently of the screens mounted inside it."""
+        app = 'expo/App.js'
+        if not self.src.isfile(app):
+            return {}
+        owners = {}
+        for platform in ('iOS', 'Android'):
+            # ShellSlot imports both frames but renders only one for ordinary screens.
+            frame = 'NativeShell' if platform == 'iOS' else 'Shell'
+            paths = {'App': app}
+            for parent, children in (
+                ('App', ('NativeRoot', 'ShellSlot')),
+                ('ShellSlot', (frame, 'Sidebar', 'SearchSlot')),
+                ('SearchSlot', ('GlobalSearch',)),
+            ):
+                if parent not in paths:
+                    continue
+                for spec in self.info(paths[parent])['specs']:
+                    path = self.resolve(paths[parent], spec, platform.lower())
+                    if path and (name := os.path.basename(stem_of(path))) in children:
+                        paths[name] = path
+            owners[platform] = {
+                label: [paths.get(name, name + ' (import not found)') for name in names]
+                for label, names in (
+                    ('App frame', ('App', 'NativeRoot', 'ShellSlot', frame)),
+                    ('Drawer', ('Sidebar',)),
+                    ('Search', ('SearchSlot', 'GlobalSearch')),
+                )
+            }
+        return owners
+
     def inventory(self):
         """Count source occurrences once even when a file serves several screens."""
         from ui_template_controls import Controls
@@ -222,15 +271,22 @@ class Scan:
             raise RuntimeError('Interaction scan failed. Check npm ci and the reported file. ' + result.stderr[:750])
         report = json.loads(result.stdout)
         patterns = report['patterns']
+        components = subprocess.run(
+            ['node', 'scripts/ui_library.mjs'], cwd=ROOT,
+            input=json.dumps(sources), text=True, capture_output=True, check=False,
+        )
+        if components.returncode:
+            raise RuntimeError('Component scan failed. ' + components.stderr[:750])
         records = report['files']
         reach = collections.defaultdict(lambda: collections.defaultdict(set))
         for page in self.pages:
-            for platform, resolver, roots in (
-                ('iOS', 'ios', page['roots']), ('Android', 'android', page['roots']),
-                ('Web', 'w', [page.get('webAdapter')]),
-            ):
-                for path in self.closure([r for r in roots if r and self.src.isfile(r)], resolver):
+            for platform, paths in page['native'].items():
+                for path in paths:
                     reach[path][platform].add(page['key'])
+            adapter = page.get('webAdapter')
+            if adapter and self.src.isfile(adapter):
+                for path in self.closure([adapter], 'w'):
+                    reach[path]['Web'].add(page['key'])
 
         mapped = {}
         register = None
@@ -288,7 +344,7 @@ class Scan:
                              layer=layer, screens=screens, reach=platforms, **record))
         rows.sort(key=lambda row: (-len(row['findings']), -len(row['screens']), row['path']))
         return dict(scanned=len(records), policy=report['policy'], patterns=patterns, rows=rows,
-                    references=report.get('references', {}),
+                    references=report.get('references', {}), library=json.loads(components.stdout),
                     screens=[p['key'] for p in self.pages])
 
 
@@ -303,15 +359,15 @@ class Scan:
                 roots = [p['nativeScreen']] if p['nativeScreen'] != settings_screen else []
             if p.get('view') and self.src.isfile(p['view']) and p['status'] == 'shared':
                 roots.append(p['view'])
-            p['roots'] = [r for r in roots if r]
-            p['closure'] = self.closure(p['roots'], 'n')
+            p['roots'] = [r for r in roots if r and self.src.isfile(r)]
+            p['native'] = {platform: self.closure(p['roots'], platform.lower())
+                           for platform in ('iOS', 'Android')}
+            # Keep one representative parent per path, even when the two platforms diverge.
+            p['closure'] = {}
+            for paths in p['native'].values():
+                for path, edge in paths.items():
+                    p['closure'].setdefault(path, edge)
         signoffs = self.signoffs()
-        if self.src.ref:  # a file changed on a later day than its sign-off needs a new review
-            for f, so in signoffs.items():
-                if so['date'] and f in self.src.index:
-                    last = git('log', '-1', '--format=%cs', self.src.commit, '--', f).strip()
-                    so['stale'] = last > so['date']
-                    so['changed'] = last
         usage = collections.defaultdict(set)
         for p in self.pages:
             for f in p['closure']:
@@ -323,7 +379,7 @@ class Scan:
                     continue
                 i = self.info(f)
                 stem = stem_of(f)
-                variants = sorted(s for s in (stem + e for e in ['.web.jsx', '.native.jsx', '.ios.jsx', '.jsx']) if self.src.isfile(s) and s != f)
+                variants = sorted(s for s in _VARIANTS(stem) if self.src.isfile(s) and s != f)
                 layer = 'frontend' if f.startswith('frontend/') else next((n for k, n in [('/surfaces/', 'native-surface'), ('/screens/', 'native-screen'), ('/data/', 'native-data'), ('/components/', 'native-component')] if k in f), 'native-app')
                 on_web = f in web or stem in web_stems
                 if layer == 'frontend':
@@ -340,18 +396,45 @@ class Scan:
         pages = {}
         for p in self.pages:
             pages[p['key']] = dict(label=LABELS.get(p['key'], p['key']), route=p['webRoute'], status=p['status'], serverOwned=not p.get('webAdapter'), screen=p['nativeScreen'], adapter=p.get('nativeAdapter'), view=p.get('view'), webAdapter=p.get('webAdapter'),
-                                   f=[[idx[f], d, idx.get(par, -1) if par else -1] for f, (par, d) in p['closure'].items() if f in idx])
+                                   f=[[idx[f], d, idx.get(par, -1) if par else -1,
+                                       [name for name, paths in p['native'].items() if f in paths]]
+                                      for f, (par, d) in p['closure'].items() if f in idx])
         known = {k for _, ks in GROUPS for k in ks}
         groups = [dict(name=n, pages=[k for k in ks if k in pages]) for n, ks in GROUPS]
         extra = [k for k in pages if k not in known]
         if extra:
             groups.append(dict(name='Other', pages=extra))
-        return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
+        return dict(shell=self.shell(), interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
-def render(data):
-    html = open(TEMPLATE).read()
-    return html.replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/'))
+def gallery_document():
+    """The live examples, isolated so the app's styles and the dashboard's never mix."""
+    def local(path):
+        with open(os.path.join(ROOT, path)) as stream:
+            return stream.read()
+
+    bundle = subprocess.run([
+        os.path.join(ROOT, 'node_modules/.bin/esbuild'), 'frontend/ui/mountInteractionGallery.web.js',
+        '--bundle', '--minify', '--jsx=automatic', '--alias:react-native=react-native-web',
+        '--resolve-extensions=.web.tsx,.web.ts,.web.jsx,.web.js,.tsx,.ts,.jsx,.js,.json',
+        '--define:global=globalThis', '--define:process.env.NODE_ENV="production"',
+    ], cwd=ROOT, capture_output=True, text=True, check=False)
+    if bundle.returncode:
+        raise RuntimeError('Gallery build failed: ' + bundle.stderr[:1000])
+    css = local('src/static/css/main.css') + local('src/static/ui/settings-islands.css')
+    scripts = local('src/static/js/libraries/marked-12.0.2.min.js') + '\n;' + bundle.stdout
+    return ('<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><style>' + css
+            + 'body{margin:0;background:var(--color-page-bg);color:var(--color-text)}#gallery{padding:24px}'
+            + '</style><body><main id="gallery"></main><script>'
+            + scripts.replace('</script', '<\\/script') + '</script></body></html>')
+
+
+def render(data, *, live=False):
+    with open(TEMPLATE) as stream:
+        template = stream.read()
+    return (template.replace('/*LIVE*/false', json.dumps(live))
+            .replace('/*GALLERY*/', html.escape(gallery_document(), quote=True))
+            .replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/')))
 
 
 _cache = {'key': None, 'data': None, 'fetched': 0.0}
@@ -449,7 +532,7 @@ def print_catalog(data, report, only):
         print(f"  reference: {report.get('references', {}).get(fam, 'unknown')}")
         for path, names in p['owners'].items():
             claimed.add(path)
-            stem = re.sub(r'\.(web|native|ios|android)?\.?jsx?$', '', path)
+            stem = stem_of(path)
             variants = sorted(v for v in _VARIANTS(stem) if v != path and os.path.isfile(os.path.join(ROOT, v)))
             claimed.update(variants)
             row = byfile.get(path)
@@ -475,7 +558,8 @@ def print_catalog(data, report, only):
 
 
 def _VARIANTS(stem):
-    return [stem + e for e in ('.jsx', '.web.jsx', '.native.jsx', '.ios.jsx', '.android.jsx', '.js', '.web.js', '.native.js')]
+    return [stem + suffix + ext for suffix in ('', '.web', '.native', '.ios', '.android')
+            for ext in ('.jsx', '.js', '.tsx', '.ts')]
 
 
 
@@ -515,7 +599,7 @@ def main():
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
         open(OUT, 'w').write(render(data))
-        signed = sum(1 for f in data['files'] if f[13])
+        signed = sum(1 for f in data['files'] if f[13] and not f[13].get('stale'))
         print(f"{OUT}\n{data['source']}\n{len(data['pages'])} pages, {len(data['files'])} files, {signed} signed off")
         if not args.no_open:
             webbrowser.open('file://' + OUT)
@@ -526,7 +610,7 @@ def main():
             try:
                 data = current(args)
                 is_json = self.path.startswith('/data.json')
-                body, ctype = (json.dumps(data) if is_json else render(data)).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
+                body, ctype = (json.dumps(data) if is_json else render(data, live=True)).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
                 self.send_response(200)
             except Exception as e:  # show the failure in the browser instead of a dead tab
                 body, ctype = f'scan failed: {e}'.encode(), 'text/plain'

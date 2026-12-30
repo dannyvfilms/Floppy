@@ -37,24 +37,36 @@ class ProviderSettingsTests(TestCase):
         self.assertContains(response, reverse("import_anilist_oauth"))
         self.assertContains(response, reverse("import_anilist_public"))
 
+    def test_every_idle_sync_tab_uses_the_same_connect_prompt(self):
+        """No provider draws its own not-connected Sync page."""
+        slugs = [row["slug"] for row in catalog() if row.get("sync")]
+        self.assertIn("plex", slugs)
+        for slug in slugs:
+            with self.subTest(slug=slug):
+                response = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "sync"})
+                prompt = response.context["provider_detail"]["page"]["connectFirst"]
+                self.assertEqual(prompt["label"], "Open Connection")
+                self.assertEqual(prompt["text"], f"Connect {response.context['provider']['label']} to use sync.")
+
     def test_media_server_sync_controls_have_provider_tabs(self):
         for slug in ("jellyfin", "emby", "kodi"):
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "sync"})
-                self.assertContains(response, "Watched-state sync")
+                self.assertContains(response, "to use sync.")
+                self.assertContains(response, reverse("provider_detail", args=[slug]) + "?tab=connection")
 
     def test_pocketcasts_uses_its_fixed_schedule_and_requires_connection(self):
         response = self.client.get(reverse("provider_detail", args=["pocketcasts"]), {"tab": "import"})
-        self.assertContains(response, "Every 2 hours")
-        self.assertContains(response, "Only sync new items")
-        self.assertContains(response, "Connect this provider before starting an import")
-        self.assertNotContains(response, 'name="import_frequency"')
-        self.assertNotContains(response, reverse("pocketcasts_connect"))
+        detail = response.context["provider_detail"]
+        self.assertEqual(detail["importPreferences"]["fixed"]["frequency"], "Every 15 minutes")
+        self.assertIn("every 2 hours", detail["importPreferences"]["fixed"]["explanation"])
+        self.assertEqual(detail["importPreferences"]["fixed"]["mode"], "Only sync new items")
+        self.assertEqual(detail["accountImport"]["connect"]["text"], "Connect this provider before starting an import.")
 
     def test_anilist_activity_has_no_unrelated_sync_settings(self):
         response = self.client.get(reverse("provider_detail", args=["anilist"]), {"tab": "activity"})
         self.assertNotContains(response, "Watched-state sync")
-        self.assertContains(response, reverse("import_data_activity"))
+        self.assertEqual(response.context["provider_detail"]["forms"], {})
 
     def test_metadata_game_filter_includes_primary_and_artwork_sources(self):
         response = self.client.get(
@@ -83,8 +95,8 @@ class ProviderSettingsTests(TestCase):
         credentials = self.client.get(
             reverse("provider_detail", args=["hardcover"]), {"tab": "connection"}
         )
-        self.assertTemplateUsed(credentials, "users/components/provider_instance_credentials.html")
-        self.assertTemplateUsed(credentials, "users/components/provider_personal_credentials.html")
+        self.assertContains(credentials, "data-provider-root")
+        self.assertTrue(credentials.context["provider_detail"]["credentials"]["personalFields"])
 
     def test_shared_source_identity_keeps_fallback_labels_safe(self):
         html = str(source_display("unknown", label="A <service>", heading_level=2))
@@ -184,7 +196,6 @@ class ProviderSettingsTests(TestCase):
             "yamtrack_native",
             "storygraph",
             "tvtime",
-            "listenbrainz",
         ):
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
@@ -266,7 +277,6 @@ class ProviderSettingsTests(TestCase):
         self.client.logout()
         for route in (
             "providers",
-            "provider_activity",
             "data_management",
             "access_tokens",
         ):
@@ -298,6 +308,6 @@ class ProviderSettingsTests(TestCase):
         )
 
     def test_central_destinations_render(self):
-        for route in ("provider_activity", "data_management", "access_tokens"):
+        for route in ("data_management", "access_tokens"):
             with self.subTest(route=route):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 200)

@@ -25,6 +25,7 @@ from app.models import (
     Podcast,
     PodcastEpisode,
     PodcastShow,
+    PodcastShowTracker,
     Sources,
     Status,
 )
@@ -200,6 +201,7 @@ class PodcastEpisodeSortTests(TestCase):
         self.show = PodcastShow.objects.create(
             podcast_uuid="sort-show", title="Sort Show", source=Sources.MANUAL.value,
         )
+        PodcastShowTracker.objects.create(user=self.user, show=self.show)
 
         def episode(title, published, number, duration):
             return PodcastEpisode.objects.create(

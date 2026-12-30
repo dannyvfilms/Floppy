@@ -30,7 +30,7 @@ export function MetadataSection({
     }
     if (spec.type === 'association') {
       control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} wrap
-        accessory={<Button label={spec.removeLabel || 'Remove'} tone="surface" palette={palette}
+        accessory={<Button label={spec.removeLabel || 'Remove'} tone="surface"
           disabled={busy} onPress={() => onRemoveAssociation?.(spec)} />} />;
     } else if (spec.type === 'value') {
       control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
@@ -72,7 +72,7 @@ export function MetadataSection({
     </RowGroup> : null}
     {model.note ? <GroupNote palette={palette}>{model.note}</GroupNote> : null}
     {model.submit ? <View style={styles.actions}>
-      <Button label={model.submit.label} busy={busy} disabled={busy} palette={palette} onPress={onSubmit} />
+      <Button label={model.submit.label} busy={busy} disabled={busy} onPress={onSubmit} />
     </View> : null}
     {model.search ? <>
       {model.search.help ? <GroupNote palette={palette}>{model.search.help}</GroupNote> : null}

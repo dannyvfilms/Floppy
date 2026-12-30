@@ -1,6 +1,7 @@
 """Browser regression for hand-ordering a list from the mounted toolbar (#2280)."""
 
 import os
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -213,7 +214,7 @@ class ListReorderToolbarTest(SerialStaticLiveServerTestCase):
         CustomListItem.objects.create(custom_list=custom_list, item=show)
         self.open_list(custom_list, "?sort=custom")
         self.start_editing()
-        self.page.get_by_title("Table View").click()
+        self.page.get_by_role("button", name="Table View").click()
         self.drag_first_to_last("#list-table-body > tr[data-item-id]", count=4)
         self.assertEqual(
             self.stored_order(custom_list), ["Brazil", "Clue", "Fargo", "Alien"]
@@ -298,3 +299,18 @@ class ListReorderToolbarTest(SerialStaticLiveServerTestCase):
         self.page.get_by_text("Edit Item Order").locator("visible=true").click()
         self.drag_first_to_last()
         self.assertEqual(self.stored_order(custom_list), ["Brazil", "Clue", "Alien"])
+
+    def test_actions_menu_is_drawn_by_react_and_queues_a_sync(self):
+        """The dropdown mounts its React rows; Sync Metadata reports back."""
+        custom_list = self.make_list(name="Synced")
+        self.open_list(custom_list, "")
+        rows = self.page.locator("[data-list-actions-root][data-react-mounted=true]")
+        expect(rows).to_have_count(1)
+        # A private list takes no recommendations.
+        expect(rows.get_by_text("Recommend", exact=False)).to_have_count(0)
+        self.page.get_by_role("button", name="More list actions").click()
+        state = {"total": 3, "done": 0, "failed": 0}
+        with patch("lists.metadata_refresh.start", return_value=(state, True)) as start:
+            rows.get_by_role("menuitem", name="Sync Metadata").click()
+            expect(self.page.get_by_text("in the background")).to_be_visible()
+        start.assert_called_once()

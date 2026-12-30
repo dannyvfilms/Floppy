@@ -9,29 +9,24 @@ import {
   View,
 } from 'react-native';
 import { StatisticsState } from './StatisticsSummary';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'danger',
+  'warning', 'success',
+], {
   background: '#181b2e',
   surface: 'rgba(23, 27, 49, 0.72)',
   surfaceStrong: '#252b49',
   surfaceMuted: '#292f4c',
   border: '#343c5e',
-  text: '#f8f9ff',
-  textSecondary: '#d1d5db',
-  textMuted: '#aab3d1',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
   link: '#67e8f9',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
   radius: 18,
   radiusSmall: 6,
   featuredMovies: '#60a5fa',
   featuredGames: '#a78bfa',
   featuredShows: '#34d399',
-};
+});
 
 const DEFAULT_LABELS = {
   hoursTitle: 'Hours by Media Type',

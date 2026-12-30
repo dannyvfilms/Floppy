@@ -61,7 +61,7 @@ and a reason:
 | jellyfin | `STOP_ONLY` | Sends stop; manual marks map to `mark` |
 | emby | `STOP_ONLY` | Sends `playback.stop` |
 | kodi | `STOP_ONLY` | Sends stop and end |
-| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier |
+| stremio | `START_ONLY` | The addon's `subtitles` beacon is a start ping; completion comes from the delayed verifier. AIOStreams `watch_state` events share the row: only `start`, a played `stop` and marks write |
 | scrobble | `FINAL_ONLY` | The scrobble API only accepts stop/completion events |
 | check-in | `FINAL_ONLY` | Floppy's own Check-in button; every call is a deliberate user action |
 
@@ -140,6 +140,19 @@ to an existing catalog address only when the complete native address agrees.
 Restored observations cannot claim a live delivery, recreate a play, suppress
 a new event or authorize a shared catalog change.
 
+## Multi-episode files
+
+Jellyfin and Emby report one file such as S03E11E12 by its first episode, with
+the last one in `IndexNumberEnd`. A play, mark or unmark of that file applies to
+every episode in the range (`_merged_episode_offsets`, at most ten, stopping at
+the end of the season). Later episodes are addressed by number: the webhook's
+provider ids name only the first. In a custom episode order each later
+episode is mapped from its air-order position, and the whole file is written in
+one transaction so a failed delivery retries in full. Ratings, live playback and imports still use
+the first episode. Jellyfin users need the current webhook template, which sends
+the field as null for ordinary files; an episode event without it shows the
+outdated-template warning. Plex and Kodi are not covered by this rule.
+
 ## Manual marks and echoes
 
 A manual mark for something Floppy already has as watched adds no play
@@ -174,3 +187,11 @@ in #1250. While `UserDataSaved` events arrive without `SaveReason`, the
 Integrations page shows "Webhook template needs updating" on the official
 Jellyfin card (a 30-day cache flag, `JELLYFIN_TEMPLATE_OUTDATED_KEY`). When
 the template changes again, key the notice to the new field the same way.
+
+A template change needs no notice when the receiver still reads what the old
+template sends. The season and episode numbers of a deleted episode are such a
+case. Jellyfin 12 reports the episodes of a deleted season or show after the
+season is gone, and the older template then printed nothing for the season
+number, which is not valid JSON. The template now sends null (`if_exist`), and
+`jellyfin_webhook` reads an empty number in an old `ItemDeleted` episode body
+as null. Any other invalid body still gets 400.

@@ -63,18 +63,20 @@ function Card({ props }) {
   const wide = width >= 768;
   const promoted = carousel && width >= 600 && model.promoted?.length > 0;
   const common = { palette, variant: 'web', onOpenLink: openLink };
+  const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
+    ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
+      title={model.labels?.streaming} emptyLabel={model.labels?.noWatchProviders} palette={palette} variant="web" /> : null;
   switch (props.kind) {
     case 'heading':
       return <GroupHeading title={props.title} palette={palette} variant="web" />;
-    case 'details': {
-      const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
-        ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
-          title={model.labels?.streaming} emptyLabel={model.labels?.noWatchProviders} palette={palette} variant="web" /> : null;
+    // Phones show Streaming on its own, under the synopsis.
+    case 'providers':
+      return providers;
+    case 'details':
       return <DetailMetadata facts={model.facts} title={model.labels?.details} emptyLabel={model.labels?.noDetails}
         promoted={promoted} collectedPlatforms={props.payload.collected_platforms || []} platformCounts={model.platformCounts}
         videoGame={model.videoGame} onVideoGameSearch={searchVideoGames} onVideoGameChange={changeVideoGame}
         relatedMedia={model.relatedMedia} onPersonalAction={personalAction} {...common}>{wide ? providers : null}</DetailMetadata>;
-    }
     case 'genres':
       // The genres move into the hero's tooltip when the carousel is active (wide, signed in).
       return carousel && wide && !model.publicView ? null : <DetailGenres genres={model.genres} title={titles.genres} {...common} />;
@@ -86,7 +88,9 @@ function Card({ props }) {
     case 'collection':
       return <RowGroup palette={palette} variant="web">
         {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
-          label={row.label} value={row.value} palette={palette} />)}
+          label={row.label} value={row.value} palette={palette} singleLine />)}
+        {props.payload.collection_rows.length ? null
+          : <GroupedRow icon={actionIcons.info} label={props.payload.collection_empty} palette={palette} />}
       </RowGroup>;
     default:
       return null;
@@ -101,8 +105,8 @@ export function mountDetailSidebarCard(host, props) {
   const hooks = LEGACY_HOOKS.filter(name => wrapper?.classList.contains(name));
   hooks.forEach(name => wrapper.classList.remove(name));
   // The replaced headings carried the gap between sidebar cards (mt-6).
-  const spaced = ['genres', 'studios', 'game_groups'].includes(props.kind);
-  if (spaced) host.style.marginTop = '1.5rem';
+  const spaced = ['genres', 'studios', 'game_groups', 'providers'].includes(props.kind);
+  if (spaced) host.classList.add('detail-sidebar-card--spaced');
   const dispose = mountRoot(host, <Card props={props} />);
-  return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.style.marginTop = ''; };
+  return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.classList.remove('detail-sidebar-card--spaced'); };
 }

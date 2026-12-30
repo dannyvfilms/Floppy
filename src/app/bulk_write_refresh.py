@@ -179,6 +179,21 @@ SUPPRESS = "<suppress_media_change_side_effects>"
 UNKNOWN = "?"
 
 BULK_WRITE_SITES = {
+    # --- Developer sample library (DEBUG only) ----------------------------
+    ("users/local_library.py", "_upsert_row", UNKNOWN): Refresh(
+        changes="The sample accounts' tracking rows, written by "
+        "seed_local_library.",
+        view_caches="seed_local_library calls clear_library_view_caches per account.",
+        statistics="seed_local_library calls publish_everything per account.",
+        history="Same publish_everything call.",
+        watch_state=_WS_SCOPED,
+    ),
+    ("users/local_library.py", "_seed_music", UNKNOWN): _not_tracking(
+        "the sample artist, album and track"
+    ),
+    ("users/local_library.py", "_seed_cast", UNKNOWN): _not_tracking(
+        "the sample person and credits"
+    ),
     # --- Check-in ---------------------------------------------------------
     ("app/checkin.py", "_restore_parents", SEASON): Refresh(
         changes="Puts back the season and show status a cancelled check-in changed.",
@@ -229,7 +244,13 @@ BULK_WRITE_SITES = {
     ("integrations/stremio_catalog.py", "touch_grant", UNKNOWN): _not_tracking(
         "a Stremio grant's last use"
     ),
-    ("integrations/tmdb_views.py", "_stop_bindings", UNKNOWN): _not_tracking(
+    ("integrations/state/rating_pull.py", "resolve_conflict", UNKNOWN): _not_tracking(
+        "outbound sync deliveries"
+    ),
+    ("integrations/rating_views.py", "settings", UNKNOWN): _not_tracking(
+        "outbound sync deliveries"
+    ),
+    ("integrations/rating_views.py", "stop_bindings", UNKNOWN): _not_tracking(
         "outbound sync deliveries"
     ),
     ("integrations/state/destinations.py", "PushDestination.stop_bindings", UNKNOWN): _not_tracking(
@@ -467,7 +488,7 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/item_merge.py", "_absorb_season_rows", EPISODE): CATALOGUE_RELINK,
     ("app/services/item_merge.py", "_rehome_season", EPISODE): CATALOGUE_RELINK,
-    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb", SUPPRESS): Refresh(
+    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb.move", SUPPRESS): Refresh(
         changes="Tracking moves to a verified TVDB listing for all affected viewers.",
         view_caches="On commit, _refresh_shared_switch clears each owner's library views.",
         statistics="The same callback invalidates all statistics days for each owner.",
@@ -570,6 +591,10 @@ BULK_WRITE_SITES = {
     ),
     ("events/calendar/tv.py", "reopen_completed_tv_with_new_seasons", TV): None,
     # --- Importers (one pattern: the import task announces) -------------------
+    # Adds the run id and hands on to the caller's bulk_create.
+    ("integrations/import_scope.py", "ImportRunQuerySet.bulk_create", UNKNOWN): (
+        IMPORT_MECHANISM
+    ),
     ("integrations/import_scope.py", "ImportScopedQuerySet.bulk_create", UNKNOWN): (
         IMPORT_MECHANISM
     ),
@@ -632,8 +657,25 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_backup_dates",
+        UNKNOWN,
+    ): IMPORTER,
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_tracker_date_added",
+        UNKNOWN,
+    ): IMPORTER,
     ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
         changes="Persist YouTube play duration estimates and evidence.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
+        watch_state="Video estimates do not change watched state.",
+    ),
+    ("app/services/youtube_game.py", "_reopen_recent_estimates", "VideoPlay"): Refresh(
+        changes="Reopen recent estimates made before the video's length or format was known.",
         view_caches="Cleared by the batched media change handler.",
         statistics="The batched media change handler dirties the affected days.",
         history="The batched media change handler invalidates the affected days.",

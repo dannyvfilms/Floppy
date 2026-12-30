@@ -9,6 +9,7 @@ from celery.exceptions import Retry
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 
 from app.collection_helpers import (
     av_values_agree,
@@ -1052,6 +1053,52 @@ class JellyfinMediaInfoWebhookTests(TestCase):
 
         self.assertFalse(CollectionEntry.objects.filter(user=self.user).exists())
         self.assertFalse(self._state_exists())
+
+    def test_an_episode_deleted_with_its_season_goes_through_its_link(self):
+        """Jellyfin 12 sends no season number then: null, or nothing (old template)."""
+        episode = Item.objects.create(
+            media_id="999",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Series",
+            season_number=1,
+            episode_number=2,
+        )
+        url = reverse("jellyfin_webhook", kwargs={"token": self.user.token})
+        payload = self._event(
+            "ItemDeleted", Type="Episode", ParentIndexNumber=None, IndexNumber=2
+        )
+        guarded = json.dumps(payload)
+        for name, body in (
+            ("guarded template", guarded),
+            ("old template", guarded.replace("null", "")),
+        ):
+            with self.subTest(name):
+                placeholder = upsert_collection_source_state(
+                    user=self.user,
+                    item=episode,
+                    source="jellyfin",
+                    source_instance_id=None,
+                )
+                copies = CollectionEntry.objects.filter(user=self.user, item=episode)
+
+                # No version link and no number: the episode stays owned.
+                response = self.client.post(url, body, content_type="application/json")
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(copies.exists())
+                self.assertTrue(self._state_exists())
+
+                apply_jellyfin_item(
+                    user=self.user,
+                    item=episode,
+                    key="0",
+                    jellyfin_item=_uhd(),
+                    placeholder_id=placeholder.pk,
+                )
+                response = self.client.post(url, body, content_type="application/json")
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(copies.exists())
+                self.assertFalse(self._state_exists())
 
     def test_item_deleted_while_a_copy_task_runs_checks_again_after_it(self):
         self._send(self._event("ItemAdded"))

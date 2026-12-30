@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import SimpleTestCase, TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase, tag
 from django.utils.text import slugify
 
 from app.tests.migrations import roll_back
@@ -16,6 +16,7 @@ from app.tests.migrations import roll_back
 FEED = "https://feeds.example.com/private/path-secret-abc123/feed.xml?token=query-secret-xyz789"
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class PodcastShowTitleMigrationTests(TransactionTestCase):
     """Only exact URL-derived values are replaced; genuine metadata survives."""

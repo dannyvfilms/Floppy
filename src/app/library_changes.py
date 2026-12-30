@@ -3,7 +3,8 @@
 A tracking row's own writes stamp ``updated_at`` (see ``Media.save`` and
 ``ImportScopedQuerySet``). List and tag membership live in other tables yet show
 up on the media list (``lists``, ``tags``), so an incremental client would miss
-them. These signals stamp the affected user's tracking rows for that item.
+them; so do the individual plays of a movie or video. These signals stamp the
+affected tracking rows.
 """
 
 from django.apps import apps
@@ -13,7 +14,17 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.utils import timezone
 
-from app.models import TV, Episode, ItemTag, Media, Season
+from app.models import (
+    TV,
+    Episode,
+    ItemTag,
+    Media,
+    Movie,
+    MoviePlay,
+    Season,
+    Video,
+    VideoPlay,
+)
 from lists.models import CustomListItem
 
 
@@ -37,6 +48,28 @@ def touch_tracking_rows(user_id, item_id):
             model._base_manager.filter(user_id=user_id, item_id=item_id),
             updated_at=now,
         )
+
+
+@receiver(post_save, sender=MoviePlay)
+@receiver(post_delete, sender=MoviePlay)
+@receiver(post_save, sender=VideoPlay)
+@receiver(post_delete, sender=VideoPlay)
+def touch_on_play_change(sender, instance, **kwargs):
+    """Adding, editing or removing a play changes the entry that owns it."""
+    if kwargs.get("raw"):
+        return
+    tracker_model, tracker_id = (
+        (Movie, instance.movie_id)
+        if sender is MoviePlay
+        else (Video, instance.video_id)
+    )
+    if isinstance(kwargs.get("origin"), tracker_model):
+        # Deleting the entry cascades to its plays; there is nothing to stamp.
+        return
+    models.QuerySet.update(
+        tracker_model._base_manager.filter(pk=tracker_id),
+        updated_at=timezone.now(),
+    )
 
 
 @receiver(post_save, sender=ItemTag)

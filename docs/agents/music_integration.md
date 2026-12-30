@@ -134,7 +134,11 @@ class MusicReleasePreference(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 ```
 
-Preferences are unique per user+album. The selected release overrides only the detail-page cover and release metadata; the canonical `Album`, `Track`, `Music`, collection, and history rows remain unchanged.
+Preferences are unique per user+album. Choosing a release, in the picker or by opening `music/album/create/<release id>/`
+for a stored album, saves the preference and rebuilds the album's tracklist from that
+release (`sync_album_release_tracks`). Search results add `?from=search` to the same
+URL and leave a stored album's release as it is. `Music`, collection and history rows
+are not rewritten.
 
 On the album detail page and album tracking modal, a saved preference is hydrated from
 MusicBrainz only when the selected release still belongs to the album's release group.

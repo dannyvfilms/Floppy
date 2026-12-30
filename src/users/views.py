@@ -25,7 +25,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
@@ -40,7 +40,6 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
-from api import scopes as api_scopes
 from app import (
     backup_status,
     cache_utils,
@@ -51,6 +50,7 @@ from app import (
     statistics_cache,
 )
 from app import helpers as app_helpers
+from app.credit_ages import age_label
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
@@ -69,7 +69,10 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.services.import_undo import count_import_run_rows, undo_import_run
+from app.services.manual_access import library_items, openable_item_or_404
 from app.signals import bulk_media_delete
+from app.tasks_import_undo import BACKGROUND_ROWS, undo_import_run_in_background
 from app.templatetags import app_tags
 from config import run_state
 from integrations import (
@@ -78,20 +81,18 @@ from integrations import (
     pending_auth,
     plex,
     seerr_api,
-    stremio_catalog,
     tasks,
 )
+from integrations import tasks as integration_tasks
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
 from integrations.imports.helpers import periodic_task_user_kwargs
 from integrations.models import (
-    DEFAULT_INTEGRATION_SCOPES,
     CatalogGrant,
     ExternalReference,
     ExternalReferenceReviewStatus,
     ImportRun,
-    IntegrationToken,
     LastFMAccount,
     PlexAccount,
     PlexWebhookShare,
@@ -156,7 +157,6 @@ logger = logging.getLogger(__name__)
 # cannot mint a second token. The session backend is ``cached_db``, so the secret
 # does sit in the cache and session table for that one request cycle; it is
 # popped on the next render and the database only ever holds the digest.
-NEW_TOKEN_SESSION_KEY = "new_integration_token"  # noqa: S105 - session key, not a secret
 MAX_TOKEN_NAME_LENGTH = 255
 
 
@@ -328,6 +328,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "listenbrainz_account",
             "tautulli_account",
             "youtube_account",
             "mal_account",
@@ -353,11 +354,7 @@ def _refresh_cached_plex_sections(
         return cached_sections, None
 
     try:
-        account.sections = plex.list_sections(account.plex_token)
-        account.sections_refreshed_at = timezone.now()
-        account.save(
-            update_fields=["sections", "sections_refreshed_at"],
-        )
+        account.store_sections(plex.list_sections(account.plex_token))
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
@@ -960,8 +957,9 @@ def search_items(request):
 
     # Search for items that match the query
     items = (
-        Item.objects.filter(
-            Q(title__icontains=query),
+        library_items(
+            request.user,
+            Item.objects.filter(title__folded__contains=query),
         )
         .exclude(
             id__in=request.user.notification_excluded_items.values_list(
@@ -983,7 +981,7 @@ def search_items(request):
 def exclude_item(request):
     """Exclude an item from notifications."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     request.user.notification_excluded_items.add(item)
 
     # Return the updated excluded items list
@@ -1000,8 +998,9 @@ def exclude_item(request):
 def include_item(request):
     """Remove an item from the exclusion list."""
     item_id = request.POST["item_id"]
-    item = get_object_or_404(Item, id=item_id)
-    request.user.notification_excluded_items.remove(item)
+    excluded = request.user.notification_excluded_items
+    item = excluded.filter(id=item_id).first() or openable_item_or_404(request.user, item_id)
+    excluded.remove(item)
 
     # Return the updated excluded items list
     excluded_items = request.user.notification_excluded_items.all()
@@ -1460,6 +1459,59 @@ def _cards_catalog():
     return catalog
 
 
+def _cards_labels():
+    """Return the editor's copy in the viewer's language."""
+    return {
+        "mediaType": gettext("Media type"),
+        "copyFrom": gettext("Copy from"),
+        "choose": gettext("Choose"),
+        "preview": gettext("Preview"),
+        "lines": gettext("Lines"),
+        "previewFailed": gettext("Preview unavailable"),
+        "lineHelp": gettext("Tap the line to edit it."),
+        "linesHelp": gettext("Tap a line to edit it. Drag to reorder."),
+        "allLinesShow": gettext("Show lines"),
+        "mixed": gettext("Custom"),
+        "noLines": gettext("No lines"),
+        "show": gettext("Show"),
+        "always": gettext("Always"),
+        "onHover": gettext("On hover"),
+        "addLine": gettext("Add line"),
+        "addProperty": gettext("Add property"),
+        "remove": gettext("Remove"),
+        "unmatched": gettext("Not on this type"),
+        "title": gettext("Media Cards"),
+        "titleGroup": gettext("Title"),
+        "overflow": gettext("Overflow"),
+        "ellipsis": gettext("Shorten"),
+        "wrap": gettext("Wrap"),
+        "clip": gettext("Clip"),
+        "length": gettext("Length"),
+        "oneLine": gettext("1 line"),
+        "twoLines": gettext("2 lines"),
+        "threeLines": gettext("3 lines"),
+        "allLines": gettext("All lines"),
+        "hover": gettext("On hover"),
+        "expandTitle": gettext("Expand"),
+        "keepTitle": gettext("Stay the same"),
+        "hoverLength": gettext("Hover length"),
+        "rating": gettext("Rating"),
+        "showRating": gettext("Show rating"),
+        "showZeros": gettext("Show zero ratings"),
+        "reset": gettext("Reset"),
+        "useDefaults": gettext("Use defaults"),
+        "removeLines": gettext("Remove all lines"),
+        "everyType": gettext("All media types"),
+        "cornerBadge": gettext("Top-left badge"),
+        "cornerStatus": gettext("Status"),
+        "cornerCollection": gettext("Collection"),
+        "cornerBadgeHelp": gettext(
+            "Collection shows where a title is collected instead of its status. "
+            "Plex and Jellyfin libraries are then read and added to your Collection."
+        ),
+    }
+
+
 @require_http_methods(["GET", "POST"])
 def cards(request, media_type=None):
     """Edit per-media-type subtitle fields."""
@@ -1484,7 +1536,15 @@ def cards(request, media_type=None):
                 request.POST.get("clickable_media_cards") == "on"
             )
             fields.append("clickable_media_cards")
+        listing_due = False
+        if "card_collection_badge" in request.POST:
+            chosen = request.POST.get("card_collection_badge") == "on"
+            listing_due = chosen and not request.user.card_collection_badge
+            request.user.card_collection_badge = chosen
+            fields.append("card_collection_badge")
         request.user.save(update_fields=fields)
+        if listing_due:
+            integration_tasks.queue_availability_sync(request.user.id)
         messages.success(request, "Media cards updated")
         return _cards_redirect(media_type)
     if media_type is None:
@@ -1498,59 +1558,16 @@ def cards(request, media_type=None):
         request,
         "users/cards.html",
         {
-            "card_catalog_json": _cards_catalog(),
-            "card_saved_json": saved,
-            "card_active_type": media_type,
-        },
-    )
-
-
-@require_http_methods(["GET", "POST"])
-def cards_preview(request):
-    """Return a real media card for the draft profile of one type."""
-    import json
-
-    from users.card_metadata import PROFILE_TYPES, parse_card_metadata
-
-    media_type = "movie"
-    draft_payload = {}
-    if request.method == "POST":
-        try:
-            body = json.loads(request.body.decode() or "{}")
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            body = {}
-        media_type = body.get("type") or media_type
-        draft_payload = body.get("draft") if isinstance(body.get("draft"), dict) else {}
-    else:
-        media_type = request.GET.get("type") or media_type
-        try:
-            draft_payload = json.loads(request.GET.get("draft") or "{}")
-        except json.JSONDecodeError:
-            draft_payload = {}
-    if media_type not in PROFILE_TYPES:
-        media_type = "movie"
-    if not isinstance(draft_payload, dict):
-        draft_payload = {}
-    if "types" not in draft_payload and media_type in draft_payload:
-        draft_payload = {"version": 1, "types": {media_type: draft_payload}}
-    if request.method == "POST" and isinstance(body.get("clickable_media_cards"), bool):
-        request.user.clickable_media_cards = body["clickable_media_cards"]
-    request.user.card_metadata = parse_card_metadata(draft_payload)
-    sample = _card_preview_sample(request.user, media_type)
-    if sample is None:
-        item, media = _card_preview_stand_in(media_type)
-        public_view = True
-    else:
-        item, media = sample
-        public_view = False
-    return render(
-        request,
-        "users/cards_preview.html",
-        {
-            "item": item,
-            "media": media,
-            "preview_type": media_type,
-            "public_view": public_view,
+            "cards_props": {
+                "catalog": _cards_catalog(),
+                "saved": saved,
+                "touchActions": request.user.clickable_media_cards,
+                "collectionBadge": request.user.card_collection_badge,
+                "active": media_type,
+                "previewUrl": reverse("api_settings_user_card_preview"),
+                "preferencesUrl": reverse("preferences") + "#display-layout",
+                "labels": _cards_labels(),
+            },
         },
     )
 
@@ -1597,6 +1614,8 @@ def _card_preview_stand_in(media_type):
         "show_title": "Sample Show",
         "image": "",
     }
+    if media_type == "person":
+        item["age_label"] = gettext("Age %(age)s") % {"age": 29}
     media = SimpleNamespace(
         id=0,
         status="In progress",
@@ -1630,7 +1649,8 @@ def _person_preview_sample(user):
     credit = (
         credit_model.objects.filter(item_id__in=item_ids)
         .select_related("person", "item")
-        .order_by("-id")
+        # A person whose birth date is known shows a true age in the preview.
+        .order_by(F("person__birth_date").asc(nulls_last=True), "-id")
         .first()
     )
     if credit is None:
@@ -1647,6 +1667,11 @@ def _person_preview_sample(user):
         "role": credit.role or person.known_for_department,
         "character": credit.role,
         "department": credit.department,
+        # Stored dates only: a preview must not wait on a provider.
+        "age_label": age_label(
+            person.birth_date, person.death_date, item.release_datetime
+        )
+        or gettext("Age at release"),
     }, SimpleNamespace(
         id=0,
         status="",
@@ -2120,40 +2145,6 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
-        "rating_scales": [
-            rating_scales.scale_payload(scale)
-            for scale in rating_scales.user_scales(request.user)
-        ],
-        "rating_scale_editor_props": {
-            "labels": {
-                "newTitle": gettext("Create Rating Scale"),
-                "editTitle": gettext("Edit Rating Scale"),
-                "subtitle": gettext(
-                    "Each criterion has its own range. Higher weights count more.",
-                ),
-                "name": gettext("Name"),
-                "namePlaceholder": gettext("Anime, Movies, Games"),
-                "criterionName": gettext("Criterion name"),
-                "range": gettext("Range"),
-                "to": gettext("to"),
-                "weight": gettext("Weight"),
-                "addCriterion": gettext("Add Criterion"),
-                "addTier": gettext("Add Weight Tier"),
-                "save": gettext("Save"),
-                "saving": gettext("Saving"),
-                "cancel": gettext("Cancel"),
-                "close": gettext("Close"),
-                "delete": gettext("Delete Rating Scale"),
-                "deleteHint": gettext(
-                    "Ratings already saved with this scale keep their scores.",
-                ),
-            },
-        },
-        "rating_scale_selected": (
-            f"custom:{request.user.custom_rating_scale_id}"
-            if request.user.custom_rating_scale_id
-            else request.user.rating_scale
-        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2216,18 +2207,8 @@ def repair_duplicate_anime_libraries(request):
     )
 
 
-@require_GET
-def integrations(request):
-    """Render the integrations settings page."""
-    return render(
-        request,
-        "users/integrations.html",
-        integrations_context(request, include_tokens=True),
-    )
-
-
 def integrations_context(
-    request, slug=None, *, include_tokens=False, refresh_plex=True
+    request, slug=None, *, refresh_plex=True
 ):
     """Build existing integration controls, scoped to a provider when requested."""
     from integrations.state import settings_view
@@ -2344,13 +2325,8 @@ def integrations_context(
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
-        # Popped, not read: the secret is shown once and never again.
-        "new_integration_token": request.session.pop(NEW_TOKEN_SESSION_KEY, None)
-        if include_tokens
-        else None,
-        **(integration_token_context(user) if include_tokens else {}),
     }
-    if slug == "stremio" and not include_tokens:
+    if slug == "stremio":
         context["catalog_grants"] = list(
             CatalogGrant.objects.filter(
                 user=user,
@@ -2377,39 +2353,6 @@ def integrations_context(
             if reference.integration == slug
         ]
     return context
-
-
-STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
-
-
-@require_GET
-def stremio_catalog_status(request):
-    """Render the Stremio "Catalog Status" block for the integrations page.
-
-    Counting publishable titles reads every entry the catalogs cover, which
-    dominated the page's load time (about 5 s on a large library). The page
-    loads this block after first paint, and a short cache keeps a settings
-    visit from repeating the scan.
-    """
-    cache_key = f"stremio_catalog_status_{request.user.id}"
-    readiness = cache.get(cache_key)
-    if readiness is None:
-        readiness = stremio_catalog.catalog_readiness(request.user)
-        cache.set(cache_key, readiness, STREMIO_CATALOG_STATUS_CACHE_SECONDS)
-    return render(
-        request,
-        "users/components/stremio_catalog_status.html",
-        {
-            "stremio_catalog_readiness": [
-                {
-                    **catalog,
-                    "noun": gettext(catalog["noun"]),
-                    "list_name": gettext(catalog["list_name"]),
-                }
-                for catalog in readiness
-            ],
-        },
-    )
 
 
 def _decorate_plex_sections(sections, plex_account):
@@ -2443,6 +2386,21 @@ def _decorate_plex_sections(sections, plex_account):
     return decorated
 
 
+def _listenbrainz_history_label(account):
+    """Say where a ListenBrainz history import is."""
+    if account.history_import_status in {"queued", "running"}:
+        if not account.history_import_is_active:
+            return "Stopped before it finished"
+        return {
+            "preparing": "ListenBrainz is preparing your export",
+            "downloading": "Downloading your export",
+            "importing": "Importing listens",
+        }.get(account.history_import_stage, "Queued")
+    if account.history_import_status == "idle":
+        return "Not started" if account.token else "Needs your user token"
+    return account.get_history_import_status_display()
+
+
 def import_data_context(request):
     """Build the existing import controls without running an import."""
     user = _get_import_data_user(request.user)
@@ -2456,6 +2414,9 @@ def import_data_context(request):
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
     bookorbit_account = getattr(user, "bookorbit_account", None)
+    tubehaus_account = getattr(user, "tubehaus_account", None)
+    vestigo_account = getattr(user, "vestigo_account", None)
+    romm_account = getattr(user, "romm_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2494,6 +2455,19 @@ def import_data_context(request):
         koito_history_can_start = koito_account.history_import_can_start
         if koito_account.history_import_status in {"completed", "failed"}:
             koito_history_button_label = "Reimport full history"
+    listenbrainz_account = getattr(user, "listenbrainz_account", None)
+    listenbrainz_history_status_label = "Not started"
+    listenbrainz_history_can_start = False
+    listenbrainz_history_button_label = "Import full history"
+    if listenbrainz_account:
+        listenbrainz_history_status_label = _listenbrainz_history_label(
+            listenbrainz_account
+        )
+        listenbrainz_history_can_start = (
+            listenbrainz_account.history_import_can_start
+        )
+        if listenbrainz_account.history_import_status in {"completed", "failed"}:
+            listenbrainz_history_button_label = "Reimport full history"
     radarr_instances = list(user.radarr_instances.order_by("created_at"))
     sonarr_instances = list(user.sonarr_instances.order_by("created_at"))
     mylar_instances = list(user.mylar_instances.order_by("created_at"))
@@ -2575,6 +2549,9 @@ def import_data_context(request):
         },
         "audiobookshelf_account": audiobookshelf_account,
         "bookorbit_account": bookorbit_account,
+        "tubehaus_account": tubehaus_account,
+        "vestigo_account": vestigo_account,
+        "romm_account": romm_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2613,6 +2590,10 @@ def import_data_context(request):
         "koito_history_status_label": koito_history_status_label,
         "koito_history_can_start": koito_history_can_start,
         "koito_history_button_label": koito_history_button_label,
+        "listenbrainz_account": listenbrainz_account,
+        "listenbrainz_history_status_label": listenbrainz_history_status_label,
+        "listenbrainz_history_can_start": listenbrainz_history_can_start,
+        "listenbrainz_history_button_label": listenbrainz_history_button_label,
         "hardcover_personal_key": credentials.has_user_value("hardcover", user),
         "trakt_configured": bool(credentials.get("trakt", "client_id")),
         "trakt_redirect_uri": trakt_redirect_uri,
@@ -2747,47 +2728,39 @@ def import_data_activity(request):
     return response
 
 
-@require_GET
-def import_data_plex_status(request):
-    """Verify the stored Plex account without blocking the initial page render."""
-    plex_account = _get_stored_plex_account(request.user)
-    if not plex_account:
-        return JsonResponse(
-            {
-                "state": "disconnected",
-                "error": "",
-            },
-        )
-
+def plex_account_error(plex_account):
+    """Ask Plex whether the saved sign-in still works; return what to tell the person, or ""."""
     try:
         account_data = plex.fetch_account(plex_account.plex_token)
     except plex.PlexAuthError:
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Plex token expired or revoked. Please reconnect.",
-            },
-        )
+        return "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
         logger.warning("Plex account check failed: %s", exception_summary(exc))
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Could not verify the Plex account.",
-            },
-        )
+        return "Could not verify the Plex account."
 
     username = account_data.get("username")
     if username and username != plex_account.plex_username:
         plex_account.plex_username = username
         plex_account.save(update_fields=["plex_username"])
+    return ""
 
-    return JsonResponse(
-        {
-            "state": "connected",
-            "error": "",
-        },
-    )
+
+def check_plex_account(user):
+    """Verify the saved Plex sign-in and refresh stale libraries. Return None without an account."""
+    plex_account = _get_stored_plex_account(user)
+    if not plex_account:
+        return None
+    return plex_account_error(plex_account) or _refresh_cached_plex_sections(plex_account)[1] or ""
+
+
+@require_GET
+def import_data_plex_status(request):
+    """Verify the stored Plex account without blocking the initial page render."""
+    plex_account = _get_stored_plex_account(request.user)
+    if not plex_account:
+        return JsonResponse({"state": "disconnected", "error": ""})
+    error = plex_account_error(plex_account)
+    return JsonResponse({"state": "error" if error else "connected", "error": error})
 
 
 @require_GET
@@ -2878,48 +2851,42 @@ def _age_text(seconds):
     )
 
 
-def _freshness_lines(freshness, destination):
-    """Server-translated freshness lines; liveness is never reported as freshness."""
-    lines = []
-    if freshness["last_success_age_seconds"] is not None:
-        lines.append(
-            {
-                "tone": "muted",
-                "text": gettext("Last successful backup: %(name)s, %(age)s ago.")
-                % {
-                    "name": freshness["last_success_name"] or "",
-                    "age": _age_text(freshness["last_success_age_seconds"]),
-                },
-            },
-        )
+def _freshness_rows(freshness, destination):
+    """Server-translated freshness rows; liveness is never reported as freshness."""
+    age = freshness["last_success_age_seconds"]
+    success = {"label": gettext("Last backup"), "value": gettext("None yet")}
+    if age is None:
+        success["tone"] = "warning"
     else:
-        lines.append(
-            {"tone": "warning", "text": gettext("No successful backup recorded yet.")}
-        )
+        success["value"] = gettext("%(age)s ago") % {"age": _age_text(age)}
+        success["detail"] = freshness["last_success_name"] or ""
+    rows = [success]
     if freshness["last_failure_age_seconds"] is not None:
-        lines.append(
+        rows.append(
             {
+                "label": gettext("Last failure"),
+                "value": gettext("%(age)s ago")
+                % {"age": _age_text(freshness["last_failure_age_seconds"])},
+                "detail": freshness["last_failure"] or "",
                 "tone": "warning" if freshness["failing"] else "muted",
-                "text": gettext("Last failure: %(age)s ago. %(error)s")
-                % {
-                    "age": _age_text(freshness["last_failure_age_seconds"]),
-                    "error": freshness["last_failure"] or "",
-                },
             },
         )
     if not destination["writable"]:
-        lines.append(
-            {"tone": "warning", "text": gettext("The backup folder is not writable.")}
-        )
-    elif destination["free_bytes"] is not None:
-        lines.append(
+        rows.append(
             {
-                "tone": "muted",
-                "text": gettext("%(free)s free in the backup folder.")
-                % {"free": filesizeformat(destination["free_bytes"])},
+                "label": gettext("Folder"),
+                "value": gettext("Not writable"),
+                "tone": "warning",
             },
         )
-    return lines
+    elif destination["free_bytes"] is not None:
+        rows.append(
+            {
+                "label": gettext("Free space"),
+                "value": filesizeformat(destination["free_bytes"]),
+            },
+        )
+    return rows
 
 
 def backup_panel_props(backup, snapshot):
@@ -2927,46 +2894,34 @@ def backup_panel_props(backup, snapshot):
     sections = [
         {
             "id": "csv",
-            "intro": gettext("Scheduled exports save to:"),
+            "title": gettext("Scheduled export folder"),
             "path": backup["path"],
-            "lines": _freshness_lines(backup["freshness"], backup["destination"]),
+            "rows": _freshness_rows(backup["freshness"], backup["destination"]),
         },
     ]
+    section = {"id": "snapshot", "title": gettext("Database snapshots"), "path": ""}
     if not snapshot["supported"]:
-        sections.append(
+        section["rows"] = [
+            {"label": gettext("Managed by Floppy"), "value": gettext("No")},
+        ]
+        section["note"] = gettext("Use pg_dump and pg_restore for PostgreSQL.")
+    elif not snapshot["enabled"]:
+        section["path"] = snapshot["path"]
+        section["rows"] = [
             {
-                "id": "snapshot",
-                "intro": gettext(
-                    "PostgreSQL database backups are not managed by Floppy. "
-                    "Configure and test pg_dump/pg_restore separately.",
-                ),
-                "path": "",
-                "lines": [],
+                "label": gettext("Snapshots"),
+                "value": gettext("Off"),
+                "tone": "warning",
             },
-        )
+        ]
+        section["note"] = gettext("Set DB_SNAPSHOT_ENABLED=true to turn on.")
     else:
-        lines = (
-            _freshness_lines(snapshot["freshness"], snapshot["destination"])
-            if snapshot["enabled"]
-            else [
-                {
-                    "tone": "warning",
-                    "text": gettext(
-                        "Disabled: set DB_SNAPSHOT_ENABLED=true to enable."
-                    ),
-                }
-            ]
+        section["path"] = snapshot["path"]
+        section["rows"] = _freshness_rows(
+            snapshot["freshness"], snapshot["destination"]
         )
-        sections.append(
-            {
-                "id": "snapshot",
-                "intro": gettext(
-                    "Database snapshot (same-host recovery point) saved to:"
-                ),
-                "path": snapshot["path"],
-                "lines": lines,
-            },
-        )
+        section["note"] = gettext("For recovery on this same server.")
+    sections.append(section)
     return sections
 
 
@@ -2988,12 +2943,6 @@ def export_data_context(request):
         "db_snapshot_status": db_snapshot_status,
         "backup_panel": backup_panel_props(backup, db_snapshot_status),
     }
-
-
-@require_GET
-def export_data(request):
-    """Render the export data settings page."""
-    return render(request, "users/export_data.html", export_data_context(request))
 
 
 def _outbound_state(account):
@@ -3088,12 +3037,6 @@ def mal_export_context(request, slug=None):
             }
         )
     return context
-
-
-@require_GET
-def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
-    return render(request, "users/mal_export.html", mal_export_context(request))
 
 
 def _managed_user_payload(member, current_user):
@@ -4092,6 +4035,13 @@ def _reset_history_import_status(user, source):
     """
     from integrations.models import LastFMHistoryImportStatus
 
+    if source == "listenbrainz":
+        # A file upload shares this source, so only stop a history import that
+        # is at the importing stage: that is the run being cancelled.
+        account = getattr(user, "listenbrainz_account", None)
+        if account and account.history_import_stage == "importing":
+            tasks.cancel_history_import(account)
+        return
     if source not in {"lastfm", "koito"}:
         return
 
@@ -4187,16 +4137,7 @@ def cancel_pending_import(request, task_id):
 
 @require_POST
 def rollback_import_run(request, run_id):
-    """Undo the media rows created or touched by one import run.
-
-    Most media types are insert-only for a given run, so those rows are
-    just deleted. Music is different: rows are mutated in place (progress
-    incremented per scrobble), so a plain delete-by-run could destroy
-    plays from other runs or manual entries sharing the same row -- it
-    gets a history-based revert instead (see revert_music_import_run).
-    """
-    from app.services.music_scrobble import revert_music_import_run
-
+    """Undo the rows one import run created (see ``app.services.import_undo``)."""
     run = get_object_or_404(ImportRun, id=run_id, user=request.user)
 
     if run.status == ImportRun.Status.RUNNING:
@@ -4207,30 +4148,43 @@ def rollback_import_run(request, run_id):
             )
         )
 
-    rollback_media_types = [
-        media_type
-        for media_type in MediaTypes.values
-        if media_type not in (MediaTypes.EPISODE.value, MediaTypes.MUSIC.value)
-    ]
+    if count_import_run_rows(run) > BACKGROUND_ROWS:
+        undo_import_run_in_background.delay(request.user.pk, run.pk)
+        messages.info(
+            request,
+            "Removing this import in the background. This can take several minutes.",
+        )
+        return redirect(
+            app_helpers.safe_return_url(
+                request, request.POST.get("next"), reverse("import_data")
+            )
+        )
 
-    total_deleted = 0
-    for media_type in rollback_media_types:
-        model = apps.get_model(app_label="app", model_name=media_type)
-        deleted_count, _ = model.objects.filter(
-            user=request.user, import_run=run
-        ).delete()
-        total_deleted += deleted_count
+    result = undo_import_run(run, request.user)
+    total_deleted = result["items"]
+    total_reverted = result["reverted"]
+    play_count = result["plays"]
+    episode_count = result["episodes"]
+    pending_count = result["pending"]
 
-    music_result = revert_music_import_run(run, request.user)
-    total_deleted += music_result["deleted"]
-    total_reverted = music_result["reverted"]
-
-    if total_deleted or total_reverted:
+    if (
+        total_deleted
+        or total_reverted
+        or play_count
+        or episode_count
+        or pending_count
+    ):
         parts = []
         if total_deleted:
             parts.append(f"removed {total_deleted} item(s)")
         if total_reverted:
             parts.append(f"reverted {total_reverted} play(s)")
+        if play_count:
+            parts.append(f"removed {play_count} play(s)")
+        if episode_count:
+            parts.append(f"removed {episode_count} episode play(s)")
+        if pending_count:
+            parts.append(f"removed {pending_count} pending row(s)")
         messages.success(request, f"Undo complete: {' and '.join(parts)}.")
     else:
         messages.info(request, "Nothing to remove for this import.")
@@ -4496,34 +4450,6 @@ def delete_export_schedule(request):
     return redirect("export_data")
 
 
-def integration_token_context(user):
-    """Return the named-token context for the integrations page."""
-    return {
-        "integration_tokens": list(
-            IntegrationToken.objects.filter(
-                user=user, client_identifier="", revoked_at__isnull=True
-            ).order_by("-created_at"),
-        ),
-        "integration_scope_choices": [
-            {
-                "value": scope,
-                "description": description,
-                "default": scope in DEFAULT_INTEGRATION_SCOPES,
-            }
-            for scope, description in sorted(api_scopes.SCOPE_DESCRIPTIONS.items())
-        ],
-        "integration_tracking_preset_json": json.dumps(
-            list(DEFAULT_INTEGRATION_SCOPES),
-        ),
-        "catalog_grants": list(
-            CatalogGrant.objects.filter(
-                user=user,
-                revoked_at__isnull=True,
-            ).order_by("-created_at"),
-        ),
-    }
-
-
 @require_POST
 def create_catalog_grant(request):
     """Mint a revocable add-on install credential."""
@@ -4557,63 +4483,6 @@ def revoke_catalog_grant(request, grant_id):
     grant.save(update_fields=["revoked_at"])
     messages.success(request, f"Revoked add-on install '{grant.name}'.")
     return redirect(reverse("provider_detail", args=["stremio"]) + "?tab=connection")
-
-
-@require_POST
-def create_integration_token(request):
-    """Mint a named, scoped API token and show its secret once."""
-    name = (request.POST.get("name") or "").strip()[:MAX_TOKEN_NAME_LENGTH]
-    if not name:
-        messages.error(request, "Give the token a name so you can recognise it later.")
-        return redirect("access_tokens")
-
-    requested = request.POST.getlist("scopes")
-    scopes = [scope for scope in requested if scope in api_scopes.ALL_SCOPES]
-    if not scopes:
-        messages.error(request, "Select at least one permission for the token.")
-        return redirect("access_tokens")
-
-    expires_at = None
-    raw_expiry = (request.POST.get("expires_in_days") or "").strip()
-    if raw_expiry:
-        try:
-            days = int(raw_expiry)
-        except ValueError:
-            messages.error(request, "Expiry must be a number of days.")
-            return redirect("access_tokens")
-        if days < 1:
-            messages.error(request, "Expiry must be at least one day.")
-            return redirect("access_tokens")
-        expires_at = timezone.now() + timedelta(days=days)
-
-    token, raw_token = IntegrationToken.generate(
-        user=request.user,
-        name=name,
-        scopes=scopes,
-        expires_at=expires_at,
-    )
-    # Never logged and never stored: the session is the one delivery channel.
-    request.session[NEW_TOKEN_SESSION_KEY] = {
-        "name": token.name,
-        "secret": raw_token,
-    }
-    messages.success(request, f"Created token '{token.name}'.")
-    return redirect("access_tokens")
-
-
-@require_POST
-def revoke_integration_token(request, token_id):
-    """Revoke one of the user's named tokens."""
-    token = get_object_or_404(
-        IntegrationToken,
-        pk=token_id,
-        user=request.user,
-        revoked_at__isnull=True,
-    )
-    token.revoked_at = timezone.now()
-    token.save(update_fields=["revoked_at"])
-    messages.success(request, f"Revoked token '{token.name}'.")
-    return redirect("access_tokens")
 
 
 @require_POST
@@ -4706,11 +4575,11 @@ def update_jellyfin_webhook_events(request):
 @require_POST
 def update_group_scrobbled_anime(request):
     """Toggle converting flat MAL anime to per-episode tracking on scrobble."""
-    request.user.group_scrobbled_anime = request.POST.get("enabled") == "true"
+    request.user.group_scrobbled_anime = request.POST.get("enabled") in {"true", "on"}
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("provider_activity")
+            request, request.POST.get("next"), reverse("providers")
         )
     )
 

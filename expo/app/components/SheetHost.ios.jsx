@@ -11,14 +11,16 @@ import { NavigableSheetScrollView } from '../../../frontend/ui/SheetCard';
 // its body reapplies the app's safe-area insets separately.
 const horizontal = ignoreSafeArea({ regions: 'container', edges: 'horizontal' });
 const bottom = ignoreSafeArea({ regions: 'container', edges: 'bottom' });
-export function SheetContainer({ modifiers = [], dismissGuarded = false, preventInteractiveDismiss = false, ...props }) {
+export function SheetContainer({ modifiers = [], dismissGuarded = false, preventInteractiveDismiss = false, stableDismissGuard = false, ...props }) {
   // A guarded editor (dirty or pending) must route every dismissal through
   // its own request handler, so the system swipe is disabled while guarded
   // instead of silently discarding the draft behind the sheet. The caller
   // keeps this stable for the whole presentation (editor toolbar sheets):
   // toggling sheet modifiers mid-presentation rebuilds the host view and
   // breaks touch handling in the body under @expo/ui.
-  const guard = dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled({ disabled: true })] : [];
+  // Tracking needs idle swipes. Keep the modifier in the same position when its value changes.
+  const guard = stableDismissGuard ? [interactiveDismissDisabled(dismissGuarded || preventInteractiveDismiss)]
+    : dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled(true)] : [];
   return <BottomSheet {...props} modifiers={[horizontal, ...guard, ...modifiers]} />;
 }
 // A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.
@@ -62,7 +64,7 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
   // the old one removes it (or the view itself) on disappearing, and the body stops responding or
   // shows blank. Keying the stack on the item count mounts a fresh body with its own views instead.
   // Callers also keep the list fixed while a sheet is open (TrackPresentation's trackRailItems).
-  const itemCount = rail ? railItems.length : 0;
+  const itemCount = (rail ? railItems.length : 0) + railButtons.length;
   // The system owns the rail's dynamically changing status-bar exclusion zone.
   return <NavigationStack key={`rail-${itemCount}`} modifiers={[bottom]}><Toolbar modifiers={[bottom]}>
     {content}
@@ -76,7 +78,7 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
         <Toggle label={item.label} systemImage={item.icon} isOn={item.value === railValue}
           onIsOnChange={() => onRailChange?.(item.value)} modifiers={[toggleStyle('button')]} />
       </ToolbarItem>)}
-      {railButtons.map(item => <ToolbarItem key={item.key} placement="primaryAction">
+      {railButtons.map(item => <ToolbarItem key={item.key} placement={item.placement || 'primaryAction'}>
         <Button label={item.label} systemImage={item.systemImage} onPress={item.onPress}
           modifiers={item.disabled ? [disabled(true)] : undefined} />
       </ToolbarItem>)}

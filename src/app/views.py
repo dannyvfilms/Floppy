@@ -294,7 +294,7 @@ from app.music_views import (
     sync_artist_discography_view,
     track_detail,
 )
-from app.people_views import person_detail, studio_detail
+from app.people_views import person_credit_facts, person_detail, studio_detail
 from app.podcast_views import (
     podcast_episode_add,
     podcast_episode_delete,
@@ -319,6 +319,7 @@ from app.providers import (
     services,
     tmdb,
 )
+from app.quick_dates import quick_progress_time
 from app.save_views import (
     episode_bulk_save,
     episode_drop,
@@ -331,6 +332,7 @@ from app.save_views import (
 from app.score_views import (
     _collect_music_history_day_keys_for_album_ids,
     _collect_music_history_day_keys_for_artist,
+    detail_score_poll,
     update_album_score,
     update_artist_score,
     update_episode_score,
@@ -351,6 +353,7 @@ from app.services import (
     bulk_music_tracking,
     manual_music,
     metadata_resolution,
+    rottentomatoes_scores,
 )
 from app.services import game_lengths as game_length_services
 from app.services import music as sync_services
@@ -395,6 +398,7 @@ from app.statistics_views import (
     select_featured_person,
     statistics,
     statistics_detail,
+    statistics_export_view,
     statistics_talent_fragment,
     update_statistics_compare_mode,
     update_statistics_media_types,
@@ -846,12 +850,18 @@ def rt_extras(
                 [season_number],
             )
             rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores, season_number,
+            )
             rt_link = (rt_scores or {}).get("url")
         elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
             media_metadata = services.get_media_metadata(
                 media_type, media_id, source
             )
             rt_scores = rottentomatoes.media_scores(media_metadata)
+            rottentomatoes_scores.store_fetched(
+                media_type, media_id, source, rt_scores,
+            )
             rt_link = (rt_scores or {}).get("url")
     except services.ProviderAPIError:
         # the page already showed any provider error; just leave the extras out
@@ -906,6 +916,10 @@ def progress_edit(request, media_type, instance_id):
                 increase_kwargs["watch_operation_id"] = request.POST.get(
                     "watch_operation_id"
                 )
+            media.quick_time = quick_progress_time(
+                request.headers.get("X-Timezone"),
+                keep_instant=False,
+            )
             media.increase_progress(**increase_kwargs)
         except ValidationError:
             return HttpResponseBadRequest("Invalid watch operation")
@@ -1244,15 +1258,59 @@ def episode_details(
         ]
         notes_entry = notes_entries[0] if notes_entries else None
 
+    episode_title = (
+        episode_metadata["selected_title"]
+        if "selected_title" in episode_metadata
+        else episode_metadata.get("episode_title")
+        or (episode_data or {}).get("title")
+        or f"Episode {episode_number}"
+    )
+    show_title = tv_with_seasons_metadata.get("title") or title
+    show_url = app_tags.media_url(show_item) or reverse(
+        "media_details",
+        kwargs={
+            "source": source,
+            "media_type": parent_media_type,
+            "media_id": media_id,
+            "title": slugify(show_title) or "show",
+        },
+    )
+    # The shape the shared detail page reads for every type.
+    media = {
+        "media_type": MediaTypes.EPISODE.value,
+        "source": source,
+        "media_id": media_id,
+        "title": episode_title,
+        "show_title": show_title,
+        "show_url": show_url,
+        "image": (episode_data or {}).get("image"),
+        "synopsis": (episode_data or {}).get("overview") or "",
+        "score": episode_metadata.get("score"),
+        # A score nobody voted on is not shown.
+        "score_count": episode_metadata.get("score_count") or None,
+        "genres": season_metadata.get("genres") or [],
+        "details": {},
+    }
     context = {
         "user": request.user,
+        "media": media,
+        "media_type": MediaTypes.EPISODE.value,
+        "page_title": f"{episode_title} - {show_title}",
+        "display_provider": source,
+        "score_link_url": tmdb_episode_url,
+        "imdb_score_link_url": imdb_episode_url,
+        # Provider text is plain; the synopsis must not treat it as markup.
+        "synopsis_plain": True,
         "episode": episode_data,
         "notes_entry": notes_entry,
         "notes_entries": notes_entries,
         "episode_notes_modal_target_id": (
             f"episode-notes-modal-{source}-{media_id}-{season_number}-{episode_number}"
         ),
-        "episode_notes_modal_url": reverse(
+        "detail_notes_target_id": (
+            f"episode-notes-modal-{source}-{media_id}-{season_number}-{episode_number}"
+        ),
+        "detail_notes_modal_url": reverse(
             "track_modal",
             kwargs={
                 "source": source,
@@ -1270,8 +1328,6 @@ def episode_details(
             source if episode_metadata.get("score_count") is not None else None,
             "imdb" if imdb_score else None,
         }),
-        "tmdb_episode_url": tmdb_episode_url,
-        "imdb_episode_url": imdb_episode_url,
         "season_metadata": season_metadata,
         "current_instance": current_season_instance,
         "public_view": public_view,
@@ -1279,21 +1335,17 @@ def episode_details(
         "show_notes": not public_view or public_notes_view,
         "parent_media_type": parent_media_type,
         "season_url": season_url,
-        "show_url": app_tags.media_url(show_item),
+        "show_url": show_url,
         "media_id": media_id,
         "source": source,
         "season_number": season_number,
         "episode_number": episode_number,
-        "show_title": tv_with_seasons_metadata.get("title") or title,
+        "show_title": show_title,
         "season_title": season_metadata.get("season_title")
         or f"Season {season_number}",
-        "episode_title": (
-            episode_metadata["selected_title"]
-            if "selected_title" in episode_metadata
-            else episode_metadata.get("episode_title")
-            or (episode_data or {}).get("title")
-            or f"Episode {episode_number}"
-        ),
+        "episode_title": episode_title,
+        "picker_number": (episode_data or {}).get("display_episode_number")
+        or (episode_data or {}).get("episode_number"),
         "detail_return_url": request.build_absolute_uri(),
         "detail_link_sections": build_detail_link_sections(
             {**episode_metadata, "media_id": media_id}, MediaTypes.EPISODE.value,
@@ -1301,7 +1353,7 @@ def episode_details(
         ),
         **_build_detail_person_rows(episode_metadata),
     }
-    return render(request, "app/episode_details.html", context)
+    return render(request, "app/media_details.html", context)
 
 
 @never_cache
@@ -1511,6 +1563,7 @@ def _create_manual_podcast_show(request, form):
 
     item = form.save()
     show = PodcastShow.objects.create(
+        created_by=request.user,
         podcast_uuid=item.media_id,
         source=Sources.MANUAL.value,
         title=item.title,
@@ -1691,7 +1744,7 @@ def search_parent_tv(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.TV.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -1737,7 +1790,7 @@ def search_parent_season(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.SEASON.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -2051,6 +2104,34 @@ def date_range_script(request):
 
 @login_not_required
 @require_GET
+def web_manifest(request):
+    """Serve the installed app's addresses under its deployment prefix."""
+    manifest_path = Path(settings.STATICFILES_DIRS[0]) / "favicon" / "site.webmanifest"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    prefix = reverse("home").rstrip("/")
+
+    def prefix_addresses(value):
+        if isinstance(value, list):
+            return [prefix_addresses(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                key: (
+                    prefix + item
+                    if key in {"id", "start_url", "scope", "url", "src"}
+                    and isinstance(item, str)
+                    and item.startswith("/")
+                    and not item.startswith("//")
+                    else prefix_addresses(item)
+                )
+                for key, item in value.items()
+            }
+        return value
+
+    return JsonResponse(prefix_addresses(manifest), content_type="application/manifest+json")
+
+
+@login_not_required
+@require_GET
 def service_worker(request):
     """Serve the service worker file from static files."""
     sw_path = Path(settings.STATICFILES_DIRS[0]) / "js" / "serviceworker.js"
@@ -2274,6 +2355,7 @@ __all__ = [
     "defaultdict",
     "delete_all_album_plays_view",
     "delete_all_artist_plays_view",
+    "detail_score_poll",
     "discover",
     "discover_action",
     "discover_page",
@@ -2321,6 +2403,7 @@ __all__ = [
     "music_track_play",
     "openlibrary",
     "parse_date",
+    "person_credit_facts",
     "person_detail",
     "podcast_episode_add",
     "podcast_episode_delete",
@@ -2362,6 +2445,7 @@ __all__ = [
     "static",
     "statistics",
     "statistics_detail",
+    "statistics_export_view",
     "statistics_talent_fragment",
     "stats",
     "studio_detail",

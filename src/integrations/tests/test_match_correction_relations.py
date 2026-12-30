@@ -74,14 +74,22 @@ NOT_MOVED_BECAUSE = {
     "app.Music.item": _NOT_A_CORRECTION_TYPE,
     "app.Podcast.item": _NOT_A_CORRECTION_TYPE,
     "app.Video.item": _NOT_A_CORRECTION_TYPE,
+    # Movies and shows keep theirs under the permanent identity instead.
+    "app.MetadataFieldOverride.item": _NOT_A_CORRECTION_TYPE,
     "app.HardcoverEditionPreference.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KomgaBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KavitaLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.BookOrbitBookLink.item": _NOT_A_CORRECTION_TYPE,
+    "integrations.VestigoGameLink.item": _NOT_A_CORRECTION_TYPE,
+    "integrations.RommGameLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KoreaderDocumentLink.item": _NOT_A_CORRECTION_TYPE,
     "app.MetadataProviderPreference.item": (
         "Chooses whose metadata to show for that exact item; it does not "
         "describe the corrected title."
+    ),
+    "app.SharedWatch.item": (
+        "Names the title two people logged together. A correction changes only the "
+        "corrector's copy, and the other person's copy keeps the original item."
     ),
     "lists.ListActivity.item": "A log of past list edits: history, not state.",
     "integrations.SourcePlaybackEvent.source_item": "The original source Item of a delivered play is immutable.",
@@ -90,12 +98,20 @@ NOT_MOVED_BECAUSE = {
         "Evidence of what the import matched; the correction is recorded in "
         "corrected_item."
     ),
+    "integrations.NetflixPendingRow.resolved_item": (
+        "Evidence of what the import review recorded; the play it created "
+        "moves with the correction."
+    ),
     "integrations.PlexWatchlistSyncItem.item": _SYNC_BOOKKEEPING,
     "integrations.CollectionSourceState.item": _SYNC_BOOKKEEPING,
     "integrations.ProviderStateObservation.item": _SYNC_BOOKKEEPING,
     "integrations.StateConflict.item": _SYNC_BOOKKEEPING,
     "integrations.OutboundStateDelivery.item": _SYNC_BOOKKEEPING,
     "integrations.RatingSyncEdit.item": _SYNC_BOOKKEEPING,
+    "integrations.RatingSyncBaseline.item": (
+        "What a provider and Floppy agreed on for the old identity, not user data. "
+        "The corrected item is compared afresh and the next run drops the old row."
+    ),
     "integrations.PlexWatchedPush.item": (
         "A log of watched marks already sent to Plex: history, not state. The "
         "echo filter matches on machine_identifier and rating_key, not item."

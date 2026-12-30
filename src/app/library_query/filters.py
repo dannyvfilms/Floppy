@@ -26,7 +26,18 @@ from functools import reduce
 from operator import and_, or_
 from typing import TYPE_CHECKING
 
-from django.db.models import CharField, Exists, OuterRef, Q, Subquery, Value
+from django.db import connection
+from django.db.models import (
+    BooleanField,
+    CharField,
+    Exists,
+    Expression,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+)
 from django.db.models.functions import Coalesce, Concat
 from django.db.models.lookups import (
     GreaterThanOrEqual,
@@ -38,13 +49,17 @@ from django.db.models.lookups import (
 from app.library_query.alphabet import initial_condition, normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, FilterValues
 from app.models.choices import MediaTypes, Status
-from app.models.discovery import CollectionEntry, ItemTag
+from app.models.discovery import CollectionEntry
 from app.models.item import Item
 from app.models.manager import (
-    item_ids_with_json_array_value_ci,
+    JsonArrayHasCI,
     release_year_q,
     title_filter_q,
 )
+from app.models.video import COMPLETED_RATIO
+from app.services import video_format, watch_together
+from integrations.availability import filter_provider
+from integrations.models import CollectionSourceState
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -201,8 +216,21 @@ def _status_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
         # that can pass it. Seasons must also be stored in a requested
         # status; their episode history can only confirm it (see
         # ``season_effective_status``), which is how Home has always read it.
-        return Q(**{f"{source.status_field}__in": statuses})
+        condition = Q(**{f"{source.status_field}__in": statuses})
+        if values.skip_unresumable_videos and ctx.media_type == MediaTypes.VIDEO.value:
+            condition &= ~(_live_visit_q() | Q(item__video_format=video_format.SHORT))
+        return condition
     return None
+
+
+def _live_visit_q():
+    """Match a synced livestream left at its start or at the broadcast's edge."""
+    return Q(
+        entry_source="youtube", item__video_format__in=(video_format.LIVE, video_format.ARCHIVE),
+    ) & (
+        Q(progress=0)
+        | Q(length_seconds__gt=0, progress__gte=F("length_seconds") * COMPLETED_RATIO)
+    )
 
 
 def season_effective_status(media) -> str | None:
@@ -438,7 +466,44 @@ def collected_q(ctx: TypeContext) -> Q:
     ) | Q(pk__in=shows_with_collected_episodes(ctx.user))
 
 
-def shows_with_collected_episodes(user):
+class _RowIn(Expression):
+    """``(column, ...) IN (subquery)``: several columns matched as one key."""
+
+    output_field = BooleanField()
+
+    def __init__(self, columns: tuple[str, ...], rows):
+        """Match ``columns`` of the outer row against the rows of a queryset."""
+        super().__init__()
+        self.columns = [F(column) for column in columns]
+        self.rows = Subquery(rows)
+
+    def get_source_expressions(self):
+        """Return the matched columns and the subquery."""
+        return [*self.columns, self.rows]
+
+    def set_source_expressions(self, expressions):
+        """Take back the resolved expressions."""
+        *self.columns, self.rows = expressions
+
+    def as_sql(self, compiler, db):
+        """Compile the row comparison."""
+        columns = [compiler.compile(column) for column in self.columns]
+        rows, row_params = compiler.compile(self.rows)
+        return (
+            f"({', '.join(sql for sql, _ in columns)}) IN {rows}",
+            [*(p for _, params in columns for p in params), *row_params],
+        )
+
+
+def held_q(ctx: TypeContext, provider: str) -> Q:
+    """Return the condition for an item one of the user's servers holds."""
+    states = CollectionSourceState.objects.filter(user=ctx.user, source=provider)
+    return Q(pk__in=states.values("item_id")) | Q(
+        pk__in=shows_with_collected_episodes(ctx.user, states),
+    )
+
+
+def shows_with_collected_episodes(user, rows=None):
     """Return ids of show and season items with an episode the user collected.
 
     Driven from the user's collection: the candidate shows are narrowed by
@@ -448,22 +513,39 @@ def shows_with_collected_episodes(user):
     # Keep SQLite on the owner's collection index. A bare item media_type
     # predicate picks the catalogue type index and probes the collection once
     # per episode in the entire database (even for a small collection).
+    if rows is None:
+        rows = CollectionEntry.objects.filter(user=user)
     collected_episodes = (
-        CollectionEntry.objects.filter(user=user)
-        .alias(_collection_media_type=Concat("item__media_type", Value("")))
+        rows.alias(_collection_media_type=Concat("item__media_type", Value("")))
         .filter(_collection_media_type=MediaTypes.EPISODE.value)
     )
     # One non-correlated pair set: SQLite evaluates it once. A correlated
     # Exists here re-walks the collected episodes per candidate (143 s on a
     # 100k-episode collection, 0.1 s as a set).
-    pair = Concat("media_id", Value("\x1f"), "source", output_field=CharField())
-    return (
-        Item.objects.filter(
-            media_type__in=SHOW_COLLECTION_MEDIA_TYPES,
-            media_id__in=collected_episodes.values("item__media_id"),
+    shows = Item.objects.filter(
+        media_type__in=SHOW_COLLECTION_MEDIA_TYPES,
+        media_id__in=collected_episodes.values("item__media_id"),
+    )
+    if connection.vendor == "postgresql":
+        # Two real columns. PostgreSQL has no statistics for a glued string,
+        # guesses a few rows and compares every pair with every pair (seconds
+        # on a few thousand collected shows). SQLite keeps the glued form: it
+        # builds one lookup set from it, about twice as fast as a row match.
+        matched = shows.filter(
+            _RowIn(
+                ("media_id", "source"),
+                collected_episodes.values_list("item__media_id", "item__source"),
+            ),
         )
-        .annotate(_show_pair=pair)
-        .filter(
+    else:
+        matched = shows.annotate(
+            _show_pair=Concat(
+                "media_id",
+                Value("\x1f"),
+                "source",
+                output_field=CharField(),
+            ),
+        ).filter(
             _show_pair__in=collected_episodes.annotate(
                 _pair=Concat(
                     "item__media_id",
@@ -473,11 +555,13 @@ def shows_with_collected_episodes(user):
                 ),
             ).values("_pair"),
         )
-        .values("pk")
-    )
+    return matched.values("pk")
 
 
 def _collection_sql(values: FilterValues, ctx: TypeContext):
+    provider = filter_provider(values.collection)
+    if provider:
+        return held_q(ctx, provider)
     if values.collection == "collected":
         return collected_q(ctx)
     return ~collected_q(ctx)
@@ -487,7 +571,7 @@ def _collection_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _json_array_q(field_name: str, value: str) -> Q:
-    return Q(pk__in=item_ids_with_json_array_value_ci(field_name, _norm(value)))
+    return Q(JsonArrayHasCI(field_name, _norm(value)))
 
 
 def _year_sql(values: FilterValues, ctx: TypeContext):
@@ -499,7 +583,27 @@ def _year_sql(values: FilterValues, ctx: TypeContext):
     return None
 
 
+def _has_upcoming_date_q(ctx: TypeContext) -> Q:
+    """Match titles with a known date from now on; a show's dates sit on its seasons."""
+    from events.models import upcoming_events
+
+    if ctx.media_type != MediaTypes.TV.value:
+        return Q(Exists(upcoming_events().filter(item_id=OuterRef("pk"))))
+    return Q(
+        Exists(
+            upcoming_events().filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__season_number__gt=0,
+                item__media_id=OuterRef("media_id"),
+                item__source=OuterRef("source"),
+            ),
+        ),
+    )
+
+
 def _release_sql(values: FilterValues, ctx: TypeContext):
+    if values.release == "upcoming":
+        return _has_upcoming_date_q(ctx)
     released = Q(release_datetime__isnull=False, release_datetime__date__lte=ctx.today)
     if values.release == "released":
         return released
@@ -568,12 +672,7 @@ def _video_format_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _tag_q(ctx: TypeContext, tag: str) -> Q:
-    return Q(
-        pk__in=ItemTag.objects.filter(
-            tag__user=ctx.user,
-            tag__name__iexact=tag,
-        ).values("item_id"),
-    )
+    return watch_together.tagged_q(ctx.user, tag)
 
 
 def _tags_sql(values: FilterValues, ctx: TypeContext):
@@ -681,9 +780,9 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef(
         "search",
         _text("search"),
-        sql=lambda v, ctx: Q(title__icontains=v.search.strip())
-        | Q(original_title__icontains=v.search.strip())
-        | Q(localized_title__icontains=v.search.strip())
+        sql=lambda v, ctx: Q(title__folded__contains=v.search.strip())
+        | Q(original_title__folded__contains=v.search.strip())
+        | Q(localized_title__folded__contains=v.search.strip())
         | Q(media_id__icontains=v.search.strip()),
     ),
     FilterDef("title", _text("title"), sql=lambda v, ctx: title_filter_q(v.title, v.title_mode)),
@@ -695,7 +794,7 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef("rating", _rating_active, row=_rating_row, sql=_rating_sql),
     FilterDef(
         "collection",
-        lambda v: v.collection in ("collected", "not_collected"),
+        lambda v: v.collection != "all",
         sql=_collection_sql,
     ),
     FilterDef("genre", _text("genre"), sql=lambda v, ctx: _json_array_q("genres", v.genre)),
@@ -705,7 +804,7 @@ FILTERS: tuple[FilterDef, ...] = (
         sql=lambda v, ctx: _json_array_q("implied_genres", v.implied_genre),
     ),
     FilterDef("year", _text("year"), sql=_year_sql),
-    FilterDef("release", lambda v: v.release in ("released", "not_released"), sql=_release_sql),
+    FilterDef("release", lambda v: v.release in ("released", "not_released", "upcoming"), sql=_release_sql),
     FilterDef(
         "release_date",
         lambda v: bool(_date(v.release_date_from) or _date(v.release_date_to)),

@@ -72,6 +72,26 @@ components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.
 
+### Reuse the surface the page already uses
+
+Before the first UI edit, run `npm run ui:plan` and `npm run ui:find`, and record the
+choice in the plan. Do this before writing any presentation code, not after a check
+fails. Then find how the page you are editing already presents the same kind of thing:
+open its screen file (`expo/app/screens/<Page>Screen.jsx`) and its shared view, and
+search for `renderSheet`, `RatingSheet`, `AdaptivePresentationSheet` and `ModalSheet`.
+Reuse that path. Statistics, for example, presents every read-only panel through
+`RatingSheet` with the page's `renderRankingSheet`. Follow C-SHEET-NAV "Read-only sheet header and actions". Give the sheet `actions`: `AdaptivePresentationSheet` shows them in the Duo rail beside Close and in a bottom bar elsewhere. Do not put them at the top of the body, and keep the subtitle to one line (a two-line subtitle pushes the header into the top edge).
+
+- A new panel, preview or details view is a sheet. Use `RatingSheet` with the page's
+  existing `renderSheet`. `Dialog` is only the browser fallback inside `RatingSheet`
+  and a small confirmation. Never pick it as the panel.
+- A checker's "Reuse or extend A, B" list is a minimum signal, not the decision. Its
+  owner list can lag the real owners (it did not name `RatingSheet`). Swapping a raw
+  `Modal` for the first name it lists only clears the check. Confirm against the
+  sibling surfaces on the same page.
+- If the existing presenter lacks something you need, extend that presenter. Do not add a second one next to it.
+- Say in the PR which existing presenter you reused. If you used none, say why.
+
 ## Mandatory design contracts
 
 Before authorized UI work, consult the component, composition and layout contracts
@@ -88,6 +108,11 @@ do not work from memory. Answer all five, and name the contract IDs in the plan:
    `npm run ui:plan -- --compose <S-id>` for one section. A change to a section
    needs only that section's contract.
 5. What differs on web, iOS and Android? F-PLAT.4 and F-PLAT.7.
+
+Explanatory text (under a heading, group or row) is one phone line, about 44
+characters (C-ROW), including text built in Python. Run `npm run check:ui-copy`
+before committing; CI runs it too. Never add to
+`docs/ui/approved-long-copy.txt` yourself: it records the maintainer's approvals.
 
 `Must` lines are obligations for the code you are changing. `Default` lines are
 followed unless you state why not. `Look for` lines are judgment on frames, not
@@ -172,8 +197,14 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   asked for or forced by a real platform limit. No WebViews or web-only fallbacks just to
   pass a check.
 - Run `scripts/env_capabilities.sh` once per session (add `--bootstrap` on a fresh
-  cloud checkout) to learn what can run here. Do not re-probe; do not install toolchains,
-  boot paid hosted runtimes or change account settings without asking.
+  cloud checkout) to learn what can run here. Do not re-probe; do not boot paid hosted
+  runtimes or change account settings without asking.
+- **Who may skip screenshots.** Local sessions get no pass for a missing tool: install and
+  set up what the required screenshots need (Xcode Simulator, Android SDK and emulator,
+  Expo Go), even if that takes time. No need to ask first. Only an install that fails is a
+  blocker. Cloud sessions that lack the tools may skip those frames, but still capture what
+  they can, and must say what is missing and why in the PR description and completion
+  message without being asked.
 - Identify affected states and platforms before implementation. Capture before and
   after for every visible change with the strongest evidence the
   environment offers (`docs/agents/pr_screenshots.md`, `scripts/review_screenshots.py`).
@@ -194,6 +225,13 @@ next to the code, not only in a PR. Also list the carve-out in the register entr
   concrete before/after output for behavior that still images cannot show. Keep task
   artifacts out of tracked documentation. If either side cannot be captured, provide
   the available evidence, state the blocker and do not claim the comparison is complete.
+- A cloud session delivers the review artifact as a published Claude artifact page: a
+  private claude.ai link holding the labeled before/after frames and each platform's
+  evidence level. Put that link in the completion message and the PR description. It
+  cannot upload images to GitHub (`docs/agents/pr_screenshots.md`, "Cloud sessions"),
+  and files sent only in the chat or left in the container are not delivered. "Attach
+  these yourself" is not a finished artifact. If the session has no way to publish a
+  page, say so and send the files.
 - The v26.10.29 web release is the visual baseline for React and React Native components.
   Treat a layout or visual change from it as a regression unless a redesign is documented.
 - Report one evidence level per platform (web, iOS, Android), never a combined pass:
@@ -533,6 +571,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/agents/psn_integration.md`: how a PSN sync turns lifetime playtime into dated game entries (remembered totals, Sessions vs Repeats, the setup choice).
 - `docs/agents/pocketcasts_workflow.md`: Pocket Casts import/schedule workflow details.
 - `docs/agents/clz_import.md`: the CLZ importer's header-mapped contract and the shared custom-field resolution layer it sits on.
+- `docs/agents/netflix_import.md`: the Netflix viewing-history importer — locale-tolerant CSV decoding, date-layout detection, title-encoded S/E, and the interactive review page for unresolvable rows.
 - `docs/agents/migration_sync_playbook.md`: hard-gate flow for adapting accepted upstream migration outcomes to Floppy's current graph.
 - `docs/agents/view_authentication.md`: guide for view authentication and declaring public route exemptions.
 - `docs/agents/pr_screenshots.md`: `scripts/pr_screenshots.py` captures before/after screenshots of a PR and posts them to its description.
@@ -545,21 +584,30 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/webhook-write-rules.md`: when a media-server webhook may write tracking rows — the shared policy table every integration is listed in, its exceptions, and the test that catches a missing row.
 - `docs/architecture/webhook-delivery.md`: the sync/async boundary, expected webhook queue latency, the structured `event_id`/`queue_delay_ms`/`outcome` log contract, time limits, and the ordering guard that stops a late play erasing a scrobble (#1708).
 - `docs/architecture/connection-health.md`: when an integration account may be marked `connection_broken` (rejected credentials only), how scheduled work re-probes it, and the test that catches a direct write.
+- `docs/architecture/availability.md`: which servers hold a title, how Plex and Jellyfin listings record removals safely, and how to add a provider to the card's collection chip and filter.
 - `docs/architecture/api-scopes.md`: the integration-token scope contract — the vocabulary, the enforced view map, and what adding an endpoint requires.
 - `docs/architecture/build-inputs.md`: inventory, digests and update process for vendored browser libraries and installer downloads (`src/static/vendor-manifest.json`).
 - `docs/architecture/outbound-fetch.md`: the outbound boundary for user-configured URLs — the SSRF controls, the residual DNS-rebinding gap, and why artwork uses a different path.
 - `docs/architecture/library-query.md`: the shared engine for list-shaped surfaces (media list, API, smart lists, Home shelves) — how a page stays bounded, and how to add a filter or sort.
 - `docs/architecture/statistics-sync.md`: how Statistics stay warm — dirty days and snapshots in the database, one budgeted per-user sync, the reconciler that makes a lost Celery message harmless, and which write paths must mark changes.
 - `docs/architecture/game-artwork.md`: where a game's logo and backdrop come from — the provider order, the stored provenance, and how ScreenScraper credentials are kept out of URLs.
+- `docs/architecture/manual-title-access.md`: who may open a self-made (manual) title on a shared server, the one check every route uses, and what a new endpoint that reads an id from a request body must do.
 - `docs/architecture/local-covers.md`: covers a person uploads, links or picks — where the files live, what is accepted, how they are fetched, who may change and see them.
 - `docs/architecture/media-card.md`: the one media card and its surfaces — what may differ between pages and why, how a page loads the viewer's rating and status, and the test that catches a grid that drifts.
 - `docs/architecture/history-memory.md`: what a History request costs a web worker — the item columns history must not load, which paths are bounded by the response and which are still bounded by the history.
 - `docs/architecture/in-place-navigation.md`: how to make a link swap the page in place with `hx-boost` instead of a full reload — what the app guarantees, what a page must clean up, when not to use it, and how to check it.
 - `docs/architecture/view-caches.md`: the media list, Home and time-left caches — the one function that clears them, what each kind of change clears, and which write paths must call it.
+- `docs/architecture/live-updates.md`: how an open page checks for changes or waits for a job, on web and native — the one poller, the change stamp that makes an unchanged check cheap, and the test that catches a page with its own timer.
 - `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
+- `docs/integrations/komga.md`: the Komga reading sync, library types, series progress and covers.
+- `docs/integrations/listenbrainz.md`: reading a listenbrainz.org account (polling, full-history export), and how it differs from the file import and the scrobble API.
+- `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
+- `docs/integrations/romm.md`: the RomM sync — the token scopes it needs, what becomes a play, and the duplicate rules.
 - `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
+- `docs/integrations/calibre.md`: importing a Calibre catalog CSV as owned books, why ratings are opt-in and what is left out.
+- `docs/integrations/trakt-export.md`: importing a Trakt data export: the keep-every-watch and preview choices, the result report, what is not preserved and how to retry.
 - `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
@@ -605,19 +653,21 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
 - Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
-  `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
+  `docs/ui/provider-pages.md`. Before adding a provider feature, apply its "Import
+  or Sync" rule: into Floppy is Import; out to the other service is Sync, whatever
+  an issue or plan calls it. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
 ## Frontend Tooling
-- React UI bundles are committed. After changes to `frontend/`, the UI build
-  script, or npm dependencies, run `npm ci --ignore-scripts`,
-  `npm run build:ui` and `npm run check:ui`. Commit the regenerated
-  `src/static/ui/` files with the source. Never hand-edit hashed bundles or
-  claim completion if the verification fails.
-  The merge train may later refresh an approved PR's bundles automatically when
-  `latest` changed them too (`docs/architecture/merge-train-throughput.md`); that
-  does not relax committing verified bundles with your change.
+- React UI bundles (`src/static/ui/`) are built and ignored by Git. Never commit
+  them. `scripts/build_ui.sh` builds them in a fresh checkout; after changing
+  `frontend/`, the UI build script or npm dependencies, run `npm run build:ui`
+  before you look at a page or run a browser test, or you will see the old UI.
+  Do not claim completion if the build fails.
+- A branch from before this change conflicts with `latest` in `src/static/ui/`.
+  Merge `latest`, run `git rm -r -q --cached src/static/ui`, and commit. The merge
+  train does this for approved owner branches when nothing else conflicts.
 - Tailwind CLI install (supported): `brew install tailwindcss`.
 - Alternatives: `npm/pnpm/yarn add -D tailwindcss` and run `npx tailwindcss ...`, or download the standalone Tailwind binary and add it to `PATH`.
 - Note: `README.md` may reference output to `tailwind.css`; the supported committed output path is `src/static/css/main.css`.
@@ -686,7 +736,10 @@ This changes how work is reported, not what is required: every other rule in thi
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.
 - **Finished work ends in a draft PR. Do not ask first.** When an implementation is complete and validated, commit it on a task branch, push, and open a draft PR targeting `latest` (or push to the branch's open PR) before the final response. Never end by asking whether to commit, push or open a PR. The user then reviews: make the changes they ask for and push them, or mark the PR ready when they say so (for example "good to go"). Marking ready, enabling auto-merge and merging need the user's word. Do not commit when the user says not to, or when they only asked a question or for an investigation or plan.
+- **The maintainer does not touch draft PRs** (`CONTRIBUTING.md`, "Draft and ready for review"). A draft may stay open for days while its author works. Do not fix, iterate on or merge someone else's draft. When you open a draft for an outside contributor, tell them to mark it ready when they want a review. On the repository owner's own PR, marking it ready turns on auto-merge, so it merges once the required checks pass.
+- **Watch a PR with auto-merge on and fix its failing checks**, for the maintainer's agents and contributors' agents alike. After opening or updating a PR, subscribe to whatever your tool offers for its check failures and auto-merge changes (for example PR activity notifications or an auto-fix switch). Both sides may be fixing at once: fetch the branch and read the new commits and comments before you start and again before you push. If a fix is already there, do not add a second one. Never force-push. If a push turns auto-merge off (GitHub does this for authors without write access), say so on the PR.
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
+- Do not merge `latest` into a PR just because it is behind. The merge train does that once the PR is approved, and each refresh restarts the whole suite. Do it only to resolve a conflict, to pick up a change the branch needs, or when `migration-order` asks for it.
 - Never push an empty commit to re-run checks: it restarts every job on a small shared pool of runners. Correcting the PR description re-runs Lint by itself; for a flaky job use `gh run rerun <id> --failed`.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.

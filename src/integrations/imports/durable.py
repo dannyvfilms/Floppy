@@ -530,6 +530,17 @@ def overlaps_legacy_event(event, item):
     else:
         model, binding = Movie, "plays__source_event"
         rows = Movie.objects.filter(user_id=event.user_id)
+    if item.media_type == "episode" and item.source == "tvdb":
+        # Earlier imports saved these plays against TMDB episodes of the same
+        # TheTVDB show, so the same watch sits on a different item.
+        show_plays = Q(
+            related_season__related_tv__item__source="tvdb",
+            related_season__related_tv__item__media_id=item.media_id,
+            item__season_number=item.season_number,
+            item__episode_number=item.episode_number,
+        )
+        if rows.filter(show_plays, **watched).exclude(**{f"{binding}__isnull": False}).exists():
+            return True
     rows = rows.filter(item=item, **watched).exclude(**{f"{binding}__isnull": False})
     prepared = PreparedImportEntry.objects.filter(
         run__user_id=event.user_id, run__source="trakt", model_label=model._meta.label_lower,
@@ -576,7 +587,13 @@ def _claim_source_events(entries, rows, run, adjustments):
         ):
             msg = "Prepared playback receipt is outside the authorized Trakt account."
             raise helpers.MediaImportError(msg)
-        lock_episode_series({("tmdb", event.candidate_series) for event in events.values() if event.candidate_series})
+        lock_episode_series(
+            {("tmdb", event.candidate_series) for event in events.values() if event.candidate_series}
+            | {
+                ("tvdb", row.item.media_id) for row in rows
+                if row is not None and row._meta.model_name == "episode" and row.item.source == "tvdb"
+            },
+        )
     claimed = set()
     for entry, row in zip(entries, rows, strict=True):
         event = events.get(entry.payload.get("source_playback_event_id"))

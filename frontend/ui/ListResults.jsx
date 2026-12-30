@@ -12,20 +12,12 @@ import { libraryGridLayout } from './mediaCardSizing';
 import { MediaTable } from './MediaTable';
 import { MediaColumnMenu } from './ColumnMenu';
 import { RatingStars } from './RatingStars';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  danger: '#ef4444',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'success', 'danger',
+]);
 
 const defaultLabels = {
   selectItem: 'Select',
@@ -113,6 +105,10 @@ function sortNote(item, sort) {
       return item.releaseLabel || null;
     case 'progress':
       return item.progressLabel || null;
+    case 'audience_rating':
+      return item.audienceRating == null ? null : `${item.audienceRating.toFixed(1)}/10`;
+    case 'critic_rating':
+      return item.criticRating == null ? null : `${item.criticRating.toFixed(1)}/10`;
     case 'media_type':
       return item.mediaTypeLabel || null;
     default:

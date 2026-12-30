@@ -53,6 +53,9 @@ class EpisodeWatchRequestSerializer(serializers.Serializer):
 
     start_date = DateOrDateTimeField(required=False, allow_null=True)
     end_date = DateOrDateTimeField(required=False, allow_null=True)
+    undated = serializers.BooleanField(
+        required=False, help_text="Record the watch without a date instead of now."
+    )
     status = StatusInputField(required=False)
     score = serializers.FloatField(
         min_value=0, max_value=10, required=False, allow_null=True
@@ -252,6 +255,11 @@ class TrackedMediaResponseSerializer(serializers.Serializer):
     )
     status = serializers.IntegerField(allow_null=True)
     progress = serializers.FloatField(allow_null=True)
+    total_progress = serializers.FloatField(
+        allow_null=True,
+        required=False,
+        help_text="Games and board games: progress summed across the title's entries.",
+    )
     progress_volumes = serializers.IntegerField(allow_null=True)
     episodes_left = serializers.IntegerField(allow_null=True)
     total_episodes_left = serializers.IntegerField(allow_null=True)
@@ -278,6 +286,9 @@ class ConsumptionResponseSerializer(serializers.Serializer):
     """Exact HistorySerializer representation."""
 
     consumption_id = serializers.IntegerField()
+    entry_type = serializers.CharField(
+        help_text="The record consumption_id belongs to, such as movie or movieplay."
+    )
     created = serializers.DateTimeField(allow_null=True)
     score = serializers.FloatField(allow_null=True)
     scored_at = serializers.DateTimeField(

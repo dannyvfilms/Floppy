@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET
 
 from app import (
+    credit_ages,
     credits,  # noqa: A004  # app.credits module, not the site builtin
     helpers,
     statistics_cache,
@@ -43,6 +44,14 @@ from app.services import media_associations as association_service
 from users.models import MediaSortChoices
 
 logger = __import__("logging").getLogger(__name__)
+
+
+@require_GET
+def person_credit_facts(request, source, person_id):
+    """Return the age label for one lazily rendered cast or crew card."""
+    return JsonResponse({
+        "ageLabel": credit_ages.cast_age_label(source, person_id, request.user, request.GET),
+    })
 
 
 def attach_card_media(user, entries, source):
@@ -136,6 +145,7 @@ def _people_credit_contract(entry, source, user):
         "mediaId": media_id,
         "year": entry.get("year"),
         "role": role,
+        "ageLabel": entry.get("age_label") or "",
         "imageUrl": image_url(entry.get("image") or ""),
         "href": href,
         "watched": bool(entry.get("is_watched")),
@@ -150,6 +160,8 @@ def _people_filters_contract(context):
     filter_data = context.get("filter_data") or {}
     return {
         "sort": context.get("current_sort"),
+        "adultMode": context.get("current_adult_mode", "default"),
+        "showAdultFilter": bool((context.get("filter_data") or {}).get("show_adult_filter")),
         "direction": context.get("current_direction"),
         "department": context.get("current_department") or "",
         "year": context.get("current_year") or "",
@@ -429,6 +441,11 @@ def person_detail(request, source, person_id, name):
                 "image": raw_entry.get("image") or settings.IMG_NONE,
                 "year": raw_entry.get("year"),
                 "role": raw_entry.get("role") or "",
+                "age_label": credit_ages.age_label(
+                    person_data["birth_date"],
+                    person_data["death_date"],
+                    raw_entry.get("release_date"),
+                ),
                 "department": raw_entry.get("department") or "",
                 "credit_type": raw_entry.get("credit_type")
                 or ("author" if is_author else ""),
@@ -766,6 +783,13 @@ def person_detail(request, source, person_id, name):
     filter_genre = request.GET.get("genre", "")
     filter_implied_genre = request.GET.get("implied_genre", "")
     filter_source = request.GET.get("source", "")
+    filter_adult_mode = request.GET.get("adult_mode", "default")
+    if source != Sources.TMDB.value or is_author:
+        filter_adult_mode = "default"
+    elif not settings.TMDB_NSFW:
+        filter_adult_mode = "no_adult"
+    elif filter_adult_mode not in {"default", "no_adult", "only"}:
+        filter_adult_mode = "default"
     filter_rating = request.GET.get("rating", "all")
     filter_collection = request.GET.get("collection", "all")
     # Use the same sort key names as MediaSortChoices for consistency with the
@@ -773,7 +797,7 @@ def person_detail(request, source, person_id, name):
     person_valid_sorts = {
         MediaSortChoices.RELEASE_DATE.value,
         MediaSortChoices.TITLE.value,
-        MediaSortChoices.CRITIC_RATING.value,
+        MediaSortChoices.AUDIENCE_RATING.value,
         MediaSortChoices.POPULARITY.value,
         "votes",
     }
@@ -795,6 +819,10 @@ def person_detail(request, source, person_id, name):
             ]
         if filter_year:
             result = [e for e in result if str(e.get("year") or "") == filter_year]
+        if filter_adult_mode == "no_adult":
+            result = [e for e in result if e.get("adult") is not True]
+        elif filter_adult_mode == "only":
+            result = [e for e in result if e.get("adult") is True]
         return result
 
     def _apply_watched_filters(entries):
@@ -858,7 +886,7 @@ def person_detail(request, source, person_id, name):
             return sorted(
                 entries, key=lambda e: e.get("title", "").lower(), reverse=rev
             )
-        if sort_by == MediaSortChoices.CRITIC_RATING.value:
+        if sort_by == MediaSortChoices.AUDIENCE_RATING.value:
             return _sort_with_nulls_last(entries, lambda e: e.get("vote_average"), rev)
         if sort_by == MediaSortChoices.POPULARITY.value:
             return _sort_with_nulls_last(entries, lambda e: e.get("popularity"), rev)
@@ -922,8 +950,8 @@ def person_detail(request, source, person_id, name):
             (MediaSortChoices.RELEASE_DATE.value, MediaSortChoices.RELEASE_DATE.label),
             (MediaSortChoices.TITLE.value, MediaSortChoices.TITLE.label),
             (
-                MediaSortChoices.CRITIC_RATING.value,
-                MediaSortChoices.CRITIC_RATING.label,
+                MediaSortChoices.AUDIENCE_RATING.value,
+                MediaSortChoices.AUDIENCE_RATING.label,
             ),
             (MediaSortChoices.POPULARITY.value, MediaSortChoices.POPULARITY.label),
             ("votes", "Votes"),
@@ -938,6 +966,9 @@ def person_detail(request, source, person_id, name):
     filter_data["departments"] = all_departments if not is_author else []
     filter_data["tags"] = []
     filter_data["show_progress"] = False
+    filter_data["show_adult_filter"] = (
+        source == Sources.TMDB.value and not is_author and settings.TMDB_NSFW
+    )
 
     # Years: merge watched-item years with years from the full unfiltered filmography
     # so the year filter covers films not yet tracked by the user.
@@ -1000,10 +1031,11 @@ def person_detail(request, source, person_id, name):
         "current_source": filter_source,
         "current_rating": filter_rating,
         "current_collection": filter_collection,
+        "current_adult_mode": filter_adult_mode,
         "sort_choices": person_sort_choices,
         "status_choices": [],
         "filter_data": filter_data,
-        "supports_critic_rating_sort": not is_author,
+        "supports_audience_rating_sort": not is_author,
         "person_detail_url": request.path,
         "talent_pending": talent_pending,
         "personal_media": association_service.personal_media_payloads(

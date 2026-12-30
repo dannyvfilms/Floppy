@@ -135,7 +135,7 @@
             <li>
               <a href="{{ episode.url }}"
                  title="{{ episode.title }}{% if episode.air_date %} · {{ episode.air_date|date:'N j, Y' }}{% endif %}"
-                 class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs hover:bg-[var(--color-surface-hover)] {% if episode.state == 'watched' %}border-emerald-500/40 bg-emerald-500/10 text-emerald-500 {% if season.rewatching and episode.rewatched %}progress-glow-chip{% endif %}{% elif episode.state == 'unwatched' %}border-[var(--color-surface-border)] text-[var(--color-text-secondary)] {% else %}border-dashed border-[var(--color-surface-border)] text-[var(--color-text-muted)] opacity-70{% endif %}">
+                 class="inline-flex items-center gap-1 ui-corner border px-1.5 py-0.5 text-xs hover:bg-[var(--color-surface-hover)] {% if episode.state == 'watched' %}border-emerald-500/40 bg-emerald-500/10 text-emerald-500 {% if season.rewatching and episode.rewatched %}progress-glow-chip{% endif %}{% elif episode.state == 'unwatched' %}border-[var(--color-surface-border)] text-[var(--color-text-secondary)] {% else %}border-dashed border-[var(--color-surface-border)] text-[var(--color-text-muted)] opacity-70{% endif %}">
                 {% if episode.state == 'watched' %}
                   {% include "app/icons/checkmark.svg" with classes="h-3 w-3" %}
                   <span class="sr-only">

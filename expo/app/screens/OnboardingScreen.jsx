@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
+import { providerReturnUrl, watchProviderReturn } from '../data/incomingLinks';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { OnboardingView } from '../../../frontend/pages/OnboardingView';
 import {
@@ -20,7 +21,6 @@ import { Screen } from '../components/Screen';
 import { createOnboardingTransport, mediaTypeSelection, sourceSelection } from '../data/onboardingTransport';
 import { createProvidersTransport } from '../data/providersTransport';
 import { copyText, pickImportFile } from '../data/fileFlows';
-import { integrationButtonPalette } from './integrationPalette';
 import { absoluteUrl } from '../data/settingsTransport';
 import { getActiveAuthSession } from '../data/authSession';
 import { palette, radius } from '../theme';
@@ -142,14 +142,13 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
     setServiceValues({});
     setTraktProfile(data?.serviceSetup?.traktConfigured ? 'public' : 'csv');
   }, [data?.serviceSetup?.source?.slug, data?.serviceSetup?.traktConfigured]);
+  const setupSource = data?.serviceSetup?.source;
+  const providerSlug = setupSource?.providerSlug || setupSource?.slug;
+  const returnTo = providerReturnUrl(ExpoLinking, providerSlug);
   useEffect(() => {
     if (data?.step !== 'service_setup') return undefined;
-    const appSubscription = AppState.addEventListener('change', next => { if (next === 'active') load(); });
-    const urlSubscription = ExpoLinking.addEventListener('url', event => {
-      if (String(event?.url || '').includes('connect/')) load();
-    });
-    return () => { appSubscription.remove(); urlSubscription.remove(); };
-  }, [data?.step, load]);
+    return watchProviderReturn(AppState, ExpoLinking, returnTo, load);
+  }, [data?.step, returnTo, load]);
 
   async function act(action, payload, { then } = {}) {
     setBusy(true);
@@ -173,7 +172,7 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
   if (loadError) {
     return <Screen chrome={false} contentStyle={{ paddingTop: 24 }}>
       <OnboardingNotice tone="error" title="Could not load setup" palette={wizardPalette}>{loadError}</OnboardingNotice>
-      <View style={styles.retry}><Button label="Retry" onPress={() => load()} palette={integrationButtonPalette()} /></View>
+      <View style={styles.retry}><Button label="Retry" onPress={() => load()} size="base" /></View>
     </Screen>;
   }
   if (!data) {
@@ -197,14 +196,14 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
         order: options.map(option => option.value),
       })}
       onSkip={() => act('skip', {}, { then: finish })}
-      error={stepError} busy={busy} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      error={stepError} busy={busy} palette={wizardPalette} />;
   } else if (data.step === 'metadata') {
     body = <OnboardingMetadataStep suggestions={data.metadata.suggestions} values={metadataValues}
       onChange={(key, text) => setMetadataValues(current => ({ ...current, [key]: text }))}
       onOpenDocs={suggestion => { if (suggestion.docsUrl) Linking.openURL(suggestion.docsUrl).catch(() => {}); }}
       onSkip={() => act('skip_metadata')}
       onContinue={() => act('metadata', { values: metadataValues })}
-      error={stepError} busy={busy} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      error={stepError} busy={busy} palette={wizardPalette} />;
   } else if (data.step === 'services') {
     const services = data.services;
     body = <OnboardingServicesStep mediaTypeLabel={services.mediaTypeLabel}
@@ -212,20 +211,18 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
       candidates={services.candidates} selected={sources} isLast={services.isLast}
       onToggle={slug => setSources(current => sourceSelection(current, slug))}
       onNext={() => act('services', { index: services.index, sources })}
-      busy={busy} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      busy={busy} palette={wizardPalette} />;
   } else if (data.step === 'services_summary') {
     body = <OnboardingSummaryStep mediaTypeCount={data.summary.mediaTypeCount}
       selectedSources={data.summary.selectedSources} connectedSources={data.summary.connectedSources}
       onLater={() => act('later', {}, { then: finish })}
-      onSetupNow={() => act('setup_now')} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      onSetupNow={() => act('setup_now')} palette={wizardPalette} />;
   } else if (data.step === 'service_setup') {
     const source = { ...data.serviceSetup.source, logo: absoluteUrl(serverUrl, data.serviceSetup.source.logo) };
-    const providerSlug = source.providerSlug || source.slug;
-    const returnUrl = ExpoLinking.createURL(`connect/${providerSlug}`);
     const connection = <ProviderLinkCard label={source.name} needsServerUrl={source.slug === 'storyteller'}
-      palette={wizardPalette} buttonPalette={integrationButtonPalette()}
+      palette={wizardPalette}
       onStart={values => providersTransport.startLink(providerSlug, {
-        ...values, ...(/^floppy-expo:\/\//.test(returnUrl) ? { returnTo: returnUrl } : {}),
+        ...values, ...(returnTo ? { returnTo } : {}),
       })}
       onPoll={() => providersTransport.pollLink(providerSlug)}
       onCancel={() => providersTransport.cancelLink(providerSlug)}
@@ -249,29 +246,29 @@ export default function OnboardingScreen({ params, onFinish, onBack, navigate })
       traktConfigured={data.serviceSetup.traktConfigured} traktProfile={traktProfile}
       onTraktProfileChange={setTraktProfile} oauthContent={connection} deviceContent={connection}
       onOpenImport={() => navigate?.('ProviderDetail', { slug: providerSlug, label: source.name, tab: 'import' })}
-      busy={busy} error={stepError} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      busy={busy} error={stepError} palette={wizardPalette} />;
   } else if (data.step === 'integration_setup') {
     const source = data.integration.source;
     body = <OnboardingIntegrationStep source={source}
       onSkip={() => act('skip_integration', { slug: source.slug })}
-      onContinue={() => act('integration_done')} busy={busy} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      onContinue={() => act('integration_done')} busy={busy} palette={wizardPalette} />;
   } else if (data.step === 'import_status') {
     body = <OnboardingImportStatusStep sources={data.importStatus.sources}
       onRefresh={() => load()} onContinue={() => act('finish', {}, { then: finish })}
-      palette={wizardPalette} buttonPalette={integrationButtonPalette()} />;
+      palette={wizardPalette} />;
   } else {
     body = <View style={styles.section}>
       <OnboardingCompleteStep mediaTypeCount={data.summary?.mediaTypeCount || 0}
         connectedSources={data.summary?.connectedSourceList || []}
-        onRestart={() => act('restart')} palette={wizardPalette} buttonPalette={integrationButtonPalette()} />
-      <Button label="Done" onPress={finish} palette={integrationButtonPalette()} />
+        onRestart={() => act('restart')} palette={wizardPalette} />
+      <Button label="Done" onPress={finish} size="base" />
     </View>;
   }
 
   return <Screen chrome={false} contentStyle={{ paddingTop: 24 }}>
     <OnboardingView {...progress} title={copy.title} explanation={copy.explanation}
       standalone heroSource={data.heroUrl ? { uri: absoluteUrl(serverUrl, data.heroUrl) } : undefined}
-      progressArrowIcon={actionIcons.chevronRight} buttonPalette={integrationButtonPalette()}
+      progressArrowIcon={actionIcons.chevronRight}
       status={done ? 'completed' : 'in_progress'} palette={wizardPalette}
       blocked={Boolean(data.demo)} blockedMessage={data.message}
       notice={stepError && data.step !== 'media_types' && data.step !== 'metadata' && data.step !== 'service_setup'

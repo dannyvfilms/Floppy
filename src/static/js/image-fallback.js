@@ -8,6 +8,8 @@
   if (!placeholder) return;
 
   function applyFallback(img) {
+    // The shared ArtworkImage handles its own failures.
+    if (img.dataset.artworkState) return;
     if (img.dataset.imageFallbackApplied || img.getAttribute("src") === placeholder) return;
     var fallback = img.dataset.imageFallback;
     if (fallback && !img.dataset.imageFallbackTried && fallback !== img.getAttribute("src")) {

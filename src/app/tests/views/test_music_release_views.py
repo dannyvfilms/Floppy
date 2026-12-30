@@ -311,6 +311,87 @@ class MusicReleaseViewTests(TestCase):
         mock_repair.assert_called_once_with(self.album.id, self.user.id)
         self.assertIsNotNone(response.context["music_repair_poll"])
 
+    def _open_create_link(self, release_id, query=None):
+        release = self._release(
+            release_id,
+            "Test Album",
+            release_group_id="release-group",
+            artist_name="Test Artist",
+            tracks=[{"title": f"Track from {release_id}", "track_number": 1}],
+        )
+        with patch(
+            "app.providers.musicbrainz.get_release",
+            return_value=release,
+        ):
+            return self.client.get(
+                reverse("create_album_from_search", args=[release_id]),
+                query,
+            )
+
+    def test_create_link_shows_the_requested_release_of_a_stored_album(self):
+        response = self._open_create_link("requested-release")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Album.objects.count(), 1)
+        self.album.refresh_from_db()
+        self.assertEqual(self.album.musicbrainz_release_id, "requested-release")
+        self.assertEqual(
+            list(
+                Track.objects.filter(album=self.album).values_list("title", flat=True)
+            ),
+            ["Track from requested-release"],
+        )
+        preference = MusicReleasePreference.objects.get(
+            user=self.user,
+            album=self.album,
+        )
+        self.assertEqual(preference.release_id, "requested-release")
+
+    def test_create_link_replaces_an_earlier_release_choice(self):
+        MusicReleasePreference.objects.create(
+            user=self.user,
+            album=self.album,
+            release_id="release-1",
+        )
+
+        self._open_create_link("representative-release")
+
+        preference = MusicReleasePreference.objects.get(
+            user=self.user,
+            album=self.album,
+        )
+        self.assertEqual(preference.release_id, "representative-release")
+
+    def test_search_result_leaves_a_stored_album_release_alone(self):
+        response = self._open_create_link("search-release", {"from": "search"})
+
+        self.assertEqual(response.status_code, 302)
+        self.album.refresh_from_db()
+        self.assertEqual(self.album.musicbrainz_release_id, "representative-release")
+        self.assertFalse(MusicReleasePreference.objects.exists())
+
+    def test_album_page_uses_the_shared_details_layout(self):
+        response = self.client.get(
+            reverse(
+                "music_album_details",
+                args=[self.artist.id, "test-artist", self.album.id, "test-album"],
+            ),
+        )
+
+        self.assertTemplateUsed(response, "app/components/detail_secondary_content.html")
+        self.assertContains(response, 'id="detail-sidebar-details-props"')
+        self.assertContains(response, 'data-detail-section="tracks"')
+        # Album-only actions survive on the shared action row.
+        self.assertContains(
+            response,
+            reverse("sync_album_metadata", args=[self.album.id]),
+        )
+        self.assertContains(
+            response,
+            reverse("delete_all_album_plays", args=[self.album.id]),
+        )
+        # Nothing is collected, so there is no empty Collection card.
+        self.assertNotContains(response, 'data-detail-section="collection"')
 
 class MusicAlbumSyncViewTests(TestCase):
     """Coverage for resync re-deriving a previously wrong release pick."""

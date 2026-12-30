@@ -19,14 +19,13 @@ export function SettingsNotificationsView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
 }) {
   const copy = { ...settingsNotificationsCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
     {content || <>
-    <NotificationPreferencesCard {...preferences} palette={palette} buttonPalette={buttonPalette} />
-    <ExcludedMediaCard {...excluded} palette={palette} buttonPalette={buttonPalette} />
+    <NotificationPreferencesCard {...preferences} palette={palette} />
+    <ExcludedMediaCard {...excluded} palette={palette} />
     </>}
   </SettingsPage></View>;
 }

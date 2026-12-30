@@ -44,6 +44,14 @@ pins today's bytes only.
    reference together.
 4. Run `scripts/test.sh app.tests.test_static_libraries`, then lint.
 
+## Provider logos
+
+`src/static/img/calibre-logo.png` is Calibre's own application icon, copied
+unchanged from [`resources/images/lt.png`](https://github.com/kovidgoyal/calibre/blob/master/resources/images/lt.png)
+in Calibre's repository. It is © Kovid Goyal and licensed GPL-3.0, which
+AGPL-3.0 allows Floppy to distribute alongside its own code. It identifies the
+import source and is not an endorsement.
+
 ## External-link marks
 
 These local images identify outbound destinations in the detail-page Links
@@ -67,6 +75,9 @@ The PCGamingWiki favicon SVG is stored at
 | uv (`scripts/install/source_common.sh`) | version `0.12.3` | SHA-256 of `https://astral.sh/uv/<version>/install.sh` is checked before it runs; override with `FLOPPY_UV_INSTALLER_SHA256`, otherwise a non-default version runs unverified with a warning |
 | Docker image | `Dockerfile` base images and uv image are `@sha256:` pinned | by the container runtime |
 | Python dependencies | `uv sync --locked` | hashes in `uv.lock` |
+| Node.js for the UI bundles, image | `NODE_IMAGE` in `Dockerfile`, `@sha256:` pinned | by the container runtime |
+| Node.js for the UI bundles, source install without Node.js | `nodejs-wheel` version in `scripts/build_ui.sh` | version only; PyPI over HTTPS |
+| UI packages | `npm ci --ignore-scripts` | hashes in `package-lock.json` |
 
 Immutable source install:
 

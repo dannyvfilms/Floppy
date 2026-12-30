@@ -5,27 +5,14 @@ import { Button } from './Button';
 import { Title } from './Title';
 import { FormError, FormStatus } from './MediaCardFormControls';
 import { MediaCard } from './MediaCard';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  card: '#27272a',
-  link: '#818cf8',
-  star: '#facc15',
-  placeholder: '#3f3f46',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'card', 'link', 'star', 'placeholder',
+], {
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   title: 'Recommendations',
@@ -77,7 +64,7 @@ export function ListRecommendations({
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>{listName}</Text>
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>{copy.subtitle}</Text>
           </View>
-          <Button label={copy.close} tone="surface" onPress={onClose} palette={colors} />
+          <Button label={copy.close} tone="surface" onPress={onClose} />
         </View>
         <ScrollView contentContainerStyle={styles.body}>
           {!canEdit ? <FormError message={copy.permission} palette={colors} /> : null}
@@ -100,9 +87,9 @@ export function ListRecommendations({
                 <MediaCard model={rec.media} width={112} palette={colors} onOpen={() => onView?.(rec)} />
               </View>
               <View style={styles.cardActions}>
-                <Button label={copy.approve} tone="primary" onPress={() => onApprove?.(rec)} palette={colors} />
-                <Button label={copy.deny} tone="danger-solid" onPress={() => onDeny?.(rec)} palette={colors} />
-                <Button label={copy.view} tone="surface" onPress={() => onView?.(rec)} palette={colors} />
+                <Button label={copy.approve} tone="primary" onPress={() => onApprove?.(rec)} />
+                <Button label={copy.deny} tone="danger-solid" onPress={() => onDeny?.(rec)} />
+                <Button label={copy.view} tone="surface" onPress={() => onView?.(rec)} />
               </View>
             </View>
             {rec.note ? <View style={[styles.note, { backgroundColor: colors.surfaceStrong }]}>

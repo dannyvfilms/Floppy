@@ -11,25 +11,16 @@ import { actionIcons } from './actionIcons';
 import { TextField } from './TextField';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { matchesText } from './foldText.mjs';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+const FALLBACK_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'overlay',
+], {
   radius: 10,
   focusStyle: {},
-};
+});
 
 const SORTS = [
   { value: 'name', label: 'Name' },
@@ -284,8 +275,8 @@ export function TagAssignmentDialog({
   const [pendingId, setPendingId] = useState(null);
   const name = query.trim();
   const needle = name.toLowerCase();
-  const filtered = useMemo(() => (needle ? tags.filter(tag => tag.name.toLowerCase().includes(needle)) : tags),
-    [needle, tags]);
+  const filtered = useMemo(() => tags.filter(tag => matchesText(tag.name, name)),
+    [name, tags]);
   const exists = tags.some(tag => tag.name.toLowerCase() === needle);
   const canCreate = name.length > 0 && !exists && !busy;
 

@@ -216,8 +216,7 @@ class OnboardingWizardTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse("update_plex_usernames"))
-        self.assertContains(response, "Plex Webhook Libraries")
+        self.assertIn("plex_usernames", response.context["provider_detail"]["forms"])
         self.assertContains(response, "Continue Guided Setup")
 
     def test_resume_redirects_to_saved_step(self):
@@ -271,15 +270,15 @@ class OnboardingWizardTests(TestCase):
         response = self.client.get(reverse("onboarding_media_types"))
         self.assertRedirects(response, reverse("home"))
 
-    def test_import_data_open_query_param_deep_links_a_modal(self):
-        """The wizard's import step opens the provider's existing modal."""
+    def test_import_data_deep_links_the_provider_import_tab(self):
+        """The wizard's import step opens the provider's Import tab."""
         response = self.client.get(
             reverse("provider_detail", args=["plex"])
             + "?tab=import&open=plex&onboarding=1"
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "openModal(deepLinkSlug)")
+        self.assertEqual(response.context["provider_detail"]["page"]["tab"], "import")
         self.assertContains(response, "Continue Guided Setup")
 
 

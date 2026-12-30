@@ -1,22 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  panel: '#27272a',
-  surfaceDim: '#18181b',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
+const DEFAULT_PALETTE = themePalette([
+  'panel', 'surfaceDim', 'surfaceStrong', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'warning',
+], {
   accentContrast: '#18181b',
-  warning: '#f59e0b',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   catalogs: 'Catalogs',
@@ -39,27 +33,6 @@ function mergePalette(palette) {
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
-}
-
-function buttonPalette(colors) {
-  return {
-    primary: {
-      background: colors.accent,
-      pressed: colors.accent,
-      hovered: colors.accent,
-      text: colors.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surfaceHover,
-      hovered: colors.surfaceHover,
-      text: colors.text,
-      border: 'transparent',
-    },
-    radius: colors.radius,
-    focusStyle: colors.focusStyle,
-  };
 }
 
 function initialOrder(options, selectedIds) {
@@ -137,7 +110,6 @@ export function StremioAddonConfigurator({
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  const buttons = buttonPalette(colors);
   const optionKey = JSON.stringify(options.map(option => option.id));
   const selectedKey = JSON.stringify(selectedIds);
   const [order, setOrder] = useState(() => initialOrder(options, selectedIds));
@@ -206,8 +178,8 @@ export function StremioAddonConfigurator({
     {copyError ? <Text accessibilityRole="alert" style={[styles.warning, { color: colors.warning }]}>{copyError}</Text> : null}
 
     <View style={styles.actions}>
-      <Button label={copy.install} onPress={() => onInstall?.(url)} palette={buttons} />
-      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyUrl} palette={buttons} />
+      <Button label={copy.install} onPress={() => onInstall?.(url)} />
+      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyUrl} />
     </View>
   </View>;
 }

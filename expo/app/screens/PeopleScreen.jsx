@@ -90,7 +90,10 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({});
   const [gameGroupFilterState, setGameGroupFilterState] = useState({ key: '', filters: null });
-  const fallbackGameGroupFilters = useMemo(() => defaultGameGroupFilters(), []);
+  const fallbackGameGroupFilters = useMemo(
+    () => params?.gameGroupFilters || defaultGameGroupFilters(),
+    [params?.gameGroupFilters],
+  );
   const gameGroupFilters = gameGroupFilterState.key === gameGroupKey && gameGroupFilterState.filters
     ? gameGroupFilterState.filters : fallbackGameGroupFilters;
   const [attempt, setAttempt] = useState(0);
@@ -350,7 +353,6 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     const labels = data.labels || {};
     const toolbar = data.filterBar ? <FilterBar
       variant="toolbar"
-      showClear={false}
       filters={gameGroupFilters}
       options={data.filterBar.options}
       labels={data.filterBar.labels}
@@ -392,9 +394,9 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     {mode === 'error' && !extrasOnly ? <Section title="The profile could not be loaded.">
       <View style={styles.errorStack}>
         <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: palette.textSecondary }]}>{error}</Text>
-        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`} palette={palette}
+        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`}
           onPress={() => navigate?.('ProviderDetail', { slug: errorProvider.slug, label: errorProvider.label, tab: 'connection' })} /> : null}
-        {identity ? <Button label="Try again" tone="surface" palette={palette}
+        {identity ? <Button label="Try again" tone="surface"
           onPress={() => setAttempt(current => current + 1)} /> : null}
       </View>
     </Section> : null}

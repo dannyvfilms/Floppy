@@ -95,29 +95,23 @@
             </a>
 
             <p class="px-2 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">{% translate "Providers & Data" %}</p>
-            <a href="{% url 'providers' %}"
-               {% if request.resolver_match.url_name == 'providers' or request.resolver_match.url_name == 'provider_detail' %}aria-current="page"{% endif %}
-               class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'providers' or request.resolver_match.url_name == 'provider_detail' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
-              {% include "app/icons/database.svg" with classes="w-5 h-5" %}
-              <span>{% translate "Providers" %}</span>
-            </a>
-            <a href="{% url 'provider_activity' %}"
-               {% if request.resolver_match.url_name == 'provider_activity' %}aria-current="page"{% endif %}
-               class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'provider_activity' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
-              {% include "app/icons/clock.svg" with classes="w-5 h-5" %}
-              <span>{% translate "Activity" %}</span>
+            <a href="{% url 'access_tokens' %}"
+               {% if request.resolver_match.url_name == 'access_tokens' or request.resolver_match.url_name == 'oauth_applications' %}aria-current="page"{% endif %}
+               class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'access_tokens' or request.resolver_match.url_name == 'oauth_applications' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
+              {% include "app/icons/padlock.svg" with classes="w-5 h-5" %}
+              <span>{% translate "Access" %}</span>
             </a>
             <a href="{% url 'data_management' %}"
                {% if request.resolver_match.url_name == 'data_management' or request.resolver_match.url_name == 'rss_settings' %}aria-current="page"{% endif %}
                class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'data_management' or request.resolver_match.url_name == 'rss_settings' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
               {% include "app/icons/database.svg" with classes="w-5 h-5" %}
-              <span>{% translate "Data Management" %}</span>
+              <span>{% translate "Exports" %}</span>
             </a>
-            <a href="{% url 'access_tokens' %}"
-               {% if request.resolver_match.url_name == 'access_tokens' or request.resolver_match.url_name == 'oauth_applications' %}aria-current="page"{% endif %}
-               class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'access_tokens' or request.resolver_match.url_name == 'oauth_applications' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
-              {% include "app/icons/padlock.svg" with classes="w-5 h-5" %}
-              <span>{% translate "Access & Tokens" %}</span>
+            <a href="{% url 'providers' %}"
+               {% if request.resolver_match.url_name == 'providers' or request.resolver_match.url_name == 'provider_detail' %}aria-current="page"{% endif %}
+               class="w-full flex items-center space-x-3 px-2 py-2 rounded-md transition-colors text-left border-l-2 text-sm {% if request.resolver_match.url_name == 'providers' or request.resolver_match.url_name == 'provider_detail' %}bg-[var(--color-surface-strong)] text-[var(--color-text)] border-[var(--color-link)]{% else %}text-[var(--color-text-muted)] border-transparent hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]{% endif %}">
+              {% include "app/icons/database.svg" with classes="w-5 h-5" %}
+              <span>{% translate "Providers" %}</span>
             </a>
 
             <p class="px-2 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">{% translate "System" %}</p>

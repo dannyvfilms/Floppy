@@ -45,7 +45,8 @@ export function playbackCardFromPayload(payload) {
     subtitleLine: payload.subtitle || (payload.release_year ? String(payload.release_year) : ''),
     href: payload.url || '',
     image,
-    status: ['paused', 'stopped'].includes(payload.status) ? 'paused' : 'playing',
+    status: payload.status === 'saving' ? 'saving'
+      : ['paused', 'stopped'].includes(payload.status) ? 'paused' : 'playing',
     offsetSeconds: offset,
     durationSeconds: duration,
     updatedAtSeconds: Number.isFinite(updatedAt) ? Math.floor(updatedAt / 1000) : 0,
@@ -60,6 +61,14 @@ export function playbackCardsFromPayload(payload) {
   return (Array.isArray(payload?.cards) ? payload.cards : [])
     .map(playbackCardFromPayload)
     .filter(Boolean);
+}
+
+// One failed check says nothing about what is playing, so the row stays as it was.
+// Emptying it on the first failure made the card vanish and come back (#2649).
+const LASTING_FAILURES = 3;
+
+export function playbackFailureIsLasting(failures) {
+  return failures >= LASTING_FAILURES;
 }
 
 export function createPlaybackTransport({ auth } = {}) {
