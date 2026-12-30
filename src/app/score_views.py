@@ -25,6 +25,7 @@ from app.models import (
     PodcastShowTracker,
     Season,
 )
+from app.models.music import visible_music_catalog
 from app.services.episode_scores import rate_episode
 from app.templatetags.derived_tv_ratings import derived_tv_rating
 from integrations.state.ratings import rating_edit
@@ -418,7 +419,9 @@ def update_artist_score(request, artist_id):
     """Update the user's score for an artist."""
     from app.models import Artist, ArtistTracker
 
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = get_object_or_404(
+        visible_music_catalog(Artist.objects.all(), request.user), id=artist_id,
+    )
 
     tracker, _ = ArtistTracker.objects.get_or_create(
         user=request.user,
@@ -469,7 +472,9 @@ def update_album_score(request, album_id):
     """Update the user's score for an album."""
     from app.models import Album, AlbumTracker
 
-    album = get_object_or_404(Album, id=album_id)
+    album = get_object_or_404(
+        visible_music_catalog(Album.objects.all(), request.user), id=album_id,
+    )
 
     tracker, _ = AlbumTracker.objects.get_or_create(
         user=request.user,

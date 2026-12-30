@@ -24,10 +24,10 @@ from app.forms import CollectionEntryForm
 from app.models import (
     CollectionEntry,
     CollectionEntrySource,
-    Item,
     MediaTypes,
 )
 from app.quick_dates import quick_progress_time
+from app.services.manual_access import openable_item
 
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer
@@ -221,9 +221,8 @@ class CollectionView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        try:
-            item = Item.objects.get(id=item_id)
-        except Item.DoesNotExist:
+        item = openable_item(request.user, item_id)
+        if item is None:
             return Response(
                 {"detail": "Item not found."},
                 status=HTTP.NOT_FOUND,

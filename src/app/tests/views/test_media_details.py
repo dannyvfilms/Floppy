@@ -1158,13 +1158,16 @@ class MediaDetailsViewTests(TestCase):
                     "title": "tracked-issue",
                 },
             ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "app/comic_issue_details.html")
+        self.assertTemplateUsed(
+            response, "app/components/detail_secondary_content.html"
+        )
         self.assertTrue(response.context["has_collection_data"])
         self.assertIsNotNone(response.context["collection_entry"])
-        self.assertContains(response, "COLLECTION")
+        self.assertContains(response, "detail-sidebar-collection-heading")
         self.assertContains(
             response,
             reverse(
@@ -1177,6 +1180,83 @@ class MediaDetailsViewTests(TestCase):
             ),
         )
         self.assertNotContains(response, "No collection data available")
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_comic_issue_uses_the_shared_page_with_its_volume_and_read_button(
+        self, mock_get_metadata
+    ):
+        """An issue is titled by its volume and offers Mark Read on the shared page."""
+        mock_get_metadata.return_value = {
+            "media_id": "114216",
+            "title": "Issue Title",
+            "media_type": MediaTypes.COMIC_ISSUE.value,
+            "source": Sources.COMICVINE.value,
+            "image": "http://example.com/issue3.jpg",
+            "max_progress": 1,
+            "details": {
+                "volume_id": "500",
+                "volume_name": "Test Volume",
+                "issue_number": "3",
+                "cover_date": "2026-01-01",
+            },
+        }
+        url = reverse(
+            "media_details",
+            kwargs={
+                "source": Sources.COMICVINE.value,
+                "media_type": MediaTypes.COMIC_ISSUE.value,
+                "media_id": "114216",
+                "title": "issue-title",
+            },
+        )
+
+        response = self.client.get(url)
+
+        self.assertTemplateUsed(response, "app/media_details.html")
+        self.assertContains(
+            response,
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.COMICVINE.value,
+                    "media_type": MediaTypes.COMIC.value,
+                    "media_id": "500",
+                    "title": "test-volume",
+                },
+            ),
+        )
+        self.assertContains(response, "Issue #3 • 2026-01-01")
+        self.assertContains(response, "Mark Read")
+        self.assertNotContains(response, "Add to tracker")
+
+        secondary = self.client.get(url, {"fragment": "secondary"})
+
+        self.assertTemplateUsed(
+            secondary, "app/components/detail_secondary_content.html"
+        )
+        Item.objects.update_or_create(
+            media_id="114216",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC_ISSUE.value,
+            defaults={"title": "Issue Title", "metadata_fetched_at": timezone.now()},
+        )
+
+        saved = self.client.get(url)
+
+        self.assertContains(saved, "Issue #3 • 2026-01-01")
+
+        ComicIssue.objects.create(
+            user=self.user,
+            item=Item.objects.get(media_id="114216"),
+            status=Status.COMPLETED.value,
+        )
+
+        tracked = self.client.get(url)
+
+        self.assertContains(tracked, "Issue #3 • 2026-01-01 • Read 1 time")
+        self.assertContains(tracked, ">Read</span>")
+        self.assertNotContains(secondary, "Volume Id")
+        self.assertNotContains(secondary, '"volume_id"')
 
     @patch("app.providers.services.get_media_metadata")
     def test_comic_issue_details_renders_collection_empty_state(
@@ -1207,6 +1287,7 @@ class MediaDetailsViewTests(TestCase):
                     "title": "untracked-issue",
                 },
             ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
@@ -8306,8 +8387,8 @@ class MediaDetailsViewTests(TestCase):
         self.assertIsNone(first.context["prev_episode_number"])
         self.assertEqual(first.context["next_episode_number"], 2)
         first_content = first.content.decode()
-        self.assertEqual(first_content.count('aria-label="Select episode"'), 2)
-        self.assertIn('@click="open = !open"', first_content)
+        self.assertEqual(first_content.count("data-detail-season-picker-root"), 1)
+        self.assertEqual(first_content.count("data-season-option"), 3)
         self.assertIn("Episode 1", first_content)
         self.assertIn("Episode 2", first_content)
         self.assertNotIn(
@@ -9796,7 +9877,7 @@ class MediaDetailsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn('<h1 class="text-3xl font-bold">The Sound of Music</h1>', content)
-        self.assertNotIn('aria-label="Show alternative title"', content)
+        self.assertNotIn("data-tooltip-root", content)
 
     @patch("app.providers.services.get_media_metadata")
     @patch("app.providers.tmdb.process_episodes")
@@ -9847,15 +9928,15 @@ class MediaDetailsViewTests(TestCase):
         content = response.content.decode()
         self.assertRegex(
             content,
-            r'<h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">\s*<a href="[^"]+">Sword Art Online</a>\s*</h1>\s*<div class="relative shrink-0"',
+            r'aria-label="Sword Art Online">\s*<a href="[^"]+">Sword Art</a>\s*<span class="whitespace-nowrap"><a href="[^"]+">Online</a>',
         )
-        self.assertIn('aria-label="Show alternative title"', content)
+        self.assertIn('"label": "Show alternative title"', content)
         self.assertIn(
             'aria-label="Select season"',
             content,
         )
         self.assertIn(">Season 3</span>", content)
-        self.assertIn("<p>Alicization</p>", content)
+        self.assertIn('"text": "Alicization"', content)
 
     @patch("app.providers.services.get_media_metadata")
     @patch("app.providers.tmdb.process_episodes")
@@ -12857,7 +12938,8 @@ class MediaDetailsViewTests(TestCase):
         # The Notes shortcut in the action row opens the same modal with the
         # notes field focused; the modal picks the latest watch when it opens.
         button = html[html.index('title="Add or edit notes"') :]
-        button = button[: button.index("</button>")]
+        # The shared button escapes its attributes.
+        button = unescape(button[: button.index("</button>")])
         self.assertIn('"focus": "notes"', button)
         self.assertNotIn("instance_id", button)
         self.assertNotIn("is_create", button)
@@ -12991,16 +13073,79 @@ class AnimeEpisodeShowTitleLinkTests(TestCase):
 
 
 class EpisodePickerTemplateContractTests(SimpleTestCase):
-    def test_long_title_is_constrained_inside_episode_picker(self):
+    def test_episode_page_uses_the_shared_picker(self):
         template = Path(
-            settings.BASE_DIR, "templates", "app", "episode_details.html"
+            settings.BASE_DIR, "templates", "app", "components", "detail_episode_nav.html"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('class="relative min-w-0 flex-1 md:max-w-xs"', template)
-        self.assertIn(
-            'class="block min-w-0 flex-1 truncate text-sm font-medium"',
-            template,
-        )
+        self.assertIn("data-detail-season-picker-root", template)
+        self.assertNotIn("<button", template)
+
+
+class EpisodeSharedPageTests(TestCase):
+    """Episodes render on the shared media detail page."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username="shared-episode")
+        self.client.force_login(user)
+
+    def test_episode_uses_the_shared_page_with_its_own_controls(self):
+        response = self._episode_page(["Drama"])
+
+        self.assertTemplateUsed(response, "app/media_details.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_nav.html")
+        self.assertTemplateUsed(response, "app/components/detail_episode_actions.html")
+        self.assertContains(response, "Mark Watched")
+        self.assertContains(response, "episode-rating-chip-tmdb-4591-1-1")
+        # Genres is the shared information column card, and provider text stays text.
+        self.assertContains(response, "detail-secondary-sidebar--episode w-full")
+        self.assertContains(response, "detail-sidebar-genres")
+        self.assertNotContains(response, "<script>alert(1)</script>")
+
+    def test_episode_without_genres_has_no_information_column(self):
+        response = self._episode_page([])
+
+        self.assertNotContains(response, "detail-secondary-sidebar--episode")
+
+    def test_episode_keeps_genres_hidden_for_a_layout_saved_before_the_move(self):
+        user = get_user_model().objects.get(username="shared-episode")
+        user.detail_page_layouts = {"episode": {"content": ["notes", "cast", "crew"]}}
+        user.save(update_fields=["detail_page_layouts"])
+
+        response = self._episode_page(["Drama"])
+
+        self.assertNotContains(response, "detail-secondary-sidebar--episode")
+
+    def _episode_page(self, genres):
+        season = {
+            "media_id": "4591",
+            "source": Sources.TMDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "title": "Shared Show",
+            "season_number": 1,
+            "image": "http://example.com/season.jpg",
+            "genres": genres,
+            "episodes": [
+                {"episode_number": 1, "name": "Pilot", "air_date": None,
+                 "overview": "A <script>alert(1)</script> start", "still_path": None},
+            ],
+        }
+        with (
+            patch(
+                "app.views.services.get_media_metadata",
+                return_value={"title": "Shared Show", "season/1": season},
+            ),
+            patch("app.views.tmdb.episode", return_value={}),
+        ):
+            response = self.client.get(
+                reverse(
+                    "episode_details",
+                    args=[Sources.TMDB.value, "4591", "shared-show", 1, 1],
+                ),
+                follow=True,
+            )
+
+        return response
 
 
 class ManualComicIssueDetailsTests(TestCase):
@@ -13052,13 +13197,16 @@ class ManualComicIssueDetailsTests(TestCase):
                     "media_id": "manual-issue-details",
                     "title": "manual-issue",
                 },
-            )
+            ),
+            {"fragment": "secondary"},
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Nova Press")
         self.assertContains(response, "Trade Paperback")
-        self.assertContains(response, "English, French")
-        self.assertContains(response, "Ada Writer, Ben Artist")
+        self.assertContains(response, "English")
+        self.assertContains(response, "French")
+        self.assertContains(response, "Ada Writer")
+        self.assertContains(response, "Ben Artist")
         self.assertContains(response, "Sci-Fi")
         self.assertContains(response, "2024-03-06")

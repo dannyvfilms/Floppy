@@ -143,6 +143,24 @@ claiming its database lease or between day slices and ranges. The reconciler
 finds deferred work after browsing quiets down. Snapshot publication uses one
 database upsert per range to avoid a read-then-write lock upgrade.
 
+```mermaid
+flowchart TD
+    W[A save, delete, import or scrobble] --> MK[mark_days or mark_aggregate]
+    MK --> DB[(Dirty days and generation, in the database)]
+    MK -->|on commit| Q[Queue statistics_sync_task]
+    REC[Reconciler] -->|finds unfinished work| Q
+    Q --> L{Lease free?}
+    L -->|no, a sync is running| STOP[Return]
+    L -->|yes| D[Build dirty days, today and yesterday, newest first]
+    D --> H[Publish hot ranges that trail]
+    H --> HV{Heavy ranges due?}
+    HV -->|yes| P[Publish heavy ranges]
+    HV -->|no, changes still arriving| REL[Record progress, release the lease]
+    P --> REL
+    REL -->|changes landed meanwhile| Q
+    REL --> PAGE[The page serves the published snapshots]
+```
+
 1. Claim the database lease (a sync already running → return).
 2. Read the generation and the dirty rows (with tokens).
 3. Build days, newest first, in prefetched slices of

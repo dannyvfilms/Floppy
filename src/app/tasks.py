@@ -165,6 +165,7 @@ from app.tasks_backfill_state import (  # noqa: E402
     _schedule_metadata_statistics_refresh,
     is_terminal_backfill_error,
 )
+from app.tasks_backloggd import refresh_item_backloggd_score  # noqa: E402,F401
 from app.tasks_bulk_plays import (  # noqa: E402
     bulk_consumption_batch_task,
     bulk_episode_plays_task,

@@ -9,6 +9,7 @@ from rest_framework import serializers
 from app import helpers as app_helpers
 from app.artwork_sizes import card_image_url
 from app.backdrops import cached_backdrop_or_warm  # FORK: horizontal artwork
+from app.custom_metadata import own_display_value
 from app.helpers import build_provider_ids
 from app.history_entry_builders import _serialize_show
 from app.media_list_entry_grouping import preference_field
@@ -36,6 +37,7 @@ from app.models import (
     Status,
     Video,  # FORK: fork-only media type
 )
+from app.providers.credentials import active_user
 from app.services import reviews as review_service
 from app.templatetags.app_tags import media_url
 from events.models import Event
@@ -133,6 +135,21 @@ def _entry_progress(media):
     return getattr(media, "progress", None)
 
 
+def _total_progress(media):
+    """Return a game's progress summed across its entries, else None.
+
+    Set only where a list merged the entries; ``progress`` stays the value of
+    the one entry a client would edit.
+    """
+    item = getattr(media, "item", None)
+    if getattr(item, "media_type", None) not in {
+        MediaTypes.GAME.value,
+        MediaTypes.BOARDGAME.value,
+    }:
+        return None
+    return getattr(media, "aggregated_progress", None)
+
+
 def _episode_remaining(media, *, total_episode_count=_UNSET):
     """Return released and provider-total episodes remaining for one media row."""
     item = getattr(media, "item", None)
@@ -201,10 +218,22 @@ class ItemSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         """Expose published addresses only when the caller loaded them in bulk."""
         data = super().to_representation(instance)
+        self.show_own_values(instance, data)
         if data.get("floppy_id") is None:
             data.pop("floppy_id", None)
             data.pop("floppy_kind", None)
         return data
+
+    def show_own_values(self, instance, data):
+        """Show the title and cover the viewer set for themselves."""
+        viewer = active_user()
+        if title := own_display_value(instance, viewer, "title"):
+            data["title"] = title
+            if "localized_title" in data:
+                data["localized_title"] = title
+        if image := own_display_value(instance, viewer, "image"):
+            data["image"] = image
+            data["card_image"] = card_image_url(image)
 
     def get_floppy_id(self, obj) -> str | None:
         """Read a preloaded permanent video address without a per-item query."""
@@ -246,6 +275,7 @@ class ItemSerializer(serializers.ModelSerializer):
         model = Item
         exclude = (
             "id",
+            "created_by",
             "provider_episode_count",
             "imdb_rating_tconst",
             "imdb_rating_match",
@@ -1204,6 +1234,7 @@ class MediaSerializer(serializers.ModelSerializer):
                 or getattr(instance, "status", None)
             ),
             "progress": _entry_progress(instance),
+            "total_progress": _total_progress(instance),
             "progress_volumes": getattr(instance, "progress_volumes", None),
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,

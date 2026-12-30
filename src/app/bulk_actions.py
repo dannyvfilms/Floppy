@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from app.models import Item, Media, Status, Tag
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item_ids
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,15 @@ logger = logging.getLogger(__name__)
 NO_STATUS_VALUE = "no_status"
 
 
-def posted_item_ids(post_data) -> list[int]:
+def posted_item_ids(request) -> list[int]:
+    """Return the posted Item ids this viewer may act on.
+
+    Manual titles they may not open are left out, as an unknown id would be.
+    """
+    return openable_item_ids(request.user, parse_item_ids(request.POST))
+
+
+def parse_item_ids(post_data) -> list[int]:
     """Return unique positive Item ids from a bulk-action request.
 
     A client may post one field per id or comma-join them into one field. The

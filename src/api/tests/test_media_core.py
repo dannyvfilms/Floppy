@@ -102,6 +102,7 @@ class MediaCoreTests(FloppyApiTestCase):
                     "scored_at",
                     "status",
                     "progress",
+                    "total_progress",
                     "progress_volumes",
                     "episodes_left",
                     "total_episodes_left",
@@ -3053,6 +3054,10 @@ class MediaCoreTests(FloppyApiTestCase):
 
     def test_media_sync_rejects_manual_source(self):
         """Sync endpoint should reject manual items."""
+        item = Item.objects.create(
+            source=Sources.MANUAL.value, media_type=MediaTypes.MOVIE.value, media_id="701", title="Mine",
+        )
+        Movie.objects.create(user=self.user1, item=item)
         response = self.call_api(
             "post",
             "api_media_sync",

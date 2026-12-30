@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Form, useForm } from '../ui/controls/Form';
 import { GroupNote, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { themePalette } from '../ui/themePalette';
+import { MediaTypesRow } from './MediaTypesRow';
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
@@ -24,6 +25,7 @@ const FOLLOWED = ['mode', 'frequency', 'time'];
 function initialValue(field) {
   if (field.type === 'toggle') return Boolean(field.value);
   if (field.type === 'choices') return [...(field.value || [])];
+  if (field.type === 'media_types') return field.value || [];
   return field.value ?? '';
 }
 
@@ -77,6 +79,10 @@ function fieldRow({ field, formId, values, setValue, colors }) {
       value={Boolean(values[field.name])} disabled={Boolean(field.disabled)} palette={colors}
       onValueChange={next => setValue(field.name, next)} />;
   }
+  if (field.type === 'media_types') {
+    return <MediaTypesRow key={field.name} id={id} field={field} value={values[field.name]} palette={colors}
+      onChange={next => setValue(field.name, next)} />;
+  }
   if (field.type === 'select') {
     return <GroupedSelectRow key={field.name} id={id} name={field.name} label={field.label}
       value={values[field.name] ?? ''} options={field.options || []}
@@ -91,7 +97,7 @@ function fieldRow({ field, formId, values, setValue, colors }) {
     onChangeText={next => setValue(field.name, next)} />;
 }
 
-function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, onSubmitError }) {
+function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, onSubmitError, onOpenUrl }) {
   const runtime = useForm();
   const choices = (form.fields || []).filter(field => field.type === 'choices');
   const fields = (form.fields || []).filter(field => field.type !== 'choices');
@@ -118,6 +124,8 @@ function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, o
     </RowGroup>}
     {choices.map(field => choiceGroup({ field, formId: form.id, values: runtime.values,
       setValue: runtime.setValue, colors, ...(alone ? { title, intro: form.intro } : {}) }))}
+    {form.link && onOpenUrl ? <Button label={form.link.label} tone="surface" width="full" size="base"
+      onPress={() => onOpenUrl(form.link.url)} /> : null}
     {instant ? null : <View style={styles.actions}>
       <Button label={form.submit || copy.submit} width="full" disabled={blocked || runtime.isSubmitting}
         busy={runtime.isSubmitting} onPress={submit} size="base" tone={form.tone} />
@@ -134,7 +142,7 @@ function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, o
  * first through the adapter's `onConfirm`; `tone` draws a secondary action.
  *
  * The adapter owns transport through `onSubmit({ action, csrf, returnTo, values,
- * event })`; `preferences` supplies the live import preferences object. Text,
+ * event })`; `onOpenUrl` opens a form's `link`; `preferences` supplies the live import preferences object. Text,
  * select and toggle values are collected by the shared Form contract.
  */
 export function ProviderSettingsFormView({
@@ -143,6 +151,7 @@ export function ProviderSettingsFormView({
   onSubmit,
   onConfirm,
   onSubmitError,
+  onOpenUrl,
   palette = {},
   labels = {},
   title,
@@ -173,7 +182,7 @@ export function ProviderSettingsFormView({
     testID={testID}
     accessibilityLabel={form.intro}>
     <SettingsFormBody form={form} title={title || form.title} live={live} blocked={blocked} instant={instant}
-      copy={copy} colors={colors} onSubmitError={onSubmitError} />
+      copy={copy} colors={colors} onSubmitError={onSubmitError} onOpenUrl={onOpenUrl} />
   </Form>;
 }
 

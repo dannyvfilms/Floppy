@@ -235,8 +235,16 @@ class ProvidersTests(FloppyApiTestCase):
             [card["accountId"] for card in imports["fileImports"]],
             [first.id, second.id],
         )
-        server, upload = imports["fileImports"][0]["sources"]
+        server, library, upload = imports["fileImports"][0]["sources"]
         self.assertEqual(server["model"]["native"], {"type": "form", "key": f"jellyfin_pull_{first.id}"})
+        self.assertEqual(library["model"]["native"], {"type": "form", "key": f"jellyfin_library_{first.id}"})
+        with patch("integrations.tasks.import_jellyfin_library.delay") as queued:
+            self.call_api(
+                "post", "api_provider_form", headers=self.auth_headers,
+                args=("jellyfin", f"jellyfin_library_{second.id}"),
+                payload={"tab": "import", "values": {}},
+            )
+        queued.assert_called_once_with(user_id=self.user1.id, account_id=second.id)
         self.assertEqual(upload["model"]["fileField"], "playback_reporting_file")
         self.assertEqual(upload["model"]["hidden"]["account_id"], first.id)
         self.assertFalse(upload["model"]["autoSubmit"])
@@ -435,7 +443,7 @@ class ProvidersTests(FloppyApiTestCase):
     def test_sync_now_reaches_each_web_sync_route_without_an_account(self):
         """Every sync-now provider resolves its web view; with no account it says so (400), never 500/404."""
         for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
-                     "kavita", "komga", "bookorbit", "vestigo"):
+                     "kavita", "komga", "bookorbit", "vestigo", "romm"):
             with self.subTest(slug=slug):
                 response = self.call_api(
                     "post", "api_provider_sync", headers=self.auth_headers, args=(slug,), payload={},

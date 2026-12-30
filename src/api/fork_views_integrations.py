@@ -21,6 +21,7 @@ from app.log_safety import redact_secrets
 from app.redis_diagnosis import queue_failure_message
 from integrations import exports, portable_export, tasks
 from integrations.imports import helpers as import_helpers
+from integrations.imports import media_types
 from integrations.upload_staging import (
     enqueue_staged_task,
     stage_uploaded_file,
@@ -62,6 +63,7 @@ _FILE_IMPORTS = {
     "goodreads": ("import_goodreads", "Goodreads CSV"),
     "hardcover": ("import_hardcover", "Hardcover CSV"),
     "storygraph": ("import_storygraph", "StoryGraph CSV"),
+    "calibre": ("import_calibre", "Calibre catalog CSV"),
     "listenbrainz": ("import_listenbrainz", "ListenBrainz export (zip, jsonl or json)"),
     "youtube-takeout": (
         "import_youtube_takeout",
@@ -96,7 +98,8 @@ class ImportDispatchView(drf_views.APIView):
     Username services (mal, anilist, kitsu, steam) take {"username", "mode"}.
     Token services (mangabaka) take {"token", "mode"} and never a username.
     File services (yamtrack, trakt-collection, trakt-export, hltb, grouvee,
-    imdb, goodreads, hardcover, storygraph, youtube-takeout, listenbrainz) take a multipart upload in the
+    imdb, goodreads, hardcover, storygraph, calibre, youtube-takeout,
+    listenbrainz) take a multipart upload in the
     "file" field plus an optional "mode". Returns 202 with a task_id pollable at
     /api/v1/tasks/{task_id}. Recurring schedules stay web-only.
     """
@@ -133,6 +136,9 @@ class ImportDispatchView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
+        picked = media_types.clean(service.replace("-", "_"), request.data.getlist("media_types") if hasattr(request.data, "getlist") else request.data.get("media_types"))
+        extra = {"media_types": picked} if picked else {}
+
         if service in _USERNAME_IMPORTS:
             task_export, label = _USERNAME_IMPORTS[service]
             task_fn = getattr(tasks, task_export)
@@ -147,6 +153,7 @@ class ImportDispatchView(drf_views.APIView):
                     username=username,
                     user_id=request.user.id,
                     mode=mode,
+                    **extra,
                 )
             except Exception as error:
                 logger.exception("Could not queue %s import", label)
@@ -186,12 +193,21 @@ class ImportDispatchView(drf_views.APIView):
                     {"detail": staging_failure_message(error)},
                     status=HTTP.INSUFFICIENT_STORAGE,
                 )
+            options = {}
+            if service == "trakt-export":
+                options = {
+                    name: value
+                    for name, value in import_helpers.trakt_export_options(request.data).items()
+                    if value
+                }
             try:
                 task = enqueue_staged_task(
                     task_fn,
                     user_id=request.user.id,
                     file=staged_file,
                     mode=mode,
+                    **options,
+                    **extra,
                     staged_paths=(staged_file,),
                 )
             except Exception as error:

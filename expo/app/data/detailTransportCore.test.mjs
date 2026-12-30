@@ -336,6 +336,7 @@ test('hero duration, progress, metadata and dates follow the PWA order', () => {
   }, { first_air_date: '2024-06-02', runtime: '42min' }), {
     activityText: 'Jan. 18, 2026 - Jan. 20, 2026 • 2h 48min watched',
     mobileMeta: '',
+    headerMeta: '2024 · 42min',
   });
   assert.deepEqual(detailHeaderText({
     primary_text: 'Progress: 4/6',
@@ -344,6 +345,7 @@ test('hero duration, progress, metadata and dates follow the PWA order', () => {
   }, { first_air_date: '2024-06-02', runtime: '42min' }), {
     activityText: 'Jan. 18, 2026 - Jan. 20, 2026',
     mobileMeta: '',
+    headerMeta: '2024 · 42min',
   });
 });
 
@@ -355,7 +357,7 @@ test('hero dates use the server timezone and user format and collapse a local da
       primary_text: 'Played once',
       date_start: '2026-11-11T01:00:00Z',
       date_end: '2026-11-11T04:00:00Z',
-    }), { activityText: '10/11/2026', mobileMeta: '' });
+    }), { activityText: '10/11/2026', mobileMeta: '', headerMeta: '' });
     assert.equal(detailHeaderText({
       primary_text: 'Played once',
       date_start: '2026-11-11T01:00:00Z',
@@ -369,21 +371,21 @@ test('hero dates use the server timezone and user format and collapse a local da
 
 test('hero omits missing or invalid dates without raw timestamps or duplicate metadata', () => {
   assert.deepEqual(detailHeaderText(null, { release_date: '2012-07-28', runtime: '1h 30min' }), {
-    activityText: '', mobileMeta: '2012 · 1h 30min',
+    activityText: '', mobileMeta: '2012 · 1h 30min', headerMeta: '2012 · 1h 30min',
   });
   assert.deepEqual(detailHeaderText({ primary_text: 'Read once', date_end: 'not-a-date' }, { year: 2021 }), {
-    activityText: 'Read once', mobileMeta: '',
+    activityText: 'Read once', mobileMeta: '', headerMeta: '2021',
   });
   assert.deepEqual(detailHeaderText({ date_start: '2026-01-18' }), {
-    activityText: 'Jan. 18, 2026', mobileMeta: '',
+    activityText: 'Jan. 18, 2026', mobileMeta: '', headerMeta: '',
   });
   for (const verb of ['watched', 'played', 'listened', 'read']) {
     assert.equal(detailHeaderText({ duration_text: `45min ${verb}` }).activityText, `45min ${verb}`);
   }
   assert.deepEqual(detailHeaderText({}, { start_year: 1997 }), {
-    activityText: '', mobileMeta: '1997',
+    activityText: '', mobileMeta: '1997', headerMeta: '1997',
   });
-  assert.deepEqual(detailHeaderText(null, null), { activityText: '', mobileMeta: '' });
+  assert.deepEqual(detailHeaderText(null, null), { activityText: '', mobileMeta: '', headerMeta: '' });
 });
 
 test('activityLine matches the web subtitle', () => {

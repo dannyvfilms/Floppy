@@ -37,6 +37,17 @@ class ProviderSettingsTests(TestCase):
         self.assertContains(response, reverse("import_anilist_oauth"))
         self.assertContains(response, reverse("import_anilist_public"))
 
+    def test_every_idle_sync_tab_uses_the_same_connect_prompt(self):
+        """No provider draws its own not-connected Sync page."""
+        slugs = [row["slug"] for row in catalog() if row.get("sync")]
+        self.assertIn("plex", slugs)
+        for slug in slugs:
+            with self.subTest(slug=slug):
+                response = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "sync"})
+                prompt = response.context["provider_detail"]["page"]["connectFirst"]
+                self.assertEqual(prompt["label"], "Open Connection")
+                self.assertEqual(prompt["text"], f"Connect {response.context['provider']['label']} to use sync.")
+
     def test_media_server_sync_controls_have_provider_tabs(self):
         for slug in ("jellyfin", "emby", "kodi"):
             with self.subTest(slug=slug):
@@ -185,7 +196,6 @@ class ProviderSettingsTests(TestCase):
             "yamtrack_native",
             "storygraph",
             "tvtime",
-            "listenbrainz",
         ):
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
@@ -267,7 +277,6 @@ class ProviderSettingsTests(TestCase):
         self.client.logout()
         for route in (
             "providers",
-            "provider_activity",
             "data_management",
             "access_tokens",
         ):
@@ -299,6 +308,6 @@ class ProviderSettingsTests(TestCase):
         )
 
     def test_central_destinations_render(self):
-        for route in ("provider_activity", "data_management", "access_tokens"):
+        for route in ("data_management", "access_tokens"):
             with self.subTest(route=route):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 200)

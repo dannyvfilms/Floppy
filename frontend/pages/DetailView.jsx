@@ -104,6 +104,7 @@ export function DetailView({
   palette = {},
   part = 'full',
   showArtwork = true,
+  stackedHeader = true,
   renderSynopsis,
   sectionBodies = {},
   loading = false,
@@ -242,7 +243,8 @@ onLoadCreditAge,
         {immersive ? <DetailMobileHero model={model} palette={palette} onOpenItem={onOpenItem} onOpenTitle={onOpenTitle} actions={actionsSlot} viewport={heroViewport} /> : <>
           <DetailHero model={model} palette={palette} onOpenVideo={onOpenVideo} />
           <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle} onOpenItem={onOpenItem}
-            compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width}>
+            compact={Boolean(heroViewport) && width < 768} stacked={stackedHeader && width < 768}
+            viewportWidth={heroViewport?.width || width}>
             {headerSlot}
             {beside ? <View style={styles.besidePoster}>{actions}{lead}</View> : null}
           </DetailHeader>

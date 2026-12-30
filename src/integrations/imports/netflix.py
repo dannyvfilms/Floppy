@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.providers import services
 from integrations import import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import MediaImportError
 from integrations.imports.netflix_export import (
     _decode_csv,
@@ -846,7 +847,14 @@ class NetflixResolver(TraktMetadataResolverMixin):
             title, watched_at, tmdb_id, season_number, episode_number,
         )
 
+    def _leave_out(self):
+        """Note that this play's media type was not chosen for this import."""
+        self.left_out = True
+        return None, "", False
+
     def _record_movie_play(self, title, watched_at, tmdb_id):
+        if not media_types.selected(MediaTypes.MOVIE.value):
+            return self._leave_out()
         metadata = self._get_metadata(MediaTypes.MOVIE.value, tmdb_id, title)
         if metadata is None:
             return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}.", False
@@ -872,6 +880,8 @@ class NetflixResolver(TraktMetadataResolverMixin):
     def _record_episode_play(
         self, title, watched_at, tmdb_id, season_number, episode_number,
     ):
+        if not media_types.selected(MediaTypes.TV.value):
+            return self._leave_out()
         tv_metadata = self._get_metadata(MediaTypes.TV.value, tmdb_id, title)
         if tv_metadata is None:
             return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}.", False
@@ -1049,16 +1059,23 @@ class NetflixImporter(NetflixResolver):
             _query, media_type, season_number, episode_number = _split_title(
                 title,
             )
+            if not media_types.selected(media_type):
+                return
             self._add_pending(title, watched_at, raw_date, media_type,
                               season_number, episode_number)
             return
 
+        self.left_out = False
         recorded, fields, created = self._attempt_record(title, watched_at)
+        if self.left_out:
+            return
         if not recorded:
             media_type, season_number, episode_number = fields
             outage = self.outage
             if not outage:
                 recorded, created = self._repeat_decision(title, watched_at)
+                if self.left_out or (not recorded and not media_types.selected(media_type)):
+                    return
                 if recorded is None:
                     self.skipped_before += 1
                     return

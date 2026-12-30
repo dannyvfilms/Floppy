@@ -722,7 +722,7 @@ class CollectionAddViewTest(TestCase):
         self.client.login(**self.credentials)
         game_item = Item.objects.create(
             media_id="game-1234",
-            source=Sources.MANUAL.value,
+            source=Sources.IGDB.value,
             media_type=MediaTypes.GAME.value,
             title="Test Game",
             image="http://example.com/game.jpg",
@@ -748,7 +748,7 @@ class CollectionAddViewTest(TestCase):
         self.client.login(**self.credentials)
         game_item = Item.objects.create(
             media_id="game-2000",
-            source=Sources.MANUAL.value,
+            source=Sources.IGDB.value,
             media_type=MediaTypes.GAME.value,
             title="Untracked Game",
             image="http://example.com/game2.jpg",

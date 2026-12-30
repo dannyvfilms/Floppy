@@ -17,6 +17,7 @@ from app import statistics as stats
 from app.models import Item, ItemTag, MediaTypes, Person, PersonTag, Tag
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.manual_access import openable_item, openable_item_or_404
 from app.templatetags import app_tags
 from users.models import MediaStatusChoices
 
@@ -576,7 +577,7 @@ def tag_item_toggle(request):
     item_id = request.POST["item_id"]
     tag_id = request.POST["tag_id"]
 
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     tag = get_object_or_404(Tag, id=tag_id, user=request.user)
 
     existing = ItemTag.objects.filter(tag=tag, item=item)
@@ -631,7 +632,7 @@ def favorite_toggle(request):
     from app import favorites
 
     item_id = request.POST.get("item_id")
-    item = get_object_or_404(Item, id=item_id)
+    item = openable_item_or_404(request.user, item_id)
     favorited = favorites.toggle_favorite(request.user, item)
     return JsonResponse({"favorited": favorited})
 
@@ -643,7 +644,7 @@ def tag_bulk_toggle(request):
 
     tag_name = (request.POST.get("tag_name") or "").strip()
     action = request.POST.get("action")
-    item_ids = posted_item_ids(request.POST)
+    item_ids = posted_item_ids(request)
 
     if not tag_name or action not in {"add", "remove"} or not item_ids:
         return HttpResponseBadRequest(
@@ -684,17 +685,14 @@ def tag_create(request):
     else:
         tag = Tag.objects.create(user=request.user, name=name)
         if item_id:
-            try:
-                item = Item.objects.get(id=item_id)
+            item = openable_item(request.user, item_id)
+            if item is not None:
                 ItemTag.objects.get_or_create(tag=tag, item=item)
-            except Item.DoesNotExist:
-                pass
         cache_utils.clear_library_view_caches(request.user.id, cache_utils.TAGS)
 
     if item_id:
-        try:
-            item = Item.objects.get(id=item_id)
-        except Item.DoesNotExist:
+        item = openable_item(request.user, item_id)
+        if item is None:
             return HttpResponseBadRequest("Item not found.")
 
         preview_genres = _parse_detail_tag_preview_genres(
@@ -727,9 +725,8 @@ def tag_delete(request):
     cache_utils.clear_library_view_caches(request.user.id, cache_utils.TAGS)
 
     if item_id:
-        try:
-            item = Item.objects.get(id=item_id)
-        except Item.DoesNotExist:
+        item = openable_item(request.user, item_id)
+        if item is None:
             return HttpResponseBadRequest("Item not found.")
 
         preview_genres = _parse_detail_tag_preview_genres(

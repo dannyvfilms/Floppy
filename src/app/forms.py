@@ -393,6 +393,8 @@ class ManualItemForm(forms.ModelForm):
             instance.season_number = parent_season.item.season_number
         else:
             instance.media_id = Item.generate_manual_id()
+        if self.user is not None:
+            instance.created_by = self.user
 
         if commit:
             instance.save()

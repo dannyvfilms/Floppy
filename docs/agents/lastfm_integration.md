@@ -13,6 +13,15 @@ Last.fm integration allows users to import their listening history from Last.fm 
 - **Global periodic task**: One Celery task polls all connected users (not per-user schedules)
 - **Incremental imports**: Only fetches scrobbles since last successful poll timestamp
 
+## Without a key
+
+No Last.fm key ships with Floppy, and Last.fm requires the key's owner to have
+Last.fm Pro. With no key, Floppy makes no Last.fm request: artist biographies come
+from the English Wikipedia article MusicBrainz links (directly or through
+Wikidata), and the Discover music chart comes from ListenBrainz. A missing or
+refused key raises `LastFMAuthError`, which marks the account `connection_broken`
+so it is re-probed hourly instead of every poll.
+
 ## Architecture
 
 ```

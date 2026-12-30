@@ -71,6 +71,7 @@ from app.models import (
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from app.services.episode_scores import episode_scores_changed
+from app.services.manual_access import record_creators
 from integrations.import_scope import stamp_import_run
 from lists.models import CustomList, CustomListItem
 
@@ -1481,6 +1482,15 @@ def mark_statistics_previous_dates(sender, instance, **kwargs):
     old_days = _statistics_days_for_dates(*previous) - _statistics_days_for_dates(
         instance.start_date, instance.end_date
     )
+    # History shows a row on its end date, or its start date until it has one.
+    # Finishing a later day leaves that day inside the new date range, so the
+    # difference above misses it (#2718).
+    previous_start, previous_end = previous
+    shown_on = history_cache.history_day_key(previous_end or previous_start)
+    if shown_on and shown_on != history_cache.history_day_key(
+        instance.end_date or instance.start_date
+    ):
+        old_days.add(shown_on)
     if old_days:
         # History day keys are the same days, and the receivers that follow
         # only see the new dates: the day a row moved away from kept showing it.
@@ -2484,3 +2494,26 @@ def forget_renamed_tag_facts(sender, instance, created, **kwargs):
     if not created:
         item_ids = ItemTag.objects.filter(tag_id=instance.pk).values_list("item_id", flat=True)
         statistics_title_facts.forget(item_ids, [instance.user_id])
+
+
+@receiver(post_save, sender=TV)
+@receiver(post_save, sender=Season)
+@receiver(post_save, sender=Episode)
+@receiver(post_save, sender=Anime)
+@receiver(post_save, sender=Movie)
+@receiver(post_save, sender=Manga)
+@receiver(post_save, sender=Book)
+@receiver(post_save, sender=Comic)
+@receiver(post_save, sender=ComicIssue)
+@receiver(post_save, sender=Game)
+@receiver(post_save, sender=BoardGame)
+@receiver(post_save, sender=Music)
+def record_manual_title_creator(sender, instance, created, **kwargs):
+    """Store who made a manual title when its first entry is saved."""
+    if kwargs.get("raw") or not created:
+        return
+    # Only an item the caller already loaded, so provider saves cost nothing.
+    # A title missed here keeps working: its first holder counts as its creator.
+    item = instance._state.fields_cache.get("item")
+    if item is not None:
+        record_creators([item])

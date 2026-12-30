@@ -89,11 +89,39 @@ def link_record_id(key, version_id):
     return f"{key}:{normalize_jellyfin_id(version_id)}"
 
 
-def apply_jellyfin_item(*, user, item, key, jellyfin_item, placeholder_id=None):
+def sibling_keys(user, account):
+    """Return the link prefixes of the user's other connections to this server.
+
+    Two Jellyfin users on one server see the same files.
+    """
+    from integrations.webhooks.jellyfin import source_instance_ids
+
+    if not account.server_id:
+        return []
+    return [
+        connection_key(source_instance_ids(user, sibling)[0])
+        for sibling in user.jellyfin_accounts.filter(
+            server_id=account.server_id,
+        ).exclude(pk=account.pk)
+    ]
+
+
+def apply_jellyfin_item(
+    *,
+    user,
+    item,
+    key,
+    jellyfin_item,
+    placeholder_id=None,
+    siblings=(),
+):
     """Write every version of ``jellyfin_item`` to its copy of ``item``.
 
     ``placeholder_id`` is the blank copy the ``ItemAdded`` webhook created,
-    which Jellyfin owns. Returns how many copies were created or changed.
+    which Jellyfin owns. ``siblings`` are the other connections to the same
+    server (``sibling_keys``): a version one of them already copied updates that
+    copy, so each file keeps one. Returns how many copies were created or
+    changed.
     """
     item_id = normalize_jellyfin_id(jellyfin_item.get("Id"))
     sources = [s for s in jellyfin_item.get("MediaSources") or [] if s.get("Id")]
@@ -116,6 +144,7 @@ def apply_jellyfin_item(*, user, item, key, jellyfin_item, placeholder_id=None):
             others=infos[:index] + infos[index + 1 :],
             taken=taken,
             placeholder_id=placeholder_id,
+            siblings=siblings,
         )
         taken.add(entry.pk)
         changed += int(_write(entry, info, owned=owned) or created)
@@ -200,13 +229,26 @@ def _title_links(user, item, key):
     )
 
 
-def _copy_for_version(*, user, item, key, source, info, others, taken, placeholder_id):
+def _copy_for_version(
+    *,
+    user,
+    item,
+    key,
+    source,
+    info,
+    others,
+    taken,
+    placeholder_id,
+    siblings,
+):
     """Return ``(entry, owned, created)`` for one version, linking a copy.
 
     ``others`` is what the item's other versions measured.
     """
     record_id = link_record_id(key, source["Id"])
     link = _link(user, record_id)
+    for sibling in siblings:
+        link = link or _link(user, link_record_id(sibling, source["Id"]))
     if link is not None:
         return link.entry, link.source in JELLYFIN_OWNED_COPIES, False
     entry = _reusable_copy(user, item, info, taken, others)

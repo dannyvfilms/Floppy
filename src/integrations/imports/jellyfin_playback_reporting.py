@@ -26,6 +26,7 @@ from app.services.episode_evidence import (
     native_id,
 )
 from integrations import external_references, import_progress
+from integrations.imports import media_types
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
@@ -751,6 +752,11 @@ class JellyfinPlaybackReportingImporter:
     ):
         item = library.get(row.item_id)
         normalized_type = row.item_type.casefold()
+        if not media_types.selected(normalized_type):
+            # Settled, so a later retry of this held event does not add it.
+            if event:
+                event.status = "ineligible"
+            return None
         if item is None:
             self._skip(
                 f"Line {row.line_number}: Jellyfin item {row.item_id} was not found."
@@ -904,7 +910,7 @@ class JellyfinPlaybackReportingImporter:
                     and not target
                     and (
                         actual.episode_order_id
-                        or actual.provider_episode_id != official
+                        or actual.provider_episode_id not in ("", official)
                     )
                 ):
                     self._skip(
@@ -954,7 +960,9 @@ class JellyfinPlaybackReportingImporter:
                             and normalized_type == "episode"
                             and (
                                 actual.episode_order_id
-                                or actual.provider_episode_id != official
+                                # Blank means saved before episodes carried an
+                                # ID; the listing check below still applies.
+                                or actual.provider_episode_id not in ("", official)
                                 or listed_episode_id(source, media_id, *episode_numbers)
                                 != official
                             )
@@ -962,6 +970,12 @@ class JellyfinPlaybackReportingImporter:
                     ):
                         transaction.set_rollback(True)
                         self.counts[normalized_type] = prior_count
+                        # The "created successfully" line above is now undone.
+                        logger.warning(
+                            "Jellyfin play of item %s was not saved: "
+                            "playback target changed during resolution",
+                            actual.pk,
+                        )
                         self._skip(
                             f"Line {row.line_number}: playback target changed during resolution."
                         )

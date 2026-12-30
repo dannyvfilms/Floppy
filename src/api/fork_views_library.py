@@ -53,7 +53,9 @@ from app.models import (
 )
 from app.models.item import RATING_SORTS, rating_expression
 from app.services import video_game_associations
+from app.services.manual_access import openable_item_ids
 from app.services.youtube_game_watch import cached_watched_for_games
+from integrations.availability import filter_options
 from lists import views_list_actions
 from users.models import SavedView
 
@@ -90,6 +92,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     authors = serializers.ListField(child=serializers.DictField())
     providers = serializers.ListField(child=serializers.DictField())
     media_statuses = serializers.ListField(child=serializers.DictField())
+    servers = serializers.ListField(child=serializers.DictField())
     tags = serializers.ListField(child=serializers.DictField())
     show_languages = serializers.BooleanField()
     show_countries = serializers.BooleanField()
@@ -288,6 +291,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "providers": providers if has_providers else [],
             "media_statuses": data["media_statuses"],
             "tags": tags,
+            "servers": filter_options(user),
             "show_languages": media_type in TEXT_FILTER_TYPES,
             "show_countries": media_type in TEXT_FILTER_TYPES,
             "show_platforms": media_type == MediaTypes.GAME.value,
@@ -540,7 +544,9 @@ class LibraryBulkCollectionView(drf_views.APIView):
             return Response({"detail": f"Select up to {MAX_BULK_COLLECTION_ITEMS} item ids."}, status=HTTP.BAD_REQUEST)
 
         ids = [int(value) for value in item_ids]
-        items_by_id = Item.objects.select_related("floppy_identity").in_bulk(ids)
+        items_by_id = Item.objects.select_related("floppy_identity").in_bulk(
+            openable_item_ids(request.user, ids),
+        )
         ordinary_items = [
             item for item_id, item in items_by_id.items()
             if item_id in ids and item.media_type not in _SEASON_OR_SHOW_MEDIA_TYPES
@@ -607,7 +613,7 @@ class LibraryBulkPlaysView(drf_views.APIView):
             "state": "running", "dry_run": dry_run, "total": len(item_ids), "done": 0,
         }, bulk_show_plays.STATUS_TTL)
         bulk_show_plays_task.delay(
-            request.user.id, [int(value) for value in item_ids], options.as_task_kwargs(), operation_id, dry_run,
+            request.user.id, openable_item_ids(request.user, [int(value) for value in item_ids]), options.as_task_kwargs(), operation_id, dry_run,
         )
         return Response({"success": True, "operation_id": operation_id}, status=HTTP.ACCEPTED)
 

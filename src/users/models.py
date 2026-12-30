@@ -877,6 +877,10 @@ class User(AbstractUser):
         default=False,
         help_text="Hide hover overlay on touch devices",
     )
+    card_collection_badge = models.BooleanField(
+        default=False,
+        help_text="Show collection instead of status in the top-left of media cards",
+    )
     title_display_preference = models.CharField(
         max_length=20,
         default=TitleDisplayPreferenceChoices.LOCALIZED,
@@ -1370,6 +1374,8 @@ class User(AbstractUser):
     watchlist_import_tag = models.ForeignKey("app.Tag", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     clz_wishlist_status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNING.value, blank=True)
     clz_wishlist_tag = models.CharField(max_length=50, default="", blank=True)
+    # Media types chosen for each connected account's sync; absent means all.
+    import_media_types = models.JSONField(default=dict, blank=True)
 
     onboarding_status = models.CharField(
         max_length=20,
@@ -2182,6 +2188,7 @@ class User(AbstractUser):
                 "Import from Netflix",
                 "Retry Netflix auto-matching",
             ],
+            "calibre": ["Import from Calibre"],
             "hltb": ["Import from HowLongToBeat"],
             "grouvee": ["Import from Grouvee"],
             "steam": ["Import from Steam"],
@@ -2202,6 +2209,7 @@ class User(AbstractUser):
             "jellyfin_playback_reporting": [
                 "Import from Jellyfin Playback Reporting",
             ],
+            "jellyfin_library": ["Import from Jellyfin Library"],
             "radarr": ["Import from Radarr", "Import from Radarr (Recurring)"],
             "sonarr": ["Import from Sonarr", "Import from Sonarr (Recurring)"],
             "mylar": ["Import from Mylar3", "Import from Mylar3 (Recurring)"],
@@ -2216,6 +2224,8 @@ class User(AbstractUser):
                 "Import from BookOrbit",
                 "Import from BookOrbit (Recurring)",
             ],
+            "romm": ["Import from RomM", "Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus", "Import from TubeHaus (Recurring)"],
             "vestigo": ["Import from Vestigo", "Import from Vestigo (Recurring)"],
             "storyteller": [
                 "Import from Storyteller",
@@ -2237,7 +2247,10 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
-            "listenbrainz": ["Import from ListenBrainz"],
+            "listenbrainz": [
+                "Import from ListenBrainz",
+                "Import from ListenBrainz History",
+            ],
             "youtube": [
                 "Import from YouTube Takeout",
                 "Import from YouTube History",
@@ -2256,6 +2269,8 @@ class User(AbstractUser):
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
             "bookorbit": ["Import from BookOrbit (Recurring)"],
+            "romm": ["Import from RomM (Recurring)"],
+            "tubehaus": ["Import from TubeHaus (Recurring)"],
             "vestigo": ["Import from Vestigo (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
@@ -2267,6 +2282,7 @@ class User(AbstractUser):
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "listenbrainz": ["Poll ListenBrainz for user"],
             "tautulli": ["Import from Tautulli (Recurring)"],
             "youtube": ["Import from YouTube History (Recurring)"],
         }

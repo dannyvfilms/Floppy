@@ -40,12 +40,12 @@ export default function MetadataReviewScreen({ params, onBack, navigate }) {
   const colors = integrationPalette();
 
   if (state === 'signedOut') {
-    return <SettingsSurface navigate={navigate} active="providerActivity">
+    return <SettingsSurface navigate={navigate} active="providers">
       <Text accessibilityRole="alert" style={{ color: palette.danger }}>Sign in to your Floppy server to review matches.</Text>
       <Button label="Sign In" tone="surface" size="base" onPress={() => navigate?.('Auth')} />
     </SettingsSurface>;
   }
-  return <SettingsSurface navigate={navigate} active="providerActivity">
+  return <SettingsSurface navigate={navigate} active="providers">
     <MetadataReviewView queue={queue} state={state} error={error} palette={colors}
       onRetry={() => { setState('loading'); refresh(); }}
       onChanged={refresh}

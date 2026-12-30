@@ -353,6 +353,7 @@ REST_FRAMEWORK = {
         # forgotten. Views that must stay public set ``permission_classes = []``.
         "api.authentication.HasScope",
         "api.authentication.CanWriteBoundList",
+        "api.authentication.CanOpenManualTitle",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "api.authentication.BearerAuthentication",
@@ -496,6 +497,9 @@ MIDDLEWARE = [
     "app.middleware.DemoAccountGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    # After sign-in is settled, so a signed-out visitor is asked to sign in
+    # instead of being told a title does not exist.
+    "app.middleware.ManualTitleAccessMiddleware",
     # Answer htmx requests with HX-Redirect instead of a followable 302 to the
     # login page, which htmx would otherwise swap into a fragment slot (#386)
     "app.middleware.HtmxAuthRedirectMiddleware",
@@ -842,6 +846,11 @@ LOG_FILE = str(Path(LOG_DIR) / "floppy.log")
 # download in Settings > Advanced is complete without asking anyone to change a
 # setting before reporting a problem (#1831).
 
+_default_log_level = "DEBUG" if DEBUG else "INFO"
+LOG_LEVEL = os.getenv("LOG_LEVEL", _default_log_level).upper()
+if LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+    LOG_LEVEL = _default_log_level
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -875,7 +884,7 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
             "filters": [] if DEBUG else ["console_noise"],
         },
         "file": {
@@ -884,10 +893,10 @@ LOGGING = {
             "maxBytes": 10 * 1024 * 1024,
             "backupCount": 5,
             "formatter": "verbose",
-            "level": "DEBUG" if DEBUG else "INFO",
+            "level": LOG_LEVEL,
         },
     },
-    "root": {"handlers": ["console", "file"], "level": "DEBUG" if DEBUG else "INFO"},
+    "root": {"handlers": ["console", "file"], "level": LOG_LEVEL},
 }
 
 # Internationalization
@@ -1191,7 +1200,12 @@ def _get_fork_owner():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1218,7 +1232,12 @@ def _get_fork_repository():
 
     try:
         git_remote = subprocess.run(
-            ["git", "config", "--get", "remote.origin.url"],  # noqa: S607  # relative path is deliberate; the image resolves it via PATH
+            [  # noqa: S607
+                "git",
+                "config",
+                "--get",
+                "remote.origin.url",
+            ],  # relative path is deliberate; the image resolves it via PATH
             cwd=BASE_DIR,
             check=True,
             capture_output=True,
@@ -1517,6 +1536,10 @@ YOUTUBE_API_KEY = config(
     default=secret("YOUTUBE_API_KEY_FILE", ""),
 )
 
+# Backloggd community game scores, read from its public pages. Unofficial and
+# experimental, so off unless the operator turns it on.
+BACKLOGGD_ENABLED = config("BACKLOGGD_ENABLED", default=False, cast=bool)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(
@@ -1784,10 +1807,13 @@ else:
         "app.tasks_local_archive",
         "app.tasks_import_undo",
         "integrations.tasks._change_log",
+        "integrations.tasks._availability",
         "integrations.tasks._jellyfin_collection",
+        "integrations.tasks._jellyfin_library",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
+        "integrations.tasks._listenbrainz",
         "integrations.tasks._mal_sync",
         "integrations.tasks._media_imports",
         "integrations.tasks._plex_collection",
@@ -1937,6 +1963,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
+    "Sync server availability": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Refresh playback surfaces": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     "Reconcile playback surfaces": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.populate_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
@@ -2089,6 +2116,8 @@ CELERY_TASK_ROUTES = {
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from RomM (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from TubeHaus (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Vestigo (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
@@ -2211,6 +2240,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    # Only users who show availability on cards cost anything here.
+    "sync_server_availability": {
+        "task": "Sync server availability",
+        "schedule": crontab(minute=41, hour="*/6"),
+    },
     # One light request per connected account; the full import stays two-hourly.
     "check_pocketcasts_listening": {
         "task": "Check Pocket Casts listening",
@@ -2220,6 +2254,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Reconcile playback surfaces",
         "schedule": 60,
         "options": {"expire_seconds": 60},
+    },
+    # Only profiles that turned incoming ratings on and ran a first import.
+    "sync_incoming_ratings": {
+        "task": "Schedule incoming rating sync",
+        "schedule": crontab(minute="41", hour="*/6"),
     },
     "cleanup_task_results": {
         "task": "Cleanup task results",
@@ -2282,6 +2321,7 @@ CELERY_BEAT_SCHEDULE = {
     "reconcile_local_archive": {
         "task": "Reconcile local archive",
         "schedule": crontab(hour=2, minute=45),
+        "kwargs": {"full": True},
     },
     "purge_expired_discover_caches": {
         "task": "Purge expired Discover caches",

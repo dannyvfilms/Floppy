@@ -118,14 +118,13 @@ rating. [TVDB API guide](https://github.com/thetvdb/v4-api#scores)
 The first selection of Custom saves the Item's stored values once. Later
 selections preserve that shared snapshot, including any shared edits and
 cover. A normal catalog edit of a supported display field belongs to the
-signed-in viewer's permanent title address. Explicitly editing Custom or a
+signed-in viewer, whatever the media type. Explicitly editing Custom or a
 manual Item retains the shared editing behavior. A partial edit changes only
 the fields supplied.
 
 An owned title on any display provider can also be edited in place from its
 Metadata tab (issue #1798). Only fields whose values actually changed are
-saved: supported display fields go to the viewer's private overrides on video
-titles, and the remaining shared fields are locked in the manual payload
+saved: supported display fields go to the viewer's private overrides, and the remaining shared fields are locked in the manual payload
 (`_locked_fields`), which also stops metadata refreshes overwriting them.
 A field can be locked without editing it, and unlocking hands it back to the
 provider. Provider displays overlay exactly the locked

@@ -222,15 +222,15 @@ class SharedProviderPageTests(TestCase):
         self.assertNotIn("Z123", json.dumps(page))
 
     def test_file_only_providers_explain_unavailable_automatic_imports(self):
-        from users.provider_catalog import FILE_ONLY_IMPORTS
+        from users.provider_catalog import FILE_AND_ACCOUNT_IMPORTS, FILE_ONLY_IMPORTS
 
-        # YouTube also syncs a connected account; test_youtube_history covers it.
-        for slug in FILE_ONLY_IMPORTS - {"youtube"}:
+        # Providers that also sync an account are covered by their own tests.
+        for slug in FILE_ONLY_IMPORTS - FILE_AND_ACCOUNT_IMPORTS:
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
                 card = next(card for card in response.context["provider_page"]["overviewCards"] if card["key"] == "import")
                 self.assertEqual(card["badge"], "File only")
-                self.assertEqual(card["subtitle"], "Automatic imports are unavailable for file uploads")
+                self.assertEqual(card["subtitle"], "Not available for file uploads")
                 preferences = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "import"}).context["import_preferences"]
                 self.assertTrue(preferences["fixedFrequency"])
                 self.assertIn("uploaded", preferences["fixedFrequencyHelp"])

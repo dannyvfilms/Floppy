@@ -21,9 +21,11 @@ from app.providers import credentials
 from app.services import metadata_resolution
 from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
+from integrations.imports import media_types
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
+    FILE_AND_ACCOUNT_IMPORTS,
     FILE_ONLY_IMPORTS,
     ONE_TIME_IMPORTS,
     SEND_WATCHED,
@@ -35,13 +37,25 @@ from users.templatetags.user_tags import (
     user_datetime_format,
 )
 
+# Which importer each page action runs, for the Media types control.
+IMPORT_ACTION_SOURCES = {
+    "import_yamtrack": "yamtrack", "import_imdb": "imdb", "import_trakt_export_file": "trakt_export",
+    "import_anilist_public": "anilist", "import_anilist_oauth": "anilist", "import_mal": "mal",
+    "import_kitsu": "kitsu", "import_trakt_public": "trakt", "trakt_oauth": "trakt", "simkl_oauth": "simkl",
+    "import_netflix": "netflix", "import_wetrakr": "wetrakr", "import_wetrakr_account": "wetrakr",
+    "import_tautulli": "tautulli", "jellyfin_pull_now": "jellyfin_playback_reporting",
+    "jellyfin_playback_reporting_import": "jellyfin_playback_reporting",
+}
+
+FILE_ACTIONS = frozenset({"import_netflix", "import_wetrakr"})
+
 ACTIVITY_PAGE_SIZE = 50
 MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Media and lists, .csv or .csv.gz", "Select CSV File"),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "A Yamtrack CSV export, plain or .gz", "Select CSV File"),
     "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
@@ -80,6 +94,7 @@ def file_import(request, slug, preferences, context=None):
         "fileField": field, "accept": accept, "mediaTypes": [],
         "postFields": [{"name": name, "key": name} for name in options.get("fields", ("frequency", "time", "mode"))],
         "multiple": options.get("multiple", False), "autoSubmit": options.get("auto", True),
+        "mediaChoice": media_types.field(IMPORT_ACTION_SOURCES.get(action)),
         "submitLabel": _(options.get("submit", "Import")),
         "textFields": [{"name": name, "label": _(label), "type": kind, "placeholder": _(hint), "required": required}
                       for name, label, kind, hint, required in options.get("text_fields", ())],
@@ -91,7 +106,17 @@ def file_import(request, slug, preferences, context=None):
     }
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
+    if slug == "yamtrack":
+        model["template"] = {"url": reverse("import_template_csv"), "label": _("Download import template")}
     return model
+
+
+def _media_choice(request, action):
+    """Return the Media types control, starting from a connected account's saved choice."""
+    source = IMPORT_ACTION_SOURCES.get(action)
+    # A file upload is its own import, so it never starts from a saved sync choice.
+    saved = media_types.saved(request.user, source) if action not in FILE_ACTIONS else None
+    return media_types.field(source, saved)
 
 
 def _import_source(request, preferences, *, description, submit="Import", action="", **extra):
@@ -101,6 +126,7 @@ def _import_source(request, preferences, *, description, submit="Import", action
         "values": preferences["values"], "description": description, "submitLabel": submit,
         "postFields": [{"name": name, "key": name} for name in ("frequency", "time", "mode")],
         "files": [], "textFields": [], "mediaTypes": [], "autoSubmit": False, "note": "",
+        "mediaChoice": _media_choice(request, action),
         "blockedLabel": _("This import mode is not supported by this provider."),
         **extra,
     }
@@ -164,6 +190,16 @@ def _trakt_sources(request, preferences, context):
         selectLabel=_("Select Export File"), fileField="trakt_export", accept=".zip,.json,.csv",
         multiple=True, binary=True, autoSubmit=True, anyMode=True,
         postFields=[{"name": "mode", "key": "mode"}],
+        selectFields=[
+            {"name": "keep_plays", "label": _("Repeats"), "value": "", "options": [
+                {"value": "", "label": _("Combine")},
+                {"value": "1", "label": _("Keep all")},
+            ]},
+            {"name": "preview", "label": _("Action"), "value": "", "options": [
+                {"value": "", "label": _("Import")},
+                {"value": "1", "label": _("Preview")},
+            ]},
+        ],
         oneTime={"label": _("One-time"), "title": _("File uploads can't be scheduled. This file imports once, now.")},
     )
     del export["files"]
@@ -348,6 +384,24 @@ IMPORT_SOURCES = {
 }
 
 
+def calibre_import(request, preferences):
+    """Describe the Calibre catalog upload, which also asks about star ratings."""
+    return {
+        "action": reverse("import_calibre"), "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "website": "https://calibre-ebook.com/",
+        "intro": _("Import a CSV catalog from"), "sourceLabel": _("Calibre"),
+        "description": _("In Calibre, choose Convert books, then Create catalog, and pick CSV. Books are added to your collection; none are marked read unless you choose to use star ratings below."),
+        "mediaField": "calibre_ratings", "fileField": "calibre_csv", "accept": ".csv",
+        "fieldLabel": _("Star ratings"), "selectLabel": _("Select Calibre Catalog"),
+        "allowedModes": ["new", "overwrite"], "defaultMode": "new", "frequency": "once",
+        "postFields": [{"name": "mode", "key": "mode"}, {"name": "time", "key": "time"}],
+        "mediaTypes": [{"value": value, "label": _(label)} for value, label in (
+            ("", "Do not import"), (Status.COMPLETED.value, "Rated books are read"),
+            (Status.PLANNING.value, "Rated books are planned"),
+        )],
+    }
+
+
 def clz_import(request, preferences):
     """Describe the CLZ upload, which also asks what the export holds."""
     return {
@@ -419,11 +473,18 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             hidden=hidden, postFields=[], anyMode=True,
             native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
         )
+        library = _import_source(
+            request, preferences, action="jellyfin_library_import", submit=_("Import library now"),
+            description=_("Add the movies already on your server to your collection. Nothing is removed."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_library_{account.id}"},
+        )
         upload = {
             "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
             "next": request.get_full_path(), "hidden": hidden,
             "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
             "description": _("Upload a Playback Reporting TSV if your key can't reach the plugin."),
+            "mediaChoice": media_types.field("jellyfin_playback_reporting"),
             "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
             "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
             "note": "", "blockedLabel": "", "anyMode": True,
@@ -438,6 +499,7 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
+                ("library", _("Jellyfin library"), library),
                 ("file", _("TSV file"), upload),
             ]),
         })
@@ -448,19 +510,24 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "romm", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli", "tubehaus"}
+    if slug == "listenbrainz" and context.get("listenbrainz_account"):
+        fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
     if slug == "youtube" and youtube:
         fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga", "bookorbit", "vestigo"}:
+        if slug in {"kavita", "komga", "bookorbit", "vestigo", "romm"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
-        elif slug in {"koito", "pocketcasts"}:
+        elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
+        elif slug == "tubehaus":
+            account = context.get("tubehaus_account")
+            frequency = _("Every 15 minutes") if account and account.sittings is not None else _("Every minute")
         elif slug == "tautulli":
             frequency = _("Every hour")
         elif slug == "youtube":
@@ -471,10 +538,11 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every 2 hours")
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else
-            _("Sync games and played hours") if slug == "vestigo" else _("Only sync new items")
+            _("Sync games and played hours") if slug in {"vestigo", "romm"} else _("Only sync new items")
         )
         explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
+            _("The interval is chosen in Connection. Each new RomM play session is added once.") if slug == "romm" else
             _("The interval is chosen in Connection. A game updates only when it changes in Vestigo.") if slug == "vestigo" else
             _("This integration manages its own schedule and import behavior.")
         )
@@ -712,14 +780,14 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        # YouTube's file import runs once, but the provider itself can sync.
-        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
-        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
+        # A file import runs once, but some of these providers can also sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
+        file_only = slug in FILE_ONLY_IMPORTS and slug not in FILE_AND_ACCOUNT_IMPORTS
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
-                          _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
+                      "subtitle": _("Not available for file uploads") if file_only else
+                          _("Not available for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
         cards.append({"key": "activity", "title": _("Last active import"), "url": f"{base}?tab=activity", "tone": "neutral", "badge": "",
@@ -774,6 +842,7 @@ def metadata_contributions(provider, status, sources=()):
         "steam": {"logos", "backgrounds"},
         "libretro": {"logos", "backgrounds"},
         "opencritic": {"scores"},
+        "backloggd": {"ratings"},
         "trakt": {"ratings", "popularity"},
         "lastfm": {"biographies"},
     }.get(provider["slug"], {"search", "details", "covers"} if provider.get("metadata_role") == "primary" else {"additional"})

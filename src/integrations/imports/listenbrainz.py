@@ -31,21 +31,24 @@ MAX_LINE_BYTES = 1024 * 1024
 # A plain .json list is read whole, so it gets a smaller bound than the zip.
 MAX_JSON_BYTES = 200 * 1024 * 1024
 PROGRESS_EVERY = 100
+# How many listens are recorded between cancellation checks.
+STOP_CHECK_EVERY = 25
 
 
-def importer(file, user, mode):
+def importer(file, user, mode, *, should_stop=None):
     """Import a ListenBrainz export. Plays already recorded are skipped."""
     del mode  # Listens are plays: there is nothing to overwrite.
-    return ListenBrainzImporter(file, user).import_data()
+    return ListenBrainzImporter(file, user, should_stop).import_data()
 
 
 class ListenBrainzImporter:
     """Record every listen in a ListenBrainz export."""
 
-    def __init__(self, file, user):
+    def __init__(self, file, user, should_stop=None):
         """Store the upload and the importing user."""
         self.file = file
         self.user = user
+        self.should_stop = should_stop
         self.processor = ListenBrainzScrobbleProcessor()
         self.unreadable = 0
 
@@ -69,6 +72,13 @@ class ListenBrainzImporter:
         for index, listen in enumerate(self._listens(), start=1):
             if index == 1 or index % PROGRESS_EVERY == 0 or index == total:
                 import_progress.report(index, total, "Importing listens")
+            if self.should_stop and index % STOP_CHECK_EVERY == 1 and self.should_stop():
+                logger.info(
+                    "ListenBrainz import for user %s cancelled at listen %s",
+                    self.user.id,
+                    index,
+                )
+                break
             try:
                 event = self.processor.build_event(listen, self.user, fast_mode=True)
                 if event is None or music_scrobble.is_duplicate_event(event):

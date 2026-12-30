@@ -515,6 +515,27 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         help_text="When Rotten Tomatoes was last asked about this title",
     )
+    backloggd_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text="Backloggd page confirmed to be this game",
+    )
+    backloggd_rating = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Backloggd community average (0.5-5 stars)",
+    )
+    backloggd_rating_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Number of Backloggd ratings behind the average",
+    )
+    backloggd_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Backloggd was last asked about this game",
+    )
     opencritic_id = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -664,6 +685,14 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         default=dict,
         help_text="Structured metadata overrides for manual/custom entries",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who made this title, for a manual entry",
     )
     provider_metadata_status = models.CharField(
         blank=True,
@@ -1252,7 +1281,11 @@ class Item(CalendarTriggerMixin, models.Model):
         )
 
     def get_display_title(self, user=None):
-        """Return the preferred title to render for this item."""
+        """Return the viewer's own title for this item, else the preferred one."""
+        from app import custom_metadata
+
+        if own := custom_metadata.own_display_value(self, user, "title"):
+            return own
         display_title, _ = self.get_display_and_alternative_title(user=user)
         return display_title
 

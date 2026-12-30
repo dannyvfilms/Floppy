@@ -39,7 +39,11 @@ class MetadataObservation(models.Model):
 
 
 class MetadataFieldOverride(models.Model):
-    """A viewer's explicit value, including a blank, for a permanent address."""
+    """A viewer's explicit value, including a blank, for one title.
+
+    Videos are addressed by their permanent identity, which outlives the Item.
+    Every other type has no such address and points at the Item itself.
+    """
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -50,6 +54,13 @@ class MetadataFieldOverride(models.Model):
     identity = models.ForeignKey(
         "app.FloppyIdentity",
         on_delete=models.PROTECT,
+        null=True,
+        related_name="metadata_field_overrides",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        null=True,
         related_name="metadata_field_overrides",
     )
     field = models.CharField(max_length=40)
@@ -63,8 +74,16 @@ class MetadataFieldOverride(models.Model):
                 fields=["user", "identity", "field"],
                 name="unique_user_identity_field_override",
             ),
+            models.UniqueConstraint(
+                fields=["user", "item", "field"],
+                name="unique_user_item_field_override",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(identity__isnull=True) ^ models.Q(item__isnull=True),
+                name="field_override_has_one_address",
+            ),
         ]
 
     def __str__(self):
         """Identify the edited field without including its private value."""
-        return f"{self.identity_id} {self.field}"
+        return f"{self.identity_id or self.item_id} {self.field}"
