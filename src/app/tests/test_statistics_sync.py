@@ -26,6 +26,7 @@ from app import (
 )
 from app.models import (
     Anime,
+    Book,
     Item,
     MediaTypes,
     Movie,
@@ -975,6 +976,115 @@ class SlowHostContinuationTests(StatisticsSyncTestCase):
         self.assertEqual(statuses[-1], "done")
         stale_built = [day for day in built if day in stale]
         self.assertEqual(len(stale_built), len(set(stale_built)))
+
+    def scored(self, model, offset, *, item=None, score=8, **dates):
+        """Track a rated title whose tracker was created ``offset`` days ago."""
+        media_type = model.__name__.lower()
+        item = item or Item.objects.create(
+            media_id=f"{media_type}-{offset}",
+            source=Sources.MANUAL.value,
+            media_type=media_type,
+            title=f"Rated {media_type} {offset}",
+        )
+        row = model.objects.create(
+            user=self.user,
+            item=item,
+            status=Status.COMPLETED.value,
+            score=score,
+            **dates,
+        )
+        model.objects.filter(pk=row.pk).update(
+            created_at=timezone.now() - timedelta(days=offset)
+        )
+        return row
+
+    def sweep_statuses(self, passes):
+        """Run a full sweep on a host that builds two or three days per pass."""
+        from app.statistics_day_builder import build_stats_for_day as real_build
+
+        # Empty calendar days are built once ever; only the sweep is under test.
+        self.full_sync()
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_aggregate(self.user.id, full_sweep=True)
+        clock = {"now": 0.0}
+
+        def slow_build(user_id, day, **kwargs):
+            clock["now"] += 4  # each day costs 4 s against a 10 s budget
+            return real_build(user_id, day, **kwargs)
+
+        statuses = []
+        with (
+            patch(
+                "app.statistics_day_builder.build_stats_for_day", side_effect=slow_build
+            ),
+            patch(
+                "app.statistics_sync.time.monotonic",
+                side_effect=lambda: clock["now"],
+            ),
+            patch("app.statistics_sync.ensure_sync"),
+        ):
+            while len(statuses) < passes and statuses[-1:] != ["done"]:
+                statuses.append(
+                    statistics_sync.run_sync(self.user.id, budget_seconds=10)["status"]
+                )
+        return statuses
+
+    def test_an_undated_score_does_not_make_its_created_day_stale(self):
+        # The day builder leaves undated rows out, so no rebuild could clear them.
+        for model, offset in ((Book, 5), (Anime, 6)):
+            self.scored(model, offset)
+        self.full_sync()
+
+        for offset in (5, 6):
+            statistics_day_builder.build_stats_for_day(self.user.id, self.day(offset))
+
+        self.assertEqual(
+            statistics_cache._collect_stale_reading_score_days(self.user), set()
+        )
+
+    def test_a_dated_score_missing_from_its_day_is_still_repaired(self):
+        started = self.scored(
+            Book, 5, start_date=timezone.now() - timedelta(days=5), score=8
+        )
+        ended = self.scored(
+            Book, 6, end_date=timezone.now() - timedelta(days=6), score=8
+        )
+        self.full_sync()
+        self.assertEqual(
+            statistics_cache._collect_stale_reading_score_days(self.user), set()
+        )
+
+        # Written without signals, as legacy data was.
+        Book.objects.filter(pk__in=[started.pk, ended.pk]).update(score=3)
+
+        self.assertEqual(
+            statistics_cache._collect_stale_reading_score_days(self.user),
+            {self.day(5), self.day(6)},
+        )
+
+    def test_a_full_sweep_with_undated_scores_finishes(self):
+        for offset in (4, 5, 6):
+            self.scored(Book, offset)
+
+        statuses = self.sweep_statuses(passes=12)
+
+        self.assertEqual(statuses[0], "continued")
+        self.assertEqual(statuses[-1], "done")
+        self.assertIsNone(self.state().full_sweep_requested_at)
+
+    def test_a_full_sweep_scans_for_stale_scores_once(self):
+        # Two scores for one title on one day: the day keeps only one of them, so
+        # the scan names that day again after every rebuild.
+        for offset in (4, 5, 6):
+            ended = timezone.now() - timedelta(days=offset)
+            first = self.scored(Book, offset, end_date=ended, score=8)
+            self.scored(Book, offset, item=first.item, end_date=ended, score=3)
+
+        statuses = self.sweep_statuses(passes=12)
+
+        self.assertEqual(statuses[0], "continued")
+        self.assertEqual(statuses[-1], "done")
+        self.assertIsNone(self.state().full_sweep_requested_at)
 
 
 class SliceBoundTests(StatisticsSyncTestCase):
