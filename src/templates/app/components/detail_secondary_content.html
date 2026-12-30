@@ -6,6 +6,7 @@
 {% load humanize %}
 {% load static %}
 {% detail_layout_family media_type music_detail_kind as detail_family %}
+{% detail_has_sidebar user media_type media.genres as has_sidebar %}
 {% detail_promoted_facts media_type media.details as detail_promotion %}
 
   <div id="detail-secondary-content" class="detail-secondary-content">
@@ -13,7 +14,9 @@
     <div class="detail-secondary-layout flex flex-col md:flex-row gap-6 md:gap-10">
     {# Details Column #}
 
-    <div class="detail-secondary-sidebar w-full md:w-1/4 md:max-w-[250px] mx-auto lg:mx-0 flex flex-col">
+    {# An episode's column holds only its genres, so it is left out when none show. #}
+    {% if has_sidebar %}
+    <div class="detail-secondary-sidebar{% if media_type == MediaTypes.EPISODE.value %} detail-secondary-sidebar--episode{% endif %} w-full md:w-1/4 md:max-w-[250px] mx-auto lg:mx-0 flex flex-col">
       {# Your History #}
       <div {% detail_section_attrs user detail_family "sidebar" "history" %}>
       {% if not public_view|default:False and current_instance and user_medias %}
@@ -320,11 +323,12 @@
       {% include "app/components/detail_collection.html" %}
 
     </div>
+    {% endif %}
 
     {# Related Media #}
     {% if media_type != MediaTypes.PODCAST.value %}
-      {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes %}
-        <div class="w-full md:w-3/4"
+      {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or cast_row.total or crew_row.total or media_type == MediaTypes.GAME.value or media.episodes %}
+        <div class="w-full{% if has_sidebar %} md:w-3/4{% endif %}"
              style="display: flex; flex-direction: column;">
          {# Rendered even with no notes yet: the empty section is the anchor the #}
          {# post-save OOB swap replaces, so it must pre-exist in the DOM. #}
@@ -621,7 +625,7 @@
 
     </div>
   </div>
-{% if media.episodes or episodes %}
+{% if media.episodes or episodes and media_type != MediaTypes.EPISODE.value %}
   {% include "app/components/_episode_scroll_restore.html" %}
 {% endif %}
 {% include "app/components/_scrollable_row_js.html" %}

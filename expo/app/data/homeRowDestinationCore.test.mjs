@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { libraryParamsForRowUrl } from './homeRowDestinationCore.js';
+import { libraryParamsForDetailUrl, libraryParamsForRowUrl } from './homeRowDestinationCore.js';
 
 test('maps a library-query row to Library params with native status values', () => {
   const href = '/medialist/tv?sort=next_episode_air_date&direction=desc&layout=grid&status=In+progress&progress=not_caught_up';
@@ -24,4 +24,14 @@ test('returns null for rows without a media list destination', () => {
   assert.equal(libraryParamsForRowUrl(''), null);
   assert.equal(libraryParamsForRowUrl(undefined), null);
   assert.equal(libraryParamsForRowUrl('/list/abc123?sort=title'), null);
+});
+
+test('opens a genre link in the library that lists that type', () => {
+  assert.deepEqual(libraryParamsForDetailUrl('/floppy/medialist/movie?genre=Science%20Fiction'),
+    { mediaType: 'movie', query: 'genre=Science+Fiction' });
+  assert.deepEqual(libraryParamsForDetailUrl('/medialist/episode?genre=Drama'),
+    { mediaType: 'tv', query: 'genre=Drama' });
+  assert.deepEqual(libraryParamsForDetailUrl('/medialist/comicissue?genre=Drama'),
+    { mediaType: 'comic', subview: 'issues', query: 'genre=Drama' });
+  assert.equal(libraryParamsForDetailUrl('https://example.test/medialist/movie'), null);
 });

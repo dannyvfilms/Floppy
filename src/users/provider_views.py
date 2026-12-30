@@ -198,6 +198,9 @@ ACCOUNT_CONNECTIONS = {
     "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
                                         ("api_key", "API Key", "password", "bok_...", True),
                                         ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "romm": ("Connect RomM", (("base_url", "Server URL", "url", "http://romm.local:8080", True),
+                              ("api_key", "API Token", "password", "rmm_...", True),
+                              ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "tubehaus": ("Connect TubeHaus", (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
                                       ("username", "Username", "text", "Your TubeHaus username", False),
                                       ("password", "Password", "password", "Your TubeHaus password", False))),
@@ -225,6 +228,10 @@ CONNECTION_HELP = {
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
+    "romm": {
+        "disconnected": "In RomM, open Administration, Client API Tokens, and create a token with the me.read, roms.read, roms.user.read and devices.read scopes.",
+        "attention": "RomM rejected the token. It may have expired or be missing a scope. Enter a new token to reconnect.",
     },
     "tubehaus": {
         "disconnected": "Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none.",
