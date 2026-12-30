@@ -121,6 +121,24 @@ def _row_activity():
     )
 
 
+def _last_watched_activity(model):
+    """Return SQL matching ``app.helpers.progress_activity`` after ``end_date``."""
+    concrete = {field.attname for field in model._meta.concrete_fields}
+    if "progressed_at" not in concrete:
+        return F("end_date")
+    undated = Q(status=Status.COMPLETED.value)
+    if "progress" in concrete:
+        undated |= Q(status=Status.PLANNING.value, progress=0)
+    if "start_date" in concrete:
+        undated |= Q(status=Status.DROPPED.value, start_date__isnull=True)
+    return Case(
+        When(end_date__isnull=False, then=F("end_date")),
+        When(~undated & Q(progressed_at__isnull=False), then=F("progressed_at")),
+        default=None,
+        output_field=models.DateTimeField(),
+    )
+
+
 # Exactly what _aggregate_item_data reads off a duplicate entry. "item" is the
 # foreign key column, not the related row: the aggregation never touches
 # entry.item, and selecting the id alone is what keeps a whole-library
@@ -911,31 +929,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             inner = base.order_by().values("item_id").annotate(agg=Max("end_date"))
             return Subquery(inner.values("agg")[:1])
         if sort_key == "last_watched":
-            concrete = {field.attname for field in model._meta.concrete_fields}
-            if "progressed_at" in concrete:
-                # A completed entry with no watch date has no last watched
-                # value; progressed_at only records when it was logged. A
-                # planned entry with no progress recorded is the same (#1797):
-                # it was never played, so its progress time is its creation
-                # time and must not outrank entries actually in progress.
-                planned_unplayed = (
-                    Q(status=Status.PLANNING.value, progress=0)
-                    if "progress" in concrete
-                    else Q(pk__in=[])
-                )
-                activity = Case(
-                    When(end_date__isnull=False, then=F("end_date")),
-                    When(
-                        ~Q(status=Status.COMPLETED.value)
-                        & ~planned_unplayed
-                        & Q(progressed_at__isnull=False),
-                        then=F("progressed_at"),
-                    ),
-                    default=None,
-                    output_field=models.DateTimeField(),
-                )
-            else:
-                activity = F("end_date")
+            activity = _last_watched_activity(model)
             inner = base.order_by().values("item_id").annotate(agg=Max(activity))
             return Subquery(inner.values("agg")[:1])
         if sort_key in ("progress", "plays"):
@@ -1099,6 +1093,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         # when there is one, otherwise the last progress update. TV and Season
         # already derive end_date from their episodes, so progressed_at is only
         # read where the model stores it.
+        from app.helpers import progress_activity
+
         has_progressed_at = any(
             field.attname == "progressed_at"
             for field in type(display_media)._meta.concrete_fields
@@ -1106,18 +1102,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         last_watched_dates = []
         for entry in all_media_entries:
             activity = entry.end_date
-            if (
-                activity is None
-                and has_progressed_at
-                and entry.status != Status.COMPLETED.value
-                # A planned entry with nothing recorded was never played:
-                # its progress time is its creation time (#1797).
-                and not (
-                    entry.status == Status.PLANNING.value
-                    and getattr(entry, "progress", None) == 0
-                )
-            ):
-                activity = entry.progressed_at
+            if activity is None and has_progressed_at:
+                activity = progress_activity(entry)
             if activity is not None:
                 last_watched_dates.append(activity)
         display_media.aggregated_last_watched = (
@@ -2148,27 +2134,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             )
 
         if sort_filter == "last_watched":
-            # A planned entry with no progress recorded was never played;
-            # its progress time is its creation time (#1797).
-            model_concrete = {
-                field.attname for field in queryset.model._meta.concrete_fields
-            }
-            planned_unplayed = (
-                Q(status=Status.PLANNING.value, progress=0)
-                if "progress" in model_concrete
-                else Q(pk__in=[])
-            )
-            activity = Case(
-                When(end_date__isnull=False, then=F("end_date")),
-                When(
-                    ~Q(status=Status.COMPLETED.value)
-                    & ~planned_unplayed
-                    & Q(progressed_at__isnull=False),
-                    then=F("progressed_at"),
-                ),
-                default=None,
-                output_field=models.DateTimeField(),
-            )
+            activity = _last_watched_activity(queryset.model)
             order = (
                 activity.asc(nulls_last=True)
                 if direction == "asc"

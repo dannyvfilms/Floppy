@@ -304,7 +304,8 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
         {action}
       </View>
     </GroupedRow>
-    {expanded ? children ? <View style={styles.expandRows}>{children}</View>
+    {/* C-ROW: the body starts where the label does, so it is indented only past an icon or logo. */}
+    {expanded ? children ? <View style={icon || image ? styles.expandRows : null}>{children}</View>
       : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
         {items.map((item, index) => <BreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
           swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}

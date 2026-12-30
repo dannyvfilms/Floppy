@@ -72,6 +72,8 @@ COPY ./frontend ./frontend
 # Shared transport cores and their transitive dependencies used by the web bundles.
 COPY ./expo/app/data/clockText.js ./expo/app/data/clockText.js
 COPY ./expo/app/data/detailTransportCore.js ./expo/app/data/detailTransportCore.js
+COPY ./expo/app/data/fileFlows.web.js ./expo/app/data/fileFlows.web.js
+COPY ./expo/app/data/fileImportCore.js ./expo/app/data/fileImportCore.js
 COPY ./expo/app/data/libraryTransportCore.js ./expo/app/data/libraryTransportCore.js
 COPY ./expo/app/data/musicTransportCore.js ./expo/app/data/musicTransportCore.js
 COPY ./expo/app/data/userDate.js ./expo/app/data/userDate.js

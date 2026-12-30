@@ -24,7 +24,7 @@
       </button>
     </p>
     <p x-show="!isClamped || isExpanded"
-       class="text-[var(--color-text-secondary)] text-pretty {% if not episode_preview %}sm:hidden{% endif %}">{% if episode_preview %}{{ synopsis_text|linebreaksbr }}{% else %}{{ synopsis_text|linebreaksbr|safe }}{% endif %}</p>
+       class="text-[var(--color-text-secondary)] text-pretty {% if not episode_preview %}sm:hidden{% endif %}">{% if episode_preview or synopsis_plain %}{{ synopsis_text|linebreaksbr }}{% else %}{{ synopsis_text|linebreaksbr|safe }}{% endif %}</p>
     <button x-show="isClamped && isExpanded"
             @click="isExpanded = false"
             class="mt-2 inline-flex text-[13px] font-medium text-[var(--color-link)] hover:text-[var(--color-link-hover)] focus:outline-none transition-colors cursor-pointer {% if not episode_preview %}sm:hidden{% endif %}">
@@ -32,7 +32,7 @@
     </button>
     <div class="{% if episode_preview %}hidden{% else %}hidden sm:block{% endif %}">
       <p :class="isExpanded || !isClamped ? '' : 'line-clamp-3'"
-         class="text-[var(--color-text-secondary)] text-pretty">{% if episode_preview %}{{ synopsis_text|linebreaksbr }}{% else %}{{ synopsis_text|linebreaksbr|safe }}{% endif %}</p>
+         class="text-[var(--color-text-secondary)] text-pretty">{% if episode_preview or synopsis_plain %}{{ synopsis_text|linebreaksbr }}{% else %}{{ synopsis_text|linebreaksbr|safe }}{% endif %}</p>
     </div>
     <button x-show="isClamped"
             @click="isExpanded = !isExpanded"

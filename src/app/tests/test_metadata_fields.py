@@ -687,7 +687,7 @@ class MetadataFieldTests(TestCase):
         self.client.force_login(self.viewer)
         url = reverse("floppy_identity_detail", args=["episode", item.floppy_identity.pk])
         baseline = self.client.get(url)
-        self.assertContains(baseline, "Open TMDB episode page")
+        self.assertContains(baseline, "Open The Movie Database source page")
         self.assertContains(
             baseline,
             reverse("floppy_identity_detail", args=["show", self.tmdb.floppy_identity.pk]),
@@ -695,7 +695,7 @@ class MetadataFieldTests(TestCase):
 
         update_metadata_preferences(self.viewer, {"rating_visibility": {"tmdb": False}})
         response = self.client.get(url)
-        self.assertNotContains(response, "Open TMDB episode page")
+        self.assertNotContains(response, "Open The Movie Database source page")
         self.assertEqual(response.context["episode_title"], "Pilot")
         fields = response.wsgi_request.floppy_controls["model"]["field_selection"]
         self.assertEqual(fields["title"]["value"], "Pilot")

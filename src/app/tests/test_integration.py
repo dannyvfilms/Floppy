@@ -2,6 +2,7 @@ import copy
 import os
 import re
 import time
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -1518,13 +1519,17 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         running: the live server and the test share one SQLite database, and
         an overlapping read makes the request fail with "table is locked".
         """
-        with self.page.expect_response(
+        # An addressed watch answers with a redirect, so wait for that page to
+        # finish too: its requests would otherwise overlap the next write here.
+        navigation = self.page.expect_navigation() if addressed_watch else nullcontext()
+        with navigation, self.page.expect_response(
             lambda response: (
                 response.request.method == "POST" and "/media_save" in response.url
             ),
         ) as save_response:
             modal.get_by_role("button", name="Add", exact=True).click()
         self.assertEqual(save_response.value.status, 204 if addressed_watch else 200)
+        self.page.wait_for_load_state("networkidle")
         if addressed_watch:
             self.assertEqual(
                 save_response.value.headers["hx-redirect"],

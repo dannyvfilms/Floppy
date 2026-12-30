@@ -45,14 +45,18 @@ not what the archive uses.
 
 `ArchiveEntry`, `ArchiveAsset` and `ArchiveAssetUrl` in the database are the
 durable manifest. Each tracked entity owns artwork roles (cover, game logo,
-game backdrop, and an already-cached detail backdrop). `ArchiveAsset` records
+game backdrop, and the movie or show detail backdrop, which a reconcile
+fetches if nobody has viewed it). A cover whose cards use a smaller provider
+size also keeps that size (`card_cover`, see `app/artwork_sizes.py`). `ArchiveAsset` records
 the last good provider URL and the bytes; `ArchiveAssetUrl` maps a URL that has
 been seen, including one whose replacement failed, to the asset that should
 answer it. Rewriting an approved image URL prefers a retained asset and serves
 it through `/local-archive/<signed token>`, so a provider URL change does not
 lose the last good poster when the replacement is unavailable.
 The manifest also supplies retained detail backdrops when their Redis hints
-expire. A failed replacement records its URL and failure reason separately
+expire, and when the gallery request fails the detail page shows that backdrop
+alone. Title logos, extra gallery photos and trailers for movies and shows are
+not archived. A failed replacement records its URL and failure reason separately
 from the last good bytes. Permanent failures are reconsidered after an explicit
 retry or a URL change.
 
@@ -81,7 +85,9 @@ without changing existing files. Ordinary tracking keeps working.
 ## Background work
 
 A reconcile inventories the tracked union and processes one bounded batch
-(`LOCAL_ARCHIVE_BATCH_SIZE`, default 100). Celery beat runs it nightly; startup
+(`LOCAL_ARCHIVE_BATCH_SIZE`, default 100). The nightly Celery beat run and
+"Reconcile archive now" keep queueing batches until every tracked entry has been
+checked once; a newer full pass replaces the running one. Startup
 and each tracked/progress write queue a deduplicated run after commit, so bulk
 imports are covered by the periodic safety net rather than one task per row.
 Untouched entries are processed first on both SQLite and PostgreSQL, followed

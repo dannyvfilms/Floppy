@@ -7,7 +7,6 @@ than from simple-history records.
 """
 
 import logging
-import re
 from collections import defaultdict
 from csv import DictReader
 from datetime import datetime
@@ -25,6 +24,7 @@ from app.providers import services
 from integrations import import_progress
 from integrations.imports import helpers
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
+from integrations.imports.title_matching import normalize_name
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
@@ -157,12 +157,6 @@ def normalize_isbn(raw_isbn):
 def map_format(raw_format):
     """Map a StoryGraph format onto the format values Floppy stores."""
     return FORMAT_MAP.get(str(raw_format or "").strip().lower(), "")
-
-
-def normalize_name(value):
-    """Lowercase a title or name down to alphanumerics for comparison."""
-    normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())
-    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def title_similarity(left, right):

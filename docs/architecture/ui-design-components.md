@@ -441,6 +441,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 - Use: any glyph, icon button or icon slot.
 - Must: a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).
 - Must: an info icon beside text is no taller than that text's capitals and centred on them (F-ICON.2). Use `Tooltip` with `textSize`, never a fixed size.
+- Must: an info trigger that annotates a title follows the title's last word inside the text, and wraps with it (F-ICON.4).
 - Must: platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.
 - Must: an actionable icon has an accessible label; a status icon is paired with text or a label.
 - Default: icons take the colour of their text; sizes per F-ICON.2.
@@ -478,6 +479,30 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
   baseline, the icon still centres itself (`alignSelf: 'center'`); it never sits on the baseline.
 - The text-glyph fallback in `Icon.jsx` (first letter) is an error state, not a design;
   a frame showing it fails review.
+
+### F-ICON.4 Info trigger beside a title
+
+- Place it directly after the last word, as part of the text flow. On a title that
+  wraps, it ends the last line. It never wraps to a line of its own.
+- Never make it a sibling column or row item: that centres it on the whole block
+  (or drops it below), and it stops reading as belonging to the words.
+- Centre it on the capitals of the line it is on. This replaces the "first line"
+  alignment in F-ICON.2, which is for leading icons.
+- The target stays at platform size without adding space to the line (F-ICON.2).
+- Web: keep the last word and the trigger in one `whitespace-nowrap` span.
+  Native: put the trigger inside the title's `Text`, after a no-break space.
+- The bubble opens from the trigger and stays inside the screen.
+- The bubble is closed until asked for, floats above the page without moving
+  anything, and closes on an outside tap, Escape or a tap on the bubble. A panel
+  that pushes content down reads as a permanent part of the page.
+- The bubble hugs its text (240 at most), has even padding, is centred on the
+  trigger where the screen allows and points at it. It has no close button.
+- Use the shared `Tooltip` (`inline` inside text). Do not hand-roll a trigger
+  and panel.
+
+This is Floppy's rule. Apple's Human Interface Guidelines do not say where an
+info button beside a title goes (checked "Buttons" and "Offering help"); the
+rule follows proximity: what annotates a word sits next to that word.
 
 ### F-ICON.3 Icon slots
 
@@ -655,8 +680,9 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
 - Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
-- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
+- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
+- Must: the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
@@ -668,7 +694,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
 - Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
 - Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
-- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
+- Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size, opened rows indented under a label that has no icon.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and
 controls. **Not** for media (use C-CONTENT-ROW or C-MEDIA-CARD) and not for one
@@ -707,7 +733,8 @@ on → track `accent`, thumb `accentContrast`; off → track `surfaceStrong` wit
 platform), value row (opens selector), switch row (whole row toggles), editable row,
 management row (leading art or icon, primary + meta, trailing overflow — one primary
 target plus one sibling menu per the interaction contract), expandable row (chevron
-rotates 90°/180°, body indented to label start).
+rotates 90°/180°, body starts where the label starts: indented only past a lead icon or
+logo).
 
 **C-ROW.7 Placeholders and wide controls.** The trailing slot is what is left after the
 label, so it holds a value or a short hint. A hint that is clipped ("Or enter a new artist

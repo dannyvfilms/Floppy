@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
@@ -203,19 +203,13 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   </>;
 }
 
+// One grouped row per service: its logo in the icon slot and its name as the title.
 export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
-      <View style={styles.providers}>
-        {providers.map((provider, index) => provider.image
-          ? <Image key={provider.provider_id || provider.provider_name || index}
-            source={{ uri: provider.image }} resizeMode="contain" accessibilityLabel={provider.provider_name || provider.name}
-            style={styles.providerImage} />
-          : <Text key={provider.provider_id || provider.provider_name || index}
-            style={[styles.value, { color: palette.textSecondary }]}>{provider.provider_name || provider.name}</Text>)}
-      </View>
-    </GroupedRow>
+    {providers.length ? providers.map((provider, index) => <GroupedRow key={provider.provider_id || provider.provider_name || index}
+      image={provider.image || undefined} icon={actionIcons.play} label={provider.provider_name || provider.name} palette={palette} />)
+      : <GroupedRow icon={actionIcons.play} label={emptyLabel} palette={palette} />}
   </RowGroup>;
 }
 
@@ -263,12 +257,15 @@ export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, lab
     labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} variant={variant} />;
 }
 
-// Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
-export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
+// One linked row per genre, with how many of the viewer's other items carry it.
+export function DetailGenres({ genres = [], title = 'Genres', palette, onOpenLink, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
-      items={genres.map((genre, index) => ({ key: `${genre.label}-${index}`, label: genre.label, count: genre.count }))} />
+    {genres.map((genre, index) => {
+      const open = genre.href && onOpenLink ? () => onOpenLink(genre.href) : undefined;
+      return <GroupedRow key={`${genre.label}-${index}`} icon={actionIcons.tag} label={genre.label}
+        value={genre.count ?? undefined} palette={palette} onPress={open} chevron={!!open} />;
+    })}
   </RowGroup>;
 }
 
@@ -371,8 +368,6 @@ const styles = StyleSheet.create({
   factValueWeb: { fontSize: 14 },
   historyNotes: { paddingVertical: 12 },
   value: { fontSize: 14, lineHeight: 20 },
-  providers: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  providerImage: { width: 40, height: 40, borderRadius: 6 },
   promoted: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, rowGap: 16,
     paddingBottom: 20, marginBottom: 4, borderBottomWidth: 1 },
   promotedFact: { maxWidth: 384, minWidth: 0, gap: 6 },

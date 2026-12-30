@@ -8,7 +8,6 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -16,61 +15,22 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
-from integrations import pending_auth
+from integrations import pending_auth, rating_views
 from integrations.imports.helpers import encrypt
 from integrations.models import (
-    CAPABILITY_RATING_PUSH,
-    OutboundDeliveryStatus,
-    SyncBinding,
-    SyncBindingStatus,
     SyncClientKind,
-    SyncDirection,
     TMDbAccount,
 )
 from integrations.state.adapters.base import AdapterError
 from integrations.state.identity import (
-    activate_binding,
-    deactivate_binding,
     get_or_create_binding,
 )
 from integrations.tmdb_api import TMDbClient
 
 
 def rating_sync_status(user):
-    """Return bounded connection and delivery results for the settings card."""
-    account = TMDbAccount.objects.filter(user=user).first()
-    binding = SyncBinding.objects.filter(
-        user=user,
-        client_kind=SyncClientKind.TMDB.value,
-        profile_key=account.account_id if account else "",
-    ).first()
-    return {
-        "account": account,
-        "enabled": bool(
-            binding
-            and binding.allows(SyncDirection.OUTBOUND.value, CAPABILITY_RATING_PUSH)
-        ),
-        "counts": dict(
-            binding.deliveries.values_list("status").annotate(total=Count("pk"))
-        )
-        if binding
-        else {},
-        "recent": binding.deliveries.select_related("item").order_by("-created_at")[:10]
-        if binding
-        else [],
-    }
-
-
-def _stop_bindings(user):
-    """Withdraw approval and retire pending writes before changing accounts."""
-    bindings = SyncBinding.objects.filter(
-        user=user, client_kind=SyncClientKind.TMDB.value
-    )
-    for binding in bindings:
-        deactivate_binding(binding)
-        binding.deliveries.filter(status=OutboundDeliveryStatus.PENDING.value).update(
-            status=OutboundDeliveryStatus.SKIPPED.value,
-        )
+    """Return TMDb's connection and delivery results for the settings card."""
+    return rating_views.status(user, "tmdb")
 
 
 @login_required
@@ -164,7 +124,7 @@ def tmdb_callback(request):
         return _back(expected)
     with transaction.atomic():
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        _stop_bindings(request.user)
+        rating_views.stop_bindings(request.user, "tmdb")
         TMDbAccount.objects.update_or_create(
             user=request.user,
             defaults={
@@ -185,39 +145,21 @@ def tmdb_callback(request):
             label="TMDb ratings",
         )
         binding.kill_switch = False
-        binding.save(update_fields=["kill_switch", "updated_at"])
+        binding.last_reconciled_at = None
+        binding.rating_report = {}
+        binding.save(
+            update_fields=[
+                "kill_switch",
+                "last_reconciled_at",
+                "rating_report",
+                "updated_at",
+            ]
+        )
+        binding.rating_baselines.all().delete()
     messages.success(
         request, "TMDb connected. Enable rating sync to send future rating edits."
     )
     return _back(expected)
-
-
-@login_required
-@require_POST
-def tmdb_settings(request):
-    """Explicitly enable or disable future rating edits, without a backfill."""
-    with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        account = TMDbAccount.objects.filter(user=request.user).first()
-        if account is None:
-            messages.error(request, "Connect your TMDb account first.")
-            return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
-        binding = SyncBinding.objects.select_for_update().get(
-            user=request.user,
-            client_kind=SyncClientKind.TMDB.value,
-            instance_key="themoviedb.org",
-            profile_key=account.account_id,
-        )
-        if request.POST.get("enabled") == "on":
-            activate_binding(
-                binding,
-                capabilities=[CAPABILITY_RATING_PUSH],
-                directions=[SyncDirection.OUTBOUND.value],
-            )
-        else:
-            _stop_bindings(request.user)
-    messages.success(request, "Updated TMDb rating sync.")
-    return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
 
 
 @login_required
@@ -230,7 +172,7 @@ def tmdb_disconnect(request):
 
     with transaction.atomic():
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        _stop_bindings(request.user)
+        rating_views.stop_bindings(request.user, "tmdb")
         account = TMDbAccount.objects.filter(user=request.user).first()
         session_id = account.session_id if account else ""
         TMDbAccount.objects.filter(user=request.user).delete()
@@ -249,24 +191,3 @@ def tmdb_disconnect(request):
             )
     messages.success(request, "TMDb disconnected.")
     return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=connection")
-
-
-@login_required
-@require_POST
-def tmdb_export_ratings(request):
-    """Request an explicit export through the same approved delivery engine."""
-    from integrations.tasks import export_tmdb_ratings
-
-    if not SyncBinding.objects.filter(
-        user=request.user,
-        client_kind=SyncClientKind.TMDB.value,
-        status=SyncBindingStatus.ACTIVE.value,
-        kill_switch=False,
-    ).exists():
-        messages.error(request, "Enable TMDb rating sync before exporting.")
-        return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
-    export_tmdb_ratings.delay(request.user.pk)
-    messages.success(
-        request, "Export queued. Delivery results will appear in TMDb ratings."
-    )
-    return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")

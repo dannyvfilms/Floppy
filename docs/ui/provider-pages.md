@@ -154,11 +154,37 @@ and scroll sideways to show the current one. Rules and review criteria:
 Server-rendered tab bodies keep their own existing blocks; only the wrapper card
 around the page was removed.
 
+## Import or Sync: which tab a feature goes on
+
+The direction of the data decides the tab and the words. Ask which side changes.
+
+| | Import tab | Sync tab |
+|---|---|---|
+| Direction | Provider → Floppy | Floppy → provider |
+| What changes | Floppy only | The other service or server |
+| Words | "Import", for example "Import history now", "Import library now" | "Sync", "Send" or "Push" |
+| Examples | Jellyfin watch history, Jellyfin library, file uploads | Pushing watched status to Jellyfin, sending history to Plex, MyAnimeList full sync |
+
+- A pull is an import even when it runs on a schedule, repeats, or updates what
+  an earlier run brought in. "Keeping Floppy up to date" does not make it a sync.
+- A feature that writes to the other service goes on Sync, even if it reads from
+  it first to decide what to send.
+- A feature that does both gets a control on each tab, so someone can turn one
+  direction on without the other.
+- Use the same word in the button, messages, Activity entry, route and task name.
+  The wording in an issue or plan does not override this.
+
+Some saved-account imports still say "Sync now" or "Schedule sync"
+(`users/provider_payload.py`, and Tautulli and YouTube in `users/provider_ui.py`).
+They predate this rule. Do not copy them for a new feature.
+
 ## Sending watched history
 
 A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the shared send flow in its Sync tab, on the web and in the app, from `frontend/providers/ProviderSendView.jsx`. A new provider adds its entry there and serves the same `targets`, `preview`, `send` and `status` replies; it does not add a template or a popup.
 
 A tracker that keeps its own list, such as MyAnimeList, uses `frontend/providers/TrackerSyncView.jsx` instead: the last sync, a review of every change before anything is sent, episode matches, and the settings forms under them. The server describes it in `users/provider_ui.py` (`mal_sync`), and the app reaches the same steps at `/api/v1/providers/<slug>/send/<step>/`.
+
+Signing in to a provider, approving a code and disconnecting belong on the Connection tab, never on Sync. A Sync tab with no connected account shows only the shared "Connect … to use sync." prompt, including providers with their own Sync view (`_sync_needs_connection` in `users/provider_views.py`).
 
 Everything else a Sync tab lets someone choose is a form in `users/provider_forms.py` with `tab` set to `sync`. The web and the app draw it from that description, so a new option needs no template and no native screen. `confirm` asks first and `tone: "surface"` marks a secondary action.
 

@@ -8,15 +8,11 @@ import { SettingsAppearanceView } from '../pages/SettingsAppearanceView';
 import { SettingsCardsView } from '../pages/SettingsCardsView';
 import { SettingsHomeView } from '../pages/SettingsHomeScreenView';
 import { SettingsNotificationsView } from '../pages/SettingsNotificationsView';
-import { SettingsDataView } from '../pages/SettingsDataView';
-import { SettingsAccessView } from '../pages/SettingsAccessView';
 import { SettingsAdvancedView } from '../pages/SettingsAdvancedView';
 import { SettingsAboutView } from '../pages/SettingsAboutView';
 import { SettingsUsersView } from '../pages/SettingsUsersView';
-import { TrustedPeople } from '../ui/WatchTogether';
-import { createWatchTogether } from '../ui/watchTogetherApi';
-import { createWebRequest } from '../ui/webRequest.web';
-import { ProvidersView, ProviderActivityPage } from '../pages/ProvidersView';
+import { ProvidersView } from '../pages/ProvidersView';
+import { WebSettingsPage } from './webSettingsPages.web';
 import { themePalette } from '../ui/themePalette';
 
 // Browser adapter for the shared settings page composition. The navigation model
@@ -31,13 +27,10 @@ const PAGES = {
   settingsCards: SettingsCardsView,
   settingsHome: SettingsHomeView,
   settingsNotifications: SettingsNotificationsView,
-  settingsData: SettingsDataView,
-  settingsAccess: SettingsAccessView,
   settingsAdvanced: SettingsAdvancedView,
   settingsAbout: SettingsAboutView,
   settingsUsers: SettingsUsersView,
   providers: ProvidersView,
-  providerActivity: ProviderActivityPage,
 };
 
 const pagePalette = themePalette([
@@ -91,10 +84,14 @@ const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7re
 export function mountSettingsView(host, props) {
   const content = host.querySelector('[data-settings-page-content]');
   const Page = PAGES[props.page];
-  // The page body is server HTML; the people who may add watches without asking follow it, once there are any.
-  const trusted = props.page === 'settingsAccess' ? <TrustedPeople palette={pagePalette}
-    api={createWatchTogether(createWebRequest({ csrfToken: content?.querySelector('[name=csrfmiddlewaretoken]')?.value || '' }))} /> : null;
-  const contentSlot = content ? <><ServerContent node={content} />{trusted}</> : null;
+  // A page marked `data-settings-app` is drawn here from the API. Library maintenance
+  // is added under the server's Advanced page; the other pages replace their fallback.
+  const app = content?.querySelector('[data-settings-app]');
+  const appName = app?.getAttribute('data-settings-app');
+  const appPage = app ? <WebSettingsPage name={appName} palette={pagePalette}
+    csrfToken={app.querySelector('[name=csrfmiddlewaretoken]')?.value || ''} /> : null;
+  const contentSlot = !content ? null : !app ? <ServerContent node={content} />
+    : appName === 'maintenance' ? <><ServerContent node={content} />{appPage}</> : appPage;
   const restoreScroll = rememberScroll(content);
   // Web only: keep the long menu in view and scroll it on its own (#1525).
   const dispose = mountRoot(host, <SettingsView navColumnStyle={webStickyNav}

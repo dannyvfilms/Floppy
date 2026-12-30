@@ -28,6 +28,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://image.tmdb.org/t/p/w500/poster.jpg",
           "country": "",
@@ -141,6 +145,7 @@
         "start_date": "2020-01-01T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -153,6 +158,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://image.tmdb.org/t/p/w500/poster.jpg",
           "country": "",
@@ -276,6 +285,7 @@
         "start_date": "2020-01-01T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -287,6 +297,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://image.tmdb.org/t/p/w500/still.jpg",
           "country": "",
@@ -410,6 +424,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/movie.jpg",
           "country": "",
@@ -525,6 +543,7 @@
         "start_date": "2025-12-16T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -537,6 +556,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/anime.jpg",
           "country": "",
@@ -652,6 +675,7 @@
         "start_date": "2025-12-15T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -664,6 +688,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/manga.jpg",
           "country": "",
@@ -779,6 +807,7 @@
         "start_date": "2025-12-14T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -791,6 +820,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/game.jpg",
           "country": "",
@@ -906,6 +939,7 @@
         "start_date": "2025-12-13T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -918,6 +952,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/book.jpg",
           "country": "",
@@ -1033,6 +1071,7 @@
         "start_date": "2025-12-12T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1045,6 +1084,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/comic.jpg",
           "country": "",
@@ -1160,6 +1203,7 @@
         "start_date": "2025-12-11T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1172,6 +1216,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/comicissue.jpg",
           "country": "",
@@ -1287,6 +1335,7 @@
         "start_date": "2025-12-10T12:00:00Z",
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1299,6 +1348,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/boardgame.jpg",
           "country": "",
@@ -1414,6 +1467,7 @@
         "start_date": "2025-12-09T12:00:00Z",
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1426,6 +1480,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "data:image/svg+xml;base64,PHN2ZyBpZD0iZ2x5cGhpY29ucy1iYXNpYyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMzIgMzIiPgogIDxwYXRoIGZpbGw9IiNiNWI1YjUiIGlkPSJwaWN0dXJlIiBkPSJNMjcuNSw1SDQuNUExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMyw2LjV2MTlBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDQuNSwyN2gyM0ExLjUwMDA4LDEuNTAwMDgsMCwwLDAsMjksMjUuNVY2LjVBMS41MDAwOCwxLjUwMDA4LDAsMCwwLDI3LjUsNVpNMjYsMTguNWwtNC43OTQyNS01LjIzMDFhLjk5MzgzLjk5MzgzLDAsMCAwLTEuNDQ0MjgtLjAzMTM3bC01LjM0NzQxLDUuMzQ3NDFMMTkuODI4MTIsMjRIMTdsLTQuNzkyOTEtNC43OTNhMS4wMDAyMiwxLjAwMDIyLDAsMCAwLTEuNDE0MTgsMEw2LDI0VjhIMjZabS0xNy45LTZhMi40LDIuNCwwLDEsMSwyLjQsMi40QTIuNDAwMDUsMi40MDAwNSwwLDAsMSw4LjEsMTIuNVoiLz4KPC9zdmc+Cg==",
           "country": "",
@@ -1543,6 +1601,7 @@
         "start_date": null,
         "status": 1,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       },
@@ -1557,6 +1616,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "",
           "country": "",
@@ -1670,6 +1733,7 @@
         "start_date": null,
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "track_id": 1,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
@@ -1683,6 +1747,10 @@
         "item": {
           "audience_rating": null,
           "authors": [],
+          "backloggd_checked_at": null,
+          "backloggd_rating": null,
+          "backloggd_rating_count": null,
+          "backloggd_url": null,
           "calendar_checked_at": null,
           "card_image": "https://example.com/video.jpg",
           "country": "",
@@ -1796,6 +1864,7 @@
         "start_date": null,
         "status": 3,
         "total_episodes_left": null,
+        "total_progress": null,
         "tracked": true,
         "updated_at": "2026-01-15T12:00:00Z"
       }

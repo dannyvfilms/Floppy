@@ -58,11 +58,21 @@ class ProviderSyncTemplateTests(SimpleTestCase):
                 actions = FormParser(html).actions
                 self.assertEqual(reverse("tmdb_connect") in actions, tab == "connection")
                 self.assertNotIn(reverse("tmdb_settings"), actions)
-        self.assertEqual(provider_forms.tmdb_forms(self.request, "connection", context), {})
-        forms = provider_forms.tmdb_forms(self.request, "sync", context)
+        # The only Connection form is the score display switch, not a rating write.
+        context["rating_sync"] = {"connected": True, "enabled": True}
+        connection = provider_forms.rating_forms(self.request, "tmdb", "connection", context)
+        self.assertEqual(
+            [form["action"] for form in connection.values()],
+            [reverse("tmdb_display_ratings")],
+        )
+        forms = provider_forms.rating_forms(self.request, "tmdb", "sync", context)
         self.assertEqual(
             [form["action"] for form in forms.values()],
-            [reverse("tmdb_settings"), reverse("tmdb_export_ratings")],
+            [
+                reverse("tmdb_settings"),
+                reverse("tmdb_sync_ratings"),
+                reverse("tmdb_export_ratings"),
+            ],
         )
 
     def test_wetrakr_tabs_separate_delivery_settings_from_authorization(self):
@@ -123,7 +133,7 @@ class MALAccountConnectionViewTests(TestCase):
         tracker = page.context["tracker_sync"]
         self.assertTrue(tracker["connected"])
         self.assertFalse(tracker["canSync"])
-        self.assertEqual(list(tracker["forms"]), ["mal_settings", "mal_filters", "mal_schedule"])
+        self.assertEqual(list(tracker["forms"]), ["mal_settings", "mal_filters", "mal_schedule", "mal_ratings"])
         self.assertNotContains(page, reverse("mal_disconnect"))
         self.assertNotContains(page, reverse("tmdb_connect"))
         self.assertNotContains(page, account.access_token)

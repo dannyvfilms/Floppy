@@ -127,17 +127,6 @@ class ExportScheduleTests(TestCase):
         self.assertEqual(json.loads(task.kwargs)["media_types"], [])
         self.assertTrue(json.loads(task.kwargs)["include_collection"])
 
-    def test_export_page_describes_and_blocks_empty_selection(self):
-        """The export page explains valid selections and disables empty submits."""
-        response = self.client.get(reverse("data_management"))
-
-        self.assertContains(
-            response,
-            "Keep at least one media type, Custom Lists, or Collection enabled.",
-        )
-        self.assertContains(response, 'x-bind:disabled="!exportContentSelected"')
-        self.assertNotContains(response, "Uncheck everything to export all data.")
-
     def test_export_page_distinguishes_all_and_subset_schedules(self):
         """Scheduled export details distinguish all-media and no-media subsets."""
         crontab = CrontabSchedule.objects.create(
@@ -177,11 +166,11 @@ class ExportScheduleTests(TestCase):
             enabled=True,
         )
 
-        response = self.client.get(reverse("data_management"))
+        schedules = self.client.get("/api/v1/exports/schedules/").json()["results"]
 
-        self.assertContains(response, "Media Types: All")
-        self.assertContains(response, "Media Types: None (Lists/Collection only)")
-        self.assertContains(response, "<div>Collection: Included</div>", html=True)
+        self.assertEqual(sorted(row["all_media_types"] for row in schedules), [False, True])
+        self.assertEqual([row["media_types"] for row in schedules], [[], []])
+        self.assertEqual([row["include_collection"] for row in schedules], [True, True])
 
     def test_recurring_export_creates_schedule_and_returns_csv(self):
         """Recurring export should create schedule and return immediate CSV."""
@@ -245,20 +234,23 @@ class DatabaseSnapshotStatusTests(SimpleTestCase):
 
     @override_settings(USING_SQLITE_DATABASE=False)
     def test_postgres_does_not_claim_automatic_database_backups(self):
-        from django.template.loader import render_to_string
-
-        from users.views import _db_snapshot_status
+        from users.views import _db_snapshot_status, backup_panel_props
 
         status = _db_snapshot_status()
         self.assertEqual(status, {"supported": False})
-        rendered = render_to_string(
-            "users/export_data.html",
-            {"db_snapshot_status": status, "media_type": "movie"},
-        )
-        self.assertIn("PostgreSQL database backups are not managed by Floppy", rendered)
-        self.assertNotIn(
-            "Floppy separately writes a verified database snapshot", rendered
-        )
+        backup = {
+            "path": "/b/alice",
+            "freshness": {
+                "last_success_age_seconds": None,
+                "last_failure_age_seconds": None,
+                "failing": False,
+            },
+            "destination": {"writable": True, "free_bytes": 2048},
+        }
+        snapshot = backup_panel_props(backup, status)[-1]
+        self.assertEqual(snapshot["rows"], [{"label": "Managed by Floppy", "value": "No"}])
+        self.assertIn("PostgreSQL", snapshot["note"])
+        self.assertEqual(snapshot["path"], "")
 
 
 class BackupPanelPropsTests(SimpleTestCase):
@@ -280,9 +272,9 @@ class BackupPanelPropsTests(SimpleTestCase):
             "failing": True,
         }
         sections = backup_panel_props(self._backup(fresh), {"supported": False})
-        tones = [line["tone"] for line in sections[0]["lines"]]
+        tones = [row.get("tone") for row in sections[0]["rows"]]
         self.assertIn("warning", tones)
-        self.assertIn("PostgreSQL", sections[1]["intro"])
+        self.assertIn("PostgreSQL", sections[1]["note"])
 
     def test_no_history_says_so_and_disabled_snapshot_is_flagged(self):
         from users.views import backup_panel_props
@@ -300,5 +292,5 @@ class BackupPanelPropsTests(SimpleTestCase):
             "destination": {"writable": True, "free_bytes": None},
         }
         sections = backup_panel_props(self._backup(empty), snapshot)
-        self.assertEqual(sections[0]["lines"][0]["tone"], "warning")
-        self.assertIn("Disabled", sections[1]["lines"][0]["text"])
+        self.assertEqual(sections[0]["rows"][0]["tone"], "warning")
+        self.assertEqual(sections[1]["rows"][0]["value"], "Off")

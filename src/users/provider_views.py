@@ -13,6 +13,8 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from app.log_safety import redact_secrets
+from integrations import rating_views
+from integrations.rating_services import SERVICES
 from users import (
     metadata_views,
     provider_forms,
@@ -157,7 +159,7 @@ def save_sidebar_pins(request):
 # Providers with settings described as data; web and native draw the same forms.
 FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | provider_forms.ACCOUNT_IMPORT_FORMS | {
     "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
-}
+} | frozenset(SERVICES)
 INSTANCE_CONNECTIONS = {
     "radarr": ("Radarr", "Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex.",
                "Connect %(name)s using your server URL and API key.", "Connect another %(name)s instance.",
@@ -186,6 +188,8 @@ ACCOUNT_CONNECTIONS = {
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
+    "listenbrainz": ("Connect ListenBrainz", (("username", "ListenBrainz username", "text", "Your ListenBrainz username", False),
+                                             ("token", "User token (needed for full history)", "password", "User token", False))),
     "psn": ("Connect PlayStation", (("npsso", "NPSSO token", "password", "NPSSO token", False),)),
     "storyteller": ("Connect Storyteller", (("server_url", "Server URL", "url", "https://storyteller.example.com", True),)),
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
@@ -194,6 +198,12 @@ ACCOUNT_CONNECTIONS = {
     "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
                                         ("api_key", "API Key", "password", "bok_...", True),
                                         ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "romm": ("Connect RomM", (("base_url", "Server URL", "url", "http://romm.local:8080", True),
+                              ("api_key", "API Token", "password", "rmm_...", True),
+                              ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "tubehaus": ("Connect TubeHaus", (("base_url", "Server URL", "url", "http://tubehaus.local:8080", True),
+                                      ("username", "Username", "text", "Your TubeHaus username", False),
+                                      ("password", "Password", "password", "Your TubeHaus password", False))),
     "vestigo": ("Connect Vestigo", (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
                                     ("api_key", "API Token", "password", "vg_...", True),
                                     ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -218,6 +228,15 @@ CONNECTION_HELP = {
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
+    "romm": {
+        "disconnected": "In RomM, open Administration, Client API Tokens, and create a token with the me.read, roms.read, roms.user.read and devices.read scopes.",
+        "attention": "RomM rejected the token. It may have expired or be missing a scope. Enter a new token to reconnect.",
+    },
+    "tubehaus": {
+        "disconnected": "Use the address Floppy can reach and your TubeHaus sign-in. Leave the sign-in empty if your server has none.",
+        "connected": "Your watch history syncs every 15 minutes.",
+        "attention": "TubeHaus rejected the sign-in. Enter the current one to reconnect.",
     },
     "vestigo": {
         "disconnected": "In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below.",
@@ -357,6 +376,13 @@ def provider_detail(request, slug):
                 "description": _("Choose how often to import on the Import tab."),
                 "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
             } if account else None
+        if slug == "listenbrainz":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Read your listens from listenbrainz.org. A user name is enough for new listens. Add your user token, found in your ListenBrainz settings, to import your full history. This is separate from scrobbling to Floppy."),
+                "connected": _("New listens are checked every 15 minutes."),
+                "attention": _("ListenBrainz rejected the token. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
@@ -443,7 +469,7 @@ def provider_detail(request, slug):
             connect_url=reverse("gpodder_connect"), disconnect_url=reverse("gpodder_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
-    if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
+    if tab in {"connection", "tracking"} and slug in {"emby", "gonic", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "tracking"} and slug == "stremio") or (
         slug == "simkl" and (tab == "connection" or (tab == "import" and not context.get("simkl_configured")))
@@ -453,6 +479,8 @@ def provider_detail(request, slug):
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
+    if slug in SERVICES and tab in {"connection", "sync", "activity"}:
+        context["rating_sync"] = rating_views.status(request.user, slug)
     if slug in {"mal", "tmdb", "wetrakr", "simkl"} and tab in {"connection", "sync", "activity"}:
         context.update(views.mal_export_context(request, slug))
         if slug == "mal" and tab != "connection":
@@ -479,6 +507,8 @@ def provider_detail(request, slug):
             context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)
         elif slug in provider_ui.FILE_IMPORTS:
             context["file_import"] = provider_ui.file_import(request, slug, context["import_preferences"], context)
+        elif slug == "calibre":
+            context["file_import"] = provider_ui.calibre_import(request, context["import_preferences"])
         elif slug == "clz":
             context["file_import"] = provider_ui.clz_import(request, context["import_preferences"])
     if slug == "mal" and tab == "connection":
@@ -516,10 +546,10 @@ def provider_detail(request, slug):
             request, connected=bool(account), saved=bool(account), attention=attention,
             fields=[], follow_up=None, connect_url=reverse("tmdb_connect"), disconnect_url=reverse("tmdb_disconnect"),
             messages={
-                "connected": _("Connected as %(name)s. Choose what Floppy sends on the Sync tab.") % {
+                "connected": _("Connected as %(name)s.") % {
                     "name": (account.username if account else "") or _("your TMDB account")},
                 "attention": _("TMDB rejected your login. Reconnect to continue."),
-                "disconnected": _("Link your TMDB account to send your ratings."),
+                "disconnected": _("Link your account to sync ratings."),
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message)} if account and account.last_error_message else None,
         )
@@ -552,9 +582,7 @@ def provider_detail(request, slug):
         context["account_connection"]["title"] = _("%(label)s account") % {"label": label}
         context["account_connection"]["submitLabel"] = _("Connect %(label)s") % {"label": label}
     context["provider_page"] = provider_ui.provider_page(request, provider, tab, credential_context=context)
-    if tab == "sync" and slug in {"jellyfin", "emby", "kodi", "tmdb", "wetrakr", "simkl"} and not any(
-        form.get("tab") == "sync" for form in context["provider_forms"].values()
-    ):
+    if tab == "sync" and _sync_needs_connection(request, slug, context):
         context["provider_page"]["connectFirst"] = {
             "text": _("Connect %(name)s to use sync.") % {"name": provider["label"]}, "label": _("Open Connection"),
         }
@@ -565,39 +593,30 @@ def provider_detail(request, slug):
     return render(request, "users/provider_detail.html", context)
 
 
-@require_GET
-def activity(request):
-    """Show the same operational records used by provider Activity tabs."""
-    context = views.integrations_context(request, refresh_plex=False)
-    context.update(views.mal_export_context(request))
-    context["tracker_sync"] = provider_ui.mal_sync(request, context, report_only=True)
-    return render(request, "users/provider_activity.html", context)
+def _sync_needs_connection(request, slug, context):
+    """Say whether a Sync tab has nothing to show until an account is connected."""
+    # These two draw their own Sync view, so ask their account directly.
+    if slug == "plex":
+        account = context.get("plex_account")
+        return not (account and account.plex_token)
+    if slug == "mal":
+        account = getattr(request.user, "mal_account", None)
+        return not (account and account.is_connected)
+    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
+        form.get("tab") == "sync" for form in context["provider_forms"].values()
+    )
 
 
 @require_GET
 def data_management(request):
-    """Keep file exports, restore and library repair together."""
-    context = views.export_data_context(request)
-    preferences = provider_ui.import_preferences(request, "yamtrack")
-    context.update(metadata_views.metadata_context(request.user))
-    context.update(
-        {
-            "import_preferences": preferences,
-            "file_import": {**provider_ui.file_import(request, "yamtrack", preferences), "title": _("Restore a Floppy backup")},
-            "deletable_media_types": views.DELETABLE_MEDIA_TYPES,
-            "import_source_media": views._import_source_media_summary(request.user),
-        }
-    )
-    return render(request, "users/data_management.html", context)
+    """Render the Exports page; it reads everything from the API."""
+    return render(request, "users/data_management.html")
 
 
 @require_GET
 def access_tokens(request):
     """Manage credentials granting clients access to Floppy."""
-    context = views.integrations_context(
-        request, include_tokens=True, refresh_plex=False
-    )
-    return render(request, "users/access_tokens.html", context)
+    return render(request, "users/access_tokens.html")
 
 
 @require_GET
@@ -611,9 +630,7 @@ def legacy_settings(request, section):
     known = {item["slug"]: item for item in catalog()}
     destination = "providers"
     args = []
-    if section == "import" and opened == "yamtrack":
-        destination = "data_management"
-    elif section == "integrations" and not opened:
+    if section == "integrations" and not opened:
         params["capability"] = "tracking"
     elif section == "export":
         destination = "data_management"

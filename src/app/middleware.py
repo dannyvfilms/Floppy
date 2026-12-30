@@ -625,8 +625,6 @@ class DemoAccountGuardMiddleware:
     BLOCKED_ROUTES = frozenset(
         {
             "regenerate_token",
-            "create_integration_token",
-            "revoke_integration_token",
             "create_catalog_grant",
             "revoke_catalog_grant",
             "oauth_revoke_application",
@@ -636,6 +634,14 @@ class DemoAccountGuardMiddleware:
             "socialaccount_connections",
             "notifications",
             "update_tmdb_proxy",
+            "tmdb_sync_ratings",
+            "tmdb_resolve_conflicts",
+            "rating_settings",
+            "rating_sync",
+            "rating_resolve",
+            "rating_export",
+            "rating_login",
+            "rating_disconnect",
             "plex_connect",
             "plex_push_send",
             "jellyfin_connect",

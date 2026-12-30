@@ -244,7 +244,13 @@ BULK_WRITE_SITES = {
     ("integrations/stremio_catalog.py", "touch_grant", UNKNOWN): _not_tracking(
         "a Stremio grant's last use"
     ),
-    ("integrations/tmdb_views.py", "_stop_bindings", UNKNOWN): _not_tracking(
+    ("integrations/state/rating_pull.py", "resolve_conflict", UNKNOWN): _not_tracking(
+        "outbound sync deliveries"
+    ),
+    ("integrations/rating_views.py", "settings", UNKNOWN): _not_tracking(
+        "outbound sync deliveries"
+    ),
+    ("integrations/rating_views.py", "stop_bindings", UNKNOWN): _not_tracking(
         "outbound sync deliveries"
     ),
     ("integrations/state/destinations.py", "PushDestination.stop_bindings", UNKNOWN): _not_tracking(

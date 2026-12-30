@@ -135,6 +135,21 @@ def _entry_progress(media):
     return getattr(media, "progress", None)
 
 
+def _total_progress(media):
+    """Return a game's progress summed across its entries, else None.
+
+    Set only where a list merged the entries; ``progress`` stays the value of
+    the one entry a client would edit.
+    """
+    item = getattr(media, "item", None)
+    if getattr(item, "media_type", None) not in {
+        MediaTypes.GAME.value,
+        MediaTypes.BOARDGAME.value,
+    }:
+        return None
+    return getattr(media, "aggregated_progress", None)
+
+
 def _episode_remaining(media, *, total_episode_count=_UNSET):
     """Return released and provider-total episodes remaining for one media row."""
     item = getattr(media, "item", None)
@@ -1219,6 +1234,7 @@ class MediaSerializer(serializers.ModelSerializer):
                 or getattr(instance, "status", None)
             ),
             "progress": _entry_progress(instance),
+            "total_progress": _total_progress(instance),
             "progress_volumes": getattr(instance, "progress_volumes", None),
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,

@@ -6,6 +6,7 @@ import { Form, useForm } from '../ui/controls/Form';
 import { Chip } from '../settings/Chip';
 import { GroupNote, GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { themePalette } from '../ui/themePalette';
+import { MediaTypesRow } from './MediaTypesRow';
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
@@ -59,6 +60,10 @@ function initialValues(model, preferences) {
     values[field.name] = preferences[field.key] ?? '';
   });
   if (model.mediaTypes?.length && model.mediaField) values[model.mediaField] = '';
+  (model.selectFields || []).forEach(field => {
+    values[field.name] = field.value ?? '';
+  });
+  if (model.mediaChoice) values[model.mediaChoice.name] = model.mediaChoice.value;
   (model.textFields || []).forEach(field => {
     values[field.name] = field.value ?? '';
   });
@@ -122,7 +127,7 @@ function FileImportBody({
 
   const oneTime = model.oneTime && preferences.frequency !== 'once'
     ? <Chip label={model.oneTime.label} pill palette={chips} accessibilityHint={model.oneTime.title} /> : null;
-  const linkRow = (label, url, linkProps) => (label && url ? <GroupedRow key="link" label={label} tone="accent" chevron palette={colors}
+  const linkRow = (label, url, linkProps) => (label && url ? <GroupedRow key={url} label={label} tone="accent" chevron palette={colors}
     linkProps={linkProps || {}} onPress={onOpenUrl ? event => { event?.preventDefault?.(); onOpenUrl(url); } : undefined} /> : null);
 
   // A source that needs something first, such as a connection, only links to it.
@@ -160,6 +165,18 @@ function FileImportBody({
         options={model.mediaTypes}
         palette={colors}
         onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null}
+      {(model.selectFields || []).map(field => <GroupedSelectRow
+        key={field.name}
+        id={`${model.id || 'file-import'}-${field.name}`}
+        name={field.name}
+        label={field.label}
+        value={form.values[field.name] ?? ''}
+        options={field.options}
+        palette={colors}
+        onChange={event => form.setValue(field.name, event.target.value)} />)}
+      {model.mediaChoice ? <MediaTypesRow key="media-types" field={model.mediaChoice} id={`${model.id || 'file-import'}-media-types`}
+        value={form.values[model.mediaChoice.name]} palette={colors}
+        onChange={next => form.setValue(model.mediaChoice.name, next)} /> : null}
       {(model.textFields || []).map(field => <GroupedTextRow
         key={field.name}
         id={`file-import-${field.name}`}
@@ -178,6 +195,7 @@ function FileImportBody({
         detail={chosen[file.field] || undefined} accessory={picker(file)} />) : null}
       {linkRow(model.sourceLabel, model.website, model.websiteLinkProps)}
       {model.sourceLabel ? null : linkRow(model.docs?.label, model.docs?.url)}
+      {linkRow(model.template?.label, model.template?.url)}
     </RowGroup>
     {uploads.length === 1 ? picker(uploads[0]) : null}
     {uploads.length === 1 && chosen[uploads[0].field] ? <GroupNote palette={colors}>{chosen[uploads[0].field]}</GroupNote> : null}
