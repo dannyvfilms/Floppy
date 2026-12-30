@@ -398,6 +398,11 @@ urlpatterns = [
         name="komga_disconnect",
     ),
     path(
+        "import/komga/libraries",
+        views.komga_libraries,
+        name="komga_libraries",
+    ),
+    path(
         "import/komga",
         views.import_komga,
         name="import_komga",

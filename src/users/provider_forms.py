@@ -572,7 +572,9 @@ def plex_tracking_forms(request, context):
 
 
 # Providers whose Import tab needs more than Sync now.
-ACCOUNT_IMPORT_FORMS = frozenset({"mdblist", "lastfm", "koito", "listenbrainz", "psn", "kavita"})
+ACCOUNT_IMPORT_FORMS = frozenset(
+    {"mdblist", "lastfm", "koito", "listenbrainz", "psn", "kavita", "komga"}
+)
 
 
 def account_import_forms(request, slug, tab, context):
@@ -615,6 +617,17 @@ def account_import_forms(request, slug, tab, context):
         refresh.update(tab="import", title=_("Full refresh"), tone="surface",
                        intro=_("Rescans your whole Kavita library and retries unmatched titles. Slower than Sync now."))
         forms["kavita_refresh"] = refresh
+    if slug == "komga" and (account := getattr(user, "komga_account", None)) and account.libraries:
+        kinds = [{"value": value, "label": label} for value, label in (
+            ("auto", _("Automatic")), ("books", _("Books")), ("comics", _("Comics")),
+            ("manga", _("Manga")), ("excluded", _("Do not import")))]
+        libraries = _form(request, "komga-libraries", "komga_libraries", [
+            {"name": f"library_kind:{row['id']}", "type": "select", "label": row["name"],
+             "value": row["kind"], "options": kinds}
+            for row in account.libraries
+        ], submit="Save")
+        libraries.update(tab="import", title=_("Libraries"), intro=_("Choose what each library holds."))
+        forms["komga_libraries"] = libraries
     if slug == "psn" and (account := context.get("psn_account")):
         sync = _form(request, "psn-sync", "import_psn", [
             {"name": "existing_playtime", "type": "select", "label": _("Playtime"),
