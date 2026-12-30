@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
@@ -10,6 +11,10 @@ from app.models import Item, MediaTypes, Movie, Sources, Status
 
 class HistoryFinishedLaterTests(TestCase):
     """A title finished on a later day must leave its first day (#2718)."""
+
+    def setUp(self):
+        """Drop history days cached for a reused user id by earlier tests."""
+        cache.clear()
 
     def test_completion_next_day_removes_the_in_progress_card(self):
         user = get_user_model().objects.create_user(username="viewer", password="pw")

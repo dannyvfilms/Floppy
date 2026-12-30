@@ -1,28 +1,9 @@
 {% extends "users/base.html" %}
 {% load i18n %}
-{% block title %}
-  {% translate "Data Management - Floppy" %}
-{% endblock title %}
+{% block title %}{% translate "Exports - Floppy" %}{% endblock title %}
 {% block settings_content %}
-  <div class="space-y-6">
-    <h2 class="text-xl font-semibold">{% translate "Data Management" %}</h2>
-    {% include "users/components/export_controls.html" %}
-    {% include "users/components/portable_export_card.html" %}
-    <section class="space-y-4" aria-label="{% translate "Restore a Floppy backup" %}">
-      {{ import_preferences|json_script:"import-preferences-props" }}
-      <div data-import-preferences-root data-props-id="import-preferences-props" x-ignore hx-disable></div>
-      {% include "users/components/file_import_island.html" %}
-    </section>
-    <p>
-      <a class="text-[var(--color-link)] underline"
-         href="{% url 'rss_settings' %}">{% translate "RSS feeds" %}</a>
-    </p>
-    <p>
-      <a class="text-[var(--color-link)] underline"
-         href="{% url 'import_template_csv' %}">{% translate "Download an import template" %}</a>
-    </p>
-    {% include "users/components/metadata_library_repair.html" %}
-    {% include "users/components/import_source_cleanup.html" %}
-    {% include "users/components/library_danger_zone.html" with media_types=deletable_media_types %}
+  <div data-settings-app="data">
+    {% csrf_token %}
+    <p role="status">{% translate "Loading…" %}</p>
   </div>
 {% endblock settings_content %}

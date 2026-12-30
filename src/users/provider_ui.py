@@ -22,6 +22,7 @@ from app.services import metadata_resolution
 from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.imports import media_types
+from integrations.messages import translate_integration_message
 from integrations.models import ImportRun
 from users import helpers, views
 from users.provider_catalog import (
@@ -56,8 +57,8 @@ MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("Import a Floppy backup (media + lists), plain or gzip-compressed"), gettext_noop("Select CSV File")),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed"), gettext_noop("Select CSV File")),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("Media and lists, .csv or .csv.gz"), gettext_noop("Select CSV File")),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", gettext_noop("A Yamtrack CSV export, plain or .gz"), gettext_noop("Select CSV File")),
     "hltb": ("import_hltb", "hltb_csv", ".csv", gettext_noop("Import games"), gettext_noop("Select CSV File")),
     "playnite": ("import_playnite", "playnite_csv", ".csv", gettext_noop("Import a Playnite library backup"), gettext_noop("Select CSV File")),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", gettext_noop("Import games"), gettext_noop("Select File")),
@@ -108,6 +109,8 @@ def file_import(request, slug, preferences, context=None):
     }
     if slug in {"yamtrack", "yamtrack_native"}:
         model["docs"] = {"url": CSV_FORMAT_DOCS, "label": _("View CSV format documentation")}
+    if slug == "yamtrack":
+        model["template"] = {"url": reverse("import_template_csv"), "label": _("Download import template")}
     return model
 
 
@@ -384,6 +387,24 @@ IMPORT_SOURCES = {
 }
 
 
+def calibre_import(request, preferences):
+    """Describe the Calibre catalog upload, which also asks about star ratings."""
+    return {
+        "action": reverse("import_calibre"), "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "website": "https://calibre-ebook.com/",
+        "intro": _("Import a CSV catalog from"), "sourceLabel": _("Calibre"),
+        "description": _("In Calibre, choose Convert books, then Create catalog, and pick CSV. Books are added to your collection; none are marked read unless you choose to use star ratings below."),
+        "mediaField": "calibre_ratings", "fileField": "calibre_csv", "accept": ".csv",
+        "fieldLabel": _("Star ratings"), "selectLabel": _("Select Calibre Catalog"),
+        "allowedModes": ["new", "overwrite"], "defaultMode": "new", "frequency": "once",
+        "postFields": [{"name": "mode", "key": "mode"}, {"name": "time", "key": "time"}],
+        "mediaTypes": [{"value": value, "label": _(label)} for value, label in (
+            ("", gettext_noop("Do not import")), (Status.COMPLETED.value, gettext_noop("Rated books are read")),
+            (Status.PLANNING.value, gettext_noop("Rated books are planned")),
+        )],
+    }
+
+
 def clz_import(request, preferences):
     """Describe the CLZ upload, which also asks what the export holds."""
     return {
@@ -492,7 +513,7 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
-             "vestigo", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+             "vestigo", "romm", "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli", "tubehaus"}
     if slug == "listenbrainz" and context.get("listenbrainz_account"):
         fixed = fixed | {"listenbrainz"}
     youtube = context.get("youtube_account")
@@ -500,13 +521,16 @@ def import_preferences(request, slug, context=None):
         fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga", "bookorbit", "vestigo"}:
+        if slug in {"kavita", "komga", "bookorbit", "vestigo", "romm"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
         elif slug in {"koito", "pocketcasts", "listenbrainz"}:
             frequency = _("Every 15 minutes")
+        elif slug == "tubehaus":
+            account = context.get("tubehaus_account")
+            frequency = _("Every 15 minutes") if account and account.sittings is not None else _("Every minute")
         elif slug == "tautulli":
             frequency = _("Every hour")
         elif slug == "youtube":
@@ -517,10 +541,11 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every 2 hours")
         mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else
-            _("Sync games and played hours") if slug == "vestigo" else _("Only sync new items")
+            _("Sync games and played hours") if slug in {"vestigo", "romm"} else _("Only sync new items")
         )
         explanation = _("Recent listening is checked every 15 minutes. New episodes are imported every 2 hours.") if slug == "pocketcasts" else (
             _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
+            _("The interval is chosen in Connection. Each new RomM play session is added once.") if slug == "romm" else
             _("The interval is chosen in Connection. A game updates only when it changes in Vestigo.") if slug == "vestigo" else
             _("This integration manages its own schedule and import behavior.")
         )
@@ -771,8 +796,8 @@ def overview_cards(user, provider, overview=None):
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
-                          _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
+                      "subtitle": _("Not available for file uploads") if file_only else
+                          _("Not available for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
         cards.append({"key": "activity", "title": _("Last active import"), "url": f"{base}?tab=activity", "tone": "neutral", "badge": "",
@@ -946,7 +971,7 @@ def import_activity(user, page=1, *, sources=None, activity=None):
             "summary": redact_secrets(str(translate_import_summary(row["summary"]) or "")),
             "errors": redact_secrets(
                 "\n".join(translate_import_notice(line) for line in str(row["errors"]).split("\n"))
-                if row["errors"] and row["status"] == states.SUCCESS else str(row["errors"] or "")
+                if row["errors"] and row["status"] == states.SUCCESS else translate_integration_message(str(row["errors"] or ""))
             ),
             "current": row.get("progress_current"), "total": row.get("progress_total"),
             "progressLabel": _("Jellyfin library") if row.get("progress_label") == "Jellyfin library" else row.get("progress_label"),

@@ -1,67 +1,9 @@
 {% extends "users/base.html" %}
 {% load i18n %}
-
-{% block title %}
-  {% translate "Connected Applications - Floppy" %}
-{% endblock title %}
-
+{% block title %}{% translate "Connected Applications - Floppy" %}{% endblock title %}
 {% block settings_content %}
-  <div class="space-y-6">
-    <div class="bg-[var(--color-surface)] rounded-lg p-6">
-      <h2 class="text-xl font-semibold">{% translate "Connected Applications" %}</h2>
-      <p class="text-[var(--color-text-muted)] mt-2 text-sm">
-        {% translate "Review applications authorised through Floppy's OAuth device flow and revoke access when it is no longer needed." %}
-      </p>
-    </div>
-
-    {% if oauth_applications %}
-      <div class="space-y-4">
-        {% for application in oauth_applications %}
-          <div class="bg-[var(--color-surface)] rounded-lg p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="text-lg font-semibold">{% if application.client.is_first_party %}{% translate application.client.name %}{% else %}{{ application.client.name }}{% endif %}</h3>
-                  {% if not application.client.is_active %}
-                    <span class="text-xs rounded-full px-2 py-1 bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">{% translate "Client revoked" %}</span>
-                  {% endif %}
-                </div>
-                <p class="text-xs text-[var(--color-text-muted)] font-mono mt-1">{{ application.client.client_id }}</p>
-                {% if application.connected_at %}
-                  <p class="text-xs text-[var(--color-text-muted)] mt-2">{% blocktranslate with when=application.connected_at|date:"j M Y, H:i" %}Connected {{ when }}{% endblocktranslate %}</p>
-                {% endif %}
-                {% if application.last_used_at %}
-                  <p class="text-xs text-[var(--color-text-muted)] mt-1">{% blocktranslate with when=application.last_used_at|date:"j M Y, H:i" %}Last used {{ when }}{% endblocktranslate %}</p>
-                {% endif %}
-              </div>
-
-              <form method="post" action="{% url 'oauth_revoke_application' application.client.client_id %}">
-                {% csrf_token %}
-                <button type="submit"
-                        class="px-3 py-2 text-sm ui-corner border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer">
-                  {% translate "Revoke access" %}
-                </button>
-              </form>
-            </div>
-
-            <div>
-              <p class="text-sm font-medium mb-2">{% translate "Permissions" %}</p>
-              <div class="flex flex-wrap gap-2">
-                {% for item in application.scope_details %}
-                  <span class="text-xs rounded-full px-2.5 py-1 bg-[var(--color-surface-strong)] border border-[var(--color-border)]"
-                        title="{% translate item.description %}">
-                    {% translate item.label %}
-                  </span>
-                {% endfor %}
-              </div>
-            </div>
-          </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="bg-[var(--color-surface)] rounded-lg p-6 text-sm text-[var(--color-text-muted)]">
-        {% translate "No applications currently have OAuth access to your Floppy account." %}
-      </div>
-    {% endif %}
+  <div data-settings-app="applications">
+    {% csrf_token %}
+    <p role="status">{% translate "Loading…" %}</p>
   </div>
 {% endblock settings_content %}

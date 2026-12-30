@@ -182,6 +182,44 @@ def create_episode_watch(
     ).value
 
 
+def _reuse_or_save_season(related_season):
+    """Reuse an existing row, including one hidden from active projections."""
+    related_season.related_tv = related_season.get_tv()
+    existing = (
+        Season.all_objects.filter(
+            related_tv=related_season.related_tv,
+            item=related_season.item,
+        )
+        .select_related("item", "related_tv", "related_tv__item")
+        .first()
+    )
+    if existing is not None:
+        if existing.order_archived:
+            existing.order_archived = False
+            existing.save(update_fields=["order_archived"])
+        return existing, False
+
+    try:
+        with transaction.atomic():
+            related_season.save()
+    except IntegrityError:
+        existing = (
+            Season.all_objects.filter(
+                related_tv=related_season.related_tv,
+                item=related_season.item,
+            )
+            .select_related("item", "related_tv", "related_tv__item")
+            .first()
+        )
+        if existing is None:
+            raise
+        if existing.order_archived:
+            existing.order_archived = False
+            existing.save(update_fields=["order_archived"])
+        return existing, False
+    return related_season, True
+
+
 def resolve_or_create_season(
     user,
     media_id,
@@ -255,10 +293,13 @@ def resolve_or_create_season(
             # its identity without committing a tracking parent before sealing.
             related_season.related_tv = related_season.get_tv()
         else:
-            related_season.save()
-
-        if not prepare_only:
-            logger.info("%s did not exist, it was created successfully.", related_season)
+            related_season, created = _reuse_or_save_season(related_season)
+            if created:
+                logger.info(
+                    "%s did not exist, it was created successfully.", related_season
+                )
+            else:
+                logger.info("%s already existed and was reused.", related_season)
 
     _sync_library_media_type(related_season, library_media_type)
     return related_season

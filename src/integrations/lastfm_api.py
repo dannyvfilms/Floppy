@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import requests
+from django.utils.translation import gettext_noop
 
 from app.providers import credentials
 
@@ -18,6 +19,12 @@ USER_AGENT = "Floppy/1.0 (https://github.com/dannyvfilms/Floppy)"
 # Last.fm API error codes: https://www.last.fm/api/errorcodes
 LASTFM_ERROR_RATE_LIMIT_EXCEEDED = 29
 LASTFM_ERROR_INVALID_USER = 6
+# Invalid API key, suspended API key.
+LASTFM_AUTH_ERROR_CODES = {10, 26}
+LASTFM_AUTH_MESSAGE = gettext_noop(
+    "Last.fm did not accept an API key. Last.fm requires a key whose owner has "
+    "Last.fm Pro."
+)
 
 
 class LastFMAPIError(Exception):
@@ -32,6 +39,10 @@ class LastFMClientError(LastFMAPIError):
     """Raised for client errors (invalid user, etc.)."""
 
 
+class LastFMAuthError(LastFMAPIError):
+    """Raised when there is no usable API key."""
+
+
 @dataclass
 class LastFMRecentTracksResult:
     """Structured response for paginated recent-track fetches."""
@@ -44,12 +55,20 @@ class LastFMRecentTracksResult:
     max_seen_uts: int | None = None
 
 
+def _error_code(response) -> int | None:
+    """Return the Last.fm error code of a response, if it carries one."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    return payload.get("error") if isinstance(payload, dict) else None
+
+
 def _make_api_request(method: str, params: dict[str, Any]) -> dict[str, Any]:
     """Make a request to Last.fm API with rate limit handling."""
     api_key = credentials.get("lastfm", "api_key")
     if not api_key:
-        msg = "LASTFM_API_KEY not configured in settings"
-        raise LastFMAPIError(msg)
+        raise LastFMAuthError(LASTFM_AUTH_MESSAGE)
 
     # Add required parameters
     params["method"] = method
@@ -76,6 +95,13 @@ def _make_api_request(method: str, params: dict[str, Any]) -> dict[str, Any]:
                 duration,
                 list(params.keys()),
             )
+
+            # Retrying a refused key cannot help. The error code arrives with
+            # a 403, so read it before raise_for_status.
+            if response.status_code in (401, 403) or (
+                _error_code(response) in LASTFM_AUTH_ERROR_CODES
+            ):
+                raise LastFMAuthError(LASTFM_AUTH_MESSAGE)
 
             response.raise_for_status()
             data = response.json()

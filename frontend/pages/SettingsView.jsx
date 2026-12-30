@@ -32,10 +32,9 @@ export const settingsNavigation = [
     id: 'providers-data',
     title: uiText('Providers & Data'),
     items: [
+      { id: 'access', label: uiText('Access'), page: 'settingsAccess', icon: 'padlock' },
+      { id: 'data', label: uiText('Exports'), page: 'settingsData', icon: 'database' },
       { id: 'providers', label: uiText('Providers'), page: 'providers', icon: 'database' },
-      { id: 'activity', label: uiText('Activity'), page: 'providerActivity', icon: 'clock', availability: 'server' },
-      { id: 'data', label: uiText('Data Management'), page: 'settingsData', icon: 'database' },
-      { id: 'access', label: uiText('Access & Tokens'), page: 'settingsAccess', icon: 'padlock' },
     ],
   },
   {

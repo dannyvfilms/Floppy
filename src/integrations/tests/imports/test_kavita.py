@@ -954,7 +954,7 @@ class ProviderItemRaceTests(TestCase):
         # The lookup ran before the other worker's row was committed.
         with patch("integrations.imports.kavita.find_item_across_buckets") as find:
             find.return_value = None
-            item = kavita._provider_item(
+            item = kavita.provider_item(
                 "222",
                 MediaTypes.COMIC_ISSUE,
                 "Saga #1",
@@ -978,9 +978,9 @@ class ComicVineProviderErrorTests(SimpleTestCase):
     def test_transient_failures_count_as_unavailable(self):
         for status_code in (408, 420, 429, 500, 503):
             with self.subTest(status_code=status_code):
-                self.assertTrue(kavita._provider_unavailable(self._error(status_code)))
+                self.assertTrue(kavita.provider_unavailable(self._error(status_code)))
         self.assertTrue(
-            kavita._provider_unavailable(
+            kavita.provider_unavailable(
                 ProviderAPIError("comicvine", requests.ConnectionError()),
             ),
         )
@@ -988,7 +988,7 @@ class ComicVineProviderErrorTests(SimpleTestCase):
     def test_permanent_failures_stay_fatal(self):
         for status_code in (400, 401, 403, 404):
             with self.subTest(status_code=status_code):
-                self.assertFalse(kavita._provider_unavailable(self._error(status_code)))
+                self.assertFalse(kavita.provider_unavailable(self._error(status_code)))
 
     @patch("integrations.imports.kavita.comicvine.get_volume_issues")
     def test_volume_lookup_reads_every_page_of_issues(self, mock_issues):

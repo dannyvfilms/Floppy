@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from django.utils.translation import gettext_noop
+
 from app.models.choices import MediaTypes
 
 MOVIE = MediaTypes.MOVIE.value
@@ -22,6 +24,7 @@ BOOK = MediaTypes.BOOK.value
 COMIC = MediaTypes.COMIC.value
 MUSIC = MediaTypes.MUSIC.value
 PODCAST = MediaTypes.PODCAST.value
+VIDEO = MediaTypes.VIDEO.value
 
 ALL_MEDIA_TYPES = (
     MOVIE,
@@ -152,7 +155,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "audiobookshelf_account",
         tags=("reading", "podcasts"),
         connect_url_name="audiobookshelf_connect",
-        connect_fields=(("base_url", "Server URL", "url"), ("api_token", "API Token", "password")),
+        connect_fields=(("base_url", "Server URL", "url"), ("api_token", gettext_noop("API Token"), "password")),
     ),
     OnboardingSource(
         "kavita",
@@ -262,7 +265,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("anime_manga",),
         # Not actually OAuth: MAL has no token exchange, just a public username.
         connect_url_name="import_mal",
-        connect_fields=(("user", "MyAnimeList Username", "text"),),
+        connect_fields=(("user", gettext_noop("MyAnimeList Username"), "text"),),
     ),
     OnboardingSource(
         "anilist",
@@ -278,7 +281,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "credentials",
         tags=("anime_manga",),
         connect_url_name="import_kitsu",
-        connect_fields=(("user", "Kitsu User ID", "text"),),
+        connect_fields=(("user", gettext_noop("Kitsu User ID"), "text"),),
     ),
     OnboardingSource(
         "mangabaka",
@@ -292,13 +295,34 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("api_token", "MangaBaka API Token", "password"),),
     ),
     OnboardingSource(
+        "romm",
+        (GAME,),
+        "host_url",
+        "romm_account",
+        tags=("games",),
+        connect_url_name="romm_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", gettext_noop("API Token"), "password")),
+    ),
+    OnboardingSource(
         "vestigo",
         (GAME,),
         "host_url",
         "vestigo_account",
         tags=("games",),
         connect_url_name="vestigo_connect",
-        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Token", "password")),
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", gettext_noop("API Token"), "password")),
+    ),
+    OnboardingSource(
+        "tubehaus",
+        (VIDEO,),
+        "host_url",
+        "tubehaus_account",
+        connect_url_name="tubehaus_connect",
+        connect_fields=(
+            ("base_url", "Server URL", "url"),
+            ("username", "Username", "text"),
+            ("password", "Password", "password"),
+        ),
     ),
     OnboardingSource(
         "hltb",
@@ -331,7 +355,7 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "credentials",
         tags=("games",),
         connect_url_name="import_steam",
-        connect_fields=(("user", "Steam ID", "text"),),
+        connect_fields=(("user", gettext_noop("Steam ID"), "text"),),
     ),
     OnboardingSource(
         "letterboxd",
@@ -372,6 +396,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("reading",),
         connect_url_name="import_storygraph",
         upload_field_name="storygraph_csv",
+    ),
+    OnboardingSource(
+        "calibre",
+        (BOOK,),
+        "upload",
+        tags=("reading",),
+        connect_url_name="import_calibre",
+        upload_field_name="calibre_csv",
     ),
     OnboardingSource(
         "listenbrainz",

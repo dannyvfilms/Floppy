@@ -164,7 +164,7 @@ def setup_guide(request, slug):
         url = absolute(reverse("kodi_webhook", args=[request.user.token]))
         return _guide(_("Kodi Integration"), _("Connect Kodi to automatically track your watching progress."), [
             [_t(gettext_noop("You will need TMDB and/or TVDB metadata sources enabled in Kodi so that external IDs are included in webhook payloads."))],
-            [_t(gettext_noop("Download and install the")), _a(gettext_noop("HTTP Scrobbler add-on"), "https://github.com/sboddy/KodiAddon-HttpScrobbler"), _t(".")],
+            [_t(gettext_noop("Download and install the")), _a(gettext_noop("HTTP Scrobbler add-on"), "https://github.com/Programie/KodiAddon-HttpScrobbler"), _t(".")],
             [_t(gettext_noop("In Kodi, go to")), _b(gettext_noop("Settings > Services > Control")), _t(gettext_noop("and enable")), _b(gettext_noop("Allow remote control via HTTP")), _t(".")],
             [_t(gettext_noop("In the HTTP Scrobbler add-on settings, set the webhook URL to:")), _copy("webhook")],
             [_em(gettext_noop("Tip: open the Kodi web interface at")), ("code", "http://<kodi-ip>:8080"), _em(gettext_noop("to configure the add-on, which is easier than using the remote."))],
@@ -178,7 +178,7 @@ def setup_guide(request, slug):
         return _guide(_("Navidrome Integration"),
                       _("Record what you play in Navidrome through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
             [_t(gettext_noop("Set ND_LISTENBRAINZ_BASEURL in Navidrome to this address and restart it. This applies to every Navidrome user.")), _copy("webhook")],
-            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access & Tokens and copy its secret."))],
+            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access and copy its secret."))],
             [_t(gettext_noop("In Navidrome, go to Personal, turn on Scrobble to ListenBrainz and paste the secret."))],
         ], {"webhook": url})
     if slug == "gonic":
@@ -186,7 +186,7 @@ def setup_guide(request, slug):
         url = absolute("/apis/listenbrainz")
         return _guide(_("Gonic Integration"),
                       _("Record what you play in Gonic through its built-in ListenBrainz scrobbler. Needs music tracking turned on."), [
-            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access & Tokens and copy its secret."))],
+            [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens), _t(gettext_noop("in Access and copy its secret."))],
             [_t(gettext_noop("Sign in to Gonic's web page as the person who listens, find")), _b("listenbrainz"), _t(gettext_noop(", and set")), _b(gettext_noop("server addr")), _t(gettext_noop("to this address.")), _copy("webhook")],
             [_t(gettext_noop("Paste the secret into")), _b(gettext_noop("api key")), _t(gettext_noop("and click update. Each Gonic user links their own account."))],
         ], {"webhook": url})
@@ -195,7 +195,7 @@ def setup_guide(request, slug):
         return _guide(_("Nuvio Integration"),
                       _("Not supported yet. A Floppy tracker for Nuvio TV has been proposed but isn't in any Nuvio release."), [
             [_t(gettext_noop("Create an")), _a(gettext_noop("app token"), tokens),
-             _t(gettext_noop("in Access & Tokens, named after the device. The default permissions already cover everything Nuvio needs."))],
+             _t(gettext_noop("in Access, named after the device. The default permissions already cover everything Nuvio needs."))],
             [_t(gettext_noop("Copy the token secret when it's shown. Floppy only displays it once."))],
             [_t(gettext_noop("In a Nuvio TV build with the Floppy tracker, enter this Server URL and the token secret you copied:")), _copy("webhook")],
             [_t(gettext_noop("Revoke the token in")), _a(gettext_noop("App tokens"), tokens), _t(gettext_noop("to disconnect the device. This never deletes your tracking data."))],

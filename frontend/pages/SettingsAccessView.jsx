@@ -1,51 +1,32 @@
 import { uiText } from '../ui/uiText';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
-import {
-  AccessTokenCard,
-  AppTokensCard,
-  AuthorizedApplicationsCard,
-  CatalogGrantsCard,
-} from '../settings/AccessSettings';
+import { View } from 'react-native';
+import { AccessTokenCard, AppTokensCard, AuthorizedApplicationsCard } from '../settings/AccessSettings';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { SettingsPage } from './SettingsView';
 
-export const settingsAccessCopy = {
-  title: uiText('Access & Tokens'),
-  copy: uiText('Manage credentials and applications allowed to access your Floppy account.'),
-};
+export const settingsAccessCopy = { title: uiText('Access'), copy: '' };
 
-// Account token, application tokens, install credentials and OAuth grants.
-// Minted secrets never enter the model; only masked previews and copy intents.
+// Account token, application tokens and the way to OAuth grants. Minted secrets
+// never enter the model; only masked previews, value slots and copy intents.
 export function SettingsAccessView({
   applicationsOnly = false,
   onOpenApplications,
-  showCatalogGrants = true,
   accountToken = {},
   appTokens = {},
-  catalogGrants = {},
   applications = {},
-  content = null,
   heading = true,
   palette = {},
   labels = {},
 }) {
   const copy = { ...settingsAccessCopy, ...(labels || {}) };
-  const accessPage = palette.pageCards === 'access';
-  return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading && !accessPage && !applicationsOnly}>
-    {content || <>
-    {accessPage && !applicationsOnly ? <>
-      <Text role="heading" aria-level={2} style={{ color: palette.text, fontSize: 20, lineHeight: 28, fontWeight: '600' }}>{copy.title}</Text>
-      <Text style={{ color: palette.textMuted, fontSize: 14, lineHeight: 20 }}>{copy.copy}</Text>
-    </> : null}
-    {!applicationsOnly && onOpenApplications ? <Pressable accessibilityRole="link" onPress={onOpenApplications}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("Authorized applications")}</Text>
-    </Pressable> : null}
-    {!applicationsOnly ? <>
-    <AccessTokenCard {...accountToken} palette={palette} />
-    <AppTokensCard {...appTokens} palette={palette} />
-    {showCatalogGrants ? <CatalogGrantsCard {...catalogGrants} palette={palette} /> : null}
-    </> : null}
-    {applicationsOnly || !onOpenApplications ? <AuthorizedApplicationsCard {...applications} palette={palette} /> : null}
+  return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading && !applicationsOnly}>
+    {applicationsOnly ? <AuthorizedApplicationsCard {...applications} palette={palette} /> : <>
+      <AccessTokenCard {...accountToken} palette={palette} />
+      <AppTokensCard {...appTokens} palette={palette} />
+      <RowGroup palette={palette}>
+        <GroupedRow label={uiText('Connected applications')} chevron palette={palette} onPress={onOpenApplications} />
+      </RowGroup>
     </>}
   </SettingsPage></View>;
 }

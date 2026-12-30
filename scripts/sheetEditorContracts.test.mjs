@@ -26,6 +26,7 @@ async function loadRenderer() {
       export { fixture } from 'import-fixture';
       export { ListForm } from './frontend/ui/ListFormView.jsx';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies.jsx';
+      export { DetailScoreRow } from './frontend/ui/DetailPage.jsx';
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';
       export { RailModalProvider as WebRailModalProvider, RailModalHost as WebRailModalHost, Modal as WebModal } from './frontend/ui/Modal.web.jsx';
       export { SelectField } from './frontend/ui/SelectField.jsx';
@@ -41,6 +42,10 @@ async function loadRenderer() {
     plugins: [{
       name: 'sheet-host-primitives',
       setup(builder) {
+        // The web card's list editor needs a canvas. The score row only needs the shared card module.
+        builder.onResolve({ filter: /^\.\/MediaCard$/ }, ({ importer }) => {
+          if (importer.endsWith('/DetailPage.jsx')) return { path: join(root, 'frontend/ui/MediaCard.jsx') };
+        });
         builder.onResolve({ filter: /^import-fixture$|\/(AdaptivePresentationSheet|fileFlows)$/ }, ({ path, importer }) => {
           if (path === 'import-fixture' || importer.endsWith('/ListImportDialog.jsx')) {
             return { path: 'fixture', namespace: 'imports' };
@@ -71,7 +76,7 @@ async function loadRenderer() {
 const {
   React, act, createRoot, renderToStaticMarkup, Platform, Button, WebButton, Spinner, ListImportDialog, fixture, ListForm, CollectionCopyDialog,
   AdaptivePresentationSheet, ImageCacheCard, ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
-  FilterBar, SystemMenuContext,
+  FilterBar, SystemMenuContext, DetailScoreRow,
 } = await loadRenderer();
 
 const RATING_PALETTE = {
@@ -119,7 +124,7 @@ const setInputValue = (rootEl, label, value) => {
 const clickNode = node => {
   const props = reactProps(node);
   assert.ok(props, 'node carries React props');
-  const event = { preventDefault() {}, stopPropagation() {}, button: 0, detail: 1, type: 'click', currentTarget: node, target: node, nativeEvent: { button: 0, detail: 1, preventDefault() {}, stopPropagation() {} } };
+  const event = { preventDefault() {}, stopPropagation() {}, button: 0, altKey: false, detail: 1, type: 'click', currentTarget: node, target: node, nativeEvent: { button: 0, detail: 1, preventDefault() {}, stopPropagation() {} } };
   if (props.onClick) props.onClick(event);
   else if (props.onPress) props.onPress(event);
   else assert.fail('node has no click/press handler');
@@ -186,6 +191,49 @@ test('Button reserves alternate async copy without exposing it or changing legac
   assert.equal(legacyPending.props.type, 'submit');
   assert.equal(legacyPending.props.form, 'preferences');
   assert.equal(legacyPending.props.disabled, true);
+});
+
+test('a score chip uses the detail sheet presenter and closes back to the row', async t => {
+  const doc = installFakeDom();
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let sheet;
+  await act(async () => rootEl.render(React.createElement(DetailScoreRow, {
+    palette: RATING_PALETTE,
+    chips: [{ key: 'series', label: 'Series', value: '8.5', graph: 'scores' }],
+    graphs: { scores: { title: 'Episode scores', seasons: [{ label: 'Season 1' }] } },
+    renderSheet: props => { sheet = props; return props.children; },
+  })));
+  const chip = findByLabel(host, 'Series 8.5');
+  await act(async () => clickNode(chip));
+  assert.equal(sheet?.open, true);
+  assert.equal(sheet.title, 'Episode scores');
+  assert.equal(sheet.onRequestClose, sheet.onClose);
+  assert.match(host.textContent, /Season 1/);
+  await act(async () => sheet.onRequestClose());
+  assert.doesNotMatch(host.textContent, /Season 1/);
+  assert.equal(findByLabel(host, 'Series 8.5'), chip);
+});
+
+test('a confirmation can close on Escape release when a text input kept the keydown', async t => {
+  const doc = installFakeDom();
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const handlers = new Map();
+  doc.addEventListener = (type, fn, capture) => handlers.set(capture ? type + ':capture' : type, fn);
+  doc.removeEventListener = (type, fn, capture) => handlers.delete(capture ? type + ':capture' : type);
+  let closed = 0;
+  await act(async () => rootEl.render(React.createElement(WebRailModalProvider, { enabled: true },
+    React.createElement(ConfirmDialog, {
+      visible: true, title: 'Delete', requirePhrase: 'DELETE', onCancel: () => { closed += 1; },
+      onConfirm: () => assert.fail('Escape must never confirm'),
+    }), React.createElement(WebRailModalHost))));
+  // React Native Web inputs stop keydown propagation after the document capture phase.
+  handlers.get('keydown:capture')({ key: 'Escape', defaultPrevented: false });
+  handlers.get('keyup')({ key: 'Escape' });
+  assert.equal(closed, 1);
 });
 
 test('a hosted confirmation restores its connected opener only when focus falls to the body', async t => {
@@ -493,7 +541,7 @@ test('image cache preferences retain edits through failure and block saves when 
   const save = () => domNodes(host).find(node => node.nodeName === 'BUTTON' && /Sav/.test(node.textContent));
   await render();
   assert.equal(reactProps(save()).disabled, true);
-  const toggle = findByLabel(host, 'Enable external image caching');
+  const toggle = findByLabel(host, 'Cache external images');
   await act(async () => reactProps(toggle).onChange({ nativeEvent: { target: { checked: true } } }));
   assert.match(host.textContent, /Unsaved changes/);
   await act(async () => clickNode(save()));

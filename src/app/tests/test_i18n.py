@@ -269,6 +269,46 @@ class RussianPresentationTests(SimpleTestCase):
             english = anime_seasons_page_model(query, [], 0, None)
         self.assertEqual(english["season"]["label"], "Spring 2024")
 
+    def test_episode_navigation_translates_labels_and_counts_but_keeps_titles(self):
+        context = {
+            "source": "tmdb", "media_id": "42", "show_title": "The Show",
+            "season_number": 2, "season_title": "Season 2", "season_url": "/s2/",
+            "episode_number": 3, "picker_number": 3, "episode_title": "The Garden",
+        }
+        template = "app/components/detail_episode_nav.html"
+        watch = SimpleNamespace(status=Status.COMPLETED.value)
+        with translation.override("ru"):
+            for count, text in ((1, "Один просмотр"), (2, "2 просмотра"), (11, "11 просмотров"), (21, "21 просмотр")):
+                with self.subTest(count=count):
+                    context["episode"] = {"history": [watch] * count}
+                    html = render_to_string(template, context)
+                    self.assertIn("Сезон 2", html)
+                    self.assertIn("The Garden • Серия 3", html)
+                    self.assertIn(text, html)
+            context["season_title"] = "The Return"
+            self.assertIn("The Return", render_to_string(template, context))
+        with translation.override("en"):
+            html = render_to_string(template, context)
+            self.assertIn("The Garden • Episode 3", html)
+            self.assertIn("Watched 21 times", html)
+
+    def test_stored_import_warnings_keep_provider_titles(self):
+        from users.templatetags.user_tags import (
+            translate_import_notice,
+            translate_import_summary,
+        )
+
+        warning = "Could not match RomM game Journey"
+        with translation.override("ru"):
+            localized = translate_import_notice(warning)
+            self.assertIn("Journey", localized)
+            self.assertIn("RomM", localized)
+            self.assertNotIn("Could not match", localized)
+            self.assertEqual(translate_import_summary(warning), localized)
+            self.assertEqual(translate_import_notice("Unknown message"), "Unknown message")
+        with translation.override("en"):
+            self.assertEqual(translate_import_notice(warning), warning)
+
     def test_jellyfin_library_activity_keeps_counts_and_unknown_messages(self):
         from users.templatetags.user_tags import source_name, translate_import_summary
 
@@ -516,6 +556,18 @@ class RussianPresentationTests(SimpleTestCase):
 
 class RussianPreferencesTests(TestCase):
     """A saved language must control both server-rendered and interactive labels."""
+
+    def test_access_translates_scope_descriptions_only(self):
+        from api.scopes import SCOPE_DESCRIPTIONS
+
+        user = get_user_model().objects.create_user(username="access-ru", ui_language="ru")
+        self.client.force_login(user)
+        response = self.client.get(reverse("api_settings_user_integration_tokens"))
+        self.assertEqual(response.status_code, 200)
+        scopes = {row["value"]: row["description"] for row in response.json()["scope_choices"]}
+        self.assertEqual(set(scopes), set(SCOPE_DESCRIPTIONS))
+        self.assertEqual(scopes["music:read"], "Просматривать сведения об исполнителях, альбомах и треках.")  # noqa: RUF001 — expected Cyrillic text
+        self.assertEqual(SCOPE_DESCRIPTIONS["music:read"], "Read artists, albums, and tracks.")
 
     def test_russian_file_import_keeps_the_csv_field_and_translates_its_label(self):
         user = get_user_model().objects.create_user(username="ru-import", ui_language="ru")

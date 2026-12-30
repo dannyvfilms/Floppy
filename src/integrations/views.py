@@ -28,6 +28,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import (
     require_GET,
     require_http_methods,
@@ -63,7 +64,16 @@ from integrations.cover_proxy_views import (
     plex_cover,  # noqa: F401
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
-from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
+from integrations.imports import (
+    anilist,
+    calibre,
+    helpers,
+    komga,
+    mangabaka,
+    mdblist,
+    simkl,
+    trakt,
+)
 from integrations.imports import media_types as media_type_scope
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
@@ -82,6 +92,7 @@ from integrations.imports.koreader import (
 )
 from integrations.imports.mylar import MylarClient
 from integrations.imports.radarr import RadarrClient
+from integrations.imports.romm import RommClient
 from integrations.imports.sonarr import SonarrClient
 from integrations.imports.storyteller import (
     StorytellerClient,
@@ -130,6 +141,7 @@ from integrations.match_corrections import (
     preview_match_correction,
     suggest_mapping,
 )
+from integrations.messages import translate_integration_message
 from integrations.models import (
     AudiobookshelfAccount,
     BookOrbitAccount,
@@ -155,11 +167,13 @@ from integrations.models import (
     PocketCastsAccount,
     PSNAccount,
     RadarrInstance,
+    RommAccount,
     SonarrInstance,
     StateConflict,
     StateConflictStatus,
     StorytellerAccount,
     SyncBinding,
+    TubeHausAccount,
     VestigoAccount,
     XboxAccount,
 )
@@ -184,6 +198,7 @@ from integrations.stremio_views import (
     stremio_connect,  # noqa: F401
     stremio_disconnect,  # noqa: F401
 )
+from integrations.tubehaus_api import TubeHausClient
 from integrations.upload_staging import (
     build_staged_zip,
     discard_staged_upload,
@@ -1619,6 +1634,40 @@ def import_yamtrack(request):
 
 
 @require_POST
+def import_calibre(request):
+    """View for importing a Calibre catalog CSV."""
+    file = request.FILES.get("calibre_csv")
+
+    if not file:
+        messages.error(request, gettext("A Calibre catalog CSV is required."))
+        return _integration_redirect(request)
+
+    rating_status = (request.POST.get("calibre_ratings") or "").strip() or None
+    if rating_status and rating_status not in calibre.RATING_STATUSES:
+        messages.error(request, gettext("Unknown choice for Calibre star ratings."))
+        return _integration_redirect(request)
+
+    staged_file = _stage_upload_or_message(request, file, "Calibre catalog")
+    if staged_file is None:
+        return _integration_redirect(request)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_calibre,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        rating_status=rating_status,
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="calibre")
+    messages.info(
+        request, gettext("The task to import your Calibre catalog has been queued.")
+    )
+    return _integration_redirect(request, connected_slug="calibre")
+
+
+@require_POST
 def import_clz(request):
     """View for importing a CLZ (Collectorz) CSV or XML export."""
     file = request.FILES.get("clz_export")
@@ -2994,7 +3043,11 @@ def _reading_server_connect(
     try:
         client_class(base_url, api_key).healthcheck()
     except Exception as exc:
-        messages.error(request, gettext("Failed to connect to %(value_1)s: %(value_2)s") % {"value_1": service, "value_2": exc})
+        messages.error(
+            request,
+            gettext("Failed to connect to %(value_1)s: %(value_2)s")
+            % {"value_1": service, "value_2": translate_integration_message(str(exc))},
+        )
         return _integration_redirect(request)
 
     interval = _sync_interval(request, account_model)
@@ -3084,6 +3137,105 @@ def import_bookorbit(request):
 
 
 @require_POST
+def romm_connect(request):
+    """Connect RomM using its server URL and an API token."""
+    return _reading_server_connect(
+        request,
+        "RomM",
+        RommAccount,
+        RommClient,
+        tasks.import_romm,
+        "romm",
+    )
+
+
+@require_POST
+def romm_disconnect(request):
+    """Disconnect RomM."""
+    return _reading_server_disconnect(request, "RomM", RommAccount)
+
+
+@require_POST
+def import_romm(request):
+    """Queue a RomM sync now."""
+    return _reading_server_sync_now(
+        request, "RomM", "romm_account", tasks.import_romm
+    )
+
+
+@require_POST
+@sensitive_post_parameters("password")
+@sensitive_variables("password")
+def tubehaus_connect(request):
+    """Connect a TubeHaus server with its URL and, if it has accounts, a sign-in."""
+    base_url = request.POST.get("base_url", "").strip()
+    username = request.POST.get("username", "").strip()
+    password = request.POST.get("password", "")
+    if not base_url:
+        messages.error(request, gettext("TubeHaus server URL is required."))
+        return _integration_redirect(request)
+    try:
+        TubeHausClient(base_url, username, password).healthcheck()
+    except helpers.MediaImportError as error:
+        messages.error(
+            request,
+            gettext("Failed to connect to %(value_1)s: %(value_2)s")
+            % {"value_1": "TubeHaus", "value_2": translate_integration_message(str(error))},
+        )
+        return _integration_redirect(request)
+
+    def _connect():
+        TubeHausAccount.objects.update_or_create(
+            user=request.user,
+            defaults={
+                # A new sign-in starts over with a full read.
+                "seen": {},
+                "sittings": None,
+                "last_sync_at": None,
+                "base_url": base_url,
+                "username": username,
+                "password": helpers.encrypt(password) if username else "",
+                "connection_broken": False,
+                "last_error_message": "",
+                "failure_count": 0,
+            },
+        )
+        _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
+
+    _run_with_lock_retry("connect TubeHaus", _connect)
+    if _queue_task_or_message(
+        request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
+    ) is not False:
+        messages.success(
+            request,
+            gettext("Connected %(value_1)s. Initial import queued.") % {"value_1": "TubeHaus"},
+        )
+    return _integration_redirect(request, connected_slug="tubehaus")
+
+
+@require_POST
+def tubehaus_disconnect(request):
+    """Disconnect TubeHaus. Imported plays stay."""
+    return _reading_server_disconnect(request, "TubeHaus", TubeHausAccount)
+
+
+@require_POST
+def import_tubehaus(request):
+    """Queue a TubeHaus sync now."""
+    if not TubeHausAccount.objects.filter(user=request.user).exists():
+        messages.error(
+            request, gettext("Connect %(value_1)s before importing.") % {"value_1": "TubeHaus"}
+        )
+        return redirect("import_data")
+    if _queue_task_or_message(
+        request, tasks.import_tubehaus, user_id=request.user.id, mode="new"
+    ) is not False:
+        messages.info(request, gettext("%(value_1)s sync queued.") % {"value_1": "TubeHaus"})
+    _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
+    return redirect("import_data")
+
+
+@require_POST
 def vestigo_connect(request):
     """Connect Vestigo using its server URL and an API token."""
     return _reading_server_connect(
@@ -3130,6 +3282,34 @@ def import_komga(request):
     return _reading_server_sync_now(
         request, "Komga", "komga_account", tasks.import_komga
     )
+
+
+@require_POST
+def komga_libraries(request):
+    """Save what each Komga library holds, then read the account again."""
+    account = getattr(request.user, "komga_account", None)
+    if not account:
+        messages.error(request, gettext("Connect Komga before choosing library types."))
+        return redirect("import_data")
+    libraries = []
+    for row in account.libraries:
+        kind = request.POST.get(f"library_kind:{row['id']}", row["kind"])
+        libraries.append(
+            {**row, "kind": kind if kind in komga.LIBRARY_KINDS else row["kind"]},
+        )
+    if libraries != account.libraries:
+        account.libraries = libraries
+        # A new type applies to books read long ago, so the next run reads all.
+        account.last_sync_at = None
+        _run_with_lock_retry(
+            "save Komga libraries",
+            lambda: account.save(update_fields=["libraries", "last_sync_at"]),
+        )
+        if _queue_task_or_message(
+            request, tasks.import_komga, user_id=request.user.id, mode="new"
+        ) is not False:
+            messages.success(request, gettext("Saved Komga libraries. Sync queued."))
+    return _integration_redirect(request)
 
 
 @require_POST
@@ -4300,7 +4480,11 @@ def lastfm_connect(request):
         return _integration_redirect(request)
     except LastFMAPIError as e:
         logger.exception("Last.fm API error during validation")
-        messages.error(request, gettext("Failed to connect to Last.fm: %(value_1)s") % {"value_1": e})
+        messages.error(
+            request,
+            gettext("Failed to connect to Last.fm: %(value_1)s")
+            % {"value_1": translate_integration_message(str(e))},
+        )
         return _integration_redirect(request)
     except Exception as e:
         logger.exception("Unexpected error validating Last.fm username")
@@ -4613,7 +4797,12 @@ def listenbrainz_connect(request):
         return _listenbrainz_redirect(request)
 
     previous = ListenBrainzAccount.objects.filter(user=request.user).first()
-    same_account = bool(previous and previous.username == username)
+    # ListenBrainz user names are not case sensitive.
+    same_account = bool(
+        previous and previous.username.casefold() == username.casefold()
+    )
+    # A first token for a connected account is what unlocks its full history.
+    gets_history = not same_account or bool(token and not previous.token)
     defaults = {
         "username": username,
         "connection_broken": False,
@@ -4652,7 +4841,7 @@ def listenbrainz_connect(request):
         user_id=request.user.id,
         manual=True,
     )
-    if account.history_import_can_start and not same_account:
+    if account.history_import_can_start and gets_history:
         tasks.queue_history_import(account)
         messages.success(
             request, gettext("Connected ListenBrainz. Full history import queued.")

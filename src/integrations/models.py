@@ -550,6 +550,11 @@ class KomgaAccount(ReadingServerAccount):
         on_delete=models.CASCADE,
         related_name="komga_account",
     )
+    libraries = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="The server's libraries and what each one holds",
+    )
 
     class Meta:
         """Model options."""
@@ -570,7 +575,9 @@ class KomgaBookLink(models.Model):
         on_delete=models.CASCADE,
         related_name="komga_book_links",
     )
+    # A Komga book id, or "series:<id>" for a manga or comic series.
     komga_book_id = models.CharField(max_length=64)
+    cover_checked_at = models.DateTimeField(null=True, blank=True)
     item = models.ForeignKey(
         "app.Item",
         on_delete=models.CASCADE,
@@ -613,6 +620,51 @@ class BookOrbitAccount(ReadingServerAccount):
     def __str__(self):
         """Readable representation."""
         return f"BookOrbitAccount({self.user.username})"
+
+
+class TubeHausAccount(models.Model):
+    """One user's connection to a self-hosted TubeHaus server."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tubehaus_account",
+    )
+    base_url = models.URLField(help_text="Server URL")
+    username = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Empty for a server without sign-in",
+    )
+    password = models.TextField(blank=True, default="", help_text="Encrypted password")
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    # {video id: [resume position, unix time]} as of the last reading.
+    seen = models.JSONField(default=dict, blank=True)
+    # For a server that records sittings: {"since": unix time, "counted":
+    # {"<video id>:<start>": [seconds, end]}}. Null for one that doesn't.
+    sittings = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "TubeHaus account"
+        verbose_name_plural = "TubeHaus accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"TubeHausAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.base_url) and not self.connection_broken
 
 
 class BookOrbitBookLink(models.Model):
@@ -712,6 +764,95 @@ class VestigoGameLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"VestigoGameLink({self.user.username}, {self.vestigo_game_id})"
+
+
+class RommAccount(ReadingServerAccount):
+    """Store RomM connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM account"
+        verbose_name_plural = "RomM accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommAccount({self.user.username})"
+
+
+class RommGameLink(models.Model):
+    """Remember which Floppy item a RomM game was matched to for a user."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    romm_rom_key = models.CharField(
+        max_length=255,
+        help_text="Server address and RomM game id",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="romm_game_links",
+    )
+    imported = models.BooleanField(
+        default=False,
+        help_text="Set once a sync has saved this game, not only matched it",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "RomM game link"
+        verbose_name_plural = "RomM game links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "romm_rom_key"],
+                name="integrations_rommgamelink_unique_user_game",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommGameLink({self.user.username}, {self.romm_rom_key})"
+
+
+class RommPlaySession(models.Model):
+    """A RomM play session already imported, so it is logged only once.
+
+    Keyed by RomM game id and start time, not by server address, so it
+    survives reconnecting the same RomM library elsewhere.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="romm_play_sessions",
+    )
+    rom_id = models.PositiveBigIntegerField()
+    started_at = models.DateTimeField()
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "rom_id", "started_at"],
+                name="integrations_rommplaysession_unique_user_start",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"RommPlaySession({self.user.username}, {self.started_at})"
 
 
 class KavitaAccount(ReadingServerAccount):
@@ -2565,6 +2706,13 @@ class SyncClientKind(models.TextChoices):
     TMDB = "tmdb", "TMDb"
     WETRAKR = "wetrakr", "WeTrakr"
     SIMKL = "simkl", "SIMKL"
+    TRAKT = "trakt", "Trakt"
+    MAL = "mal", "MyAnimeList"
+    HARDCOVER = "hardcover", "Hardcover"
+    MANGABAKA = "mangabaka", "MangaBaka"
+    MANGAUPDATES = "mangaupdates", "MangaUpdates"
+    MUSICBRAINZ = "musicbrainz", "MusicBrainz"
+    TVMAZE = "tvmaze", "TVmaze"
 
 
 class SyncDirection(models.TextChoices):
@@ -3303,6 +3451,41 @@ class RatingSyncBaseline(models.Model):
     def __str__(self):
         """Identify the baseline without loading its related rows."""
         return f"RatingSyncBaseline(binding={self.binding_id}, item={self.item_id})"
+
+
+class RatingAccount(models.Model):
+    """A login used only to sync ratings, for services with no other account."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="rating_accounts",
+    )
+    provider = models.CharField(max_length=32, choices=SyncClientKind)
+    account_id = models.CharField(max_length=255, blank=True, default="")
+    username = models.CharField(max_length=255, blank=True, default="")
+    # Encrypted JSON of whatever the service needs; see rating_services.
+    secret = models.TextField(blank=True, default="")
+    # A two-step login that is waiting for the user's approval.
+    pending = models.BooleanField(default=False)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One login per user and service."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider"], name="unique_rating_account"
+            )
+        ]
+
+    def __str__(self):
+        """Identify the login without exposing a credential."""
+        return f"RatingAccount({self.provider}, {self.user_id})"
 
 
 class TMDbAccount(models.Model):

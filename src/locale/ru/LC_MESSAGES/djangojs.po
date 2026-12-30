@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Floppy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 14:55+0300\n"
-"PO-Revision-Date: 2026-12-29 14:55+0300\n"
+"POT-Creation-Date: 2026-12-30 10:41+0300\n"
+"PO-Revision-Date: 2026-12-30 10:41+0300\n"
 "Last-Translator: Floppy contributors\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 
-#: inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:11 inline_translation_extraction/frontend/ui/CollectionBrowser.jsx.js:35 inline_translation_extraction/frontend/ui/DetailRelated.jsx.js:11 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:2 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:55 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:14 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:2 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:25 inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:19 inline_translation_extraction/templates/app/components/filter_menu.html.js:2 static/js/libraryFilterState.js:77 static/js/libraryFilterState.js:82 static/js/libraryFilterState.js:252
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:41 inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:11 inline_translation_extraction/frontend/settings/settingsTransportCore.js.js:4 inline_translation_extraction/frontend/ui/CollectionBrowser.jsx.js:35 inline_translation_extraction/frontend/ui/DetailRelated.jsx.js:11 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:2 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:55 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:14 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:2 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:25 inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:19 inline_translation_extraction/templates/app/components/filter_menu.html.js:2 static/js/libraryFilterState.js:77 static/js/libraryFilterState.js:82 static/js/libraryFilterState.js:252
 msgid "All"
 msgstr "Все"
 
@@ -159,7 +159,7 @@ msgstr "Скопировать в буфер обмена"
 msgid "Schema copied to clipboard"
 msgstr "Схема скопирована в буфер обмена"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:48 inline_translation_extraction/templates/users/advanced.html.js:2
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:55 inline_translation_extraction/templates/users/advanced.html.js:2
 msgid "Clear all cached external images? They will be downloaded again if caching remains enabled."
 msgstr "Удалить из кеша все изображения из внешних источников? Если кеширование останется включённым, изображения загрузятся заново."
 
@@ -168,27 +168,23 @@ msgstr "Удалить из кеша все изображения из внеш
 msgid "%s color"
 msgstr "Цвет «%s»"
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:45 inline_translation_extraction/templates/users/components/export_controls.html.js:2
-msgid "Export Once"
-msgstr "Один раз"
-
-#: inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:34 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:29 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:7 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:46 inline_translation_extraction/templates/users/components/export_controls.html.js:3
+#: inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:34 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:29 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:7 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:32
 msgid "Every Day"
 msgstr "Каждый день"
 
-#: inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:35 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:30 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:8 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:47 inline_translation_extraction/templates/users/components/export_controls.html.js:4
+#: inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:35 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:30 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:8 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:33 inline_translation_extraction/frontend/settings/settingsTransportCore.js.js:2
 msgid "Every 2 Days"
 msgstr "Раз в два дня"
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:48 inline_translation_extraction/templates/users/components/export_controls.html.js:5
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:34 inline_translation_extraction/frontend/settings/settingsTransportCore.js.js:3
 msgid "Weekly"
 msgstr "Раз в неделю"
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:77 inline_translation_extraction/templates/users/components/export_controls.html.js:6 inline_translation_extraction/templates/users/components/import_activity.html.js:3
+#: inline_translation_extraction/templates/users/components/import_activity.html.js:3
 msgid "Hide details"
 msgstr "Скрыть подробности"
 
-#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:25 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:78 inline_translation_extraction/templates/users/components/export_controls.html.js:7 inline_translation_extraction/templates/users/components/import_activity.html.js:4
+#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:25 inline_translation_extraction/templates/users/components/import_activity.html.js:4
 msgid "Show details"
 msgstr "Показать подробности"
 
@@ -220,7 +216,7 @@ msgstr "Скрыть трассировку ошибки"
 msgid "Show traceback"
 msgstr "Показать трассировку ошибки"
 
-#: inline_translation_extraction/frontend/errors/ApiDocs.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorRecovery.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorReportPanel.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorReportPanel.web.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:26 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:52 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:66 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:4 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:39 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:18 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:5 inline_translation_extraction/frontend/ui/SetupGuide.jsx.js:3 inline_translation_extraction/frontend/ui/statisticsExportOptions.js.js:6 inline_translation_extraction/templates/users/components/import_activity.html.js:8 static/js/date-range.js:287
+#: inline_translation_extraction/frontend/errors/ApiDocs.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorRecovery.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorReportPanel.jsx.js:1 inline_translation_extraction/frontend/errors/ErrorReportPanel.web.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:26 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:52 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:66 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:4 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:26 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:18 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:5 inline_translation_extraction/frontend/ui/SetupGuide.jsx.js:3 inline_translation_extraction/frontend/ui/statisticsExportOptions.js.js:6 inline_translation_extraction/templates/users/components/import_activity.html.js:8 static/js/date-range.js:287
 msgid "Copy"
 msgstr "Скопировать"
 
@@ -237,17 +233,13 @@ msgstr "Безвозвратно удалить все записи из раз�
 msgid "Artists and albums left with no tracks are removed from your library too."
 msgstr "Если у исполнителя или альбома не останется треков, он тоже исчезнет из библиотеки."
 
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:54 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:104 inline_translation_extraction/templates/users/components/import_source_cleanup.html.js:4
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:52 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:73 inline_translation_extraction/templates/users/components/import_source_cleanup.html.js:4
 msgid "This cannot be undone."
 msgstr "Это действие нельзя отменить."
 
 #: inline_translation_extraction/frontend/ui/ListFormView.jsx.js:43 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:17 inline_translation_extraction/templates/users/components/import_source_cleanup.html.js:5
 msgid "Deleting…"
 msgstr "Удаление…"
-
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:96 inline_translation_extraction/templates/users/components/library_danger_zone.html.js:2
-msgid "Choose a media type..."
-msgstr "Выберите тип медиа…"
 
 #: inline_translation_extraction/templates/users/components/media_tag_filter.html.js:2
 msgid "Showing "
@@ -257,7 +249,7 @@ msgstr "На экране — "
 msgid "Import"
 msgstr "Импортировать"
 
-#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:26 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:42 inline_translation_extraction/frontend/providers/AccountSettings.jsx.js:17 inline_translation_extraction/frontend/providers/ProviderImportPanel.jsx.js:5 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:45 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:41
+#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:26 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:42 inline_translation_extraction/frontend/providers/AccountSettings.jsx.js:17 inline_translation_extraction/frontend/providers/ProviderImportPanel.jsx.js:5 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:45 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:42
 msgid "Connected"
 msgstr "Подключено"
 
@@ -393,7 +385,7 @@ msgstr "Автоматически (если доступно)"
 msgid "Show Localized Titles"
 msgstr "Показывать переведённые названия"
 
-#: inline_translation_extraction/frontend/ui/DateTimePicker.jsx.js:17 inline_translation_extraction/frontend/ui/People.jsx.js:36 inline_translation_extraction/frontend/ui/StatisticsSections.jsx.js:22 inline_translation_extraction/templates/users/preferences.html.js:25
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:4 inline_translation_extraction/frontend/ui/DateTimePicker.jsx.js:17 inline_translation_extraction/frontend/ui/People.jsx.js:36 inline_translation_extraction/frontend/ui/StatisticsSections.jsx.js:22 inline_translation_extraction/templates/users/preferences.html.js:25
 msgid "Time"
 msgstr "Время"
 
@@ -421,7 +413,7 @@ msgstr "Включено — показывать рекомендации"
 msgid "Disabled - hide recommendations"
 msgstr "Отключено — скрывать рекомендации"
 
-#: inline_translation_extraction/frontend/pages/useRatingSettings.js.js:7 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:43 inline_translation_extraction/frontend/ui/InteractionGallery.jsx.js:6
+#: inline_translation_extraction/frontend/pages/useRatingSettings.js.js:7 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:50 inline_translation_extraction/frontend/ui/InteractionGallery.jsx.js:6
 msgid "Disabled"
 msgstr "Выключено"
 
@@ -429,7 +421,7 @@ msgstr "Выключено"
 msgid "Edit rating scale"
 msgstr "Изменить шкалу оценок"
 
-#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:10 inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:14 inline_translation_extraction/frontend/ui/CacheStatusCard.jsx.js:20 inline_translation_extraction/frontend/ui/DateTimePicker.jsx.js:19 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:20 inline_translation_extraction/frontend/ui/GroupedRows.jsx.js:3 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:103 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:3 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:26 inline_translation_extraction/templates/users/preferences.html.js:32
+#: inline_translation_extraction/frontend/providers/MediaTypesRow.jsx.js:1 inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:10 inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:14 inline_translation_extraction/frontend/settings/settingsTransportCore.js.js:5 inline_translation_extraction/frontend/ui/CacheStatusCard.jsx.js:20 inline_translation_extraction/frontend/ui/DateTimePicker.jsx.js:19 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:20 inline_translation_extraction/frontend/ui/GroupedRows.jsx.js:3 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:103 inline_translation_extraction/frontend/ui/ReleaseCalendar.jsx.js:3 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:26 inline_translation_extraction/templates/users/preferences.html.js:32
 msgid "None"
 msgstr "Нет"
 
@@ -513,7 +505,7 @@ msgstr "Серия в MAL"
 msgid "View activity for %(date)s"
 msgstr "Посмотреть активность за %(date)s"
 
-#: inline_translation_extraction/frontend/providers/ProviderDirectoryView.jsx.js:3 inline_translation_extraction/frontend/providers/ProviderPageView.jsx.js:1 inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:19 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:12 static/js/collectionCustomFields.js:134
+#: inline_translation_extraction/frontend/providers/ProviderDirectoryView.jsx.js:3 inline_translation_extraction/frontend/providers/ProviderPageView.jsx.js:1 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:5 inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:19 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:12 static/js/collectionCustomFields.js:134
 msgid "Media types"
 msgstr "Типы медиа"
 
@@ -677,7 +669,7 @@ msgstr "манги и иллюстраций"
 msgid "Date range"
 msgstr "Диапазон дат"
 
-#: inline_translation_extraction/frontend/discover/DiscoverScreen.jsx.js:1 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:1 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:34 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:19 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:16 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:11 inline_translation_extraction/frontend/ui/StatisticsToolbar.jsx.js:2 static/js/date-range.js:271
+#: inline_translation_extraction/frontend/discover/DiscoverScreen.jsx.js:1 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:1 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:21 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:19 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:16 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:11 inline_translation_extraction/frontend/ui/StatisticsToolbar.jsx.js:2 static/js/date-range.js:271
 msgid "Media type"
 msgstr "Тип медиа"
 
@@ -1057,7 +1049,7 @@ msgid "of titles"
 msgstr "всех произведений"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsAboutView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:18 inline_translation_extraction/frontend/ui/InteractionGallery.jsx.js:30 inline_translation_extraction/frontend/ui/ListInformation.jsx.js:7
+#: inline_translation_extraction/frontend/pages/SettingsAboutView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:17 inline_translation_extraction/frontend/ui/InteractionGallery.jsx.js:30 inline_translation_extraction/frontend/ui/ListInformation.jsx.js:7
 msgid "About"
 msgstr "Описание"
 
@@ -1209,7 +1201,7 @@ msgid "Patterns in what held your attention over time."
 msgstr "Как менялись ваши интересы с течением времени."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ManualEntryView.jsx.js:40 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:50 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:4 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:40 inline_translation_extraction/frontend/ui/MarkdownNotes.jsx.js:2 inline_translation_extraction/frontend/ui/mountMarkdownIslands.jsx.js:4
+#: inline_translation_extraction/frontend/pages/ManualEntryView.jsx.js:40 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:50 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:4 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:27 inline_translation_extraction/frontend/ui/MarkdownNotes.jsx.js:2 inline_translation_extraction/frontend/ui/mountMarkdownIslands.jsx.js:4
 msgid "Preview"
 msgstr "Предпросмотр"
 
@@ -1244,12 +1236,12 @@ msgid "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save
 msgstr "Направлять запросы к TMDB через прокси-сервер HTTP или SOCKS5. Чтобы отключить прокси, очистите поле и сохраните настройки."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:15 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:6 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:10 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:45 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:46 inline_translation_extraction/frontend/ui/ArtworkPicker.jsx.js:24 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:7 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:68 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:41 inline_translation_extraction/frontend/ui/PodcastEpisodeManager.jsx.js:6 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:15 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:19 inline_translation_extraction/frontend/ui/TierBoard.jsx.js:17 inline_translation_extraction/frontend/ui/TrackForm.jsx.js:11 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:5
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:15 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:1 inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:6 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:10 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:52 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:46 inline_translation_extraction/frontend/ui/ArtworkPicker.jsx.js:24 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:7 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:68 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:41 inline_translation_extraction/frontend/ui/PodcastEpisodeManager.jsx.js:6 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:15 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:19 inline_translation_extraction/frontend/ui/TierBoard.jsx.js:17 inline_translation_extraction/frontend/ui/TrackForm.jsx.js:11 inline_translation_extraction/frontend/ui/TrackTabsGrouped.jsx.js:5
 msgid "Save"
 msgstr "Сохранить"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:4 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:9 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:2 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:20 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:11 inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:13 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:47 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:66 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:51 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:35 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:16 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:11 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:42 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:2 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:16 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:33 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:18
+#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:4 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:9 inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:2 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:20 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:11 inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:13 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:47 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:51 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:35 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:16 inline_translation_extraction/frontend/ui/FormSaveBar.jsx.js:11 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:42 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:2 inline_translation_extraction/frontend/ui/RatingScaleEditor.jsx.js:16 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:33 inline_translation_extraction/frontend/ui/StatisticsPreferences.jsx.js:18
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -1401,11 +1393,6 @@ msgid "Scroll right"
 msgstr "Прокрутить вправо"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:82
-msgid "Type RESTORE to confirm."
-msgstr "Для подтверждения введите RESTORE."
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:22 inline_translation_extraction/frontend/ui/ActivityTimeline.jsx.js:1 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:6 inline_translation_extraction/frontend/ui/ProgressBreakdown.jsx.js:1 inline_translation_extraction/frontend/ui/cardMenu.js.js:6
 msgid "Watched"
 msgstr "Просмотрено"
@@ -1521,7 +1508,7 @@ msgstr[1] "%(count)s просмотра"
 msgstr[2] "%(count)s просмотров"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/FilterBar.jsx.js:59 inline_translation_extraction/frontend/ui/ListHeader.jsx.js:11 inline_translation_extraction/frontend/ui/mountBulkActions.jsx.js:16
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:69 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:59 inline_translation_extraction/frontend/ui/ListHeader.jsx.js:11 inline_translation_extraction/frontend/ui/mountBulkActions.jsx.js:16
 msgid "%(count)s item"
 msgid_plural "%(count)s items"
 msgstr[0] "%(count)s запись"
@@ -1784,7 +1771,7 @@ msgid "People"
 msgstr "Люди"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:46
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:49 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:46
 msgid "Studios"
 msgstr "Студии"
 
@@ -1818,12 +1805,12 @@ msgid "Your history"
 msgstr "Ваша история"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/DetailView.jsx.js:1 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:23 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:39 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:3
+#: inline_translation_extraction/frontend/pages/DetailView.jsx.js:1 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:51 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:23 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:39 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:3
 msgid "Genres"
 msgstr "Жанры"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/CollectionView.jsx.js:1 inline_translation_extraction/frontend/pages/DetailView.jsx.js:12 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:30 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:28 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:3 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:42 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:8 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:5 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:26 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:18 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:6 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:6 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:21
+#: inline_translation_extraction/frontend/pages/CollectionView.jsx.js:1 inline_translation_extraction/frontend/pages/DetailView.jsx.js:12 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:30 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:28 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:3 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:42 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:7 inline_translation_extraction/frontend/settings/homeScreenModel.js.js:5 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:26 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:18 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:6 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:6 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:21
 msgid "Collection"
 msgstr "Коллекция"
 
@@ -2274,7 +2261,7 @@ msgid "Recovery codes are shown once after they are generated. Store them somewh
 msgstr "Коды восстановления показываются только один раз сразу после создания. Сохраните их в надёжном месте."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:46 inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:35 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:7 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:56 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:51 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:83 inline_translation_extraction/frontend/ui/CalendarLinks.jsx.js:21 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:45
+#: inline_translation_extraction/frontend/auth/AccountSecurity.jsx.js:46 inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:35 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:7 inline_translation_extraction/frontend/providers/ProviderSettingsView.jsx.js:56 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:50 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:39 inline_translation_extraction/frontend/ui/CalendarLinks.jsx.js:21 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:45
 msgid "Sign in with your username and password to manage this."
 msgstr "Чтобы изменить эти настройки, войдите с именем пользователя и паролем."
 
@@ -2840,7 +2827,7 @@ msgid "Done"
 msgstr "Готово"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:7 inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:18 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:53 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:35 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:51
+#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:7 inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:18 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:53 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:35 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:37
 msgid "Failed"
 msgstr "Ошибка"
 
@@ -3085,7 +3072,7 @@ msgid "The request failed. Try again."
 msgstr "Не удалось выполнить запрос. Повторите попытку."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:39 inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:7 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:64 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:60 inline_translation_extraction/frontend/ui/People.jsx.js:33
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:39 inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:7 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:64 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:68 inline_translation_extraction/frontend/ui/People.jsx.js:33
 msgid "Unavailable"
 msgstr "Недоступен"
 
@@ -3175,7 +3162,7 @@ msgid "Your rating"
 msgstr "Ваша оценка"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/DiscoverView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:5 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:29
+#: inline_translation_extraction/frontend/pages/DiscoverView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsSidebarView.jsx.js:5 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:22 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:29
 msgid "Discover"
 msgstr "Подборки"
 
@@ -3190,7 +3177,7 @@ msgid "Choose an error page example"
 msgstr "Выберите пример страницы ошибки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/HistoryView.jsx.js:1 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:28 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:26 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:1 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:12 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:1 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:28
+#: inline_translation_extraction/frontend/pages/HistoryView.jsx.js:1 inline_translation_extraction/frontend/pages/ProviderDetailView.jsx.js:28 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:26 inline_translation_extraction/frontend/providers/mountImportPreferences.jsx.js:1 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:18 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:16 inline_translation_extraction/frontend/ui/DetailChildren.jsx.js:12 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:1 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:28
 msgid "History"
 msgstr "История"
 
@@ -3490,7 +3477,7 @@ msgid "The check failed. Try again."
 msgstr "Не удалось выполнить проверку. Повторите попытку."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ProvidersView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:11
+#: inline_translation_extraction/frontend/pages/ProvidersView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:13
 msgid "Providers"
 msgstr "Сервисы"
 
@@ -3500,34 +3487,14 @@ msgid "Find services and their available settings."
 msgstr "Найдите сервис и посмотрите, какие настройки для него доступны."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ProvidersView.jsx.js:3 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:49 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:12 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:53 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:7
+#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:49 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:53 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:7
 msgid "Activity"
 msgstr "Активность"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ProvidersView.jsx.js:4
-msgid "Import and sync activity across your providers."
-msgstr "Импорт и синхронизация активности в ваших сервисах."
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/pages/SettingsAboutView.jsx.js:2 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:4
 msgid "About Floppy"
 msgstr "О программе Floppy"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsAccessView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:14
-msgid "Access & Tokens"
-msgstr "Доступ и токены"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsAccessView.jsx.js:2
-msgid "Manage credentials and applications allowed to access your Floppy account."
-msgstr "Управляйте учётными данными и приложениями, у которых есть доступ к вашему аккаунту Floppy."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsAccessView.jsx.js:3
-msgid "Authorized applications"
-msgstr "Приложения с доступом"
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/pages/SettingsAccountView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:2
@@ -3550,7 +3517,7 @@ msgid "Search MyAnimeList"
 msgstr "Поиск в MyAnimeList"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:13 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:4 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:30 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:5 inline_translation_extraction/frontend/ui/MetadataPanel.jsx.js:2 inline_translation_extraction/frontend/ui/SelectField.jsx.js:5 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:23 inline_translation_extraction/frontend/ui/searchTransportCore.js.js:12
+#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:13 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:4 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:16 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:30 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:5 inline_translation_extraction/frontend/ui/MetadataPanel.jsx.js:2 inline_translation_extraction/frontend/ui/SelectField.jsx.js:5 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:23 inline_translation_extraction/frontend/ui/searchTransportCore.js.js:12
 msgid "Search"
 msgstr "Поиск"
 
@@ -3744,7 +3711,7 @@ msgid "Finished"
 msgstr "Завершено"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsAdvancedView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:16
+#: inline_translation_extraction/frontend/pages/SettingsAdvancedView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:15
 msgid "Advanced"
 msgstr "Дополнительно"
 
@@ -3759,19 +3726,9 @@ msgid "Media Cards"
 msgstr "Карточки медиа"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsDataView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:13
-msgid "Data Management"
-msgstr "Управление данными"
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/pages/SettingsDataView.jsx.js:2
 msgid "RSS feeds"
 msgstr "RSS-ленты"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsDataView.jsx.js:3 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:89
-msgid "Download an import template"
-msgstr "Скачать шаблон для импорта"
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/pages/SettingsHomeScreenView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:9
@@ -3809,7 +3766,7 @@ msgid "Choose which media types appear and how they are ordered."
 msgstr "Выберите, какие типы медиа показывать и в каком порядке."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsUsersView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:17
+#: inline_translation_extraction/frontend/pages/SettingsUsersView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:16
 msgid "Users"
 msgstr "Пользователи"
 
@@ -3829,37 +3786,37 @@ msgid "Providers & Data"
 msgstr "Сервисы и данные"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:15
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:14
 msgid "System"
 msgstr "Система"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:19 inline_translation_extraction/frontend/ui/cardModels.js.js:12
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:18 inline_translation_extraction/frontend/ui/cardModels.js.js:12
 msgid "Settings"
 msgstr "Настройки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:20
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:19
 msgid "Configure your account and preferences"
 msgstr "Настройте аккаунт и личные предпочтения"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:21
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:20
 msgid "Menu"
 msgstr "Меню"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:22
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:21
 msgid "Server only"
 msgstr "Только на сервере"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:23
+#: inline_translation_extraction/frontend/pages/SettingsView.jsx.js:22
 msgid "Current page"
 msgstr "Текущая страница"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/StatisticsView.jsx.js:1
+#: inline_translation_extraction/frontend/pages/StatisticsView.jsx.js:1 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:20
 msgid "Statistics"
 msgstr "Статистика"
 
@@ -4114,7 +4071,7 @@ msgid "Instance credential access"
 msgstr "Доступ к общим учётным данным сервера"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:4 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:64
+#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:4
 msgid "Import Mode"
 msgstr "Режим импорта"
 
@@ -4174,12 +4131,12 @@ msgid "Optional tag name"
 msgstr "Название метки (необязательно)"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:16 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:63
+#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:16
 msgid "Import Frequency"
 msgstr "Частота импорта"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:17 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:11 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:65
+#: inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:17 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:11
 msgid "Import Time"
 msgstr "Время импорта"
 
@@ -4204,7 +4161,7 @@ msgid "Could not save preferences. Try again."
 msgstr "Не удалось сохранить настройки. Попробуйте ещё раз."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:33 inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:39 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:23 inline_translation_extraction/frontend/providers/InstallCredentials.jsx.js:10 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:3 inline_translation_extraction/frontend/providers/ProviderDirectoryView.jsx.js:11 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:70 inline_translation_extraction/frontend/ui/ListsFormView.jsx.js:26
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:33 inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:39 inline_translation_extraction/frontend/providers/ImportSettings.jsx.js:23 inline_translation_extraction/frontend/providers/InstallCredentials.jsx.js:10 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:3 inline_translation_extraction/frontend/providers/ProviderDirectoryView.jsx.js:11 inline_translation_extraction/frontend/settings/AboutSettings.jsx.js:70 inline_translation_extraction/frontend/settings/webSettingsPages.web.jsx.js:3 inline_translation_extraction/frontend/ui/ListsFormView.jsx.js:26
 msgid "Retry"
 msgstr "Повторить"
 
@@ -4439,7 +4396,7 @@ msgid "Recent Import Runs"
 msgstr "Последние операции импорта"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:32 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:25
+#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:32 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:26
 msgid "Created"
 msgstr "Создано"
 
@@ -4449,7 +4406,7 @@ msgid "Updated"
 msgstr "Обновлено"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:54 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:34 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:85 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:31
+#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:54 inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:34 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:31
 msgid "Skipped"
 msgstr "Пропущено"
 
@@ -4464,7 +4421,7 @@ msgid "Imported Media by Source"
 msgstr "Импортированные записи по источникам"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:40
+#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:40 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:70
 msgid "Delete all"
 msgstr "Удалить всё"
 
@@ -4554,7 +4511,7 @@ msgid "Starting…"
 msgstr "Запуск…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:17
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:13
 msgid "Delete schedule"
 msgstr "Удалить расписание"
 
@@ -4614,7 +4571,7 @@ msgid "Convert existing anime"
 msgstr "Преобразовать существующие записи аниме"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:25
+#: inline_translation_extraction/frontend/providers/ProviderMetadataView.jsx.js:25 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:86
 msgid "Configured"
 msgstr "Настроено"
 
@@ -4912,16 +4869,6 @@ msgid "API Token"
 msgstr "Токен API"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:2
-msgid "Full access"
-msgstr "Полный доступ"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:3
-msgid "This token authenticates webhook requests from your media servers. It has full access to your account, so for apps and API clients create an app token below instead, those can be limited and revoked one at a time."
-msgstr "Этот токен позволяет Floppy проверять запросы вебхуков от ваших медиасерверов. Он даёт полный доступ к аккаунту. Для приложений и клиентов API создайте отдельные токены ниже. Права каждого токена можно ограничить, а сам токен — отозвать отдельно."
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:5
 msgid "Regenerate"
 msgstr "Создать заново"
@@ -4940,11 +4887,6 @@ msgstr "Прежний токен сразу перестанет действо
 #: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:8
 msgid "App tokens"
 msgstr "Токены приложений"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:9
-msgid "Give each app its own token with only the permissions it needs. Revoking one leaves your other apps connected."
-msgstr "Создайте для каждого приложения отдельный токен и выдайте только нужные разрешения. Если отозвать один токен, остальные приложения останутся подключёнными."
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:10
@@ -4982,207 +4924,177 @@ msgid "Permissions"
 msgstr "Разрешения"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:18
-msgid "Pre-selected for a tracking client: scrobbling, resume progress and saved items."
-msgstr "Для клиента отслеживания уже выбраны права на скробблинг, продолжение с места остановки и работу с сохранёнными записями."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:19
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:20
 msgid "Create token"
 msgstr "Создать токен"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:20
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:21
 msgid "Creating token…"
 msgstr "Создаём токен…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:21
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:22
 msgid "Revoke"
 msgstr "Отозвать"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:22
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:23
 msgid "Revoke this token?"
 msgstr "Отозвать этот токен?"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:23
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:24
 msgid "The token stops working immediately. Your other apps are unaffected."
 msgstr "Токен сразу перестанет действовать. Остальные приложения продолжат работать."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:24
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:25
 msgid "Expired"
 msgstr "Срок действия истёк"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:26
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:27
 msgid "Last used"
 msgstr "Последнее использование"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:27
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:28
 msgid "Never used"
 msgstr "Ещё не использовался"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:28
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:29
 msgid "Install credentials"
 msgstr "Ключи установки дополнения"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:29
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:30
 msgid "Create one credential per install. Revoking it breaks only that install, not your account token."
 msgstr "Создавайте отдельный ключ для каждой установки. При отзыве ключа доступ потеряет только эта установка. Токен аккаунта продолжит действовать."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:30
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:31
 msgid "No install credentials yet. The add-on URL uses your account token."
 msgstr "Ключей установок пока нет. В URL дополнения используется токен аккаунта."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:31
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:32
 msgid "Install name"
 msgstr "Название устройства"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:32
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:33
 msgid "Living room TV"
 msgstr "Телевизор в гостиной"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:33
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:34
 msgid "Mark items in progress on playback"
 msgstr "При запуске воспроизведения присваивать статус «В процессе»"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:34
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:35
 msgid "Create install"
 msgstr "Создать ключ установки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:35
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:36
 msgid "Creating install…"
 msgstr "Создаём установку…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:36
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:37
 msgid "Catalogs only"
 msgstr "Только каталоги"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:37
+#: inline_translation_extraction/frontend/pages/SettingsAccessView.jsx.js:2 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:38
 msgid "Connected applications"
 msgstr "Подключённые приложения"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:38
-msgid "Applications authorised through the OAuth device flow. Revoke access when it is no longer needed."
-msgstr "Эти приложения получили доступ через OAuth по коду устройства. Отзовите доступ, когда он больше не понадобится."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:39
-msgid "No applications currently have OAuth access to your account."
-msgstr "Сейчас ни у одного приложения нет доступа к вашему аккаунту через OAuth."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:40
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:41
 msgid "Client revoked"
 msgstr "Доступ клиента отозван"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:42
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:43
 msgid "Revoke access"
 msgstr "Отозвать доступ"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:43
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:44
 msgid "Revoke application access?"
 msgstr "Отозвать доступ приложения?"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:44
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:45
 msgid "Every OAuth token issued to this application for your account is revoked immediately."
 msgstr "Все токены OAuth, выданные этому приложению для вашего аккаунта, будут немедленно отозваны."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:45 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:73 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:23
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:46 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:51 inline_translation_extraction/frontend/users/UsersManagement.jsx.js:23
 msgid "Never"
 msgstr "Никогда"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:46
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:47
 msgid "30 days"
 msgstr "30 дней"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:47
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:48
 msgid "90 days"
 msgstr "90 дней"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:48
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:49
 msgid "1 year"
 msgstr "1 год"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:50
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:2 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:51
 msgid "Could not regenerate the token."
 msgstr "Не удалось перевыпустить токен."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:52
-msgid "Regenerating will invalidate the previous token"
-msgstr "После создания нового токена прежний перестанет действовать"
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:53
-msgid "Regenerating invalidates the previous token and every feed link that uses it."
-msgstr "После перевыпуска прежний токен и все ссылки на ленты с этим токеном перестанут действовать."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:55
 msgid "Give the token a name."
 msgstr "Укажите название токена."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:56
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:54
 msgid "Choose at least one permission."
 msgstr "Выберите хотя бы одно право доступа."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:57
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:4 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:55
 msgid "Could not create the token."
 msgstr "Не удалось создать токен."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:58
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:6 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:56
 msgid "Could not revoke the token."
 msgstr "Не удалось отозвать токен."
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:59
-msgid "Create an app token"
-msgstr "Создать токен приложения"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:63
 msgid "Give the install a name."
 msgstr "Укажите название установки."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/InstallCredentials.jsx.js:3 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:64
+#: inline_translation_extraction/frontend/providers/InstallCredentials.jsx.js:3 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:60
 msgid "Could not create the install credential."
 msgstr "Не удалось создать ключ установки."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:65
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:61
 msgid "Could not revoke the install credential."
 msgstr "Не удалось отозвать ключ установки."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:67
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:8 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:62
 msgid "Could not revoke access."
 msgstr "Не удалось отозвать доступ."
 
@@ -5237,369 +5149,129 @@ msgid "This runs all four clears at once: Search (instance-wide) plus your Histo
 msgstr "Будут очищены все четыре кеша — общий кеш поиска на сервере и ваши личные кеши разделов «История», «Статистика» и «Подборки»."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:16
-msgid "Search Cache"
-msgstr "Кеш поиска"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:17
-msgid "Provider search results (shared instance-wide)"
-msgstr "Результаты поиска в сервисах для всех пользователей сервера"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:18
-msgid "History Cache"
-msgstr "Кеш истории"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:19
-msgid "Your cached History page (just you)"
-msgstr "Копия страницы «История» только для вашего аккаунта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:20
-msgid "Statistics Cache"
-msgstr "Кеш статистики"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:21
-msgid "Your cached Statistics page (just you)"
-msgstr "Копия страницы «Статистика» только для вашего аккаунта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:22
-msgid "Discover Cache"
-msgstr "Кеш подборок"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:23
-msgid "Your recommendation rows & taste profile (just you)"
-msgstr "Ряды рекомендаций и профиль предпочтений только для вашего аккаунта"
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:28
 msgid "Clear All Caches"
 msgstr "Очистить весь кеш"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:49 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:29 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:53 inline_translation_extraction/frontend/ui/BulkActions.jsx.js:12
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:37 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:40 inline_translation_extraction/frontend/ui/BulkActions.jsx.js:12
 msgid "Working…"
 msgstr "Выполняется…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:30
-msgid "Logs & Bug Reports"
-msgstr "Журналы и сообщения об ошибках"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:31
-msgid "Logs may contain private activity. Administrators can download redacted logs and should review them before sharing. Everyone can download a diagnostic report with only server details and recent warnings and errors."
-msgstr "Журналы могут содержать сведения о действиях пользователей. Администраторы могут скачать журналы, в которых скрыты конфиденциальные данные. Перед отправкой их следует проверить. Любой пользователь может скачать диагностический отчёт, в котором есть только сведения о сервере, последние предупреждения и ошибки."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:32
-msgid "Covers {when} onward."
-msgstr "Доступны записи начиная с {when}."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:33
-msgid "Last unclean shutdown: {when}"
-msgstr "Последнее некорректное завершение работы: {when}"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:34
-msgid "Download Sanitized Logs"
-msgstr "Скачать обезличенные журналы"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:35
-msgid "Download Diagnostic Report"
-msgstr "Скачать диагностический отчёт"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:36
-msgid "File a Bug Report"
-msgstr "Сообщить об ошибке"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:37
-msgid "External Image Caching"
-msgstr "Кеширование внешних изображений"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:38
-msgid "Proxy artwork from approved metadata providers through Floppy so browsers and API clients do not need direct access to those providers. Cached images use disk space and are removed automatically after 30 days without access."
-msgstr "Загружайте изображения из разрешённых источников метаданных через Floppy. Тогда браузерам и клиентам API не понадобится прямой доступ к этим сервисам. Изображения в кеше занимают место на диске и автоматически удаляются, если к ним не обращались 30 дней."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:39
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:47
 msgid "Cached images"
 msgstr "Изображений в кеше"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:40
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:48
 msgid "Disk usage"
 msgstr "Занято на диске"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:41
-msgid "Only known provider image hosts are cached (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged."
-msgstr "В кеш попадают только изображения с известных серверов, в том числе TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu и AniList. На введённые вручную URL, локальные сервисы, изображения-заглушки и неизвестные серверы эта настройка не влияет."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:42
-msgid "Enable external image caching"
-msgstr "Включить кеширование внешних изображений"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:44
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:51
 msgid "Enabled"
 msgstr "Включено"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:46
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:57
 msgid "Clear Image Cache"
 msgstr "Очистить кеш изображений"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:47
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:54
 msgid "Clear Image Cache?"
 msgstr "Очистить кеш изображений?"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:49
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:56
 msgid "Artwork may briefly reload the next time it is requested."
 msgstr "В следующий раз загрузка изображений может занять чуть больше времени."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:50
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:58
 msgid "Could not clear the image cache."
 msgstr "Не удалось очистить кеш изображений."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:51
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:59
 msgid "Could not update image caching."
 msgstr "Не удалось изменить настройки кеширования изображений."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:52
-msgid "Only a superuser can change this setting or clear the cache."
-msgstr "Изменить эту настройку или очистить кеш может только суперпользователь."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:53
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:61
 msgid "Status:"
 msgstr "Статус:"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:68
-msgid "Cache Management"
-msgstr "Управление кешем"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:69
-msgid "Floppy caches computed pages (History, Statistics, Discover) and provider search results so they load fast. If one looks stale or wrong, clearing it forces a rebuild from your actual data. Nothing about your library, watch history, ratings, or lists is touched by any of these."
-msgstr "Чтобы ускорить загрузку, Floppy сохраняет в кеше страницы «История», «Статистика» и «Подборки», а также результаты поиска в сервисах. Если информация устарела или отображается неверно, очистите соответствующий кеш. Floppy заново соберёт страницу по актуальным данным. Библиотека, история просмотров, оценки и списки сохранятся."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:70 inline_translation_extraction/frontend/ui/BulkActions.jsx.js:2 inline_translation_extraction/frontend/ui/CollectionBrowser.jsx.js:9 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:13 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:88 inline_translation_extraction/frontend/ui/ListResults.jsx.js:4 inline_translation_extraction/frontend/ui/TrackDateRow.jsx.js:2
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:78 inline_translation_extraction/frontend/ui/BulkActions.jsx.js:2 inline_translation_extraction/frontend/ui/CollectionBrowser.jsx.js:9 inline_translation_extraction/frontend/ui/FilterBar.jsx.js:13 inline_translation_extraction/frontend/ui/HistoryFeed.jsx.js:88 inline_translation_extraction/frontend/ui/ListResults.jsx.js:4 inline_translation_extraction/frontend/ui/TrackDateRow.jsx.js:2
 msgid "Clear"
 msgstr "Очистить"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:71
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:80
 msgid "{kind} cache is clearing…"
 msgstr "Очистка кеша «{kind}»…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:72
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:81
 msgid "Could not clear that cache."
 msgstr "Не удалось очистить этот кеш."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:73
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:82
 msgid "Server port"
 msgstr "Порт сервера"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:74
-msgid "Change the public HTTP port only when another process in the same network namespace already uses port 8000. A normal Docker host-port change does not need this setting."
-msgstr "Меняйте общедоступный HTTP-порт только в том случае, если порт 8000 уже занят другим процессом в том же сетевом пространстве имён. Для обычной смены порта хоста в Docker эта настройка не нужна."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:75
-msgid "This status is read-only for your account. An instance administrator can change the saved listener."
-msgstr "Для вашей учётной записи доступен только просмотр. Изменить сохранённый порт может администратор сервера."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:76
-msgid "Running listener"
-msgstr "Текущий порт"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:77
-msgid "Configured port"
-msgstr "Порт в настройках"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:78
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:87
 msgid "Not reported"
 msgstr "Нет данных"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:79
-msgid "Saved fallback"
-msgstr "Сохранённое резервное значение"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:80
-msgid "Listener reported by the current packaged launcher."
-msgstr "Порт, о котором сообщила встроенная программа запуска Floppy."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:81
-msgid "Source: {source}"
-msgstr "Источник: {source}"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:82
-msgid "Correct the active configuration before restart."
-msgstr "Исправьте текущую конфигурацию перед перезапуском."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:83
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:90
 msgid "Unreadable"
 msgstr "Ошибка чтения"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:84
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:91
 msgid "Not evaluated"
 msgstr "Не проверено"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:85
-msgid "Repair or reset the saved value before it can be used."
-msgstr "Чтобы использовать сохранённое значение, исправьте или сбросьте его."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:86
-msgid "Correct the environment value before evaluating fallbacks."
-msgstr "Перед проверкой резервных значений исправьте значение переменной окружения."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:87
-msgid "Stored under the Floppy data directory."
-msgstr "Хранится в каталоге данных Floppy."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:88
-msgid "No saved override. The default is {port}."
-msgstr "Порт не задан. По умолчанию используется {port}."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:89
-msgid "Environment override is active"
-msgstr "Порт задан переменной окружения"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:90
-msgid "controls this instance. This form cannot replace it. Change or remove the environment variable, then restart Floppy."
-msgstr "задаёт порт этого сервера. Изменить его через эту форму нельзя. Измените или удалите переменную окружения и перезапустите Floppy."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:91
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:93
 msgid "Environment server port is invalid"
 msgstr "В переменной окружения указан неверный порт сервера"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:92
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:94
 msgid "Saved server port cannot be read"
 msgstr "Не удалось прочитать сохранённый порт сервера"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:93
-msgid "Server port configuration needs administrator attention"
-msgstr "Администратору нужно проверить настройки порта сервера"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:94
-msgid "Detailed configuration errors and recovery controls are hidden for this account."
-msgstr "Для вашей учётной записи скрыты подробности ошибок конфигурации и средства восстановления."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:95
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:96
 msgid "Correct {name} before you restart Floppy."
 msgstr "Исправьте значение {name} перед перезапуском Floppy."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:96
-msgid "Reset the saved value below, or correct the file before you restart Floppy."
-msgstr "Перед перезапуском Floppy сбросьте сохранённое значение ниже или исправьте файл."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:97
-msgid "Internal listener"
-msgstr "Внутренний порт"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:98
-msgid "Use an integer from 1 through 65535. Saving changes the next listener value. It does not restart Floppy."
-msgstr "Введите целое число от 1 до 65535. Сохранённый порт будет использоваться при следующем запуске. Floppy не перезапустится автоматически."
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:99
-msgid "Port"
-msgstr "Порт"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:100
-msgid "Priority: {name}, then the saved value, then {port}."
-msgstr "В первую очередь используется {name}, затем сохранённое значение и, наконец, {port}."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:101
 msgid "Save port"
 msgstr "Сохранить порт"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:102
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:100
 msgid "Reset saved value"
 msgstr "Сбросить сохранённое значение"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:103
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:101
 msgid "Use an integer from 1 through 65535."
 msgstr "Введите целое число от 1 до 65535."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:104
-msgid "Need to change the internal listener? Ask an instance administrator, or use the documented environment or CLI configuration for the host."
-msgstr "Нужно изменить внутренний порт? Обратитесь к администратору сервера или настройте порт на хосте через переменную окружения или командную строку, как описано в документации."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:105
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:102
 msgid "Deployment notes"
 msgstr "Примечания по развёртыванию"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:106
-msgid "• For a normal host-port change, keep Floppy on 8000 and map another host port, for example 9000:8000."
-msgstr "• Чтобы изменить только порт хоста, оставьте для Floppy порт 8000 и сопоставьте ему другой порт хоста, например 9000:8000."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:107
-msgid "• If the internal listener must move, use the same target in the container mapping, for example 9000:9000."
-msgstr "• При смене внутреннего порта обновите и целевой порт в настройках контейнера, например 9000:9000."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:108
-msgid "• If Floppy shares another container's network namespace, publish the selected port on the container that owns that namespace."
-msgstr "• Если Floppy использует сетевое пространство имён другого контейнера, опубликуйте выбранный порт в том контейнере."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:109
-msgid "• The private application hop remains internal and is not changed by this setting."
-msgstr "• Эта настройка не влияет на внутреннее соединение с приложением. Оно остаётся закрытым для внешнего доступа."
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/AppearanceEditor.jsx.js:2
@@ -5727,7 +5399,7 @@ msgid "All lines"
 msgstr "Все строки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:9 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:17 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:102 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:35 inline_translation_extraction/frontend/ui/ActivityTimeline.jsx.js:6 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:9 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:8 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:23 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:18 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:39 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:18 inline_translation_extraction/frontend/ui/ListsFormView.jsx.js:11 inline_translation_extraction/frontend/ui/MetadataPanel.jsx.js:1 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:29 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:14 inline_translation_extraction/frontend/ui/TagManagement.jsx.js:36 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:9 inline_translation_extraction/frontend/ui/WatchTogether.jsx.js:7 inline_translation_extraction/frontend/ui/mountBulkActions.jsx.js:63
+#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:9 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:17 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:35 inline_translation_extraction/frontend/ui/ActivityTimeline.jsx.js:6 inline_translation_extraction/frontend/ui/CollectionCopies.jsx.js:9 inline_translation_extraction/frontend/ui/CollectionCustomFields.jsx.js:8 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:23 inline_translation_extraction/frontend/ui/IntegrationPanels.jsx.js:18 inline_translation_extraction/frontend/ui/ListFormView.jsx.js:39 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:18 inline_translation_extraction/frontend/ui/ListsFormView.jsx.js:11 inline_translation_extraction/frontend/ui/MetadataPanel.jsx.js:1 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:29 inline_translation_extraction/frontend/ui/PreferencesForm.jsx.js:14 inline_translation_extraction/frontend/ui/TagManagement.jsx.js:36 inline_translation_extraction/frontend/ui/TrackFormTabs.jsx.js:9 inline_translation_extraction/frontend/ui/WatchTogether.jsx.js:7 inline_translation_extraction/frontend/ui/mountBulkActions.jsx.js:63
 msgid "Remove"
 msgstr "Убрать"
 
@@ -5777,369 +5449,104 @@ msgid "Floppy"
 msgstr "Floppy"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:17 inline_translation_extraction/frontend/settings/ConfirmDialog.jsx.js:1 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:99
+#: inline_translation_extraction/frontend/providers/ProviderActivityView.jsx.js:17 inline_translation_extraction/frontend/settings/ConfirmDialog.jsx.js:1 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:67
 msgid "Are you sure?"
 msgstr "Вы уверены?"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:1
-msgid "Export Data"
-msgstr "Экспорт данных"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:2
-msgid "Export your media, ratings, and lists as CSV, or create a recurring export schedule and download the initial CSV immediately. This is a data export, not a database backup. It does not restore your account, integrations, or preferences, and it cannot replace a damaged database file."
-msgstr "Экспортируйте записи, оценки и списки в CSV. Можно настроить регулярный экспорт и сразу скачать первый файл. Для резервного копирования базы данных нужен отдельный снимок. Файл CSV не восстановит аккаунт, интеграции и предпочтения и не заменит повреждённый файл базы данных."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:3
-msgid "Export Frequency"
-msgstr "Частота экспорта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:4
-msgid "Export Time"
-msgstr "Время экспорта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:5
-msgid "Export Content"
-msgstr "Что экспортировать"
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:6
-msgid "Keep at least one media type, Custom Lists, or Collection enabled. Keep every media type and both additional content options enabled for a full export; turn off all media types and leave Lists or Collection enabled for a subset export."
-msgstr "Выберите хотя бы один тип медиа, «Свои списки» или «Коллекция». Для полного экспорта включите все типы медиа и обе дополнительные опции. Чтобы выгрузить только списки или коллекцию, отключите все типы медиа и оставьте нужную опцию."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:7
 msgid "Custom Lists"
 msgstr "Свои списки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:9
-msgid "Export as CSV"
-msgstr "Экспортировать в CSV"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:10
-msgid "Export as CSV and Save Schedule"
-msgstr "Экспортировать в CSV и сохранить расписание"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:11 inline_translation_extraction/frontend/ui/statisticsExportOptions.js.js:10 static/js/date-range.js:291
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:9 inline_translation_extraction/frontend/ui/statisticsExportOptions.js.js:10 static/js/date-range.js:291
 msgid "Preparing export…"
 msgstr "Подготовка к экспорту…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:12
-msgid "Choose at least one media type, Custom Lists, or Collection."
-msgstr "Выберите хотя бы один тип медиа, «Свои списки» или «Коллекция»."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:13
-msgid "Active Scheduled Exports"
-msgstr "Активные расписания экспорта"
-
-#. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:14
-msgid "Automated exports that run on a schedule. These will continue until disabled."
-msgstr "Данные экспортируются автоматически по расписанию, пока вы его не отключите."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:15
-msgid "No scheduled exports configured"
-msgstr "Экспорт по расписанию не настроен"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:16
-msgid "Set up a schedule above to automatically export your data"
-msgstr "Настройте расписание выше, чтобы экспортировать данные автоматически"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:18
 msgid "Delete export schedule?"
 msgstr "Удалить расписание экспорта?"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:19
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:15
 msgid "This stops the recurring CSV export. Files already written stay on the server."
 msgstr "Регулярный экспорт в CSV прекратится. Созданные ранее файлы останутся на сервере."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:20
-msgid "Export History"
-msgstr "История экспорта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:21
-msgid "Showing export activity from the last 7 days."
-msgstr "Здесь показаны все операции экспорта за последние 7 дней."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:22
-msgid "No exports in the last 7 days"
-msgstr "За последние 7 дней экспорта не было"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:23
-msgid "Set up a schedule to see the history here"
-msgstr "Настройте расписание, и здесь появится история экспорта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:24
-msgid "Restore a Floppy backup"
-msgstr "Восстановить данные из резервной копии Floppy"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:25
-msgid "Restore replaces tracked media, progress and history from a Floppy backup file."
-msgstr "При восстановлении отслеживаемые записи, прогресс и история будут заменены данными из резервной копии Floppy."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:26
-msgid "Restoring is destructive. Entries created after the backup may be lost."
-msgstr "Восстановление перезапишет текущие данные. Записи, созданные после резервного копирования, могут быть потеряны."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:27
-msgid "Choose backup file"
-msgstr "Выбрать файл резервной копии"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:28
-msgid "Restore backup"
-msgstr "Восстановить из копии"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:29
-msgid "Restoring…"
-msgstr "Восстановление…"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:30
-msgid "Restore this backup?"
-msgstr "Восстановить данные из этой резервной копии?"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:31
-msgid "Type RESTORE to replace the current library with the selected backup."
-msgstr "Введите RESTORE, чтобы заменить текущую библиотеку данными из выбранной резервной копии."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:32 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:20
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:19 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:20
 msgid "RSS feed"
 msgstr "RSS-лента"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:33
-msgid "Turn a Discover row into a feed for Radarr, Sonarr or another RSS reader."
-msgstr "Превратите ряд из раздела «Подборки» в RSS-ленту для Radarr, Sonarr или другого приложения для чтения RSS."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:35
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:22
 msgid "Row"
 msgstr "Ряд"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:36
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:23
 msgid "Skip Planning"
 msgstr "Пропускать записи со статусом «В планах»"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:37
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:24
 msgid "Skip Collected"
 msgstr "Пропускать записи из коллекции"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:38
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:25 inline_translation_extraction/frontend/settings/ExportsController.jsx.js:8
 msgid "Feed URL"
 msgstr "URL ленты"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:41
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:28
 msgid "Loading preview…"
 msgstr "Загружаем предпросмотр…"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:42
-msgid "This row has no items to preview."
-msgstr "В этом ряду нет записей для предпросмотра."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:43
-msgid "Feed preview ready."
-msgstr "Предпросмотр ленты готов."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:44
-msgid "Regenerating your API token from Access & Tokens invalidates old feed links."
-msgstr "Если создать новый токен API в разделе «Доступ и токены», прежние ссылки на ленты перестанут работать."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:73 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:49
+#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:73 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:35
 msgid "Success"
 msgstr "Успешно"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:74 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:50
+#: inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:74 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:36
 msgid "Started"
 msgstr "Запущено"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:17 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:77 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:59 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:52
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:17 inline_translation_extraction/frontend/pages/SettingsActivityView.jsx.js:77 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:67 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:38
 msgid "Pending"
 msgstr "В ожидании"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:56
-msgid "Export for Other Websites"
-msgstr "Экспорт для других сайтов"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:57
-msgid "Unlike the export above, these exports are trimmed and reshaped to match what a specific external site expects."
-msgstr "В этих файлах остаются только нужные сайту данные в подходящем для него формате."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:59
-msgid "Watched movies with ratings and diary dates, ready for Letterboxd's CSV import."
-msgstr "Просмотренные фильмы с оценками и датами из дневника в формате CSV для импорта в Letterboxd."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:60
-msgid "Export for Letterboxd"
-msgstr "Экспортировать для Letterboxd"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:61
-msgid "Import Settings"
-msgstr "Настройки импорта"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:62
-msgid "These preferences are shared across imports that support them."
-msgstr "Эти параметры применяются ко всем источникам импорта, которые их поддерживают."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:67
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:47 inline_translation_extraction/frontend/settings/ExportsController.jsx.js:5
 msgid "Could not delete the schedule."
 msgstr "Не удалось удалить расписание."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:68
-msgid "CSV export ·"
-msgstr "Экспорт в CSV ·"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:69
-msgid "Media types:"
-msgstr "Типы медиа:"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:70
-msgid "Lists:"
-msgstr "Списки:"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:55
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:48
 msgid "Included"
 msgstr "да"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:54
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:49
 msgid "Excluded"
 msgstr "нет"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:71
-msgid "· Collection:"
-msgstr "· Коллекция:"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:72
-msgid "Last dispatched:"
-msgstr "Последний запуск:"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:74
-msgid "Next backup:"
-msgstr "Следующий экспорт:"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:75
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:53
 msgid "Not scheduled"
 msgstr "Не запланирован"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:79
-msgid "Could not restore the backup."
-msgstr "Не удалось восстановить данные из резервной копии."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:80
-msgid "No backup selected"
-msgstr "Резервная копия не выбрана"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:86
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:55
 msgid "Choose a media type and row."
 msgstr "Выберите тип медиа и ряд."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:87
-msgid "Library maintenance"
-msgstr "Обслуживание библиотеки"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:88
-msgid "Download a CSV template for importing your own data."
-msgstr "Скачайте шаблон CSV для импорта своих данных."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:90
-msgid "Fold duplicated Anime and TV tracking rows back together, or move tracked TV shows to your default TV provider. These run in the background."
-msgstr "Объедините дубликаты записей из разделов «Аниме» и «Сериалы» или перенесите отслеживаемые сериалы в сервис, выбранный по умолчанию. Эти операции выполняются в фоновом режиме."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:91
-msgid "Repair duplicate anime libraries"
-msgstr "Объединить дубликаты аниме"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:92
-msgid "Move TV shows to default provider"
-msgstr "Перенести сериалы в сервис по умолчанию"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:93
-msgid "Danger Zone"
-msgstr "Опасные действия"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:94
-msgid "Permanently delete every tracked entry for one media type in your account, including its progress, ratings, notes, and history. This cannot be undone."
-msgstr "Здесь можно навсегда удалить из аккаунта все отслеживаемые записи одного типа вместе с прогрессом, оценками, заметками и историей. Это действие нельзя отменить."
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:95
-msgid "Media type to delete"
-msgstr "Тип медиа для удаления"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:97
-msgid "Also remove metadata no one else uses"
-msgstr "Также удалить метаданные, которыми больше никто не пользуется"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:98
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:66
 msgid "Delete Selected Type"
 msgstr "Удалить записи выбранного типа"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:100
-msgid "Could not delete the library."
-msgstr "Не удалось удалить библиотеку."
 
 #. Resolved at runtime.
 #: inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:1
@@ -7078,7 +6485,7 @@ msgid "Not registered"
 msgstr "Не зарегистрирован"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/CacheStatusCard.jsx.js:15
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:85 inline_translation_extraction/frontend/ui/CacheStatusCard.jsx.js:15
 msgid "Running"
 msgstr "Выполняется"
 
@@ -7938,7 +7345,7 @@ msgid "Toggle section"
 msgstr "Развернуть или свернуть раздел"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/pages/PageChrome.jsx.js:1 inline_translation_extraction/frontend/ui/DetailPage.jsx.js:10 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:27 inline_translation_extraction/frontend/ui/MediaTable.jsx.js:6 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:69 inline_translation_extraction/frontend/ui/ProgressBreakdown.jsx.js:20 inline_translation_extraction/frontend/ui/StatisticsActivity.jsx.js:20 inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:79
+#: inline_translation_extraction/frontend/pages/PageChrome.jsx.js:1 inline_translation_extraction/frontend/settings/webSettingsPages.web.jsx.js:1 inline_translation_extraction/frontend/ui/DetailPage.jsx.js:10 inline_translation_extraction/frontend/ui/ListSearchView.jsx.js:27 inline_translation_extraction/frontend/ui/MediaTable.jsx.js:6 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:69 inline_translation_extraction/frontend/ui/ProgressBreakdown.jsx.js:20 inline_translation_extraction/frontend/ui/StatisticsActivity.jsx.js:20 inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:79
 msgid "Loading…"
 msgstr "Загрузка…"
 
@@ -7968,37 +7375,37 @@ msgid "No watch providers"
 msgstr "Нет доступных сервисов для просмотра"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:49
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:50
 msgid "Unknown Studio"
 msgstr "Студия неизвестна"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/homeScreenModel.js.js:6 inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:50 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:13 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:7 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:5
+#: inline_translation_extraction/frontend/settings/homeScreenModel.js.js:6 inline_translation_extraction/frontend/ui/PeopleToolbar.jsx.js:13 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:7 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:5
 msgid "Genre"
 msgstr "Жанр"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:51
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:52
 msgid "Your History"
 msgstr "Ваша история"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:52
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:53
 msgid "Show Repeats"
 msgstr "Показать повторы"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:53 inline_translation_extraction/frontend/ui/RatingCriteriaSheet.jsx.js:3 inline_translation_extraction/frontend/ui/RatingSession.jsx.js:6
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:54 inline_translation_extraction/frontend/ui/RatingCriteriaSheet.jsx.js:3 inline_translation_extraction/frontend/ui/RatingSession.jsx.js:6
 msgid "Not rated"
 msgstr "Без оценки"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:54
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:55
 msgid "Edit tracking entry"
 msgstr "Изменить запись отслеживания"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:55
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:56
 msgid "View all history"
 msgstr "Посмотреть всю историю"
 
@@ -9028,7 +8435,7 @@ msgid "Members"
 msgstr "Участники группы"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/ui/ListHeader.jsx.js:3 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:23
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:1 inline_translation_extraction/frontend/ui/ListHeader.jsx.js:3 inline_translation_extraction/frontend/ui/ListMembership.jsx.js:23
 msgid "Export CSV"
 msgstr "Экспортировать в CSV"
 
@@ -10871,7 +10278,7 @@ msgid "Edit mode active"
 msgstr "Режим редактирования"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:10 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:34
+#: inline_translation_extraction/frontend/onboarding/OnboardingWizard.jsx.js:10 inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:88 inline_translation_extraction/frontend/ui/SmartRules.jsx.js:34
 msgid "Saved"
 msgstr "Сохранено"
 
@@ -12693,17 +12100,12 @@ msgid "%(value_1)s remaining (%(value_2)s)"
 msgstr "Осталось — %(value_1)s (%(value_2)s)"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:76
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:54
 msgid "%(value_1)s stops running immediately."
 msgstr "%(value_1)s перестанет работать сразу."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:81
-msgid "Selected file: %(value_1)s"
-msgstr "Выбран файл — %(value_1)s"
-
-#. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:103
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:72
 msgid "This permanently deletes every %(value_1)s entry in your account."
 msgstr "Все записи типа «%(value_1)s» в вашей учётной записи будут удалены безвозвратно."
 
@@ -12723,12 +12125,12 @@ msgid "Type %(value_1)s to confirm"
 msgstr "Для подтверждения введите %(value_1)s"
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:62
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:58
 msgid "%(value_1)s stops working immediately."
 msgstr "%(value_1)s сразу перестанет работать."
 
 #. Resolved at runtime.
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:68
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:64
 msgid "%(value_1)s loses access immediately."
 msgstr "%(value_1)s сразу потеряет доступ."
 
@@ -13507,19 +12909,15 @@ msgstr "Исполнители"
 msgid "For example,"
 msgstr "Например,"
 
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:41 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:60 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:49
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:41 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:49
 msgid "Off"
 msgstr "Выкл."
 
-#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:40 inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:61 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:50
+#: inline_translation_extraction/frontend/pages/ConnectionsView.jsx.js:40 inline_translation_extraction/frontend/settings/NotificationSettings.jsx.js:50
 msgid "On"
 msgstr "Вкл."
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:84
-msgid "Include"
-msgstr "Включить"
-
-#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:31 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:101 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:30
+#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:31 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:30
 msgid "Keep"
 msgstr "Оставить"
 
@@ -13565,7 +12963,7 @@ msgstr "http://floppy.local:8000"
 msgid "floppy.example.com"
 msgstr "floppy.example.com"
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:58
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:43
 msgid "Letterboxd"
 msgstr "Letterboxd"
 
@@ -13655,51 +13053,39 @@ msgstr[2] "%(count)s голосов"
 msgid "Capabilities"
 msgstr "Возможности"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:54
-msgid "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off. Turn the environment variable off and restart Floppy to return to the saved setting."
-msgstr "Пока включён LOCAL_ARCHIVE, изображения всегда сохраняются в кеше. Чтобы вернуться к сохранённой настройке, отключите эту переменную окружения и перезапустите Floppy."
-
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:55
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:63
 msgid "Local library archive"
 msgstr "Локальный архив медиатеки"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:56
-msgid "Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked."
-msgstr "Floppy хранит обложки и метаданные отслеживаемых записей в папке данных. Пока вы отслеживаете запись, её изображения остаются в архиве даже после автоматической или ручной очистки кеша."
-
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:57
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:65
 msgid "Tracked items"
 msgstr "Отслеживаемые записи"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:58
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:66
 msgid "Archived artwork"
 msgstr "Изображения в архиве"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:61
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:69
 msgid "Known missing"
 msgstr "Не найдено"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:62
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:70
 msgid "Archive size"
 msgstr "Размер архива"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:63
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:71
 msgid "Last scan: {when}"
 msgstr "Последняя проверка — {when}"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:64
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:72
 msgid "not yet run"
 msgstr "ещё не проводилась"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:65
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:73
 msgid "Reconcile archive now"
 msgstr "Сверить архив с медиатекой"
 
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:66
-msgid "Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired."
-msgstr "Запись в архив недоступна. Исправные файлы сохранены. Когда запись снова станет доступна, Floppy повторит загрузку новых изображений."
-
-#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:67
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:75
 msgid "Could not queue archive reconciliation."
 msgstr "Не удалось поставить сверку архива в очередь."
 
@@ -14477,7 +13863,7 @@ msgstr "Расхождения в данных"
 msgid "You already track the destination. Choose which value to keep."
 msgstr "Вы уже отслеживаете выбранное произведение. Выберите, какое значение сохранить."
 
-#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:30 inline_translation_extraction/frontend/providers/ProviderFileImportView.jsx.js:3 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:3 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:26 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:46
+#: inline_translation_extraction/frontend/pages/MetadataReviewView.jsx.js:30 inline_translation_extraction/frontend/providers/ProviderFileImportView.jsx.js:3 inline_translation_extraction/frontend/settings/CardsEditor.jsx.js:3 inline_translation_extraction/frontend/settings/DataSettings.jsx.js:64 inline_translation_extraction/frontend/ui/MusicParts.jsx.js:26 inline_translation_extraction/frontend/ui/netflixTriageModel.js.js:46
 msgid "Choose"
 msgstr "Выбрать"
 
@@ -15124,7 +14510,7 @@ msgstr "Буфер обмена недоступен"
 msgid "This action must use the same Floppy server."
 msgstr "Для этого действия нужно использовать тот же сервер Floppy."
 
-#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:66
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:57
 msgid "Shown once. Copy it before you leave."
 msgstr "Ключ виден только сейчас. Скопируйте его перед выходом."
 
@@ -15280,7 +14666,7 @@ msgstr "Язык названия и прогресс"
 msgid "Check your settings and try again."
 msgstr "Проверьте настройки и попробуйте ещё раз."
 
-#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:105
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:74
 msgid "Type DELETE to confirm."
 msgstr "Для подтверждения введите DELETE."
 
@@ -16615,3 +16001,403 @@ msgstr "На сервере"
 #: static/js/mediaStatusDateHandler.js:415
 msgid "Connection to the server lost. Check your connection and try again."
 msgstr "Соединение с сервером прервано. Проверьте подключение и попробуйте ещё раз."
+
+#: inline_translation_extraction/frontend/pages/SettingsAccessView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:11
+msgid "Access"
+msgstr "Доступ"
+
+#: inline_translation_extraction/frontend/pages/SettingsDataView.jsx.js:1 inline_translation_extraction/frontend/pages/SettingsView.jsx.js:12
+msgid "Exports"
+msgstr "Экспорт"
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:1
+msgid "Token regenerated successfully."
+msgstr "Создан новый токен."
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:3
+msgid "Created token '%(value_1)s'. Copy the secret now."
+msgstr "Токен «%(value_1)s» создан. Скопируйте секретный ключ сейчас."
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:5
+msgid "Revoked token '%(value_1)s'."
+msgstr "Токен «%(value_1)s» отозван."
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:7
+msgid "Access for '%(value_1)s' revoked."
+msgstr "Доступ приложения «%(value_1)s» отозван."
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:9
+msgid "API token"
+msgstr "Токен API"
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:10
+msgid "No token yet"
+msgstr "Токена пока нет"
+
+#: inline_translation_extraction/frontend/settings/AccessController.jsx.js:11
+msgid "New token secret"
+msgstr "Секретный ключ нового токена"
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:2
+msgid "Full access. Used by webhooks and feeds."
+msgstr "Даёт полный доступ. Используется для вебхуков и лент."
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:3
+msgid "Regenerate token"
+msgstr "Перевыпустить токен"
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:9
+msgid "One token per app, with its own limits."
+msgstr "У каждого приложения свой токен и свои права доступа."
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:18
+msgid "Preset for tracking apps."
+msgstr "По умолчанию выбраны права для приложений, которые отслеживают прогресс."
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:19
+msgid "New token"
+msgstr "Новый токен"
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:39
+msgid "Apps signed in with a device code."
+msgstr "Приложения, подключённые по коду устройства."
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:40
+msgid "No connected applications"
+msgstr "Нет подключённых приложений"
+
+#: inline_translation_extraction/frontend/settings/AccessSettings.jsx.js:63
+msgid "Client ID"
+msgstr "ID клиента"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:17
+msgid "Shared by everyone here"
+msgstr "Общий для всех пользователей"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:19
+msgid "Your History page"
+msgstr "Ваша страница «История»"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:21
+msgid "Your Statistics page"
+msgstr "Ваша страница «Статистика»"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:23
+msgid "Your recommendations"
+msgstr "Ваши рекомендации"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:29
+msgid "search"
+msgstr "Поиск"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:30
+msgid "history"
+msgstr "История"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:31
+msgid "statistics"
+msgstr "Статистика"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:32
+msgid "discover"
+msgstr "Подборки"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:33
+msgid "all"
+msgstr "Все разделы"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:34
+msgid "default"
+msgstr "настройки по умолчанию"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:35
+msgid "environment"
+msgstr "переменная окружения"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:36
+msgid "saved"
+msgstr "сохранённые настройки"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:38
+msgid "Logs"
+msgstr "Журналы"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:39
+msgid "Read logs before you share them."
+msgstr "Проверьте содержимое журналов перед отправкой."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:40
+msgid "Covers since"
+msgstr "Записи с"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:41
+msgid "Last unclean shutdown"
+msgstr "Последнее аварийное завершение работы"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:42
+msgid "Sanitized logs"
+msgstr "Обезличенные журналы"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:43
+msgid "Diagnostic report"
+msgstr "Диагностический отчёт"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:44
+msgid "Report a bug"
+msgstr "Сообщить об ошибке"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:45
+msgid "Image caching"
+msgstr "Кеширование изображений"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:46
+msgid "Serves artwork through this server."
+msgstr "Изображения загружаются через этот сервер."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:49
+msgid "Cache external images"
+msgstr "Кешировать изображения из внешних источников"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:53
+msgid "Clear image cache"
+msgstr "Очистить кеш изображений"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:60
+msgid "Only a superuser can change this."
+msgstr "Изменить эту настройку может только суперпользователь."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:62
+msgid "LOCAL_ARCHIVE keeps caching on."
+msgstr "Пока включён LOCAL_ARCHIVE, отключить кеширование нельзя."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:64
+msgid "Keeps tracked artwork and metadata."
+msgstr "Хранит изображения и метаданные отслеживаемых записей."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:74
+msgid "Archive storage is not writable."
+msgstr "Нет доступа к хранилищу архива для записи."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:76
+msgid "Caches"
+msgstr "Кеш"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:77
+msgid "Rebuilds from your data. Nothing is lost."
+msgstr "После очистки кеш создаётся заново. Все ваши данные сохраняются."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:79
+msgid "Clear all caches"
+msgstr "Очистить весь кеш"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:83
+msgid "Only change if port 8000 is taken."
+msgstr "Меняйте порт, только если порт 8000 занят."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:84
+msgid "An administrator can change this."
+msgstr "Порт может изменить администратор."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:89
+msgid "From {source}"
+msgstr "Источник — {source}"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:92
+msgid "{name} is set, so change it there."
+msgstr "Порт задан в переменной окружения {name}. Измените её значение."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:95
+msgid "Ask an administrator to fix the port."
+msgstr "Попросите администратора исправить настройки порта."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:97
+msgid "Reset the saved value or correct the file."
+msgstr "Сбросьте сохранённое значение или исправьте файл."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:98
+msgid "New port"
+msgstr "Новый порт"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:103
+msgid "Change the host port"
+msgstr "Изменить порт на хосте"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:104
+msgid "Move the listener too"
+msgstr "Изменить порт и в контейнере"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:105
+msgid "Shared network"
+msgstr "Общая сеть"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:106
+msgid "Publish on owner"
+msgstr "Опубликуйте порт в контейнере, которому принадлежит сеть"
+
+#: inline_translation_extraction/frontend/settings/BackupStatus.jsx.js:1
+msgid "Path"
+msgstr "Путь"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:2
+msgid "A data export, not a database backup."
+msgstr "Экспорт данных не заменяет резервную копию базы данных."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:3
+msgid "Repeat"
+msgstr "Периодичность"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:8
+msgid "Export and Save Schedule"
+msgstr "Экспортировать и сохранить расписание"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:10
+msgid "Choose at least one thing to export."
+msgstr "Выберите хотя бы один пункт для экспорта."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:11
+msgid "Schedules"
+msgstr "Расписания"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:12
+msgid "No schedules"
+msgstr "Нет расписаний"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:17
+msgid "The last 7 days."
+msgstr "За последние 7 дней."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:18
+msgid "No recent exports"
+msgstr "За это время экспортов не было"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:20
+msgid "Feed a Discover row to another app."
+msgstr "Передавайте ряд из раздела «Подборки» в другое приложение по RSS."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:29
+msgid "Nothing in this row"
+msgstr "В этом ряду пока ничего нет"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:30
+msgid "A new API token breaks old feed links."
+msgstr "После перевыпуска токена API старые ссылки на ленту перестанут работать."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:31
+msgid "Once"
+msgstr "Один раз"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:42
+msgid "Export to other apps"
+msgstr "Экспорт в другие приложения"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:44
+msgid "Watched movies and ratings"
+msgstr "Просмотренные фильмы и оценки"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:45
+msgid "Spreadsheets"
+msgstr "Электронные таблицы"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:46
+msgid "ZIP of plain CSV files"
+msgstr "ZIP-архив с файлами CSV"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:50
+msgid "Last run"
+msgstr "Последний запуск"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:52
+msgid "Next run"
+msgstr "Следующий запуск"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:56
+msgid "Library repair"
+msgstr "Исправление ошибок в медиатеке"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:57
+msgid "Runs in the background."
+msgstr "Выполняется в фоновом режиме."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:58
+msgid "Repair duplicate anime"
+msgstr "Объединить дубликаты аниме"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:59
+msgid "Move TV to default provider"
+msgstr "Перенести сериалы в сервис по умолчанию"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:60
+msgid "Imported media"
+msgstr "Импортированные записи"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:61
+msgid "Delete one source before re-importing."
+msgstr "Перед повторным импортом удалите записи из нужного источника."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:62
+msgid "Delete library"
+msgstr "Удаление записей из медиатеки"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:63
+msgid "Removes all tracking for a type."
+msgstr "Все данные об отслеживании записей выбранного типа будут удалены."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:65
+msgid "Remove unused metadata"
+msgstr "Удалить неиспользуемые метаданные"
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:68
+msgid "Could not delete."
+msgstr "Не удалось удалить записи."
+
+#: inline_translation_extraction/frontend/settings/DataSettings.jsx.js:71
+msgid "This permanently deletes every %(value_1)s entry."
+msgstr "Все записи из источника «%(value_1)s» будут удалены безвозвратно."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:1
+msgid "Export saved. The first CSV is ready and the schedule is active."
+msgstr "Первый файл CSV готов. Дальнейший экспорт будет выполняться по расписанию."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:2
+msgid "Export ready. Save the CSV from the file viewer."
+msgstr "Экспорт завершён. Сохраните файл CSV в окне просмотра."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:3
+msgid "Could not start the export."
+msgstr "Не удалось запустить экспорт."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:4
+msgid "Backup schedule deleted."
+msgstr "Расписание резервного копирования удалено."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:6
+msgid "Letterboxd export ready."
+msgstr "Файл для Letterboxd готов."
+
+#: inline_translation_extraction/frontend/settings/ExportsController.jsx.js:7
+msgid "Could not export for Letterboxd."
+msgstr "Не удалось подготовить файл для Letterboxd."
+
+#: inline_translation_extraction/frontend/settings/MaintenanceController.jsx.js:1
+msgid "The action failed."
+msgstr "Не удалось выполнить действие."
+
+#: inline_translation_extraction/frontend/settings/MaintenanceController.jsx.js:2
+msgid "Repair started."
+msgstr "Исправление ошибок запущено."
+
+#: inline_translation_extraction/frontend/settings/MaintenanceController.jsx.js:3
+msgid "Entries deleted."
+msgstr "Записи удалены."
+
+#: inline_translation_extraction/frontend/settings/MaintenanceController.jsx.js:4
+msgid "Library entries deleted."
+msgstr "Записи удалены из медиатеки."
+
+#: inline_translation_extraction/frontend/settings/settingsTransportCore.js.js:1
+msgid "Daily"
+msgstr "Каждый день"
+
+#: inline_translation_extraction/frontend/settings/webSettingsPages.web.jsx.js:2
+msgid "Settings could not be loaded."
+msgstr "Не удалось загрузить настройки."

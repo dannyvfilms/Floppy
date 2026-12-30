@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText.js';
 // Settings transport: every settings page reads and writes through /api/v1/...
 // endpoints that work for both session-cookie and Bearer-token sign-in. When
 // nobody is signed in every action rejects with a signed-out error; nothing
@@ -200,14 +201,25 @@ function formatWhen(value) {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+// The API supplies display names here, distinct from the schedule form's wire values.
+function scheduleFrequencyLabel(value) {
+  if (value === 'Daily') return uiText('Daily');
+  if (value === 'Every 2 Days') return uiText('Every 2 Days');
+  if (value === 'Weekly') return uiText('Weekly');
+  return value;
+}
+
 export function schedulesFromPayload(payload) {
   const labels = new Map((payload?.media_types || []).map(type => [type.value, type.label]));
   return {
     mediaTypes: payload?.media_types || [],
+    ...(payload?.letterboxd_logo ? { letterboxdLogo: payload.letterboxd_logo } : {}),
     schedules: (payload?.results || []).map(entry => ({
       id: entry.task_name,
-      schedule: entry.frequency,
-      mediaTypesLabel: (entry.media_types || []).map(value => labels.get(value) || value).join(', '),
+      schedule: scheduleFrequencyLabel(entry.frequency),
+      mediaTypesLabel: entry.all_media_types
+        ? uiText('All')
+        : (entry.media_types || []).map(value => labels.get(value) || value).join(', ') || uiText('None'),
       includeLists: Boolean(entry.include_lists),
       includeCollection: Boolean(entry.include_collection),
       lastRun: formatWhen(entry.last_run),

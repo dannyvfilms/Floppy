@@ -1,4 +1,4 @@
-{% load i18n ui_tags %}
+{% load i18n ui_tags user_tags %}
 {# TMDB's rating account: connect on Connection, results on Activity. Settings are provider_forms.tmdb_forms. #}
 <p class="text-sm text-[var(--color-text-muted)]">
   {% translate "Send your movie, show and episode ratings to your TMDb account. Season ratings stay in Floppy." %}
@@ -15,7 +15,7 @@
     <div class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-[var(--color-warning-text)]">{% translate "TMDb rejected your credentials. Reconnect your account." %}</div>
   {% endif %}
   {% if tmdb_rating_sync.account.last_error_message %}
-    <div class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-[var(--color-warning-text)]">{{ tmdb_rating_sync.account.last_error_message }}</div>
+    <div class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-[var(--color-warning-text)]">{{ tmdb_rating_sync.account.last_error_message|translate_import_notice }}</div>
   {% endif %}
   <form method="post" action="{% url 'tmdb_disconnect' %}">
     {% csrf_token %}

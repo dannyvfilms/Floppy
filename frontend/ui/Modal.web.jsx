@@ -134,7 +134,7 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   return <NativeModal visible={visible} onShow={onShow} {...props}><ClosingFocus closing={!visible} />{children}</NativeModal>;
 }
 export function DialogHost(props) {
-  return <SharedDialogHost {...props} presentation={Modal} singleEscape />;
+  return <SharedDialogHost {...props} presentation={Modal} />;
 }
 
 export function ModalCloseButton(props) {

@@ -128,7 +128,7 @@ function FileImportBody({
 
   const oneTime = model.oneTime && preferences.frequency !== 'once'
     ? <Chip label={model.oneTime.label} pill palette={chips} accessibilityHint={model.oneTime.title} /> : null;
-  const linkRow = (label, url, linkProps) => (label && url ? <GroupedRow key="link" label={label} tone="accent" chevron palette={colors}
+  const linkRow = (label, url, linkProps) => (label && url ? <GroupedRow key={url} label={label} tone="accent" chevron palette={colors}
     linkProps={linkProps || {}} onPress={onOpenUrl ? event => { event?.preventDefault?.(); onOpenUrl(url); } : undefined} /> : null);
 
   // A source that needs something first, such as a connection, only links to it.
@@ -196,6 +196,7 @@ function FileImportBody({
         detail={chosen[file.field] || undefined} accessory={picker(file)} />) : null}
       {linkRow(model.sourceLabel, model.website, model.websiteLinkProps)}
       {model.sourceLabel ? null : linkRow(model.docs?.label, model.docs?.url)}
+      {linkRow(model.template?.label, model.template?.url)}
     </RowGroup>
     {uploads.length === 1 ? picker(uploads[0]) : null}
     {uploads.length === 1 && chosen[uploads[0].field] ? <GroupNote palette={colors}>{chosen[uploads[0].field]}</GroupNote> : null}

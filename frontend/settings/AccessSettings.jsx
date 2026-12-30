@@ -1,22 +1,14 @@
 import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { GroupBody, GroupNote, GroupedRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
-import { ToggleChip } from '../ui/ToggleChip';
-import { Chip } from './Chip';
+import { DisclosureRow, ExpandableRow, GroupBody, GroupNote, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { ConfirmDialog } from './ConfirmDialog';
-import { SettingsCard } from './SettingsCard';
-import { Icon } from '../ui/Icon';
-import { actionIcons } from '../ui/actionIcons';
 import { themePalette } from '../ui/themePalette';
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
-  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
-  'badgeHover',
+  'accent', 'accentStrong', 'success', 'warning', 'danger',
 ], {
   radius: 6,
   focusStyle: {},
@@ -24,14 +16,14 @@ const defaultPalette = themePalette([
 
 const defaultLabels = uiLabels({
   accountTokenTitle: 'API Token',
-  accountTokenBadge: 'Full access',
-  accountTokenDescription: 'This token authenticates webhook requests from your media servers. It has full access to your account, so for apps and API clients create an app token below instead, those can be limited and revoked one at a time.',
+  accountTokenDescription: 'Full access. Used by webhooks and feeds.',
+  regenerateRow: 'Regenerate token',
   copy: 'Copy',
   regenerate: 'Regenerate',
   regenerateTitle: 'Regenerate the API token?',
   regenerateCopy: 'The previous token stops working immediately. Webhooks and RSS feed links that use it will fail until they are updated.',
   appTokensTitle: 'App tokens',
-  appTokensDescription: 'Give each app its own token with only the permissions it needs. Revoking one leaves your other apps connected.',
+  appTokensDescription: 'One token per app, with its own limits.',
   appTokenCreated: 'Token created',
   appTokenCopy: 'Copy it now. Floppy stores only a hash, so this is the only time it can be shown.',
   copySecret: 'Copy secret',
@@ -40,7 +32,8 @@ const defaultLabels = uiLabels({
   namePlaceholder: 'Nuvio living room',
   expires: 'Expires',
   permissions: 'Permissions',
-  presetHint: 'Pre-selected for a tracking client: scrobbling, resume progress and saved items.',
+  presetHint: 'Preset for tracking apps.',
+  newToken: 'New token',
   createToken: 'Create token',
   creatingToken: 'Creating token…',
   revoke: 'Revoke',
@@ -61,8 +54,8 @@ const defaultLabels = uiLabels({
   creatingInstall: 'Creating install…',
   catalogsOnly: 'Catalogs only',
   oauthTitle: 'Connected applications',
-  oauthDescription: 'Applications authorised through the OAuth device flow. Revoke access when it is no longer needed.',
-  noApplications: 'No applications currently have OAuth access to your account.',
+  oauthDescription: 'Apps signed in with a device code.',
+  noApplications: 'No connected applications',
   clientRevoked: 'Client revoked',
   connected: 'Connected',
   oauthRevoke: 'Revoke access',
@@ -77,28 +70,15 @@ const expiryOptions = [
   { value: '365', label: uiText('1 year') },
 ];
 
-function StatusLine({ busy, error, success, palette }) {
-  if (!busy && !error && !success) return null;
-  const color = error ? palette.danger : success ? palette.success : palette.textMuted;
-  return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
-    style={[styles.status, { color }]}>{error || success || (typeof busy === 'string' ? busy : uiText('Working…'))}</Text>;
+function StatusNote({ error, success, palette }) {
+  if (!error && !success) return null;
+  return <GroupNote tone={error ? 'danger' : 'success'} palette={palette}>{error || success}</GroupNote>;
 }
 
-function ScopeChips({ scopes = [], palette }) {
-  if (!scopes.length) return null;
-  return <View style={styles.chipRow}>{scopes.map(scope => <Chip key={scope} label={scope} palette={palette} />)}</View>;
-}
-
-function TokenMeta({ createdAt, lastUsedAt, expiresAt, expired, palette, labels }) {
-  return <>
-    <Text style={[styles.meta, { color: palette.textMuted }]}>{labels.created} {createdAt} · {lastUsedAt ? `${labels.lastUsed} ${lastUsedAt}` : labels.neverUsed}{expiresAt ? ` · ${labels.expiresOn} ${expiresAt}` : ''}</Text>
-    {expired ? <Chip label={labels.expired} palette={{ ...palette, badgeBorder: palette.warning, badgeBackground: 'rgba(245, 158, 11, 0.15)', badgeText: '#fde68a' }} /> : null}
-  </>;
-}
+const SESSION_NOTE = uiText('Sign in with your username and password to manage this.');
 
 export function AccessTokenCard({
   sessionRequired = false,
-  icon,
   tokenSlot,
   labels: suppliedLabels,
   maskedToken = '••••••••••••',
@@ -124,27 +104,26 @@ export function AccessTokenCard({
     }
   }
 
-  return <SettingsCard title={labels.accountTokenTitle} icon={icon} badge={colors.pageCards ? undefined : labels.accountTokenBadge} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.accountTokenDescription}</Text>
-    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> : <>
-    <View style={[styles.secretRow, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 12 }]}>
-      {tokenSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{maskedToken}</Text>}
-      <Button label={labels.copy} tone="surface" onPress={onCopy} />
-    </View>
-    <Text style={[styles.warning, { color: colors.warning }]}>{colors.pageCards ? uiText('Regenerating will invalidate the previous token') : uiText('Regenerating invalidates the previous token and every feed link that uses it.')}</Text>
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    <Button label={labels.regenerate} tone={colors.pageCards ? 'primary' : 'danger-solid'} busy={busy} disabled={busy}
-      onPress={() => { setConfirmError(''); setConfirming(true); }} />
+  if (sessionRequired) return <RowGroup title={labels.accountTokenTitle} note={SESSION_NOTE} palette={colors} />;
+
+  return <View style={styles.stack}>
+    <RowGroup title={labels.accountTokenTitle} note={labels.accountTokenDescription} palette={colors}>
+      <GroupBody style={styles.secretRow}>
+        {tokenSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{maskedToken}</Text>}
+        {tokenSlot ? null : <Button label={labels.copy} tone="surface" size="sm" width="auto" onPress={onCopy} />}
+      </GroupBody>
+      <GroupedRow label={labels.regenerateRow} tone="danger" disabled={Boolean(busy)} palette={colors}
+        onPress={() => { setConfirmError(''); setConfirming(true); }} />
+    </RowGroup>
+    <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={confirming} title={labels.regenerateTitle} message={labels.regenerateCopy}
       warning={uiText("This cannot be undone.")} confirmLabel={labels.regenerate} busy={busy}
       error={confirmError} palette={colors}
       onCancel={() => setConfirming(false)} onConfirm={regenerate} />
-    </>}
-  </SettingsCard>;
+  </View>;
 }
 
 export function AppTokensCard({
-  icon,
   secretSlot,
   model = {},
   busy = false,
@@ -206,66 +185,52 @@ export function AppTokensCard({
     }
   }
 
-  return <SettingsCard title={labels.appTokensTitle} icon={icon} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.appTokensDescription}</Text>
-    {model.oneTimeSecret ? <View style={[styles.oneTime, { backgroundColor: colors.surfaceStrong, borderColor: colors.accent }]}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>{labels.appTokenCreated}: {model.oneTimeSecret.name}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.appTokenCopy}</Text>
-      <View style={styles.secretRow}>
-        {secretSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{model.oneTimeSecret.preview || 'flp_new…'}</Text>}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} />
-      </View>
-    </View> : null}
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    {tokens.length ? tokens.map(token => <View key={token.id} style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <View style={styles.rowHeading}>
-        <View style={styles.rowBody}>
-          <View style={styles.chipRow}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>{token.name}</Text>
-            {token.expired ? <Chip label={labels.expired} palette={{ ...colors, badgeBorder: colors.warning, badgeBackground: 'rgba(245, 158, 11, 0.15)', badgeText: '#fde68a' }} /> : null}
-          </View>
-          <Text style={[styles.prefix, { color: colors.textMuted }]}>{token.prefix}…</Text>
-          <TokenMeta createdAt={token.createdAt} lastUsedAt={token.lastUsedAt} expiresAt={token.expiresAt}
-            expired={false} palette={colors} labels={labels} />
-          <ScopeChips scopes={token.scopes} palette={colors} />
-        </View>
-        <Button label={labels.revoke} tone="ghost-danger" disabled={Boolean(busy)}
+  return <View style={styles.stack}>
+    <RowGroup title={labels.appTokensTitle} note={labels.appTokensDescription} palette={colors}>
+      {tokens.length ? tokens.map(token => <ExpandableRow key={token.id} palette={colors} label={token.name}
+        summary={token.expired ? labels.expired : `${token.prefix}…`}>
+        <GroupedRow label={labels.created} value={token.createdAt} multiline palette={colors} />
+        <GroupedRow label={labels.lastUsed} value={token.lastUsedAt || uiText('Never')} multiline palette={colors} />
+        {token.expiresAt ? <GroupedRow label={labels.expiresOn} value={token.expiresAt} multiline palette={colors} /> : null}
+        <GroupedRow label={labels.permissions} value={(token.scopes || []).join(', ')} multiline wrap palette={colors} />
+        <GroupedRow label={labels.revoke} tone="danger" disabled={Boolean(busy)} palette={colors}
           onPress={() => { setConfirmError(''); setPending(token); }} />
-      </View>
-    </View>) : <View style={[styles.empty, { borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 0, alignItems: 'flex-start' }]}>
-      <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.noAppTokens}</Text>
-    </View>}
-    {model.sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> :
-    <View style={[styles.form, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 16 }]}>
-      {model.collapsible ? <Pressable accessibilityRole="button" accessibilityLabel={uiText("Create an app token")} aria-expanded={formOpen}
-        onPress={() => setFormOpen(value => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <View style={formOpen ? { transform: [{ rotate: '90deg' }] } : undefined}><Icon spec={actionIcons.chevronRight} color={colors.textMuted} size={12} /></View>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>{uiText("Create an app token")}</Text>
-      </Pressable> : <Text style={[styles.sectionTitle, { color: colors.text }]}>{labels.createToken}</Text>}
-      {!model.collapsible || formOpen ? <View style={{ gap: 10 }}>
-      <TextField label={labels.name} name="name" value={name} placeholder={labels.namePlaceholder}
-        maxLength={255} palette={colors} onChangeText={setName} />
-      <SelectField label={labels.expires} name="expires_in_days" value={expiresInDays}
-        iconChevron={Boolean(colors.pageCards)}
-        options={expiry} palette={colors} onChange={event => setExpiresInDays(event.target.value)} />
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>{labels.permissions}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.presetHint}</Text>
-      <View style={styles.toggleList}>{scopes.map(scope => <View key={scope.value} style={styles.scopeRow}>
-        <ToggleChip label={scope.value} help={scope.description} value={selectedScopes.includes(scope.value)}
-          checkbox={Boolean(colors.pageCards)} offLabel={uiText('Off')} onLabel={uiText('On')} palette={{ ...colors, fontFamily: colors.pageCards ? 'monospace' : colors.fontFamily }}
-          onChange={active => toggleScope(scope.value, active)} />
-      </View>)}</View>
-      {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
-      <Button label={creating ? labels.creatingToken : labels.createToken} busy={creating}
-        disabled={creating || Boolean(busy)} onPress={create} />
-      </View> : null}
-    </View>}
+      </ExpandableRow>) : <GroupedRow label={labels.noAppTokens} palette={colors} />}
+    </RowGroup>
+    {model.oneTimeSecret ? <RowGroup title={`${labels.appTokenCreated}: ${model.oneTimeSecret.name}`} note={uiText("Shown once. Copy it before you leave.")} palette={colors}>
+      <GroupBody style={styles.secretRow}>
+        {secretSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{model.oneTimeSecret.preview || 'flp_new…'}</Text>}
+        {secretSlot ? null : <Button label={labels.copySecret} tone="surface" size="sm" width="auto" onPress={onCopySecret} />}
+      </GroupBody>
+    </RowGroup> : null}
+    <StatusNote error={error} success={success} palette={colors} />
+    {model.sessionRequired ? <GroupNote palette={colors}>{SESSION_NOTE}</GroupNote> : <>
+      <RowGroup palette={colors}>
+        <DisclosureRow label={labels.newToken} open={formOpen || !model.collapsible} palette={colors}
+          onPress={() => setFormOpen(value => !value)}>
+          <GroupedTextRow label={labels.name} value={name} placeholder={labels.namePlaceholder} maxLength={255}
+            palette={colors} onChangeText={setName} />
+          <GroupedSelectRow label={labels.expires} name="expires_in_days" value={expiresInDays} options={expiry}
+            palette={colors} onChange={event => setExpiresInDays(event.target.value)} />
+        </DisclosureRow>
+      </RowGroup>
+      {formOpen || !model.collapsible ? <>
+        <RowGroup title={labels.permissions} note={labels.presetHint} palette={colors}>
+          {scopes.map(scope => <GroupedSwitchRow key={scope.value} id={`scope-${scope.value}`} label={scope.value}
+            help={scope.description} value={selectedScopes.includes(scope.value)} palette={colors}
+            onValueChange={active => toggleScope(scope.value, active)} />)}
+        </RowGroup>
+        {formError ? <GroupNote tone="danger" palette={colors}>{formError}</GroupNote> : null}
+        <Button label={creating ? labels.creatingToken : labels.createToken} busy={creating} width="full"
+          disabled={creating || Boolean(busy)} onPress={create} />
+      </> : null}
+    </>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
-  </SettingsCard>;
+  </View>;
 }
 
 export function CatalogGrantsCard({
@@ -335,7 +300,7 @@ export function CatalogGrantsCard({
     </RowGroup> : null}
     {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote>
       : success ? <GroupNote tone="success" palette={colors}>{success}</GroupNote> : null}
-    {sessionRequired ? <GroupNote palette={colors}>{uiText("Sign in with your username and password to manage this.")}</GroupNote> : <>
+    {sessionRequired ? <GroupNote palette={colors}>{SESSION_NOTE}</GroupNote> : <>
       <RowGroup title={labels.createInstall} palette={colors}>
         <GroupedTextRow id="grant-name" label={labels.installName} value={name} placeholder={labels.installPlaceholder}
           maxLength={255} error={formError} palette={colors} onChangeText={setName} />
@@ -354,7 +319,6 @@ export function CatalogGrantsCard({
 }
 
 export function AuthorizedApplicationsCard({
-  separateHeader = false,
   labels: suppliedLabels,
   applications = [],
   busy = false,
@@ -378,64 +342,30 @@ export function AuthorizedApplicationsCard({
     }
   }
 
-  const content = <>
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    {applications.length ? applications.map(application => <View key={application.id}
-      style={[styles.rowCard, { backgroundColor: separateHeader ? colors.surface : colors.surfaceStrong, borderColor: colors.border }, separateHeader && { borderWidth: 0, padding: 24 }]}>
-      <View style={styles.rowHeading}>
-        <View style={styles.rowBody}>
-          <View style={styles.chipRow}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>{application.name}</Text>
-            {!application.active ? <Chip label={labels.clientRevoked} palette={colors} /> : null}
-          </View>
-          <Text style={[styles.prefix, { color: colors.textMuted }]}>{application.clientId}</Text>
-          <Text style={[styles.meta, { color: colors.textMuted }]}>
-            {application.connectedAt ? `${labels.connected} ${application.connectedAt}` : ''}
-            {application.lastUsedAt ? ` · ${labels.lastUsed} ${application.lastUsedAt}` : ''}
-          </Text>
-          <View style={styles.chipRow}>{(application.scopes || []).map(scope => <Chip key={scope.label}
-            label={scope.label} accessibilityLabel={`${scope.label}: ${scope.description || ''}`} palette={colors} />)}</View>
-        </View>
-        <Button label={labels.oauthRevoke} tone="ghost-danger" disabled={busy}
+  return <View style={styles.stack}>
+    <RowGroup title={labels.oauthTitle} note={labels.oauthDescription} palette={colors}>
+      {applications.length ? applications.map(application => <ExpandableRow key={application.id} palette={colors}
+        label={application.name} summary={application.active ? '' : labels.clientRevoked}>
+        <GroupedRow label={uiText("Client ID")} value={application.clientId} multiline wrap palette={colors} />
+        {application.connectedAt ? <GroupedRow label={labels.connected} value={application.connectedAt} multiline palette={colors} /> : null}
+        {application.lastUsedAt ? <GroupedRow label={labels.lastUsed} value={application.lastUsedAt} multiline palette={colors} /> : null}
+        <GroupedRow label={labels.permissions} value={(application.scopes || []).map(scope => scope.label).join(', ')} multiline wrap palette={colors} />
+        <GroupedRow label={labels.oauthRevoke} tone="danger" disabled={Boolean(busy)} palette={colors}
           onPress={() => { setConfirmError(''); setPending(application); }} />
-      </View>
-    </View>) : <View style={[styles.empty, { borderColor: colors.border }, separateHeader && { borderWidth: 0, padding: 24, alignItems: 'flex-start', backgroundColor: colors.surface }]}>
-      <Text style={[styles.copy, { color: colors.textMuted }, separateHeader && { fontSize: 14, lineHeight: 20 }]}>{labels.noApplications}</Text>
-    </View>}
+      </ExpandableRow>) : <GroupedRow label={labels.noApplications} palette={colors} />}
+    </RowGroup>
+    <StatusNote error={error} success={success} palette={colors} />
     <ConfirmDialog visible={Boolean(pending)} title={labels.oauthRevokeTitle} message={labels.oauthRevokeCopy}
       warning={pending ? uiMessage("%(value_1)s loses access immediately.", pending.name) : undefined}
       confirmLabel={labels.oauthRevoke} busy={busy} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
-  </>;
-  return <View style={separateHeader ? { gap: 24 } : undefined}>
-    <SettingsCard title={labels.oauthTitle} contentGap={separateHeader ? 8 : undefined} palette={colors}>
-      <Text style={[styles.copy, { color: colors.textMuted }, separateHeader && { fontSize: 14, lineHeight: 20 }]}>{labels.oauthDescription}</Text>
-      {!separateHeader ? content : null}
-    </SettingsCard>
-    {separateHeader ? content : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: 12, minWidth: 0 },
   grantStack: { gap: 12, minWidth: 0 },
-  copy: { fontSize: 12, lineHeight: 18 },
-  warning: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
-  status: { fontSize: 12, lineHeight: 18 },
-  error: { fontSize: 12, lineHeight: 18 },
-  secretRow: { borderWidth: 1, borderRadius: 8, padding: 10, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  secret: { fontSize: 12, letterSpacing: 1, flexShrink: 1, flexGrow: 1, minWidth: 160 },
-  rowCard: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
-  rowHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
-  rowBody: { gap: 4, flexShrink: 1, flexGrow: 1, minWidth: 0 },
-  rowTitle: { fontSize: 13, fontWeight: '600' },
-  prefix: { fontSize: 12 },
-  meta: { fontSize: 12, lineHeight: 17 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, padding: 14, alignItems: 'center' },
-  oneTime: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
-  form: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 10 },
-  sectionTitle: { fontSize: 14, fontWeight: '600' },
-  toggleList: { gap: 8 },
-  scopeRow: { gap: 2 },
+  secretRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  secret: { fontSize: 13, flexShrink: 1, flexGrow: 1, minWidth: 0 },
 });

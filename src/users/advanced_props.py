@@ -10,6 +10,7 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils import formats
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 
 from app.icon_specs import file_icon
 from users import release_notes
@@ -26,41 +27,24 @@ def _advanced_labels() -> dict[str, object]:
     """Return the translated Advanced card copy."""
     return {
         "logs": {
-            "title": _("Logs & Bug Reports"),
-            "intro": _(
-                "Logs may contain private activity. Administrators can download "
-                "redacted logs and should review them before sharing. Everyone "
-                "can download a diagnostic report with only server details and "
-                "recent warnings and errors."
-            ),
-            "covers": _("Covers {when} onward."),
-            "lastUnclean": _("Last unclean shutdown: {when}"),
-            "download": _("Download Sanitized Logs"),
-            "downloadDiagnostics": _("Download Diagnostic Report"),
-            "bugReport": _("File a Bug Report"),
+            "title": _("Logs"),
+            "intro": _("Read logs before you share them."),
+            "covers": _("Covers since"),
+            "lastUnclean": _("Last unclean shutdown"),
+            "download": _("Sanitized logs"),
+            "downloadDiagnostics": _("Diagnostic report"),
+            "bugReport": _("Report a bug"),
         },
         "imageCache": {
-            "title": _("External Image Caching"),
-            "intro": _(
-                "Proxy artwork from approved metadata providers through Floppy so "
-                "browsers and API clients do not need direct access to those "
-                "providers. Cached images use disk space and are removed "
-                "automatically after 30 days without access."
-            ),
+            "title": _("Image caching"),
+            "intro": _("Serves artwork through this server."),
             "cachedImages": _("Cached images"),
             "diskUsage": _("Disk usage"),
-            "hosts": _(
-                "Only known provider image hosts are cached (including TMDB, TVDB, "
-                "MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, "
-                "BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and "
-                "AniList). Manual URLs, local services, placeholders, and unknown "
-                "hosts stay unchanged."
-            ),
-            "toggleLabel": _("Enable external image caching"),
+            "toggleLabel": _("Cache external images"),
             "disabled": _("Disabled"),
             "enabled": _("Enabled"),
             "save": _("Save"),
-            "clear": _("Clear Image Cache"),
+            "clear": _("Clear image cache"),
             "confirmTitle": _("Clear Image Cache?"),
             "confirmMessage": _(
                 "Clear all cached external images? They will be downloaded again "
@@ -72,21 +56,11 @@ def _advanced_labels() -> dict[str, object]:
             "confirmLabel": _("Clear Image Cache"),
             "clearError": _("Could not clear the image cache."),
             "saveError": _("Could not update image caching."),
-            "superuserOnly": _(
-                "Only a superuser can change this setting or clear the cache."
-            ),
+            "superuserOnly": _("Only a superuser can change this."),
             "status": _("Status:"),
-            "archiveForced": _(
-                "LOCAL_ARCHIVE is on, so image caching is forced on even if "
-                "the saved preference is off. Turn the environment variable off "
-                "and restart Floppy to return to the saved setting."
-            ),
+            "archiveForced": _("LOCAL_ARCHIVE keeps caching on."),
             "archiveTitle": _("Local library archive"),
-            "archiveIntro": _(
-                "Tracked covers and stored metadata are kept under the Floppy "
-                "data directory. Archived artwork is protected from stale "
-                "cleanup and Clear Image Cache while the item stays tracked."
-            ),
+            "archiveIntro": _("Keeps tracked artwork and metadata."),
             "archiveTracked": _("Tracked items"),
             "archiveReady": _("Archived artwork"),
             "archivePending": _("Pending"),
@@ -96,49 +70,36 @@ def _advanced_labels() -> dict[str, object]:
             "archiveLastScan": _("Last scan: {when}"),
             "archiveNever": _("not yet run"),
             "archiveReconcile": _("Reconcile archive now"),
-            "archiveStorage": _(
-                "Archive storage is not writable. Existing good files are kept; "
-                "new artwork will be retried after storage is repaired."
-            ),
+            "archiveStorage": _("Archive storage is not writable."),
             "archiveReconcileError": _("Could not queue archive reconciliation."),
         },
         "cache": {
-            "title": _("Cache Management"),
-            "intro": _(
-                "Floppy caches computed pages (History, Statistics, Discover) and "
-                "provider search results so they load fast. If one looks stale or "
-                "wrong, clearing it forces a rebuild from your actual data. "
-                "Nothing about your library, watch history, ratings, or lists is "
-                "touched by any of these."
-            ),
+            "title": _("Caches"),
+            "intro": _("Rebuilds from your data. Nothing is lost."),
             "clear": _("Clear"),
-            "clearAll": _("Clear All Caches"),
+            "clearAll": _("Clear all caches"),
             "clearing": _("{kind} cache is clearing…"),
             "confirmError": _("Could not clear that cache."),
             "rows": [
                 {
                     "key": "search",
-                    "title": _("Search Cache"),
-                    "description": _(
-                        "Provider search results (shared instance-wide)"
-                    ),
+                    "title": _("Search"),
+                    "description": _("Shared by everyone here"),
                 },
                 {
                     "key": "history",
-                    "title": _("History Cache"),
-                    "description": _("Your cached History page (just you)"),
+                    "title": _("History"),
+                    "description": _("Your History page"),
                 },
                 {
                     "key": "statistics",
-                    "title": _("Statistics Cache"),
-                    "description": _("Your cached Statistics page (just you)"),
+                    "title": _("Statistics"),
+                    "description": _("Your Statistics page"),
                 },
                 {
                     "key": "discover",
-                    "title": _("Discover Cache"),
-                    "description": _(
-                        "Your recommendation rows & taste profile (just you)"
-                    ),
+                    "title": _("Discover"),
+                    "description": _("Your recommendations"),
                 },
             ],
             "confirms": {
@@ -216,98 +177,36 @@ def _server_port_labels(can_manage: bool) -> dict[str, object]:
     """Return the translated server-port copy for the active account."""
     labels: dict[str, object] = {
         "title": _("Server port"),
-        "introReadOnly": _(
-            "This status is read-only for your account. An instance administrator "
-            "can change the saved listener."
-        ),
-        "runningListener": _("Running listener"),
-        "configuredPort": _("Configured port"),
-        "savedFallback": _("Saved fallback"),
+        "introReadOnly": _("An administrator can change this."),
+        "runningListener": pgettext("server port", "Running"),
+        "configuredPort": _("Configured"),
+        "savedFallback": _("Saved"),
         "notReported": _("Not reported"),
         "unavailable": _("Unavailable"),
-        "runningHelp": _(
-            "Listener reported by the current packaged launcher."
-        ),
-        "configuredHelp": _("Source: {source}"),
-        "configuredUnavailable": _(
-            "Correct the active configuration before restart."
-        ),
+        "configuredHelp": _("From {source}"),
         "unreadable": _("Unreadable"),
         "notEvaluated": _("Not evaluated"),
-        "unreadableHelp": _(
-            "Repair or reset the saved value before it can be used."
-        ),
-        "notEvaluatedHelp": _(
-            "Correct the environment value before evaluating fallbacks."
-        ),
-        "storedHelp": _("Stored under the Floppy data directory."),
-        "defaultHelp": _("No saved override. The default is {port}."),
-        "configAdminTitle": _(
-            "Server port configuration needs administrator attention"
-        ),
-        "configAdminBody": _(
-            "Detailed configuration errors and recovery controls are hidden for "
-            "this account."
-        ),
+        "configAdminTitle": _("Ask an administrator to fix the port."),
         "notesTitle": _("Deployment notes"),
         "notes": [
-            _(
-                "• For a normal host-port change, keep Floppy on 8000 and map "
-                "another host port, for example 9000:8000."
-            ),
-            _(
-                "• If the internal listener must move, use the same target in the "
-                "container mapping, for example 9000:9000."
-            ),
-            _(
-                "• If Floppy shares another container's network namespace, "
-                "publish the selected port on the container that owns that "
-                "namespace."
-            ),
-            _(
-                "• The private application hop remains internal and is not changed "
-                "by this setting."
-            ),
+            {"label": _("Change the host port"), "value": "9000:8000"},
+            {"label": _("Move the listener too"), "value": "9000:9000"},
+            {"label": _("Shared network"), "value": _("Publish on owner")},
         ],
     }
     if not can_manage:
         return labels
     labels.update({
-        "introManage": _(
-            "Change the public HTTP port only when another process in the same "
-            "network namespace already uses port 8000. A normal Docker host-port "
-            "change does not need this setting."
-        ),
-        "environmentTitle": _("Environment override is active"),
-        "environmentBody": _(
-            "controls this instance. This form cannot replace it. Change or remove "
-            "the environment variable, then restart Floppy."
-        ),
+        "introManage": _("Only change if port 8000 is taken."),
+        "environmentBody": _("{name} is set, so change it there."),
         "configEnvironmentTitle": _("Environment server port is invalid"),
         "configSavedTitle": _("Saved server port cannot be read"),
-        "configEnvironmentHelp": _(
-            "Correct {name} before you restart Floppy."
-        ),
-        "configSavedHelp": _(
-            "Reset the saved value below, or correct the file before you restart "
-            "Floppy."
-        ),
-        "formTitle": _("Internal listener"),
-        "formHelp": _(
-            "Use an integer from 1 through 65535. Saving changes the next listener "
-            "value. It does not restart Floppy."
-        ),
-        "portLabel": _("Port"),
-        "portHelp": _(
-            "Priority: {name}, then the saved value, then {port}."
-        ),
+        "configEnvironmentHelp": _("Correct {name} before you restart Floppy."),
+        "configSavedHelp": _("Reset the saved value or correct the file."),
+        "portLabel": _("New port"),
         "save": _("Save port"),
         "reset": _("Reset saved value"),
         "invalidPort": _("Use an integer from 1 through 65535."),
-        "readOnlyNote": _(
-            "Need to change the internal listener? Ask an instance administrator, "
-            "or use the documented environment or CLI configuration for the host."
-        ),
     })
     return labels
 

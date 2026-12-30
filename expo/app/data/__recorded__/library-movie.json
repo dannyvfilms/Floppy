@@ -137,6 +137,7 @@
       "status": 1,
       "tags": [],
       "total_episodes_left": null,
+      "total_progress": null,
       "tracked": true,
       "updated_at": "2026-01-15T12:00:00Z"
     },
@@ -263,6 +264,7 @@
       "status": 0,
       "tags": [],
       "total_episodes_left": null,
+      "total_progress": null,
       "tracked": true,
       "updated_at": "2026-01-15T12:00:00Z"
     },
@@ -392,6 +394,7 @@
       "status": 3,
       "tags": [],
       "total_episodes_left": null,
+      "total_progress": null,
       "tracked": true,
       "updated_at": "2026-01-15T12:00:00Z"
     }

@@ -8,6 +8,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.utils.translation import gettext, ngettext
 
+from app.detail_types import HIDDEN_FACT_KEYS
 from app.templatetags.app_tags import (
     country_code,
     detail_promoted_facts,
@@ -214,6 +215,7 @@ def project_details(metadata_details, media_type, viewer):
     details = metadata_details or {}
     if not isinstance(details, dict):
         details = {}
+    details = {key: value for key, value in details.items() if key not in HIDDEN_FACT_KEYS}
     display_details = {}
     for key, value in details.items():
         if key in {"first_air_date", "last_air_date"}:
@@ -359,6 +361,20 @@ def web_sidebar_payload(context, kind, title=""):
 
     from app.templatetags.app_tags import image_url, studio_url
 
+    region = context.get("watch_provider_region")
+    providers = context.get("watch_providers")
+    if providers is not None:
+        providers = [
+            {**provider, "image": image_url(provider.get("image"))}
+            for provider in providers
+        ]
+    if kind == "providers":
+        return {"kind": kind, "title": title, "payload": primitive({"secondary": {
+            "labels": sidebar_labels(),
+            "watch_providers": providers,
+            "watch_provider_region": region or "UNSET",
+        }})}
+
     media = context.get("media") or {}
     media_type = context.get("media_type")
     viewer = context.get("user")
@@ -387,13 +403,6 @@ def web_sidebar_payload(context, kind, title=""):
         }
         for studio in (context.get("studios_linked") or [])[:12]
     ]
-    region = context.get("watch_provider_region")
-    providers = context.get("watch_providers")
-    if providers is not None:
-        providers = [
-            {**provider, "image": image_url(provider.get("image"))}
-            for provider in providers
-        ]
     list_url = reverse(
         "medialist",
         kwargs={"media_type": context.get("parent_media_type") or media_type},
@@ -427,8 +436,11 @@ def web_sidebar_payload(context, kind, title=""):
         if total > 0:
             value += f" \u2022 {round(collected * 100 / total)}%"
         collection_rows.append({"key": key, "label": label, "value": value})
+    owned = context.get("collection_entries") or context.get("collection_entry")
     return {"kind": kind, "title": title, "payload": primitive({
         "collection_rows": collection_rows,
+        # The empty card's one row; blank whenever there is something to show.
+        "collection_empty": "" if collection_rows or owned else gettext("No collection data available"),
         "identity": {"media_type": media_type},
         "public_view": bool(context.get("public_view")),
         "secondary": {

@@ -17,6 +17,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Q
 from django.http import HttpResponseRedirect, JsonResponse, QueryDict
 from django.http.request import HttpHeaders
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext
@@ -523,7 +524,7 @@ class UserAccountView(drf_views.APIView):
             )
             if not profile_only and not delete_account:
                 return Response(
-                    {"detail": "Sign in with your username and password to manage this."},
+                    {"detail": gettext("Sign in with your username and password to manage this.")},
                     status=HTTP.FORBIDDEN,
                 )
         django_request = request._request
@@ -583,7 +584,7 @@ class UserIntegrationTokensView(drf_views.APIView):
                 "scope_choices": [
                     {
                         "value": scope,
-                        "description": description,
+                        "description": gettext(description),
                         "default": scope in DEFAULT_INTEGRATION_SCOPES,
                     }
                     for scope, description in sorted(
@@ -608,7 +609,7 @@ class UserIntegrationTokensView(drf_views.APIView):
         name = str(body.get("name") or "").strip()[:MAX_TOKEN_NAME_LENGTH]
         if not name:
             return Response(
-                {"detail": "Give the token a name so you can recognise it later."},
+                {"detail": gettext("Give the token a name so you can recognise it later.")},
                 status=HTTP.BAD_REQUEST,
             )
         requested = body.get("scopes")
@@ -619,7 +620,7 @@ class UserIntegrationTokensView(drf_views.APIView):
         ]
         if not scopes:
             return Response(
-                {"detail": "Select at least one permission for the token."},
+                {"detail": gettext("Select at least one permission for the token.")},
                 status=HTTP.BAD_REQUEST,
             )
         expires_at = None
@@ -631,12 +632,12 @@ class UserIntegrationTokensView(drf_views.APIView):
                 days = int(raw_expiry)
             except ValueError:
                 return Response(
-                    {"detail": "Expiry must be a number of days."},
+                    {"detail": gettext("Expiry must be a number of days.")},
                     status=HTTP.BAD_REQUEST,
                 )
             if days < 1:
                 return Response(
-                    {"detail": "Expiry must be at least one day."},
+                    {"detail": gettext("Expiry must be at least one day.")},
                     status=HTTP.BAD_REQUEST,
                 )
             expires_at = timezone.now() + timedelta(days=days)
@@ -666,7 +667,7 @@ class UserIntegrationTokenDetailView(drf_views.APIView):
             revoked_at__isnull=True,
         ).first()
         if token is None:
-            return Response({"detail": "Token not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Token not found.")}, status=HTTP.NOT_FOUND)
         token.revoked_at = timezone.now()
         token.save(update_fields=["revoked_at"])
         return Response({"id": token.id, "revoked": True}, status=HTTP.OK)
@@ -711,7 +712,7 @@ class UserCatalogGrantsView(drf_views.APIView):
         name = str(body.get("name") or "").strip()[:MAX_TOKEN_NAME_LENGTH]
         if not name:
             return Response(
-                {"detail": "Give the install a name so you can recognise it."},
+                {"detail": gettext("Give the install a name so you can recognise it.")},
                 status=HTTP.BAD_REQUEST,
             )
         grant, token = CatalogGrant.generate(
@@ -739,7 +740,7 @@ class UserCatalogGrantDetailView(drf_views.APIView):
             pk=grant_id, user=request.user, revoked_at__isnull=True
         ).first()
         if grant is None:
-            return Response({"detail": "Grant not found."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Grant not found.")}, status=HTTP.NOT_FOUND)
         grant.revoked_at = timezone.now()
         grant.save(update_fields=["revoked_at"])
         return Response({"id": grant.id, "revoked": True}, status=HTTP.OK)
@@ -1157,6 +1158,8 @@ def _schedule_row(entry):
         "last_run": _iso(entry["last_run"]),
         "next_run": _iso(entry["next_run"]),
         "media_types": entry["media_types"] or [],
+        # None means every type; [] means only lists and the collection.
+        "all_media_types": entry["media_types"] is None,
         "include_lists": entry["include_lists"],
         "include_collection": entry["include_collection"],
     }
@@ -1176,6 +1179,7 @@ class ExportSchedulesView(drf_views.APIView):
         return Response(
             {
                 "results": [_schedule_row(entry) for entry in tasks["schedules"]],
+                "letterboxd_logo": static("img/letterboxd-logo.png"),
                 "media_types": [
                     {
                         "value": media_type.value,
@@ -1211,8 +1215,10 @@ class ExportSchedulesView(drf_views.APIView):
         ):
             return Response(
                 {
-                    "detail": "Select at least one media type, Custom Lists, or "
-                    "Collection to export.",
+                    "detail": gettext(
+                        "Select at least one media type, Custom Lists, or "
+                        "Collection to export."
+                    ),
                 },
                 status=HTTP.BAD_REQUEST,
             )
@@ -1221,11 +1227,11 @@ class ExportSchedulesView(drf_views.APIView):
                 body.get("time", "03:00"), "%H:%M"
             ).time()
         except (TypeError, ValueError):
-            return Response({"detail": "Invalid export time."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("Invalid export time.")}, status=HTTP.BAD_REQUEST)
         day_of_week = {"daily": "*", "2days": "*/2", "weekly": "0"}.get(frequency)
         if day_of_week is None:
             return Response(
-                {"detail": "Invalid export frequency."}, status=HTTP.BAD_REQUEST
+                {"detail": gettext("Invalid export frequency.")}, status=HTTP.BAD_REQUEST
             )
         crontab, _ = CrontabSchedule.objects.get_or_create(
             hour=parsed_time.hour,
@@ -1246,7 +1252,7 @@ class ExportSchedulesView(drf_views.APIView):
                 and kwargs.get("include_collection") == include_collection
             ):
                 return Response(
-                    {"detail": "An identical backup schedule already exists."},
+                    {"detail": gettext("An identical backup schedule already exists.")},
                     status=HTTP.CONFLICT,
                 )
         task = PeriodicTask.objects.create(
@@ -1529,7 +1535,7 @@ class UserRssPreviewView(drf_views.APIView):
         if not any(
             row.key == row_key for row in get_external_row_definitions(media_type)
         ):
-            return Response({"detail": "Unknown feed row."}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Unknown feed row.")}, status=HTTP.NOT_FOUND)
         row = get_feed_row(
             request.user,
             media_type,
@@ -1569,7 +1575,13 @@ class LibraryMaintenanceView(drf_views.APIView):
         """Return the media types a library delete may target."""
         from app.tasks_anime_library_repair import duplicate_pair_count
         from app.templatetags import app_tags
-        from users.views import DELETABLE_MEDIA_TYPES
+        from users.templatetags.user_tags import SOURCES_CONFIG
+        from users.views import DELETABLE_MEDIA_TYPES, _import_source_media_summary
+
+        def source_label(row):
+            info = SOURCES_CONFIG.get(row["source"])
+            source = info["name"] if info else row["source"]
+            return f"{source} · {app_tags.media_type_readable(row['media_type'])}"
 
         return Response(
             {
@@ -1584,13 +1596,17 @@ class LibraryMaintenanceView(drf_views.APIView):
                     }
                     for media_type in DELETABLE_MEDIA_TYPES
                 ],
+                "import_sources": [
+                    {**row, "label": str(source_label(row))}
+                    for row in _import_source_media_summary(request.user)
+                ],
             },
             status=HTTP.OK,
         )
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request):
-        """Run `convert_tv_library`, `repair_anime_libraries` or `delete_media_type`."""
+        """Run a repair, or delete a media type or one import source."""
         from users import views
 
         denied = _demo_denied(request.user)
@@ -1602,6 +1618,14 @@ class LibraryMaintenanceView(drf_views.APIView):
             return _delegate(request, views.convert_tv_library, post={})
         if action == "repair_anime_libraries":
             return _delegate(request, views.repair_duplicate_anime_libraries, post={})
+        if action == "delete_import_source":
+            return _delegate(
+                request,
+                views.bulk_delete_by_import_source,
+                str(body.get("media_type")),
+                str(body.get("source")),
+                post={},
+            )
         if action == "delete_media_type":
             return _delegate(
                 request,

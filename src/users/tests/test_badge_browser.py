@@ -113,11 +113,10 @@ class BadgeBrowserTests(SerialStaticLiveServerTestCase):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(self.live_server_url + podcast_show_url(show), wait_until="domcontentloaded")
-        # The sidebar card replaces the server's genre badges with one expandable Genre row.
+        # The sidebar card replaces the server's genre badges with one linked row per genre.
         card = page.locator('[data-detail-sidebar-card-root][data-props-id="detail-sidebar-genres-props"][data-react-mounted]')
         card.wait_for(state="attached")
         self.assertEqual(card.locator("[data-badge-root]").count(), 0)
-        card.get_by_label("Genre, expand").click()
-        card.get_by_text("Comedy", exact=True).wait_for()
+        card.get_by_role("button", name="Comedy").wait_for()
         self.assertFalse(errors, errors)
         context.close()

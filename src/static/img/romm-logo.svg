@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="RomM">
+  <rect width="512" height="512" rx="116" fill="#6d4aff"/>
+  <path fill="#fff" d="M112 96h288a24 24 0 0 1 24 24v272a24 24 0 0 1-24 24h-40v-72H152v72h-40a24 24 0 0 1-24-24V120a24 24 0 0 1 24-24Zm40 56v112h208V152H152Zm40 232h32v32h-32zm48 0h32v32h-32zm48 0h32v32h-32z"/>
+</svg>

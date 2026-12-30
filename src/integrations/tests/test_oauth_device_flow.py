@@ -443,9 +443,11 @@ class OAuthDeviceFlowTests(TestCase):
         )
 
         page = self.client.get(reverse("oauth_applications"))
-        self.assertEqual(page.status_code, HTTP.OK)
-        self.assertContains(page, "Kodi Living Room")
-        self.assertContains(page, "Catalog Read")
+        self.assertContains(page, 'data-settings-app="applications"')
+        listed = self.client.get(reverse("api_settings_user_o_auth_applications"))
+        self.assertContains(listed, "Kodi Living Room")
+        self.assertContains(listed, "Catalog Read")
+        self.assertNotContains(listed, "Other OAuth grant")
 
         revoke = self.client.post(
             reverse(

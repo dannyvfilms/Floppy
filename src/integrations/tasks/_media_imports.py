@@ -21,6 +21,7 @@ from integrations.imports import (
     anilist,
     audiobookshelf,
     bookorbit,
+    calibre,
     clz,
     goodreads,
     gpodder,
@@ -47,6 +48,7 @@ from integrations.imports import (
     pocketcasts,
     psn,
     radarr,
+    romm,
     simkl,
     sonarr,
     steam,
@@ -58,6 +60,7 @@ from integrations.imports import (
     trakt_collection,
     trakt_export,
     trakt_export_preview,
+    tubehaus,
     tvtime,
     vestigo,
     wetrakr,
@@ -78,6 +81,7 @@ from integrations.models import (
     ImportRun,
     NetflixPendingRow,
     PocketCastsAccount,
+    TubeHausAccount,
     YouTubeAccount,
 )
 from integrations.plex_watchlist import PlexWatchlistSyncService
@@ -127,6 +131,7 @@ DAY_SCOPED_IMPORTERS = (
     komga.importer,
     bookorbit.importer,
     vestigo.importer,
+    romm.importer,
     kavita.importer,
     storyteller.importer,
     koreader.importer,
@@ -145,6 +150,7 @@ DAY_SCOPED_IMPORTERS = (
     stremio.importer,
     tautulli.importer,
     youtube_history.importer,
+    tubehaus.importer,
 )
 
 # A sync that dies leaves its lock behind; it expires on its own after this.
@@ -523,6 +529,18 @@ def import_mangabaka(user_id, mode, token=None):
 def import_yamtrack(file, user_id, mode, media_types=None):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
     return _run_file_import(yamtrack.importer, file, user_id, mode, media_types=media_types)
+
+
+@shared_task(name=gettext_noop("Import from Calibre"))
+def import_calibre(file, user_id, mode, rating_status=None):
+    """Celery task for importing a Calibre catalog CSV."""
+    return _run_file_import(
+        calibre.importer,
+        file,
+        user_id,
+        mode,
+        rating_status=rating_status,
+    )
 
 
 @shared_task(name="Import from CLZ")
@@ -1346,6 +1364,46 @@ def import_bookorbit(user_id, mode="new"):
 def import_bookorbit_recurring(user_id):
     """Recurring import task for BookOrbit."""
     return import_media(bookorbit.importer, None, user_id, "new")
+
+
+@shared_task(name=gettext_noop("Import from RomM"))
+def import_romm(user_id, mode="new"):
+    """Celery task for importing games and play sessions from RomM."""
+    return import_media(romm.importer, None, user_id, mode)
+
+
+@shared_task(name=gettext_noop("Import from RomM (Recurring)"))
+def import_romm_recurring(user_id):
+    """Recurring import task for RomM."""
+    return import_media(romm.importer, None, user_id, "new")
+
+
+@shared_task(name=gettext_noop("Import from TubeHaus"))
+def import_tubehaus(user_id, mode="new"):
+    """Celery task for importing watch history from TubeHaus."""
+    return import_media(tubehaus.importer, None, user_id, mode)
+
+
+@shared_task(name=gettext_noop("Import from TubeHaus (Recurring)"))
+def import_tubehaus_recurring(user_id):
+    """Pick up what was watched since the last TubeHaus sync."""
+    account = TubeHausAccount.objects.filter(user_id=user_id).first()
+    if account is None:
+        return gettext_noop("No TubeHaus server is connected.")
+    if not connection_health.due_for_probe(account):
+        return gettext_noop("Waiting for TubeHaus to be reconnected.")
+    # The first reading is a normal import. Later polls run every minute, so
+    # they skip the import history to keep it readable.
+    if not account.last_sync_at:
+        return import_media(tubehaus.importer, None, user_id, "new")
+    user = get_user_model().objects.get(id=user_id)
+    if not user.is_active:
+        return "Import skipped: the account is deactivated."
+    try:
+        counts, _warnings = tubehaus.poll(user)
+    except MediaImportError as error:
+        return f"TubeHaus sync failed: {error}"
+    return counts
 
 
 @shared_task(name="Import from Vestigo")

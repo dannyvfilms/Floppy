@@ -1,57 +1,31 @@
 import { uiText } from '../ui/uiText';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
-import {
-  ExportHistoryCard,
-  ExportOtherSitesCard,
-  ExportScheduleCard,
-  ImportSettingsCard,
-  LibraryMaintenanceCard,
-  RestoreBackupCard,
-  RssFeedCard,
-  ScheduledExportsCard,
-} from '../settings/DataSettings';
+import { View } from 'react-native';
+import { ExportHistoryCard, ExportOtherSitesCard, ExportScheduleCard, ScheduledExportsCard } from '../settings/DataSettings';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { SettingsPage } from './SettingsView';
 
-export const settingsDataCopy = {
-  title: uiText('Data Management'),
-  copy: '',
-};
+export const settingsDataCopy = { title: uiText('Exports'), copy: '' };
 
-// Export schedule, scheduled exports, history, restore and RSS feed builder in
-// the order used by the server data-management page.
+// Download now, schedules, history, other formats and the way to the RSS feed.
 export function SettingsDataView({
   schedule = {},
-  sites = null,
-  importSettings = null,
+  sites = {},
   scheduled = {},
   history = {},
-  restore = {},
-  rss = {},
   onOpenRss,
-  onDownloadTemplate,
-  maintenance = null,
-  content = null,
   heading = true,
   palette = {},
   labels = {},
 }) {
   const copy = { ...settingsDataCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
-    {content || <>
     <ExportScheduleCard {...schedule} palette={palette} />
-    {sites ? <ExportOtherSitesCard {...sites} palette={palette} /> : null}
     <ScheduledExportsCard {...scheduled} palette={palette} />
     <ExportHistoryCard {...history} palette={palette} />
-    <RestoreBackupCard {...restore} palette={palette} />
-    {importSettings ? <ImportSettingsCard {...importSettings} palette={palette} /> : null}
-    {onOpenRss ? <Pressable accessibilityRole="link" onPress={onOpenRss}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("RSS feeds")}</Text>
-    </Pressable> : <RssFeedCard {...rss} palette={palette} />}
-    {onDownloadTemplate ? <Pressable accessibilityRole="link" onPress={onDownloadTemplate}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("Download an import template")}</Text>
-    </Pressable> : null}
-    {maintenance ? <LibraryMaintenanceCard {...maintenance} palette={palette} /> : null}
-    </>}
+    <ExportOtherSitesCard {...sites} palette={palette} />
+    <RowGroup palette={palette}>
+      <GroupedRow label={uiText('RSS feeds')} chevron palette={palette} onPress={onOpenRss} />
+    </RowGroup>
   </SettingsPage></View>;
 }

@@ -1,0 +1,89 @@
+{% load i18n %}
+{% load app_tags %}
+{% load user_tags %}
+{# Episode position line: season link, episode picker and previous/next; the shared title block includes it. #}
+{% if not public_view %}
+<span hidden data-episode-runtime-url="{% url 'api_media_episode_runtime' media_type='tv' source=source media_id=media_id season_number=season_number episode_number=episode_number %}" data-episode-runtime-library="{% if parent_media_type == 'anime' %}anime{% endif %}"></span>
+{% endif %}
+<div class="mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
+  <div class="flex flex-wrap items-center justify-center gap-y-1 text-sm font-medium text-[var(--color-text-muted)] md:justify-start">
+    <a href="{{ season_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ season_title|season_display_title:season_number }}</a>
+    <span class="mx-2 text-gray-600">•</span>
+    {# Episode picker island, the season page's picker; the links are its options and the no-script fallback. #}
+        <span data-detail-season-picker-root
+          data-label="{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number context "episode picker" %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}"
+          data-select-label="{% translate "Select episode" %}"
+          data-close-label="{% translate "Close" %}"
+          class="inline-flex min-w-0">
+      <details class="relative">
+        <summary class="inline-flex cursor-pointer list-none items-center gap-1" aria-label="{% translate "Select episode" %}">
+          <span>{{ episode_title }}{% if picker_number %} • {% blocktranslate trimmed with value_1=picker_number context "episode picker" %}Episode {{ value_1 }}{% endblocktranslate %}{% endif %}</span>
+          <span class="h-4 w-4">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
+        </summary>
+        <div class="absolute left-0 top-full z-10 mt-2 max-h-[300px] w-64 overflow-y-auto rounded-md bg-[var(--color-surface)] shadow-lg">
+          {% for ep in episodes %}
+            <a href="{% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=ep.episode_number %}{% else %}{% url 'episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=ep.episode_number %}{% endif %}"
+               hx-boost="true"
+               data-season-option
+               data-key="{{ ep.episode_number }}"
+               data-number="{{ ep.episode_number }}"
+               data-title="{{ ep.display_episode_number|default:ep.episode_number }}. {{ ep.title }}"
+               data-detail="{{ ep.air_date|user_date_format:user|default_if_none:"" }}"
+               data-current="{% if ep.episode_number == episode_number %}true{% else %}false{% endif %}"
+               class="block px-4 py-3 text-sm hover:bg-[var(--color-surface-hover)]">{{ ep.display_episode_number|default:ep.episode_number }}. {{ ep.title }}</a>
+          {% endfor %}
+        </div>
+      </details>
+    </span>
+    {% if episode.air_date %}
+      <span class="mx-2 text-gray-600">•</span>
+      <span>{{ episode.air_date|user_date_format:user }}</span>
+    {% endif %}
+    {% if episode.runtime %}
+      <span class="mx-2 text-gray-600">•</span>
+      <span>{{ episode.runtime }}</span>
+    {% endif %}
+    {% if not public_view and episode.history %}
+      {% with ep_watched=episode.history|watched_count %}
+        {% if ep_watched %}
+          <span class="mx-2 text-gray-600">•</span>
+          <span>{% if ep_watched == 1 %}{% translate "Watched once" %}{% else %}{% blocktranslate trimmed count count=ep_watched %}Watched {{ count }} time{% plural %}Watched {{ count }} times{% endblocktranslate %}{% endif %}</span>
+        {% endif %}
+      {% endwith %}
+    {% endif %}
+  </div>
+  {% if episodes %}
+    <div class="flex items-center gap-2">
+      {% if prev_episode_number %}
+        <a href="{% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=prev_episode_number %}{% else %}{% url 'episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=prev_episode_number %}{% endif %}"
+           hx-boost="true"
+           aria-label="{% translate "Previous episode" %}"
+           title="{% translate "Previous episode" %}"
+           class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+          {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
+        </a>
+      {% else %}
+        <span aria-label="{% translate "Previous episode" %}"
+              title="{% translate "Previous episode" %}"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] cursor-not-allowed">
+          {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
+        </span>
+      {% endif %}
+      {% if next_episode_number %}
+        <a href="{% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=next_episode_number %}{% else %}{% url 'episode_details' source=source media_id=media_id title=show_title|slug season_number=season_number episode_number=next_episode_number %}{% endif %}"
+           hx-boost="true"
+           aria-label="{% translate "Next episode" %}"
+           title="{% translate "Next episode" %}"
+           class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+          {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
+        </a>
+      {% else %}
+        <span aria-label="{% translate "Next episode" %}"
+              title="{% translate "Next episode" %}"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] cursor-not-allowed">
+          {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
+        </span>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>

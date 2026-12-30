@@ -677,13 +677,14 @@ def credential_input(uid, label, value):
 ICON_BUTTON_TONES = {"indigo", "amber", "gray", "surface"}
 
 
-def icon_button(icon, label, tone="gray", *, text="", alpine="", **attrs):
+def icon_button(icon, label, tone="gray", *, text="", alpine="", modal=None, **attrs):
     """Render the shared React button as a round icon (or a text pill when `text` is set).
 
     Used where htmx swaps a wrapper around the button and Alpine owns a modal flag:
     `alpine` names the flag the adapter sets when the button is pressed, so the
     template carries no `@click`. `label` is the accessible name; the server
     markup (label text, same attributes) is the fallback until the script mounts.
+    `modal` is a popup-host spec that a press opens.
     """
     tone = tone if tone in ICON_BUTTON_TONES else "gray"
     classes = f"ui-button ui-button-flat ui-button-tone-{tone}" + (" ui-button-small ui-button-auto" if text else " ui-button-icon-only")
@@ -699,6 +700,7 @@ def icon_button(icon, label, tone="gray", *, text="", alpine="", **attrs):
             "iconOnly": not text,
             "accessibilityLabel": str(label),
             "alpine": alpine,
+            **({"modal": modal} if modal else {}),
             "attrs": _button_attrs({"title": label, **attrs}),
         },
         "classes": classes,

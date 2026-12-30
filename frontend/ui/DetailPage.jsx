@@ -7,7 +7,7 @@ import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
-import { Dialog } from './controls/Dialog';
+import { RatingSheet } from './RatingSheet';
 import { Button } from './Button';
 import { actionIcons } from './actionIcons';
 import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
@@ -86,7 +86,7 @@ export function ScoreChip({ chip, palette, onPress, compact, style: extraStyle, 
   return <Pressable accessibilityRole="button" accessibilityLabel={`${chip.label} ${chip.value}`} onPress={onPress} style={style}>{body}</Pressable>;
 }
 
-export function DetailScoreRow({ children, chips = [], progressSlot, palette, graphs, graphTitle = uiText('Series Graph'), onOpenLink, ratingWide = false, compact = false }) {
+export function DetailScoreRow({ children, chips = [], progressSlot, palette, graphs, renderSheet, graphTitle = uiText('Series Graph'), onOpenLink, ratingWide = false, compact = false }) {
   const [graphKey, setGraphKey] = React.useState('');
   if (!children && !chips.length && !progressSlot) return null;
   // The web row scrolls sideways: progress card, then each source's card, then the viewer's rating.
@@ -96,16 +96,15 @@ export function DetailScoreRow({ children, chips = [], progressSlot, palette, gr
       onPress={chip.graph && graphs?.[chip.graph] ? () => setGraphKey(chip.graph)
         : (chip.url && onOpenLink ? () => onOpenLink(chip.url) : null)} />)}
     {children ? <View style={compact ? null : { width: ratingWide ? 2 * SCORE_CARD_WIDTH + 8 : SCORE_CARD_WIDTH }}>{children}</View> : null}
-    <DetailSeriesGraph graph={graphs?.[graphKey]} title={graphTitle} palette={palette} onClose={() => setGraphKey('')} />
+    <DetailSeriesGraph renderSheet={renderSheet} graph={graphs?.[graphKey]} title={graphTitle} palette={palette} onClose={() => setGraphKey('')} />
   </ScrollView>;
 }
 
-/** The web "View series graph" popover: one coloured cell per episode (or season) rating. */
-export function DetailSeriesGraph({ graph, title, palette, onClose }) {
+/** The read-only series graph shows one coloured cell per episode or season rating. */
+export function DetailSeriesGraph({ graph, title, palette, onClose, renderSheet }) {
   if (!graph) return null;
   const columns = graph.seasons || [];
-  return <Dialog open title={graph.title || title} closeLabel={uiText('Close')} onClose={onClose}
-    maxWidth={560} palette={palette}>
+  return <RatingSheet renderSheet={renderSheet} open title={graph.title || title} onClose={onClose} palette={palette}>
     <ScrollView horizontal><View>
       <View style={styles.graphRow}>
         <Text style={[styles.graphCorner, { color: palette.textMuted }]}>{graph.row_label || ''}</Text>
@@ -126,7 +125,7 @@ export function DetailSeriesGraph({ graph, title, palette, onClose }) {
         <Text style={[styles.scoreLabel, { color: palette.textMuted }]}>{entry.label}</Text>
       </View>)}
     </View>
-  </Dialog>;
+  </RatingSheet>;
 }
 
 const PHONE_HERO_MAX = 768;

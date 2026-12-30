@@ -1,5 +1,5 @@
 import { getActiveAuthSession } from './authSession.js';
-import { createLocalSettingsActions, createRemoteSettingsActions } from './settingsTransportCore.js';
+import { createLocalSettingsActions, createRemoteSettingsActions } from '../../../frontend/settings/settingsTransportCore.js';
 
 export function createSettingsTransport(options = {}) {
   if (typeof options.request === 'function') {
@@ -40,4 +40,4 @@ export {
   scheduleBody,
   schedulesFromPayload,
   tokensFromPayload,
-} from './settingsTransportCore.js';
+} from '../../../frontend/settings/settingsTransportCore.js';

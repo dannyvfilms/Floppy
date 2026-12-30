@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from app.models import Status
 from integrations.models import JellyfinAccount, PlexAccount
-from users.views import NEW_TOKEN_SESSION_KEY, integrations_context
+from users.views import integrations_context
 
 
 def posted(form):
@@ -97,15 +97,6 @@ class ProviderIntegrationSectionsTests(TestCase):
         text = " ".join(part[1] for step in steps for part in step)
         self.assertIn("KefinTweaks stores watchlist membership as a rating of 1", text)
         self.assertIn('"Rating": {{Rating}}', text)
-
-    def test_provider_context_does_not_consume_one_time_token(self):
-        """Only Access & Tokens may consume a newly generated app secret."""
-        request = RequestFactory().get("/settings/providers/jellyfin")
-        request.user = self.user
-        request.session = {NEW_TOKEN_SESSION_KEY: "show-once"}
-        context = integrations_context(request, "jellyfin")
-        self.assertIsNone(context["new_integration_token"])
-        self.assertEqual(request.session[NEW_TOKEN_SESSION_KEY], "show-once")
 
     @patch("users.views.tasks.refresh_plex_sections.delay")
     @patch("users.views._should_refresh_plex_sections", return_value=True)

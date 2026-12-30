@@ -319,3 +319,13 @@ test('library cards use the web card shape: posters for games, landscape only fo
   assert.deepEqual(['game', 'boardgame', 'movie', 'video', 'music'].map(shape),
     ['poster', 'poster', 'poster', 'landscape', 'square']);
 });
+
+test('a game with several plays shows their total and edits its own entry', () => {
+  const [row] = mediaRowsFromPayload([{
+    item: { media_type: 'game', title: 'Game' }, progress: 42, total_progress: 105, progress_unit: 'minutes',
+  }]);
+  assert.equal(row.cells.progress.text, '1h 45m');
+  assert.match(JSON.stringify(mediaCardModelFromRow(row.media).lines), /1h 45m played/);
+  assert.equal(row.sort.progress, 105);
+  assert.equal(row.track.progressValue, '42');
+});

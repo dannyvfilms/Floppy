@@ -263,7 +263,7 @@
         <h3>{% translate "Authenticated request" %}</h3>
         <p>
           {% url 'access_tokens' as access_tokens_url %}
-          {% blocktranslate trimmed %}Copy your API Token in <a href="{{ access_tokens_url }}">Settings -&gt; Access &amp; Tokens</a>.{% endblocktranslate %}
+          {% blocktranslate trimmed %}Copy your API Token in <a href="{{ access_tokens_url }}">Settings -&gt; Access</a>.{% endblocktranslate %}
         </p>
         <p>{% translate "This read-only request returns your preferences." %}</p>
         <pre><code id="authenticated-command">curl --request GET --header "X-API-Key: YOUR_API_TOKEN" "{{ preferences_url }}"</code></pre>
