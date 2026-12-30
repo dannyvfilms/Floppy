@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { LibraryMaintenanceCard } from './DataSettings';
+import { t } from './copy.js';
 
 // Library repair and deletion for the Advanced page, on every platform.
 export function MaintenanceController({ transport, data, palette }) {
@@ -14,7 +15,7 @@ export function MaintenanceController({ transport, data, palette }) {
       setStatus({ busy: false, error: '', success: result?.messages?.[0] || message });
       setModel(await transport.loadLibraryMaintenance());
     } catch (cause) {
-      setStatus({ busy: false, error: cause?.message || 'The action failed.', success: '' });
+      setStatus({ busy: false, error: cause?.message || t('The action failed.'), success: '' });
       throw cause;
     }
   }

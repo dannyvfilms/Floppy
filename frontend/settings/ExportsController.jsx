@@ -5,6 +5,7 @@ import { SettingsDataView } from '../pages/SettingsDataView';
 import { SettingsPage } from '../pages/SettingsView';
 import { CopyField } from '../ui/CopyField';
 import { RssFeedCard } from './DataSettings';
+import { t } from './copy.js';
 
 export async function loadExports(transport) {
   const [schedules, history, rss, backup] = await Promise.all([
@@ -76,10 +77,10 @@ export function ExportsController({ transport, data, page = 'data', onOpenRss, o
       if (scheduled) await refreshSchedules();
       setExportStatus({
         busy: false, error: '',
-        success: scheduled ? 'Export saved. The first CSV is ready and the schedule is active.' : 'Export ready. Save the CSV from the file viewer.',
+        success: scheduled ? t('Export saved. The first CSV is ready and the schedule is active.') : t('Export ready. Save the CSV from the file viewer.'),
       });
     } catch (cause) {
-      setExportStatus({ busy: false, error: cause?.message || 'Could not start the export.', success: '' });
+      setExportStatus({ busy: false, error: cause?.message || t('Could not start the export.'), success: '' });
     }
   }
 
@@ -88,9 +89,9 @@ export function ExportsController({ transport, data, page = 'data', onOpenRss, o
     try {
       await transport.deleteSchedule({ id: schedule.id });
       setSchedules(current => current.filter(item => item.id !== schedule.id));
-      setScheduleStatus({ busy: false, busyId: '', error: '', success: 'Backup schedule deleted.' });
+      setScheduleStatus({ busy: false, busyId: '', error: '', success: t('Backup schedule deleted.') });
     } catch (cause) {
-      setScheduleStatus({ busy: false, busyId: '', error: cause?.message || 'Could not delete the schedule.', success: '' });
+      setScheduleStatus({ busy: false, busyId: '', error: cause?.message || t('Could not delete the schedule.'), success: '' });
       throw cause;
     }
   }
@@ -100,9 +101,9 @@ export function ExportsController({ transport, data, page = 'data', onOpenRss, o
     try {
       const csv = await transport.exportLetterboxd();
       await saveTextFile({ name: `letterboxd_${stamp()}.csv`, text: typeof csv === 'string' ? csv : '', mimeType: 'text/csv' });
-      setSiteStatus({ busy: false, error: '', success: 'Letterboxd export ready.' });
+      setSiteStatus({ busy: false, error: '', success: t('Letterboxd export ready.') });
     } catch (cause) {
-      setSiteStatus({ busy: false, error: cause?.message || 'Could not export for Letterboxd.', success: '' });
+      setSiteStatus({ busy: false, error: cause?.message || t('Could not export for Letterboxd.'), success: '' });
     }
   }
 
@@ -123,7 +124,7 @@ export function ExportsController({ transport, data, page = 'data', onOpenRss, o
       setRssValues({ ...values, rowKey: rowValid ? values.rowKey : (type?.rows?.[0]?.key || '') });
     },
   };
-  const feed = rssModel.feedUrl ? <View style={{ flex: 1, minWidth: 0 }}><CopyField variant="inline" label="Feed URL"
+  const feed = rssModel.feedUrl ? <View style={{ flex: 1, minWidth: 0 }}><CopyField variant="inline" label={t('Feed URL')}
     value={rssModel.feedUrl} palette={palette} onCopy={async () => { await copyText(rssModel.feedUrl); return true; }} /></View> : null;
   if (page === 'rss') return <SettingsPage heading={false} palette={palette}>
     <RssFeedCard {...rssProps} feedSlot={feed} palette={palette} />

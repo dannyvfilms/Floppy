@@ -1823,7 +1823,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Purpose/usage: data management and RSS builder/preview.
 - Status: `Partial / coexisting`. Exports is React-owned on web and native (`SettingsDataView`, `DataSettings.jsx`, `ExportsController.jsx`; `webSettingsPages.web.jsx` hosts it on the web). The RSS preview and builder keep their existing boundaries.
 - Native readiness: `Primitives`. `BackupStatus.jsx` draws grouped rows; `MediaTypesRow` closes the export type list, and Letterboxd carries its platform logo.
-- Implementation: `frontend/settings/ExportsController.jsx`, `DataSettings.jsx`, `BackupStatus.jsx`; `data_management.html` and `rss.html` are mount hosts.
+- Implementation: `frontend/settings/ExportsController.jsx`, `DataSettings.jsx`, `BackupStatus.jsx`; `copy.js` (`setSettingsCopy`, `t`, `translated`) hands the web page's translations to the shared settings screens; `data_management.html` and `rss.html` are mount hosts.
 - Contract: content eligibility/schedules/download history/restore/repair, destructive confirmation/ownership; RSS copy/preview skips planning/collected filters.
 - Data: provider data-management and export/delete/RSS handlers in `src/users/views.py`.
 - Reuse/blockers: selection/warning/status shared; download/clipboard/feed/restore are platform/server boundaries.

@@ -10,6 +10,7 @@ import { withBasePath } from '../ui/basePath.web.js';
 import { AccessController } from './AccessController';
 import { ExportsController, loadExports } from './ExportsController';
 import { MaintenanceController } from './MaintenanceController';
+import { t } from './copy.js';
 
 // Browser adapter: the same screens as the app, signed in by Django's session.
 const go = path => window.location.assign(withBasePath(path));
@@ -41,10 +42,10 @@ export function WebSettingsPage({ name, csrfToken, palette }) {
     return () => { active = false; };
   }, [page, transport, tick]);
 
-  if (result.state === 'loading') return <GroupNote palette={palette}>Loading…</GroupNote>;
+  if (result.state === 'loading') return <GroupNote palette={palette}>{t('Loading…')}</GroupNote>;
   if (result.state === 'error') return <View style={{ gap: 8, alignItems: 'flex-start' }}>
-    <GroupNote tone="danger" palette={palette}>Settings could not be loaded.</GroupNote>
-    <Button label="Retry" width="auto" onPress={() => setTick(value => value + 1)} />
+    <GroupNote tone="danger" palette={palette}>{t('Settings could not be loaded.')}</GroupNote>
+    <Button label={t('Retry')} width="auto" onPress={() => setTick(value => value + 1)} />
   </View>;
   return <View style={{ maxWidth: 720, width: '100%', minWidth: 0 }}>{page.render({ transport, data: result.data, palette, together })}</View>;
 }

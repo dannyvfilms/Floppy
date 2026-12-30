@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { AccessTokenCard, AppTokensCard, AuthorizedApplicationsCard } from '../settings/AccessSettings';
 import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { SettingsPage } from './SettingsView';
+import { t } from '../settings/copy.js';
 
 export const settingsAccessCopy = { title: 'Access', copy: '' };
 
@@ -18,13 +19,13 @@ export function SettingsAccessView({
   palette = {},
   labels = {},
 }) {
-  const copy = { ...settingsAccessCopy, ...(labels || {}) };
+  const copy = { ...settingsAccessCopy, title: t(settingsAccessCopy.title), ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading && !applicationsOnly}>
     {applicationsOnly ? <AuthorizedApplicationsCard {...applications} palette={palette} /> : <>
       <AccessTokenCard {...accountToken} palette={palette} />
       <AppTokensCard {...appTokens} palette={palette} />
       <RowGroup palette={palette}>
-        <GroupedRow label="Connected applications" chevron palette={palette} onPress={onOpenApplications} />
+        <GroupedRow label={t('Connected applications')} chevron palette={palette} onPress={onOpenApplications} />
       </RowGroup>
     </>}
   </SettingsPage></View>;

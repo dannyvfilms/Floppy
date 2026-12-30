@@ -13,6 +13,7 @@ import { SettingsAboutView } from '../pages/SettingsAboutView';
 import { SettingsUsersView } from '../pages/SettingsUsersView';
 import { ProvidersView } from '../pages/ProvidersView';
 import { WebSettingsPage } from './webSettingsPages.web';
+import { setSettingsCopy } from './copy.js';
 import { themePalette } from '../ui/themePalette';
 
 // Browser adapter for the shared settings page composition. The navigation model
@@ -88,6 +89,8 @@ export function mountSettingsView(host, props) {
   // is added under the server's Advanced page; the other pages replace their fallback.
   const app = content?.querySelector('[data-settings-app]');
   const appName = app?.getAttribute('data-settings-app');
+  // Read before mounting: the render below replaces the server's markup.
+  setSettingsCopy(JSON.parse(content?.querySelector('#settings-copy')?.textContent || '{}'));
   const appPage = app ? <WebSettingsPage name={appName} palette={pagePalette}
     csrfToken={app.querySelector('[name=csrfmiddlewaretoken]')?.value || ''} /> : null;
   const contentSlot = !content ? null : !app ? <ServerContent node={content} />

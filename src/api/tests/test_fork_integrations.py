@@ -243,6 +243,18 @@ class ExportTests(FloppyApiTestCase):
         content = b"".join(response.streaming_content).decode()
         self.assertIn("Movie 1", content)
 
+    def test_an_empty_media_type_exports_no_media(self):
+        """Turning every type off keeps tracking out of a lists-only export."""
+        response = self.call_api(
+            "get",
+            "api_export_csv",
+            params={"media_types": "", "include_lists": "1"},
+            headers=self.auth_headers,
+        )
+        content = b"".join(response.streaming_content).decode()
+        self.assertIn('"list_item"', content)
+        self.assertNotIn('"media",', content)
+
     def test_export_media_type_filter(self):
         """media_types restricts the exported rows."""
         response = self.call_api(

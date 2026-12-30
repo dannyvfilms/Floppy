@@ -7,6 +7,9 @@ from django import template
 from django.template.base import token_kwargs
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.html import json_script
+
+from users.settings_copy import settings_copy
 
 register = template.Library()
 
@@ -1765,3 +1768,9 @@ def settings_view_react(context):
         "id": f"settings-view-{uuid4().hex}",
         "props": settings_view_model(request),
     }
+
+
+@register.simple_tag
+def settings_copy_script():
+    """Hand the shared settings screens their translated text."""
+    return json_script(settings_copy(), "settings-copy")

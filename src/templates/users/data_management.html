@@ -1,7 +1,8 @@
 {% extends "users/base.html" %}
-{% load i18n %}
+{% load i18n ui_tags %}
 {% block title %}{% translate "Exports - Floppy" %}{% endblock title %}
 {% block settings_content %}
+  {% settings_copy_script %}
   <div data-settings-app="data">
     {% csrf_token %}
     <p role="status">{% translate "Loading…" %}</p>

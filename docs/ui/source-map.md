@@ -1750,6 +1750,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/settings/settingsTransportCore.js`
 - `frontend/settings/ExportsController.jsx`
 - `frontend/settings/MaintenanceController.jsx`
+- `frontend/settings/copy.js`
 - `frontend/settings/useCardStatus.js`
 - `frontend/settings/webSettingsPages.web.jsx`
 - `frontend/settings/DataSettings.jsx`

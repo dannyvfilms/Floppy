@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { ExpandableRow, GroupedSwitchRow } from '../ui/GroupedRows';
+import { t } from '../settings/copy.js';
 
 /**
  * Which media types this import brings in: one row that sums up the choice and
@@ -12,7 +13,7 @@ export function MediaTypesRow({ field, id, value, onChange, palette, allowEmpty 
   const chosen = value || [];
   const picked = field.options.filter(option => chosen.includes(option.value));
   const summary = picked.length === field.options.length ? field.allLabel
-    : picked.map(option => option.label).join(', ') || 'None';
+    : picked.map(option => option.label).join(', ') || t('None');
   return <View>
     <ExpandableRow label={field.label} summary={summary} palette={palette}>
     {field.options.map(option => <GroupedSwitchRow key={option.value} id={`${id}-${option.value}`}

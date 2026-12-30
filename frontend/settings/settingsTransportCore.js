@@ -232,6 +232,8 @@ export function scheduleBody(model) {
 // media_types repeats, which the shared query helper cannot express.
 export function exportPath(model) {
   const parts = (model.selectedMediaTypes || []).map(type => `media_types=${encodeURIComponent(type)}`);
+  // Absent means every type; an empty value means the viewer turned them all off.
+  if (model.selectedMediaTypes && !model.selectedMediaTypes.length) parts.push('media_types=');
   parts.push(`include_lists=${model.includeLists ? '1' : '0'}`);
   parts.push(`include_collection=${model.includeCollection ? '1' : '0'}`);
   return `/api/v1/export/csv/?${parts.join('&')}`;

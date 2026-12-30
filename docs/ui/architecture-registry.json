@@ -7346,6 +7346,28 @@
         }
       }
     },
+    "frontend/settings/copy.js": {
+      "components": [
+        "setSettingsCopy",
+        "t",
+        "translated"
+      ],
+      "register": "SET-DATA",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Covered through the Access and Exports screens."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "No table is set, so the English text shows."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not checked."
+        }
+      }
+    },
     "frontend/settings/useCardStatus.js": {
       "components": [
         "useCardStatus"

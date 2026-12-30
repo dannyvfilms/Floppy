@@ -7,7 +7,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import translation
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
+
+from users.settings_copy import settings_copy
 
 
 class ExportScheduleTests(TestCase):
@@ -294,3 +297,13 @@ class BackupPanelPropsTests(SimpleTestCase):
         sections = backup_panel_props(self._backup(empty), snapshot)
         self.assertEqual(sections[0]["rows"][0]["tone"], "warning")
         self.assertEqual(sections[1]["rows"][0]["value"], "Off")
+
+
+class SettingsCopyTests(SimpleTestCase):
+    """The shared settings screens keep the translations the old pages had."""
+
+    def test_known_strings_are_translated_for_the_page(self):
+        with translation.override("es"):
+            copy = settings_copy()
+        self.assertIn("Skip Planning", copy)
+        self.assertNotEqual(copy["Skip Planning"], "Skip Planning")

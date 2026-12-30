@@ -358,7 +358,8 @@ class ExportCsvView(drf_views.APIView):
     def get(self, request):
         """Stream the CSV backup.
 
-        Query params: media_types (repeatable) to restrict types,
+        Query params: media_types (repeatable) to restrict types (one empty value
+        for no media at all),
         include_lists=0 to skip custom lists, include_collection=0 to skip
         collection entries, only=collection for a collection-only export.
         """
@@ -368,7 +369,12 @@ class ExportCsvView(drf_views.APIView):
             "0",
             "false",
         )
-        media_types = selected_media_types or None
+        # No parameter means every type; an empty one means none of them.
+        media_types = (
+            [value for value in selected_media_types if value]
+            if selected_media_types
+            else None
+        )
 
         if request.GET.get("only") == "collection":
             media_types = []
