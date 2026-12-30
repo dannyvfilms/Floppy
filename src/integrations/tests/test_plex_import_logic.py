@@ -3276,6 +3276,185 @@ class TestPlexImportCrossSourceDedup(TestCase):
             2,
         )
 
+    def _stored_episode_play(self, source, media_id, season, episode, end_date):
+        """Store one watched episode, with its show and season rows."""
+        defaults = {"title": "Stored Show", "image": "https://example.com/t.jpg"}
+        tv_item, _ = Item.objects.get_or_create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.TV.value,
+            defaults=defaults,
+        )
+        tv_row, _ = TV.objects.get_or_create(
+            item=tv_item,
+            user=self.user,
+            defaults={"status": Status.IN_PROGRESS.value},
+        )
+        season_item, _ = Item.objects.get_or_create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=season,
+            defaults=defaults,
+        )
+        season_row = Season.objects.create(
+            item=season_item,
+            user=self.user,
+            related_tv=tv_row,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item, _ = Item.objects.get_or_create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=season,
+            episode_number=episode,
+            defaults=defaults,
+        )
+        Episode.objects.create(
+            item=episode_item,
+            related_season=season_row,
+            end_date=end_date,
+        )
+        return season_row
+
+    def _episode_record(self, tmdb_id, season, episode, watched_at):
+        return {
+            "tmdb_id": tmdb_id,
+            "external_ids": {
+                "tmdb_id": tmdb_id,
+                "tvdb_id": "9000123",
+                "imdb_id": None,
+                "anidb_id": None,
+                "plex_guid": None,
+            },
+            "season_number": season,
+            "episode_number": episode,
+            "watched_at": watched_at,
+            "viewed_at_ts": int(watched_at.timestamp()),
+            "plex_rating_key": f"rk-{tmdb_id}-{season}-{episode}",
+            "rating": None,
+            "title": "Episode",
+            "series_title": "Stored Show",
+            "guid": [{"id": f"tmdb://{tmdb_id}"}],
+        }
+
+    def _show_metadata(self, tmdb_id, seasons, tvdb_id=None):
+        metadata = {
+            "media_id": tmdb_id,
+            "title": "Stored Show",
+            "original_title": "Stored Show",
+            "localized_title": "Stored Show",
+            "image": "https://example.com/t.jpg",
+            "tvdb_id": tvdb_id,
+        }
+        for season, episodes in seasons.items():
+            metadata[f"season/{season}"] = {
+                "image": "https://example.com/t-s.jpg",
+                "max_progress": max(episodes),
+                "episodes": [{"episode_number": number} for number in episodes],
+            }
+        return metadata
+
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={})
+    @patch("integrations.imports.plex.app.providers.tvdb.enabled", return_value=False)
+    @patch("integrations.imports.plex.app.providers.tmdb.find")
+    def test_import_skips_remapped_episode_already_stored(
+        self,
+        mock_find,
+        _mock_tvdb_enabled,
+        _mock_mapping_data,
+    ):
+        """A play stored at remapped TMDB numbering is not imported again.
+
+        Plex reports S2E8 (TVDB numbering). The stored play is at TMDB S3E1.
+        Before the fix, each "new" import created the play again.
+        """
+        mock_find.return_value = {
+            "tv_episode_results": [
+                {"show_id": "903", "season_number": 3, "episode_number": 1},
+            ],
+        }
+        season_row = self._stored_episode_play(
+            Sources.TMDB.value, "903", 3, 1, self.webhook_watched_at,
+        )
+        importer = self._importer()
+        importer._episode_records = [
+            self._episode_record("903", 2, 8, self.webhook_watched_at),
+        ]
+        importer._tv_ids = {"903"}
+        importer._tv_metadata_cache = {
+            "903": self._show_metadata("903", {2: range(1, 8), 3: range(1, 12)}),
+        }
+
+        importer._build_existing_dedupe_sets()
+        importer._build_bulk_media()
+
+        self.assertEqual(importer.summary_counts["created"], 0)
+        self.assertEqual(importer.summary_counts["skipped_existing"], 1)
+        self.assertEqual(importer.bulk_media[MediaTypes.EPISODE.value], [])
+        self.assertEqual(
+            Episode.objects.filter(related_season=season_row).count(),
+            1,
+        )
+
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={})
+    @patch("integrations.imports.plex.app.providers.tvdb.enabled", return_value=False)
+    def test_import_skips_episode_already_stored_under_tvdb(
+        self,
+        _mock_tvdb_enabled,
+        _mock_mapping_data,
+    ):
+        """A play of a show stored under TVDB is not imported again."""
+        season_row = self._stored_episode_play(
+            Sources.TVDB.value, "77777", 1, 2, self.webhook_watched_at,
+        )
+        importer = self._importer()
+        importer._episode_records = [
+            self._episode_record("904", 1, 2, self.webhook_watched_at),
+        ]
+        importer._tv_ids = {"904"}
+        importer._tv_metadata_cache = {
+            "904": self._show_metadata("904", {1: range(1, 5)}, tvdb_id="77777"),
+        }
+
+        importer._build_existing_dedupe_sets()
+        importer._build_bulk_media()
+
+        self.assertEqual(importer.summary_counts["created"], 0)
+        self.assertEqual(importer.summary_counts["skipped_existing"], 1)
+        self.assertEqual(importer.bulk_media[MediaTypes.EPISODE.value], [])
+        self.assertEqual(
+            Episode.objects.filter(related_season=season_row).count(),
+            1,
+        )
+
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={})
+    @patch("integrations.imports.plex.app.providers.tvdb.enabled", return_value=False)
+    def test_import_creates_one_play_for_two_rows_at_same_final_episode(
+        self,
+        _mock_tvdb_enabled,
+        _mock_mapping_data,
+    ):
+        """Two Plex rows that land on one episode at one time create one play."""
+        importer = self._importer()
+        first = self._episode_record("905", 1, 3, self.webhook_watched_at)
+        second = self._episode_record("905", 1, 3, self.webhook_watched_at)
+        second["plex_rating_key"] = "rk-905-other-server"
+        second["viewed_at_ts"] += 60
+        second["watched_at"] = self.webhook_watched_at + timezone.timedelta(minutes=1)
+        importer._episode_records = [first, second]
+        importer._tv_ids = {"905"}
+        importer._tv_metadata_cache = {
+            "905": self._show_metadata("905", {1: range(1, 5)}),
+        }
+
+        importer._build_existing_dedupe_sets()
+        importer._build_bulk_media()
+
+        self.assertEqual(len(importer.bulk_media[MediaTypes.EPISODE.value]), 1)
+        self.assertEqual(importer.summary_counts["skipped_existing"], 1)
+
 
 class TestPlexAnimeSectionHint(TestCase):
     """A Plex section named "Anime" is a folder name, not evidence.

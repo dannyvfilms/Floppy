@@ -234,6 +234,9 @@ class PlexHistoryImporter:
         # webhook or a Trakt import already created. See issues #415 and #642.
         self._existing_movie_keys = play_dedupe.PlayTimes()
         self._existing_episode_keys = play_dedupe.PlayTimes()
+        # Same check for shows stored under TVDB. Keys never mix sources:
+        # TMDB and TVDB ids can collide.
+        self._existing_tvdb_episode_keys = play_dedupe.PlayTimes()
         self._import_movie_keys: set[tuple[str, datetime]] = set()
         self._import_episode_keys: set[tuple] = set()
         self._movie_metadata_cache: dict[str, dict] = {}
@@ -2684,6 +2687,15 @@ class PlexHistoryImporter:
                 media_ids=self._tv_ids,
                 source=Sources.TMDB.value,
             )
+            # A show can be stored under TVDB (provider preference, or tracked
+            # there before). Its TVDB id is only known after resolution, so
+            # load every TVDB play of this user.
+            self._existing_tvdb_episode_keys = (
+                play_dedupe.existing_episode_play_times(
+                    self.user,
+                    source=Sources.TVDB.value,
+                )
+            )
 
     def _build_bulk_media(self):
         """Convert collected history records into bulk media instances."""
@@ -2995,6 +3007,22 @@ class PlexHistoryImporter:
                 if item_source == Sources.TMDB.value
                 else item_media_id
             )
+            # The early check in _should_skip_episode_record uses the Plex
+            # numbering and the TMDB id. The stored row can use other
+            # coordinates: a remap moved it to another season (MythBusters,
+            # American Dad!), or the show is stored under TVDB. Check again
+            # with the final coordinates, or every "new" import re-creates
+            # these plays.
+            if self._is_existing_episode_play(
+                item_source,
+                episode_media_id,
+                record["season_number"],
+                record["episode_number"],
+                record["watched_at"],
+            ):
+                self.summary_counts["skipped_existing"] += 1
+                continue
+
             episode_item = self._get_or_create_item(
                 MediaTypes.EPISODE.value,
                 episode_media_id,
@@ -3216,6 +3244,32 @@ class PlexHistoryImporter:
             self.summary_counts["skipped_existing"] += 1
             return True
 
+        return False
+
+    def _is_existing_episode_play(
+        self,
+        source: str,
+        media_id,
+        season_number,
+        episode_number,
+        watched_at,
+    ) -> bool:
+        """Check a play at its final stored coordinates and remember it.
+
+        Only "new" mode skips. The play is added to the set, so two Plex rows
+        that remap to the same episode and time create one play.
+        """
+        if self.mode != "new":
+            return False
+        play_times = (
+            self._existing_tvdb_episode_keys
+            if source == Sources.TVDB.value
+            else self._existing_episode_keys
+        )
+        key = (str(media_id), season_number, episode_number)
+        if play_times.is_duplicate(key, watched_at):
+            return True
+        play_times.add(key, watched_at)
         return False
 
     def _should_skip_episode_record(self, record: dict) -> bool:
