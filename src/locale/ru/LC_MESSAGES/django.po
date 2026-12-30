@@ -6089,6 +6089,10 @@ msgstr ""
 msgid "Configure Home Screen"
 msgstr "Открыть настройки главного экрана"
 
+#: app/home_presentation.py:203
+msgid "Want different rows?"
+msgstr "Хотите другие строки?"
+
 #: templates/app/media_details.html:11
 #, python-format
 msgid "S%(value_1)s"

@@ -5071,6 +5071,10 @@ msgstr ""
 msgid "Configure Home Screen"
 msgstr "Startseiten-Einstellungen öffnen"
 
+#: app/home_presentation.py:203
+msgid "Want different rows?"
+msgstr "Andere Bereiche gewünscht?"
+
 #: templates/app/media_details.html:11
 #, python-format
 msgid "S%(value_1)s"
