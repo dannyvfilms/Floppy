@@ -1791,7 +1791,7 @@ def _cached_playback_backdrop(state, state_item, fields=None):
 
 
 def _poster(state, image, image_source):
-    """Return poster fallback art, noting it so system surfaces can exclude it."""
+    """Return poster fallback art, noting it so a later backdrop can replace it."""
     state["image_poster_url"] = image
     return image, image_source
 
@@ -1955,8 +1955,8 @@ def build_home_playback_card(
         state, state_item
     )
 
-    # Both Home and system surfaces use this landscape selection. Home can
-    # additionally display a poster while a backdrop is unavailable.
+    # Home and system surfaces both show ``image``: the selected backdrop, or a
+    # poster while there is none.
     selection = (
         metadata_fields.select_metadata_fields(state_item, user)
         if state_item and identity_for_item(state_item) else None
@@ -2043,7 +2043,6 @@ def build_home_playback_card(
         "episode_code": episode_code,
         "episode_title": episode_title,
         "image": image,
-        "backdrop": backdrop,
         "image_source": image_source,
         "status": status,
         "status_label": (

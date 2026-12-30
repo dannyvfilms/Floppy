@@ -55,9 +55,9 @@ background queue. Updating the playback state refreshes registered surfaces.
 TVDB episodes prefer the season or show backdrop over the stored still.
 Manually mapped films are not looked up with a provider for artwork.
 
-Home may display a poster as a fallback. System surfaces exclude that
-poster and the separate title logo. A missing backdrop leaves the system
-placeholder visible.
+Home and system surfaces show the same image. When there is no backdrop, both
+use the poster or cover, cropped to fit. The separate title logo is excluded.
+The system placeholder shows only when Home has no artwork either.
 
 ## iOS signing configurations
 

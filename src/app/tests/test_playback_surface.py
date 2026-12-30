@@ -13,7 +13,7 @@ from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 
-from app import backdrops, checkin, checkin_session, live_playback
+from app import backdrops, checkin, checkin_session, helpers, live_playback
 from app.models import (
     FloppyIdentity,
     Game,
@@ -104,7 +104,10 @@ class PlaybackSurfaceTests(TestCase):
     def assert_shared_backdrop(self, expected):
         card = live_playback.build_home_playback_card(self.user)
         surface = playback_surface.selected_surface(self.user, with_artwork_source=True)
-        self.assertEqual(playback_surface._surface_image_source(card["backdrop"] or ""), expected)
+        if expected:
+            self.assertEqual(playback_surface._surface_image_source(card["image"]), expected)
+        else:
+            self.assertFalse(helpers.has_real_image(card["image"]))
         self.assertEqual(surface["_artworkSource"], expected)
         self.assertEqual(surface["artworkKey"], playback_surface._reference("artwork", expected) if expected else "")
         return card, surface
@@ -153,19 +156,17 @@ class PlaybackSurfaceTests(TestCase):
         })
         MetadataFieldOverride.objects.create(user=self.user, identity=identity, field="backdrop", value="")
         self.seed_playback(item, image="https://image.tmdb.org/old.jpg", image_explicit=True)
-        card, _ = self.assert_shared_backdrop("")
-        self.assertEqual(card["image"], poster)
+        self.assert_shared_backdrop(poster)
         task.assert_not_called()
 
     @patch("app.tasks_interactive.resolve_playback_image.delay")
     @patch("app.providers.services.api_request", side_effect=AssertionError("provider on snapshot path"))
     @patch("app.carousel.resolve_carousel_media", return_value=None)
-    def test_no_backdrop_keeps_system_placeholder_and_home_poster(self, _gallery, provider, task):
+    def test_no_backdrop_shows_the_poster_everywhere(self, _gallery, provider, task):
         poster = "https://image.tmdb.org/poster.jpg"
         item = Item.objects.create(media_id="42", source="tmdb", media_type="movie", title="Movie", image=poster)
         self.seed_playback(item, image=poster, image_explicit=True)
-        card, _ = self.assert_shared_backdrop("")
-        self.assertEqual(card["image"], poster)
+        self.assert_shared_backdrop(poster)
         task.assert_called_once_with(self.user.pk, None)
         provider.assert_not_called()
 
@@ -215,15 +216,15 @@ class PlaybackSurfaceTests(TestCase):
 
     @patch("app.tasks_interactive.resolve_playback_image.delay")
     @patch("app.carousel.resolve_carousel_media", return_value=None)
-    def test_poster_fallback_stays_on_home(self, _gallery, _task):
+    def test_poster_fallback_reaches_every_surface(self, _gallery, _task):
         item = Item.objects.create(media_id="42", source="tmdb", media_type="movie", title="Movie")
         poster = "https://image.tmdb.org/season-poster.jpg"
         self.seed_playback(item, image=poster, image_poster_url=poster, image_source="fallback")
-        card, _ = self.assert_shared_backdrop("")
-        self.assertEqual((card["image"], card["image_source"]), (poster, "fallback"))
+        card, _ = self.assert_shared_backdrop(poster)
+        self.assertEqual(card["image_source"], "fallback")
 
     @patch("app.tasks_interactive.resolve_playback_image.delay")
-    def test_scrobbled_anime_poster_stays_on_home(self, _task):
+    def test_scrobbled_anime_poster_reaches_every_surface(self, _task):
         poster = "https://image.tmdb.org/anime-poster.jpg"
         with patch("app.live_playback._queue_system_surfaces"):
             live_playback.apply_playback_event(
@@ -231,8 +232,7 @@ class PlaybackSurfaceTests(TestCase):
                 media_id="52991", source="mal", episode_number=3,
                 image=poster, image_is_poster=True,
             )
-        card, _ = self.assert_shared_backdrop("")
-        self.assertEqual(card["image"], poster)
+        self.assert_shared_backdrop(poster)
 
     @patch("app.carousel.resolve_carousel_media", return_value=None)
     @patch("app.tasks_interactive.resolve_playback_image.delay")

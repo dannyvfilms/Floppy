@@ -87,7 +87,7 @@ def selected_surface(user, *, with_artwork_source=False):
     duration, offset = int(card["duration_seconds"] or 0), int(card["offset_seconds"] or 0)
     if duration and state.get("event_type") == "media.play" and not state.get("checkin_token"):
         expiry.append(updated + max(0, duration - offset) + live_playback.PLAYBACK_END_BUFFER_SECONDS)
-    image = _surface_image_source(card.get("backdrop") or "")
+    image = _surface_image_source(card.get("image") or "")
     if not isinstance(image, str) or not _is_surface_image(image):
         image = ""
     surface = {
