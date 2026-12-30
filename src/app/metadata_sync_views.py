@@ -55,7 +55,7 @@ from app.services import (
     metadata_resolution,
 )
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, identity_for_item
-from app.services.metadata_fallback import stored_detail_children
+from app.services.metadata_fallback import has_synopsis, stored_detail_children
 from app.services.metadata_observations import capture_provider_observations
 from app.services.metadata_sync import (
     _save_provider_metadata_status as _save_provider_metadata_status,  # noqa: PLC0414 -- compatibility export for existing view callers
@@ -1003,6 +1003,7 @@ def _build_missing_season_metadata(
         air_date = None
         runtime = None
         title = f"Episode {episode_number}"
+        overview = ""
         primary_image = getattr(episode_item, "image", None)
 
         if (
@@ -1022,6 +1023,8 @@ def _build_missing_season_metadata(
                 runtime = tmdb.get_readable_duration(episode_item.runtime_minutes)
             if episode_item.title and episode_item.title != show_title:
                 title = episode_item.title
+            if has_synopsis(episode_item.synopsis):
+                overview = episode_item.synopsis
 
         episode_image, image_source = helpers.resolve_image_with_fallback(
             primary_image,
@@ -1039,7 +1042,7 @@ def _build_missing_season_metadata(
                 "image": episode_image,
                 "image_source": image_source,
                 "title": title,
-                "overview": "",
+                "overview": overview,
                 "history": history_entries,
                 "runtime": runtime,
                 "item": episode_item,
