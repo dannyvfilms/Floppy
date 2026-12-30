@@ -818,23 +818,60 @@ def episode_collection_button(context, episode):
     from users.templatetags.ui_tags import icon_button
 
     collected = _episode_value(episode, "collection_entry")
-    label = _("Edit collection data") if collected else _("Add collection data")
     return icon_button(
         "cube",
-        label,
+        _("Edit collection data") if collected else _("Add collection data"),
         "indigo" if collected else "gray",
         alpine="collectionOpen",
-        hx_get=media_view_url("collection_modal", episode),
-        hx_vals=json.dumps(
-            {
-                "return_url": quote_return_url(context.get("detail_return_url") or ""),
-                "season_number": str(_episode_value(episode, "season_number")),
-                "episode_number": str(_episode_value(episode, "episode_number")),
-            }
-        ),
-        hx_target=f"#{component_id('collection', episode)}",
+        **_collection_modal_attrs(context, episode),
         data_children_action="collection",
     )
+
+
+@register.simple_tag(takes_context=True)
+def detail_identity(context, media):
+    """Return the parent title and position line a type shows instead of its own."""
+    from app import detail_types
+
+    # Podcast pages pass a plain flag here, not the tracked rows.
+    entries = None if context.get("public_view") else context.get("user_medias")
+    reads = len(entries) if hasattr(entries, "__len__") else 0
+    return detail_types.identity(media, reads)
+
+
+@register.simple_tag
+def detail_track_label(media_type, instance):
+    """Return a type's own wording for the main tracking button."""
+    from app import detail_types
+
+    return detail_types.track_label(media_type, instance is not None and instance != "")
+
+
+@register.simple_tag(takes_context=True)
+def collection_add_button(context, media):
+    """Render the + button in a detail page's Collection heading."""
+    from users.templatetags.ui_tags import icon_button
+
+    return icon_button(
+        "plus",
+        _("Add collection data"),
+        "indigo",
+        alpine="collectionOpen",
+        **_collection_modal_attrs(context, media),
+    )
+
+
+def _collection_modal_attrs(context, media):
+    """Return the htmx attributes that load the collection modal for `media`."""
+    values = {"return_url": quote_return_url(context.get("detail_return_url") or "")}
+    for name in ("season_number", "episode_number"):
+        number = _episode_value(media, name)
+        values[name] = "" if number is None else str(number)
+    return {
+        "hx_get": media_view_url("collection_modal", media),
+        "hx_vals": json.dumps(values),
+        "hx_target": f"#{component_id('collection', media)}",
+    }
 
 
 def quote_return_url(url):
@@ -3359,12 +3396,16 @@ def media_track_actions(context, media_type, instance):
     # so the stored type decides the actions, not the route type.
     item = getattr(instance, "item", None)
     stored_type = getattr(item, "media_type", None) or media_type
+    actions = track_actions.track_actions(
+        stored_type,
+        instance.status if instance else None,
+        phase,
+    )
+    own = detail_track_label(stored_type, instance)
+    if own and actions[0]["key"] == "edit":
+        actions = [{**actions[0], **own}, *actions[1:]]
     return {
-        "actions": track_actions.track_actions(
-            stored_type,
-            instance.status if instance else None,
-            phase,
-        ),
+        "actions": actions,
         "reload_ms": max(1, reload_in + checkin.SETTLE_DELAY_SECONDS) * 1000
         if reload_in is not None
         else None,
