@@ -11,6 +11,12 @@ function format(template, values) {
     values[key] === undefined ? match : String(values[key]));
 }
 
+// A build between releases is described as `tag-count-g<hash>`. The Commit row
+// already shows the hash, so leaving it out keeps the version on one line.
+function shortVersion(version, commit) {
+  return commit ? version.replace(/-g[0-9a-f]{7,}(?=-dirty$|$)/, '') : version;
+}
+
 // Release highlights and install steps are reading text inside an opened row,
 // so they wrap instead of being squeezed into a one-line row.
 function Lines({ lines, palette }) {
@@ -49,7 +55,7 @@ export function SettingsAboutView({
     </RowGroup> : null}
 
     <RowGroup title="Floppy" headingLevel={3} palette={palette} note={overview.note}>
-      <GroupedRow icon={actionIcons.info} label={version.version} value={about.version || version.unavailable} palette={palette} />
+      <GroupedRow icon={actionIcons.info} label={version.version} value={shortVersion(about.version || '', about.commit) || version.unavailable} palette={palette} />
       <GroupedRow icon={actionIcons.gitCommit} label={version.commit} value={about.commit || version.unavailable} palette={palette} />
       {linkRow('sponsor', overview.support, about.sponsorUrl,
         { detail: overview.supportDetail, icon: actionIcons.heart })}

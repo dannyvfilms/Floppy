@@ -2267,3 +2267,4 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Carve-outs: static-cache status and the install button are browser only; the in-page update row and the Utilities row are native only.
 - Every About and static-cache row has a leading icon from `actionIcons` (seven shapes added there); specification and attribution items name theirs in `about_props`.
 - Attribution and Floppy licence rows use the official logos from `static/img` (`GroupedRow image`); rows with no logo file keep a line icon.
+- The Version row drops the `-g<hash>` part of a between-releases version, which the Commit row already shows, so it stays on one line.
