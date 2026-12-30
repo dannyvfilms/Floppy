@@ -1,5 +1,6 @@
 import { headingFindings } from './ui_heading_checks.mjs';
 import { rowFindings } from './ui_row_checks.mjs';
+import { typeFindings } from './ui_type_checks.mjs';
 import { choiceAdvisories, choiceFindings } from './ui_choice_checks.mjs';
 import { surfaceAdvisories, surfaceFindings } from './ui_surface_checks.mjs';
 import { toolbarAdvisories, toolbarFindings } from './ui_toolbar_checks.mjs';
@@ -633,6 +634,7 @@ export function constructions(source, file, program = syntax(source)) {
   editorActions(program);
   findings.push(
     ...headingFindings(program, file, fingerprint), ...rowFindings(program, file, fingerprint),
+    ...typeFindings(program, file, fingerprint).map(issue => ({ ...issue, id: 'typography' })),
     ...choiceFindings(program, file, fingerprint), ...surfaceFindings(program, file, fingerprint),
     ...toolbarIssues(toolbarFindings(program, file, fingerprint)),
   );
@@ -731,8 +733,10 @@ export function auditRange(base, head, patterns) {
   return errors;
 }
 
-function describe(file, {line, id, reason}, patterns) {
-  const names = Object.values(patterns[id].owners).flat().join(', ');
+export function describe(file, {line, id, reason}, patterns) {
+  const owners = patterns[id]?.owners || design().index.records[id]?.owners;
+  if (!owners) throw new Error('Unknown UI family or presentation record ' + id);
+  const names = Object.values(owners).flat().join(', ');
   return `${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`;
 }
 

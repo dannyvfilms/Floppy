@@ -68,22 +68,140 @@
     "components ask for a semantic role; values are per platform (F-TYPE.2). Data-dense one-offs (chart axes, heatmap initials) may stay literal with a comment.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test F-TYPE.1 | Detail title, body and metadata | web, iOS and Android. Assert component text roles resolve through F-TYPE.2. Require an exception comment for literal chart-axis or heatmap sizes.",
-      "violations": []
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests semantic role and literal-size checks with documented exceptions. Source scan found 95 existing findings. Remaining obligations and platform rendering still require review.",
+      "violations": [
+        "expo/app/components/BarcodeScannerModal.jsx:144 Literal text size needs a semantic role.",
+        "expo/app/components/MusicParts.jsx:188 Literal text size needs a semantic role.",
+        "expo/app/surfaces/MediaCardSlot.jsx:99 Literal text size needs a semantic role.",
+        "frontend/auth/AuthEntrance.jsx:234 Literal text size needs a semantic role.",
+        "frontend/errors/ErrorRecovery.jsx:142 Literal text size needs a semantic role.",
+        "frontend/onboarding/OnboardingWizard.jsx:178 Literal text size needs a semantic role.",
+        "frontend/pages/AuthView.jsx:46 Literal text size needs a semantic role.",
+        "frontend/pages/CalendarView.jsx:44 Literal text size needs a semantic role.",
+        "frontend/pages/CalendarView.jsx:60 Literal text size needs a semantic role.",
+        "frontend/pages/CollectionView.jsx:57 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:162 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:195 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:204 Literal text size needs a semantic role.",
+        "frontend/pages/DetailView.jsx:78 Literal text size needs a semantic role.",
+        "frontend/pages/DetailView.jsx:225 Literal text size needs a semantic role.",
+        "frontend/pages/ErrorsView.jsx:45 Literal text size needs a semantic role.",
+        "frontend/pages/HistoryView.jsx:40 Literal text size needs a semantic role.",
+        "frontend/pages/ManualEntryView.jsx:52 Literal text size needs a semantic role.",
+        "frontend/pages/MetadataReviewView.jsx:111 Literal text size needs a semantic role.",
+        "frontend/pages/MetadataReviewView.jsx:189 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:55 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:85 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:97 Literal text size needs a semantic role.",
+        "frontend/pages/PeopleView.jsx:124 Literal text size needs a semantic role.",
+        "frontend/pages/PeopleView.jsx:318 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsAboutView.jsx:42 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsAccessView.jsx:36 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:87 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:113 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:132 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:142 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:158 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:217 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsSidebarView.jsx:49 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsSidebarView.jsx:54 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsView.jsx:150 Literal text size needs a semantic role.",
+        "frontend/pages/StatisticsView.jsx:66 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:31 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:35 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:41 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:45 Literal text size needs a semantic role.",
+        "frontend/providers/MetadataFields.jsx:169 Literal text size needs a semantic role.",
+        "frontend/providers/ProviderPageView.jsx:125 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:124 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:287 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:443 Literal text size needs a semantic role.",
+        "frontend/settings/AppearanceEditor.jsx:320 Literal text size needs a semantic role.",
+        "frontend/settings/AppearanceEditor.jsx:337 Literal text size needs a semantic role.",
+        "frontend/settings/ConfirmDialog.jsx:58 Literal text size needs a semantic role.",
+        "frontend/ui/AlphabetBar.jsx:22 Literal text size needs a semantic role.",
+        "frontend/ui/ArtworkPicker.jsx:130 Literal text size needs a semantic role.",
+        "frontend/ui/ArtworkPicker.jsx:336 Literal text size needs a semantic role.",
+        "frontend/ui/BulkActions.jsx:330 Literal text size needs a semantic role.",
+        "frontend/ui/CacheStatusCard.jsx:92 Literal text size needs a semantic role.",
+        "frontend/ui/CollectionBrowser.jsx:174 Literal text size needs a semantic role.",
+        "frontend/ui/DetailComposition.jsx:126 Literal text size needs a semantic role.",
+        "frontend/ui/DetailComposition.jsx:176 Literal text size needs a semantic role.",
+        "frontend/ui/DetailEpisode.jsx:44 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:109 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:149 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:175 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:341 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:377 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:402 Literal text size needs a semantic role.",
+        "frontend/ui/DetailRelated.jsx:194 Literal text size needs a semantic role.",
+        "frontend/ui/DeviceApproval.jsx:68 Literal text size needs a semantic role.",
+        "frontend/ui/DeviceApproval.jsx:136 Literal text size needs a semantic role.",
+        "frontend/ui/DropdownMenu.jsx:125 Literal text size needs a semantic role.",
+        "frontend/ui/HistoryFeed.jsx:1030 Literal text size needs a semantic role.",
+        "frontend/ui/HomeShelves.jsx:653 Literal text size needs a semantic role.",
+        "frontend/ui/InstallPromptCard.jsx:102 Literal text size needs a semantic role.",
+        "frontend/ui/IntegrationPanels.jsx:141 Literal text size needs a semantic role.",
+        "frontend/ui/ListPeople.jsx:19 Literal text size needs a semantic role.",
+        "frontend/ui/MediaCardActionHost.jsx:20 Literal text size needs a semantic role.",
+        "frontend/ui/MetadataReview.jsx:121 Literal text size needs a semantic role.",
+        "frontend/ui/MusicParts.jsx:139 Literal text size needs a semantic role.",
+        "frontend/ui/ParentPicker.jsx:72 Literal text size needs a semantic role.",
+        "frontend/ui/People.jsx:184 Literal text size needs a semantic role.",
+        "frontend/ui/PreferencesForm.jsx:238 Literal text size needs a semantic role.",
+        "frontend/ui/RatingComparison.jsx:12 Literal text size needs a semantic role.",
+        "frontend/ui/Reviews.jsx:81 Literal text size needs a semantic role.",
+        "frontend/ui/SearchResults.jsx:62 Literal text size needs a semantic role.",
+        "frontend/ui/SearchResults.jsx:134 Literal text size needs a semantic role.",
+        "frontend/ui/SetupGuide.jsx:261 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:58 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:253 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:257 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsSections.jsx:130 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsToolbar.jsx:296 Literal text size needs a semantic role.",
+        "frontend/ui/StremioConfigurator.jsx:161 Literal text size needs a semantic role.",
+        "frontend/ui/controls/Menu.jsx:102 Literal text size needs a semantic role.",
+        "frontend/ui/controls/Menu.jsx:119 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:79 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:107 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:125 Literal text size needs a semantic role."
+      ]
     },
     "font scaling stays on and nothing that contains text has a fixed height.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test F-TYPE.2. Assert text components leave scaling enabled and do not set fixed heights.",
-      "violations": [],
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests scaling and fixed-height source checks. Source scan found 10 existing findings. Remaining obligations and platform rendering still require review.",
+      "violations": [
+        "expo/app/components/AdaptivePresentationSheet.jsx:110 Text has a fixed-height container.",
+        "frontend/ui/DetailComposition.jsx:132 Text has a fixed-height container.",
+        "frontend/ui/DetailEpisode.jsx:77 Text has a fixed-height container.",
+        "frontend/ui/DetailPage.jsx:431 Text has a fixed-height container.",
+        "frontend/ui/DetailPage.jsx:435 Text has a fixed-height container.",
+        "frontend/ui/HistoryFeed.jsx:960 Text has a fixed-height container.",
+        "frontend/ui/SetupGuide.jsx:130 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:51 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:54 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:64 Text has a fixed-height container."
+      ],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test F-TYPE.2. Assert text components leave scaling enabled and do not set fixed heights.",
-          "violations": []
+          "status": "partial",
+          "check": "scripts/ui_type_checks.test.mjs tests scaling and fixed-height source checks. Source scan found 10 existing findings.",
+          "violations": [
+            "expo/app/components/AdaptivePresentationSheet.jsx:110 Text has a fixed-height container.",
+            "frontend/ui/DetailComposition.jsx:132 Text has a fixed-height container.",
+            "frontend/ui/DetailEpisode.jsx:77 Text has a fixed-height container.",
+            "frontend/ui/DetailPage.jsx:431 Text has a fixed-height container.",
+            "frontend/ui/DetailPage.jsx:435 Text has a fixed-height container.",
+            "frontend/ui/HistoryFeed.jsx:960 Text has a fixed-height container.",
+            "frontend/ui/SetupGuide.jsx:130 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:51 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:54 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:64 Text has a fixed-height container."
+          ]
         },
         "rendered": {
           "disposition": "runtime",
@@ -96,8 +214,8 @@
     "web and Android use their own columns in F-TYPE.2, never the iOS values, and Android has no 700-weight Roboto headings.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test F-TYPE.3 | Statistics headings | web, iOS and Android. Assert resolved web and Android font sizes match their F-TYPE.2 columns. Assert Android Roboto heading weight is not 700.",
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests explicit platform-role mismatches and Android 700-weight headings. The 851-file scan found zero: platform-role checks require a platform-specific filename and an explicitly resolved role; Android weight checks require a resolved heading and weight. Shared and dynamic styles remain unmeasured.",
       "violations": []
     },
     "at most three text levels on one surface (title, body or secondary, meta); separate them by size, then weight, then colour.": {
@@ -564,8 +682,8 @@
     "on iOS a select row opens the system menu (`renderPicker={renderSelectRowPicker}` on `GroupedSelectRow`); a screen that omits it shows the shared sheet instead.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-SELECT.4 | Settings select row on iOS with and without picker renderer | iOS. Assert renderPicker is renderSelectRowPicker for system-menu rows. Omit it and assert the shared sheet appears.",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks certain missing or wrong iOS picker props. Shared-platform routing and actual system presentation remain unmeasured. Remaining obligations and platform rendering still require review.",
       "violations": []
     },
     "options are plain `{ value, label }`; an option `icon` is an already-rendered node, never an icon spec.": {
@@ -587,21 +705,21 @@
     "one heading per group. No section title sits over a group label; explanation is a footer under the group.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test C-ROW.1 | Settings groups with explanatory text | web, iOS and Android. Count headings per group and assert one. Assert explanatory text is in the footer after the rows.",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical headings and misplaced group notes. Remaining obligations and platform rendering still require review.",
       "violations": []
     },
     "rows are separated by dividers, and a group with nothing in it says so in a row (\"No additional settings\"), not in a subtitle.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.2. Assert row separators and an explicit empty row are provided.",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks explicitly inserted dividers in RowGroup. Empty-row and rendered separator checks remain missing. Remaining obligations and platform rendering still require review.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.2. Assert row separators and an explicit empty row are provided.",
+          "status": "partial",
+          "check": "scripts/ui_row_checks.test.mjs checks explicitly inserted dividers in RowGroup. Empty-row and rendered separator checks remain missing.",
           "violations": []
         },
         "rendered": {
@@ -812,8 +930,8 @@
     "no layout shift between loading and loaded, and a refresh never blanks existing content.": {
       "level": "Must",
       "disposition": "runtime",
-      "status": "missing",
-      "check": "Proposed runtime test C-FEEDBACK.1 | Library delayed loading and refresh | web, iOS and Android. Measure card bounds before and after loading. Assert no layout shift and existing content remains mounted during refresh.",
+      "status": "partial",
+      "check": "scripts/tests/test_ui_feedback_metrics.py tests blank refresh on supplied frames. Layout shift and live platform continuity remain unmeasured.",
       "violations": []
     },
     "errors appear next to their correction; recoverable errors never open a modal.": {
@@ -1319,8 +1437,8 @@
     "every screen has exactly one primary object, one page title or display line and at most one accentStrong control per viewport.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-HIER.card-1.source. Inspect movie Detail composition and assert one primary identity owner and one primary action prop.",
+      "status": "partial",
+      "check": "scripts/ui_action_metrics.py counts accentStrong controls in the supplied viewport inventory. Title and primary identity counts and live viewport coverage remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -1331,8 +1449,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.L-HIER.card-1.rendered runs on web, iOS and Android independently. In populated movie Detail count visible pageTitle/display nodes and accentStrong controls per viewport. Assert one title and at most one filled accent control. Count primary identity units and assert one.",
+          "status": "partial",
+          "check": "scripts/ui_action_metrics.py counts accentStrong controls in the supplied viewport inventory. Title and primary identity counts and live viewport coverage remain unmeasured.",
           "violations": []
         },
         "judgment": {
@@ -1392,14 +1510,14 @@
     "one container level; no cards in cards or grouped surfaces in grouped surfaces.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.L-GROUP.card-1.source. Reject Card or grouped surface descendants of another container of either kind.",
+      "status": "partial",
+      "check": "scripts/ui_surface_checks.test.mjs covers explicit nested card and grouped surface owners. Other container types and rendered ancestry remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed source test layout.L-GROUP.card-1.source. Reject Card or grouped surface descendants of another container of either kind.",
+          "status": "partial",
+          "check": "scripts/ui_surface_checks.test.mjs covers explicit nested card and grouped surface owners. Other container types and rendered ancestry remain unmeasured.",
           "violations": []
         },
         "rendered": {
@@ -2321,14 +2439,14 @@
     "the group label is the only heading; consequences in a footer note; one add action; destructive rows last in their own group.": {
       "level": "Default",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.S-ROWS.card-1.source. Inspect List Edit member controls and assert group heading, Add, footer note and destructive group ownership.",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical group headings. Add, footer and destructive group ownership remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
           "disposition": "static",
-          "status": "missing",
-          "check": "Proposed source test layout.S-ROWS.card-1.source. Inspect List Edit member controls and assert group heading, Add, footer note and destructive group ownership.",
+          "status": "partial",
+          "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical group headings. Add, footer and destructive group ownership remain unmeasured.",
           "violations": []
         },
         "rendered": {
@@ -2409,8 +2527,8 @@
     "never show an empty card frame, and one failed section does not stop the others.": {
       "level": "Must",
       "disposition": "static",
-      "status": "missing",
-      "check": "Proposed source test layout.S-OPTIONAL.card-1.source. Inspect Detail Seasons state branches and assert empty frame suppression, local error boundary, retry action and loading skeleton ownership.",
+      "status": "partial",
+      "check": "scripts/tests/test_ui_feedback_metrics.py tests supplied empty section anatomy. Live section isolation, recovery and rendered geometry remain unmeasured.",
       "violations": [],
       "parts": {
         "source": {
@@ -2421,8 +2539,8 @@
         },
         "rendered": {
           "disposition": "runtime",
-          "status": "missing",
-          "check": "Proposed automated test layout.S-OPTIONAL.card-1 runs on web, iOS and Android independently. State Series Detail Seasons with empty, partial, loading and failed responses. Assert empty sections have no frame, fillable sections expose a quiet action and partial sections have no fixed empty height. Compare skeleton and final bounds. Fail and retry one section and assert siblings stay usable.",
+          "status": "partial",
+          "check": "scripts/tests/test_ui_feedback_metrics.py tests supplied empty section anatomy. Live section isolation, recovery and rendered geometry remain unmeasured.",
           "violations": []
         }
       }

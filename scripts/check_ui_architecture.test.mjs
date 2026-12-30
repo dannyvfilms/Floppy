@@ -202,7 +202,25 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, designDecisionErrors, inspectInteractions, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, describe, designDecisionErrors, inspectInteractions, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+
+test('presentation findings name their registered record owners', () => {
+  assert.match(describe('frontend/Test.jsx', { line: 4, id: 'typography', reason: 'Text scaling is disabled' }, {}),
+    /frontend\/Test\.jsx:4: Text scaling is disabled\. Reuse or extend Title, textRoles, textRoleTable/);
+});
+
+test('typography and canonical group findings ratchet only new violations', () => {
+  const file = 'frontend/pages/Example.jsx';
+  const imports = "import {Text} from 'react-native'; import {RowGroup, GroupHeading} from '../ui/GroupedRows';";
+  const clean = imports + ' const X = () => <RowGroup title="Settings"><Text>Value</Text></RowGroup>;';
+  const bad = imports + ' const X = () => <RowGroup title="Settings"><GroupHeading title="Again"/><Text allowFontScaling={false}>Value</Text></RowGroup>;';
+  assert.deepEqual(addedConstructions(clean, bad, file).map(f => f.id).sort(), ['group', 'typography']);
+  assert.deepEqual(addedConstructions(bad, '\n' + bad, file), []);
+  const oldText = "import {Text} from 'react-native'; function Page(){return <Text accessibilityRole='header' accessibilityLabel='Old' style={{fontSize: 15, color: 'red'}}>Title</Text>}";
+  const restyled = oldText.replace("'Old'", "'New'").replace("'red'", "'blue'");
+  assert.deepEqual(addedConstructions(oldText, restyled, file), []);
+  assert.equal(addedConstructions(oldText, restyled.replace('fontSize: 15', 'fontSize: 16'), file).length, 1);
+});
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);

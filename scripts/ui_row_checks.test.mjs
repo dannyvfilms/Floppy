@@ -67,3 +67,47 @@ test('grouped row passes disabled to the custom picker', () => {
     'const x = renderPicker({ ...select, value: select.value });',
   ]) assert.deepEqual(scan(source, path), []);
 });
+
+test('group headings, dividers and explanations have one owner', () => {
+  const imports = "import { RowGroup as Group, GroupHeading, RowDivider, GroupNote, GroupedRow } from './GroupedRows';";
+  const cases = [
+    ['<Group title="Settings"><GroupHeading title="Settings" /><GroupedRow label="Auto" /></Group>', 'Keep one heading for the row group.'],
+    ['<Group title="Settings"><><View><GroupHeading title="Advanced" /></View></><GroupedRow label="Auto" /></Group>', 'Keep one heading for the row group.'],
+    ['<Group><GroupHeading title="Appearance" /><GroupHeading title="Display" /><GroupedRow label="Theme" /></Group>', 'Keep one heading for the row group.'],
+    ['<Group title="Settings"><GroupedRow label="Auto" /><RowDivider /><GroupedRow label="Alerts" /></Group>', 'RowGroup already inserts dividers between its rows.'],
+    ['<Group title="Settings"><GroupedRow label="Auto" /><GroupNote>Help</GroupNote></Group>', 'Place the group explanation below the row group.'],
+  ];
+  for (const [jsx, reason] of cases) assert.equal(scan(imports + ' const X = () => ' + jsx + ';')[0].reason, reason);
+  for (const jsx of [
+    '<Group title="Settings" note="Help"><GroupedRow label="Auto" /><GroupedRow label="Alerts" /></Group>',
+    '<Group title="Settings"><GroupedRow label="Heading" /></Group>',
+    '<Group title="Settings"><GroupHeading>Ignored child</GroupHeading><GroupedRow label="Auto" /></Group>',
+    '<Group title="Settings"><Group title="Advanced"><GroupedRow label="Auto" /></Group></Group>',
+    '<Group title="Settings"><><GroupedRow label="A" /><RowDivider /><GroupedRow label="B" /></></Group>',
+  ]) assert.deepEqual(scan(imports + ' const X = () => ' + jsx + ';'), []);
+  assert.deepEqual(scan("import { RowGroup, GroupHeading } from './Other'; const X = () => <RowGroup title='A'><GroupHeading title='B' /></RowGroup>;"), []);
+});
+
+test('iOS select rows require their system picker when omission is certain', () => {
+  const path = 'expo/app/surfaces/Example.ios.jsx';
+  const imports = "import { GroupedSelectRow as Select } from '../../../frontend/ui/GroupedRows';";
+  for (const props of ['', 'renderPicker={undefined}', 'renderPicker={null}', '{...{renderPicker: null}}', '{...props} renderPicker={null}']) {
+    assert.equal(scan(imports + ' const X = () => <Select label="Type" ' + props + ' />;', path)[0].reason,
+      'Use the iOS system picker for the select row.');
+  }
+  for (const props of ['renderPicker={renderSelectRowPicker}', '{...pickerProps}', 'renderPicker={null} {...pickerProps}',
+    '{...{renderPicker: null, ...pickerProps}}', '{...{renderPicker: renderSelectRowPicker}}']) {
+    assert.deepEqual(scan(imports + ' const X = () => <Select label="Type" ' + props + ' />;', path), []);
+  }
+  assert.deepEqual(scan(imports + ' const X = () => <Select label="Type" />;'), []);
+  assert.deepEqual(scan("import { GroupedSelectRow } from './Other'; const X = () => <GroupedSelectRow />;", path), []);
+  const wrong = imports + " import { renderBrowseSheet as sheet } from '../components/AdaptivePresentationSheet';";
+  assert.equal(scan(wrong + ' const X = () => <Select renderPicker={sheet} />;', path)[0].reason,
+    'Use the iOS system picker for the select row.');
+  assert.deepEqual(scan(wrong + ' const X = () => <Select renderPicker={sheet} {...props} />;', path), []);
+});
+
+test('labelled raw switch in a canonical group needs a row target', () => {
+  const source = "import {RowGroup} from './GroupedRows'; import {Text, Switch} from 'react-native';";
+  assert.equal(scan(source + ' const X = () => <RowGroup title="Appearance"><Text>Dark mode</Text><Switch accessibilityLabel="Dark mode" /></RowGroup>;')[0].id, 'group');
+});

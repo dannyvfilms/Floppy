@@ -19,8 +19,10 @@ acceptance for `.github/workflows/design-acceptance.yml`, separate from
 technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. The same scan uses
-`scripts/ui_heading_checks.mjs` for repeated titles and Back controls and
-`scripts/ui_row_checks.mjs` for switch targets and picker disabled state.
+`scripts/ui_heading_checks.mjs` for repeated titles and Back controls,
+`scripts/ui_row_checks.mjs` for grouped rows and picker state, and
+`scripts/ui_type_checks.mjs` for resolvable typography requirements. Dynamic
+typography observations remain available for review without blocking the scan.
 `scripts/ui_choice_checks.mjs` checks explicit choice values,
 `scripts/ui_toolbar_checks.mjs` checks toolbar ownership and controls, and
 `scripts/ui_surface_checks.mjs` checks nested surfaces. Their advisory results
@@ -30,7 +32,8 @@ remain separate from baseline-compared findings. The existing
 `scripts/ui_choice_metrics.py` and `scripts/ui_sheet_metrics.py`.
 Media text, action and contrast observations use
 `scripts/ui_media_metrics.py`, `scripts/ui_action_metrics.py` and
-`scripts/ui_contrast.py`. Their Python tests run through the existing
+`scripts/ui_contrast.py`. Empty and recovery state traces use
+`scripts/ui_feedback_metrics.py`. Their Python tests run through the existing
 `scripts/tests` unittest discovery.
 `docs/ui/rule-coverage.json` links the design rules to their checks and known
 violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.
