@@ -1,12 +1,41 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
+import json
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.expo_dashboard import Scan, Source
+from scripts.expo_dashboard import ROOT, Scan, Source, component_reference
 
 
 class DashboardTest(unittest.TestCase):
+    def test_component_reference_covers_every_registered_family(self):
+        ui = Path(ROOT) / "docs/ui"
+        registry = json.loads((ui / "architecture-registry.json").read_text())
+        index = json.loads((ui / "design-index.json").read_text())
+        profiles = json.loads((ui / "component-comparisons.json").read_text())
+        self.assertEqual(set(profiles), set(registry["patterns"]) | set(index["records"]))
+        for profile in profiles.values():
+            self.assertTrue(all(profile[field] for field in ("web", "ios", "android", "usage", "contracts")))
+
+    def test_coverage_uses_named_revision_and_missing_data_is_unknown(self):
+        library = {"entries": [{"id": "action", "rules": [{"id": "C-ACTION"}], "components": []}]}
+        source = Mock(spec=Source)
+        source.under.return_value = []
+        coverage = Mock(spec=Source, label="audit revision")
+        coverage.isfile.return_value = False
+        component_reference(library, source, coverage)
+        self.assertIsNone(library["coverageSource"])
+        self.assertEqual(library["entries"][0]["coverage"], [])
+        coverage.isfile.return_value = True
+        coverage.read.return_value = json.dumps({
+            "C-ACTION": {"one primary": {"status": "partial", "parts": {"static": {"status": "enforced"}}}},
+        })
+        component_reference(library, source, coverage)
+        self.assertEqual(library["coverageSource"], "audit revision")
+        self.assertEqual(library["entries"][0]["coverage"][0]["status"], "partial")
+        self.assertEqual(library["entries"][0]["coverage"][0]["parts"][0]["status"], "enforced")
+
     @patch("scripts.expo_dashboard.git")
     def test_signoffs(self, git):
         source = Mock(spec=Source, ref=None)

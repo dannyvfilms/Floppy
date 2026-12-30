@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { ArtworkImage } from './ArtworkImage';
+import { Tabs } from './controls/Navigation';
+import { HistoryRow } from './HistoryRow';
+import { MediaCard } from './MediaCard';
+import { PageBack } from './PageBack';
+import { RatingSheet } from './RatingSheet';
+import { StatisticsSummaryCards } from './StatisticsSummary';
+import { ToolbarMenu } from './StatisticsToolbar';
+import { TrackForm } from './TrackForm';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { FormSaveBar } from './FormSaveBar';
-import { GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from './GroupedRows';
+import { GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
 import { IconButton } from './IconButton';
 import { MarkdownNotes } from './MarkdownNotes';
 import { FormError, FormStatus } from './MediaCardFormControls';
@@ -37,6 +46,9 @@ function Example({ name, palette, children, wrap = false }) {
 function Actions({ palette }) {
   const [saved, setSaved] = useState(false);
   return <>
+    <Example name="Settings save bar" palette={palette}>
+      <FormSaveBar dirty={!saved} onSave={() => setSaved(true)} palette={palette} />
+    </Example>
     <Example name="Tones" palette={palette} wrap>
       {tones.map(tone => <Button key={tone} tone={tone} label={tone} width="auto" onPress={nothing} />)}
       <Button tone="surface" chip label="chosen value" width="auto" onPress={nothing} />
@@ -47,9 +59,7 @@ function Actions({ palette }) {
     <Example name="States" palette={palette} wrap>
       {buttonStates.map(([label, state]) => <Button key={label} tone="primary" label={label} width="auto" onPress={nothing} {...state} />)}
     </Example>
-    <Example name="Settings save bar" palette={palette}>
-      <FormSaveBar dirty={!saved} onSave={() => setSaved(true)} palette={palette} />
-    </Example>
+
   </>;
 }
 
@@ -186,6 +196,100 @@ function Titles({ palette }) {
   </Example>;
 }
 
+function Navigation({ palette }) {
+  const [tab, setTab] = useState('overview');
+  return <Example name="Switch between two views of one provider" palette={palette}>
+    <Title size="page" color={palette.text}>Provider details</Title>
+    <Tabs label="Provider views" selected={tab} onSelect={setTab} palette={palette}
+      items={[{ key: 'overview', label: 'Overview' }, { key: 'activity', label: 'Activity' }]} />
+    <FormStatus message={tab === 'overview' ? 'Provider connected' : 'No recent activity'} palette={palette} />
+  </Example>;
+}
+
+function Back({ palette }) {
+  const [detail, setDetail] = useState(true);
+  return <Example name="Return from a detail to its parent" palette={palette}>
+    {detail ? <><PageBack label="Back to results" onPress={() => setDetail(false)} palette={palette} />
+      <Title size="heading" color={palette.text}>Title details</Title></>
+      : <Button label="Open title details" onPress={() => setDetail(true)} />}
+  </Example>;
+}
+
+function Sheet({ palette, renderSheet }) {
+  const [open, setOpen] = useState(false);
+  return <Example name="Open and dismiss a read-only panel" palette={palette}>
+    <Button label="Open activity details" onPress={() => setOpen(true)} />
+    <RatingSheet open={open} title="Activity details" subtitle="Last 30 days" onClose={() => setOpen(false)}
+      renderSheet={renderSheet} palette={palette} fitContent>
+      <FormStatus message="Three sessions this month" palette={palette} />
+    </RatingSheet>
+  </Example>;
+}
+
+function Tracking({ palette }) {
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState({ status: 'In progress' });
+  const [saved, setSaved] = useState('');
+  const close = () => setOpen(false);
+  return <Example name="Edit tracking status and save the preview" palette={palette}>
+    <Button label="Edit tracking" onPress={() => setOpen(true)} />
+    {saved ? <FormStatus message={saved} palette={palette} /> : null}
+    {open ? <TrackForm onClose={close} palette={palette} values={values}
+      onSubmit={next => { setSaved('Saved: ' + next.status); close(); }}
+      onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
+      model={{ title: 'Track Census Show', mediaType: 'tv', fields: [{ name: 'status', label: 'Status', type: 'select',
+        options: [{ value: 'In progress', label: 'In progress' }, { value: 'Completed', label: 'Completed' }] }] }} /> : null}
+  </Example>;
+}
+
+const exampleMedia = { title: 'Census Show', href: '#gallery', image: { title: 'Census Show' }, aspectRatio: 2 / 3 };
+
+function Media({ palette }) {
+  const [opened, setOpened] = useState(false);
+  return <Example name="Open a card from a shelf" palette={palette}>
+    <View style={styles.card}><MediaCard model={exampleMedia} palette={palette}
+      readOnly onOpen={() => setOpened(true)} /></View>
+    {opened ? <FormStatus message="Opened Census Show" palette={palette} /> : null}
+  </Example>;
+}
+
+function History({ palette }) {
+  const [opened, setOpened] = useState(false);
+  return <Example name="Open a media item from activity" palette={palette}>
+    <HistoryRow entry={{ title: 'Census Show', subtitle: 'Episode 2', mediaType: 'tv' }}
+      dateLabel="Today" palette={palette} ranking={{ narrow: true }} onOpen={() => setOpened(true)} />
+    {opened ? <FormStatus message="Opened Census Show" palette={palette} /> : null}
+  </Example>;
+}
+
+function Artwork({ palette }) {
+  return <Example name="Reserved poster slot when artwork is missing" palette={palette}>
+    <View style={styles.poster}><ArtworkImage title="Census Show" palette={palette}
+      style={StyleSheet.absoluteFill} /></View>
+  </Example>;
+}
+
+function Toolbar({ palette }) {
+  const [range, setRange] = useState('Last 30 days');
+  return <Example name="Change the period for one section" palette={palette}>
+    <ToolbarMenu id="component-preview-period" label={range} palette={palette}
+      items={['Last 30 days', 'Last year'].map(label => ({ label, value: label, checked: range === label, onPress: () => setRange(label) }))} />
+    <FormStatus message={'Showing ' + range.toLowerCase()} palette={palette} />
+  </Example>;
+}
+
+function Statistics({ palette }) {
+  return <Example name="Read summary metrics before the breakdown" palette={palette}>
+    <StatisticsSummaryCards model={{ summary: { totalHours: 14, totalPlays: 3 } }} palette={palette} />
+  </Example>;
+}
+
+function Surface({ palette }) {
+  return <Example name="One surface contains one settings group" palette={palette}>
+    <GroupSurface palette={palette}><GroupedRow label="Connection" value="Active" palette={palette} /></GroupSurface>
+  </Example>;
+}
+
 const galleries = {
   action: ['Buttons and saving', Actions],
   confirmation: ['Confirmation', Confirmation],
@@ -199,23 +303,38 @@ const galleries = {
   chip: ['Toggles', Chips],
   icon: ['Icon buttons', Icons],
   typography: ['Titles', Titles],
+  heading: ['Headings', Titles],
+  navigation: ['Navigation', Navigation],
+  back: ['Back', Back],
+  sheet: ['Read-only sheet', Sheet],
+  tracking: ['Tracking editor', Tracking],
+  media: ['Media card', Media],
+  artwork: ['Artwork', Artwork],
+  history: ['History row', History],
+  'content-row': ['Content row', History],
+  toolbar: ['Section toolbar', Toolbar],
+  statistics: ['Statistics', Statistics],
+  surface: ['Surface', Surface],
+  'grouped-form': ['Grouped form', Groups],
 };
 export const galleryFamilies = Object.keys(galleries);
 
 /** One family's live examples. Without `onFamily` the host page owns the choice. */
-export function InteractionGallery({ family = 'action', onFamily, palette, Preview }) {
+export function InteractionGallery({ family = 'action', onFamily, palette, Preview, renderSheet }) {
   const Examples = galleries[family]?.[1];
   return <View style={styles.gallery}>
     {onFamily ? <SelectField label="Component" value={family} palette={palette}
       options={galleryFamilies.map(value => ({ value, label: galleries[value][0] }))}
       onChange={event => onFamily(event.target.value)} /> : null}
-    {Examples ? <Examples key={family} palette={palette} Preview={Preview} />
+    {Examples ? <Examples key={family} palette={palette} Preview={Preview} renderSheet={renderSheet} />
       : <FormStatus message="No live example yet." palette={palette} />}
   </View>;
 }
 
 const styles = StyleSheet.create({
   gallery: { gap: 28 },
+  card: { width: 180 },
+  poster: { width: 112, aspectRatio: 2 / 3 },
   example: { gap: 10 },
   name: { fontSize: 12, lineHeight: 16 },
   stack: { gap: 12 },

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { Screen } from '../components/Screen';
 import { PreviewFrame } from '../components/PreviewFrame';
 import { palette } from '../theme';
@@ -20,7 +21,7 @@ export default function InteractionPreview() {
   if (!__DEV__) return null;
   return <PreviewFrame active="settings">
     <Screen title="Components" subtitle="Live examples. Nothing here is saved.">
-      <InteractionGallery family={family} onFamily={setFamily} palette={palette} Preview={MarkdownPreview} />
+      <InteractionGallery family={family} onFamily={setFamily} palette={palette} Preview={MarkdownPreview} renderSheet={renderBrowseSheet} />
     </Screen>
   </PreviewFrame>;
 }

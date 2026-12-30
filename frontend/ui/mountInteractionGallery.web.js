@@ -5,12 +5,13 @@ import { mountRoot } from '../settings/root';
 import { readThemePalette } from '../providers/transport.web';
 import { setIconRenderer } from './Icon';
 import { Icon } from './IconRenderer.web.jsx';
-import { InteractionGallery } from './InteractionGallery';
+import { galleryFamilies, InteractionGallery } from './InteractionGallery';
 import { MarkdownPreview } from './MarkdownPreview';
 
 setIconRenderer((spec, options) => createElement(Icon, { spec, ...options }));
 const host = document.getElementById('gallery');
 let unmount;
+window.galleryFamilies = galleryFamilies;
 window.showFamily = (family, theme) => {
   unmount?.();
   document.documentElement.className = theme;

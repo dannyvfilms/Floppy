@@ -1,0 +1,406 @@
+{
+  "action": {
+    "title": "Primary actions",
+    "contracts": [
+      "C-ACTION"
+    ],
+    "usage": "One filled primary per decision and viewport. In an editor use the presenter’s action area. On a full-page form put the large commit below the last group at the trailing edge. Keep its label and outer width stable while saving.",
+    "visual": [
+      "Cancel   [ Save ]",
+      "Cancel    Edit    Save",
+      "Cancel   Save"
+    ],
+    "web": "Use a semantic button with a visible keyboard focus ring and an action verb.",
+    "ios": "Use a clearly labeled primary action. In an iPhone editor, put it in the trailing toolbar slot.",
+    "android": "Use Material button roles. A filled button signals the primary action. The presenter owns dialog actions.",
+    "apg": "button",
+    "hig": "buttons",
+    "m3": "button"
+  },
+  "group": {
+    "title": "Switch rows",
+    "contracts": [
+      "C-ROW"
+    ],
+    "usage": "Use a switch for an immediate on/off setting. Show the persisted state. The whole labeled row activates once and labels align across the group.",
+    "visual": [
+      "Activity reminders   ●━",
+      "Activity reminders   ━●",
+      "Activity reminders   ━✓●"
+    ],
+    "web": "Expose a named switch and its checked state. Space toggles it.",
+    "ios": "Use the iOS switch shape and thumb with a clear on/off state.",
+    "android": "Use a Material switch with a larger selected thumb and a distinct outlined off state.",
+    "apg": "switch",
+    "hig": "toggles",
+    "m3": "switch"
+  },
+  "selection": {
+    "title": "Segments and filters",
+    "contracts": [
+      "C-SELECT"
+    ],
+    "usage": "Use 2–4 short segments for exclusive views within one section. Use a picker for longer lists and chips for filters that combine. Show the current value and a selected cue besides color.",
+    "visual": [
+      "[ Grid ]   List",
+      "▰ Grid │ List",
+      "│ ✓ Grid │ List │"
+    ],
+    "web": "Use labeled toggle buttons or tabs according to what changes. Keep the selection keyboard-operable.",
+    "ios": "Use segmented controls for short, related view choices. Use a system menu for a longer list.",
+    "android": "Use outlined segmented buttons with a selected check. Use filter chips for independent filters.",
+    "apg": "tabs",
+    "hig": "segmented-controls",
+    "m3": "segmented-buttons"
+  },
+  "sheet": {
+    "title": "Read-only sheets",
+    "contracts": [
+      "C-SHEET-NAV",
+      "A-EDITOR"
+    ],
+    "usage": "Open details in the existing presenter. Back returns to the parent step and restores its scroll. Close dismisses the entire sheet. Keep one title and a one-line subtitle. Put hand-off actions in the presenter footer, bottom bar or Duo rail.",
+    "visual": [
+      "Activity details    ×",
+      "━━━━  Activity details   Done",
+      "━━━━  Activity details"
+    ],
+    "web": "Use a modal dialog with a name, Escape, and focus management. Keep the footer outside the scroll body.",
+    "ios": "Use a detented sheet and system dismissal affordances. Let the Duo rail own navigation when present.",
+    "android": "Use a modal bottom sheet with a handle and scrim. Floppy uses a dialog from 600 dp for this presentation family.",
+    "apg": "dialog-modal",
+    "hig": "sheets",
+    "m3": "bottom-sheets"
+  },
+  "navigation": {
+    "title": "Navigation and headings",
+    "contracts": [
+      "L-NAV",
+      "C-HEADING",
+      "S-HEAD",
+      "S-HEAD-SELECT"
+    ],
+    "usage": "Give the page one title. Keep destination navigation outside the surface it replaces. Section-only selectors stay by their heading. Keep selected destinations visible and preserve deep links and Back.",
+    "visual": [
+      "Library · All titles | Lists",
+      "‹ Back      Library",
+      "← Library"
+    ],
+    "web": "Use an in-content heading and real links for destinations. Use ARIA tabs for tab panels.",
+    "ios": "Use system navigation alignment and Back. Reserve tab bars for destinations.",
+    "android": "Use a leading top app bar title and arrow. Use Material tabs for peer views.",
+    "apg": "tabs",
+    "hig": "navigation-bars",
+    "m3": "top-app-bar"
+  },
+  "media": {
+    "title": "Media cards and rails",
+    "contracts": [
+      "C-MEDIA-CARD",
+      "C-ARTWORK",
+      "S-SHELF",
+      "A-BROWSE"
+    ],
+    "usage": "Reuse the same card for the same item. Keep Home previews in shelves, the full Library in a results region and Related in a horizontal rail. Card title can run two lines. Reserve the artwork frame while loading.",
+    "visual": "Census Show",
+    "web": "Use linked cards with a keyboard path to quick actions. Keep artwork proportions stable.",
+    "ios": "Keep common artwork and typography roles. Scroll the rail by touch with iOS press feedback.",
+    "android": "Keep common card identity and use a contained ripple for press feedback.",
+    "apg": "link",
+    "hig": "buttons",
+    "m3": "cards"
+  },
+  "date": {
+    "title": "Grouped fields and date pickers",
+    "contracts": [
+      "C-ROW"
+    ],
+    "usage": "Use short label/value rows. Put long help in a footer. Put wide or searchable fields below the group with their own label. Keep current values available before opening a picker.",
+    "visual": [
+      "Start date   [ Dec 30, 2026 ]",
+      "Start date   Dec 30, 2026 ⌄",
+      "Start date   ▦ Dec 30, 2026"
+    ],
+    "web": "Use native date input or the shared calendar. Short editor values align to the label column.",
+    "ios": "Use the inline or compact system picker. Reserve wheels for iOS.",
+    "android": "Use Material date picker dialogs and outlined fields with supporting text.",
+    "apg": "combobox",
+    "hig": "pickers",
+    "m3": "date-pickers"
+  },
+  "feedback": {
+    "title": "Empty states and recovery",
+    "contracts": [
+      "C-FEEDBACK",
+      "S-OPTIONAL"
+    ],
+    "usage": "Distinguish first use from no filter results. Offer one relevant next action. Keep content on refresh, put errors next to the correction and keep sibling sections usable.",
+    "visual": "No matching titles",
+    "web": "Show feedback in the results region and announce status changes when appropriate.",
+    "ios": "Keep recovery in context. A brief completion cue can accompany an offscreen success.",
+    "android": "Use an inline recovery action. Use a snackbar for brief offscreen feedback.",
+    "apg": "alert",
+    "hig": "feedback",
+    "m3": "snackbar"
+  },
+  "badge": {
+    "title": "Badges and chips",
+    "contracts": [
+      "C-LABEL"
+    ],
+    "usage": "Badges convey facts. Chips filter or toggle. On cards show up to three individual badges then +N. Use a word or meaningful icon for status and keep the badge text on one line.",
+    "visual": "Completed",
+    "web": "Use readable noninteractive text for a fact. Use a named control for a filter.",
+    "ios": "Use a clear text or symbol cue alongside any status color.",
+    "android": "Use a Material filter chip for selection. A badge communicates information.",
+    "apg": "button",
+    "hig": "toggles",
+    "m3": "chips"
+  },
+  "confirmation": {
+    "title": "Confirmation dialogs",
+    "contracts": [
+      "C-ACTION"
+    ],
+    "usage": "Confirm destructive commits in a separate prompt. Name the consequence and use a specific action verb. Reserve the filled danger treatment for the confirmation.",
+    "visual": [
+      "Delete list? · Cancel   [ Delete ]",
+      "Delete list? · Cancel   Delete",
+      "Delete list? · Cancel   Delete"
+    ],
+    "web": "Give the alert dialog an accessible name and manage keyboard focus. Keep Cancel available.",
+    "ios": "Use a system alert with a clear destructive action and Cancel.",
+    "android": "Use a Material dialog with a clear title and trailing text actions.",
+    "apg": "alertdialog",
+    "hig": "alerts",
+    "m3": "dialogs"
+  },
+  "statistics": {
+    "title": "Metric tiles and charts",
+    "contracts": [
+      "C-STATS",
+      "A-DASH",
+      "S-INSIGHT"
+    ],
+    "usage": "Use a label above its value and a smaller unit. Give each chart a title, a one-line guide on Statistics and a data-bearing text alternative. Put summary before breakdown.",
+    "visual": "Hours watched",
+    "web": "Provide data in accessible text or a keyboard-reachable table.",
+    "ios": "Pair graphics with a readable summary and support enlarged text.",
+    "android": "Keep data labels readable at font scale and use consistent semantic colors.",
+    "apg": "table",
+    "hig": "charts",
+    "m3": "cards"
+  },
+  "back": {
+    "visual": [
+      "← Back to results",
+      "‹ Back to results",
+      "←"
+    ],
+    "usage": "Keep one Back control and let the shell own it. A step exits before the containing page.",
+    "web": "Use browser history or a link back to the parent.",
+    "ios": "Use the leading navigation chevron and the system rail when present.",
+    "android": "Use an up arrow in the app bar and preserve system Back.",
+    "contracts": [
+      "L-NAV"
+    ],
+    "apg": "link",
+    "hig": "navigation-bars",
+    "m3": "top-app-bar"
+  },
+  "typography": {
+    "visual": "Page title · Supporting text",
+    "usage": "Ask for semantic roles. Allow titles and body text to scale. Use the title role once per page.",
+    "web": "Use the web type ramp and honor browser zoom.",
+    "ios": "Use the system type roles and Dynamic Type.",
+    "android": "Use Material type roles in sp. Scale with system settings.",
+    "contracts": [
+      "F-TYPE"
+    ],
+    "apg": "landmarks",
+    "hig": "typography",
+    "m3": "typography"
+  },
+  "icon": {
+    "visual": [
+      "•••  More actions",
+      "•••  More actions",
+      "⋮  More actions"
+    ],
+    "usage": "Use platform chrome glyphs and shared content icons. Name every icon-only command.",
+    "web": "Use a focusable button with an accessible name.",
+    "ios": "Use familiar system glyphs for Back, Share and More.",
+    "android": "Use Material glyphs and preserve the touch target around the icon.",
+    "contracts": [
+      "F-ICON"
+    ],
+    "apg": "button",
+    "hig": "buttons",
+    "m3": "icon-buttons"
+  },
+  "chip": {
+    "visual": "✓ Show finished",
+    "usage": "Use a chip for a filter that can combine with others. Keep ordinary actions in their toolbar.",
+    "web": "Use an accessible pressed state with a visible selected cue.",
+    "ios": "Use a distinct selected appearance and a readable label.",
+    "android": "Use a Material filter chip and show a check when selected.",
+    "contracts": [
+      "C-SELECT",
+      "C-LABEL"
+    ],
+    "apg": "button",
+    "hig": "toggles",
+    "m3": "chips"
+  },
+  "heading": {
+    "visual": [
+      "Top content   See all",
+      "Top content   See all ›",
+      "Top content   See all →"
+    ],
+    "usage": "Use one page title. Keep a section action on the first title line when its title wraps.",
+    "web": "Use semantic heading levels and a trailing link for navigation.",
+    "ios": "Use the system title for navigation and a content heading for sections.",
+    "android": "Use the app bar title for the screen and Material roles for sections.",
+    "contracts": [
+      "C-HEADING",
+      "S-HEAD"
+    ],
+    "apg": "landmarks",
+    "hig": "navigation-bars",
+    "m3": "top-app-bar"
+  },
+  "toolbar": {
+    "visual": [
+      "Filter ▾   Sort ▾   •••",
+      "Filter ▾   Sort ▾   •••",
+      "Filter ▾   Sort ▾   ⋮"
+    ],
+    "usage": "Keep view controls above the results. Replace them with contextual actions during selection.",
+    "web": "Keep the toolbar keyboard operable and anchor popup menus to their buttons.",
+    "ios": "Use native menus and a bottom action toolbar where appropriate.",
+    "android": "Use the top app bar or a contextual action bar for selection.",
+    "contracts": [
+      "C-TOOLBAR"
+    ],
+    "apg": "toolbar",
+    "hig": "toolbars",
+    "m3": "top-app-bar"
+  },
+  "artwork": {
+    "visual": "▧ Poster · 2:3",
+    "usage": "Reserve the artwork slot through load and failure. Keep the medium’s aspect ratio.",
+    "web": "Keep the image dimensions stable and provide meaningful alt text where needed.",
+    "ios": "Preserve aspect ratio and respect reduced motion in transitions.",
+    "android": "Use Material surface colors for placeholders and preserve image bounds.",
+    "contracts": [
+      "C-ARTWORK"
+    ],
+    "apg": "link",
+    "hig": "images",
+    "m3": "cards"
+  },
+  "content-row": {
+    "visual": [
+      "▧ Census Show   •••",
+      "▧ Census Show   •••",
+      "▧ Census Show   ⋮"
+    ],
+    "usage": "Use one row target for a media item. Keep secondary commands in row overflow.",
+    "web": "Use a link for navigation and name the separate overflow button.",
+    "ios": "Keep a predictable list arrangement and generous target.",
+    "android": "Use Material list item slots for artwork, text and trailing actions.",
+    "contracts": [
+      "C-CONTENT-ROW"
+    ],
+    "apg": "link",
+    "hig": "lists-and-tables",
+    "m3": "lists"
+  },
+  "history": {
+    "visual": [
+      "▧ Census Show   •••",
+      "▧ Census Show   •••",
+      "▧ Census Show   ⋮"
+    ],
+    "usage": "Group activity by time. Put secondary commands in the row overflow.",
+    "web": "Use a keyboard-reachable row action.",
+    "ios": "Use list conventions for media and metadata.",
+    "android": "Align supporting text within an M3-style list item.",
+    "contracts": [
+      "C-CONTENT-ROW"
+    ],
+    "apg": "link",
+    "hig": "lists-and-tables",
+    "m3": "lists"
+  },
+  "surface": {
+    "visual": "Section frame",
+    "usage": "Give one semantic group one surface owner. Keep layout wrappers clear.",
+    "web": "Use a restrained border for resting cards and shadows for floating surfaces.",
+    "ios": "Use flat groups and reserve system materials for elevated chrome.",
+    "android": "Use tonal elevation and avoid background blur.",
+    "contracts": [
+      "L-SURFACE",
+      "F-SURFACE",
+      "L-GROUP"
+    ],
+    "apg": "landmarks",
+    "hig": "materials",
+    "m3": "cards"
+  },
+  "grouped-form": {
+    "visual": "Name  [Census list]",
+    "usage": "Group related short fields. Put wide controls and longer help outside the value slot.",
+    "web": "Use visible field labels and keyboard focus. Align short values in desktop forms.",
+    "ios": "Group short inputs and adapt to Dynamic Type.",
+    "android": "Use outlined fields with an explicit label and supporting text.",
+    "contracts": [
+      "C-ROW",
+      "L-COLUMNS"
+    ],
+    "apg": "textbox",
+    "hig": "text-fields",
+    "m3": "text-fields"
+  },
+  "tracking": {
+    "visual": "Tracking  ·  Status  ·  Save",
+    "usage": "Keep required fields first and the commit in the presenter actions. Preserve the draft on failure.",
+    "web": "Use a named editor dialog and keep Save available above keyboard or scrolling content.",
+    "ios": "Use the editor’s native toolbar or system rail.",
+    "android": "Use presenter-owned actions suited to the sheet or dialog.",
+    "contracts": [
+      "A-EDITOR",
+      "C-ROW"
+    ],
+    "apg": "dialog-modal",
+    "hig": "sheets",
+    "m3": "bottom-sheets"
+  },
+  "rating": {
+    "visual": "☆ ☆ ☆ ☆ ☆",
+    "usage": "Keep rating controls with the item or its editor. Name the value and show selection without relying only on color.",
+    "web": "Expose an accessible value and operable keyboard controls.",
+    "ios": "Use labeled controls and familiar selection feedback.",
+    "android": "Use explicit selected states and Material touch targets.",
+    "contracts": [
+      "F-ICON"
+    ],
+    "apg": "slider",
+    "hig": "accessibility",
+    "m3": "sliders"
+  },
+  "markdown": {
+    "visual": "Review · A short paragraph",
+    "usage": "Use the reading column for long notes. Keep the text readable at enlarged sizes.",
+    "web": "Use semantic headings, lists and links. Reflow text at zoom.",
+    "ios": "Use Dynamic Type and native sharing.",
+    "android": "Keep text scale and reading order independent of line breaks.",
+    "contracts": [
+      "A-READ"
+    ],
+    "apg": "landmarks",
+    "hig": "typography",
+    "m3": "typography"
+  }
+}

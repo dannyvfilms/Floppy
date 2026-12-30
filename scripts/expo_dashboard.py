@@ -110,6 +110,38 @@ def load_pages(source):
     return pages
 
 
+def component_reference(library, source, coverage_source):
+    """Attach current design guidance and separate, revision-labelled rule evidence."""
+    with open(os.path.join(ROOT, 'docs/ui/component-comparisons.json')) as stream:
+        profiles = json.load(stream)
+    ledger_path = 'docs/ui/rule-coverage.json'
+    ledger = json.loads(coverage_source.read(ledger_path)) if coverage_source.isfile(ledger_path) else {}
+    claimed = set()
+    for entry in library['entries']:
+        profile = profiles.get(entry['id'], {})
+        entry['comparison'] = profile
+        ids = dict.fromkeys([*(rule['id'] for rule in entry['rules']), *profile.get('contracts', [])])
+        entry['coverage'] = [
+            dict(contract=contract, text=rule, status=record['status'], check=record.get('check', ''),
+                 violations=record.get('violations', []),
+                 parts=[dict(name=name, **part) for name, part in record.get('parts', {}).items()])
+            for contract in ids for rule, record in ledger.get(contract, {}).items()
+        ]
+        for component in entry['components']:
+            stem = stem_of(component['owner'])
+            variants = [path for path in _VARIANTS(stem) if source.isfile(path)]
+            component['variants'] = variants
+            claimed.update(variants)
+    library['coverageSource'] = coverage_source.label if ledger else None
+    library['uncatalogued'] = sorted(
+        path for folder in ('frontend/ui/', 'expo/app/components/') for path in source.under(folder)
+        if path not in claimed and not re.search(r'\.(test|spec)\.|/__tests__/', path)
+        and SRC_EXT.search(path)
+        and re.search(r'\bexport\s+(?:default\s+)?(?:function|class|const)\s+[A-Z][A-Za-z0-9]+\b', source.read(path))
+    )
+    return library
+
+
 class Scan:
     def __init__(self, source):
         self.src = source
@@ -421,7 +453,7 @@ def gallery_document():
     ], cwd=ROOT, capture_output=True, text=True, check=False)
     if bundle.returncode:
         raise RuntimeError('Gallery build failed: ' + bundle.stderr[:1000])
-    css = local('src/static/css/main.css') + local('src/static/ui/settings-islands.css')
+    css = local('src/static/css/main.css') + '\n' + local('frontend/ui/controls.css')
     scripts = local('src/static/js/libraries/marked-12.0.2.min.js') + '\n;' + bundle.stdout
     return ('<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><style>' + css
             + 'body{margin:0;background:var(--color-page-bg);color:var(--color-text)}#gallery{padding:24px}'
@@ -452,9 +484,12 @@ def current(args):
         except RuntimeError as e:
             print(f'fetch skipped: {e}', file=sys.stderr)
     source = Source(ref)
-    key = source.commit if ref else None
+    coverage_source = Source(args.coverage_ref) if getattr(args, 'coverage_ref', None) else source
+    key = (source.commit, coverage_source.commit) if ref else None
     if key is None or key != _cache['key']:
-        _cache.update(key=key, data=Scan(source).build())
+        data = Scan(source).build()
+        component_reference(data['interactions']['library'], source, coverage_source)
+        _cache.update(key=key, data=data)
     return _cache['data']
 
 
@@ -569,6 +604,7 @@ def main():
     ap.add_argument('--ref', default='latest', help='branch, tag or commit to read (default: latest)')
     ap.add_argument('--worktree', action='store_true', help='read the files on disk in this checkout instead of a git ref')
     ap.add_argument('--fetch', action='store_true', help='fetch the ref from its remote (at most once a minute) before scanning')
+    ap.add_argument('--coverage-ref', help='read rule coverage from a separate local Git ref, labeled in Components')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-open', action='store_true')
     ap.add_argument('--inventory', action='store_true', help='print interaction debt by family instead of opening HTML')
