@@ -3,6 +3,8 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists, CreateModelIfNotExists
+
 
 class Migration(migrations.Migration):
 
@@ -11,7 +13,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="youtubeaccount",
             name="send_history",
             field=models.BooleanField(
@@ -19,7 +21,7 @@ class Migration(migrations.Migration):
                 help_text="Send new TubeHaus viewing to this account's watch history",
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="youtubeaccount",
             name="send_since",
             field=models.DateTimeField(
@@ -28,7 +30,7 @@ class Migration(migrations.Migration):
                 null=True,
             ),
         ),
-        migrations.CreateModel(
+        CreateModelIfNotExists(
             name="YouTubeHistoryExport",
             fields=[
                 (
