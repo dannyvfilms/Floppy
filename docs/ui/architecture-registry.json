@@ -6559,6 +6559,26 @@
         }
       }
     },
+    "frontend/ui/clipboard.js": {
+      "components": [
+        "copyText"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses clipboard.web.js; the notes copy button was run in Chromium (2026-12-30)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses clipboard.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses clipboard.native.js. Not run."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
