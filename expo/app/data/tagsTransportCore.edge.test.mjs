@@ -9,10 +9,10 @@ import {
 
 test('tagFromPayload keeps a zero id and defaults the rest', () => {
   assert.deepEqual(tagFromPayload({ id: 0, name: 'Zero' }), {
-    id: 0, name: 'Zero', count: 0, createdAt: '', types: [],
+    id: 0, name: 'Zero', displayName: '', image: '', mediaTypes: [], count: 0, createdAt: '', types: [],
   });
   assert.deepEqual(tagFromPayload({ id: 2 }), {
-    id: 2, name: '', count: 0, createdAt: '', types: [],
+    id: 2, name: '', displayName: '', image: '', mediaTypes: [], count: 0, createdAt: '', types: [],
   });
   assert.equal(tagFromPayload({ name: 'No id' }), null);
   assert.equal(tagFromPayload(undefined), null);
@@ -31,8 +31,8 @@ test('type breakdown coerces counts and drops rows without a media type', () => 
     ],
   });
   assert.deepEqual(tag.types, [
-    { key: 'movie', label: 'Movie', count: 7 },
-    { key: 'tv', label: 'Tv', count: 0 },
+    { key: 'movie', label: 'Movies', count: 7 },
+    { key: 'tv', label: 'TV', count: 0 },
   ]);
   assert.deepEqual(tagFromPayload({ id: 1, type_breakdown: 'nope' }).types, []);
 });

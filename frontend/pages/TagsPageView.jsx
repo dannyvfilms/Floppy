@@ -28,6 +28,8 @@ export function TagsPageView({
   onSortChange,
   onDelete,
   onOpenType,
+  onEditName,
+  onEditArtwork,
   state = 'ready',
   error,
   onRetry,
@@ -77,7 +79,9 @@ export function TagsPageView({
       emptyText={copy.empty}
       onSortChange={onSortChange}
       onDelete={onDelete}
-      onOpenType={onOpenType} /> : null}
+      onOpenType={onOpenType}
+      onEditName={onEditName}
+      onEditArtwork={onEditArtwork} /> : null}
   </View>;
 }
 

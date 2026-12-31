@@ -42,7 +42,7 @@ function fakeServer(initial) {
 
 test('state is normalised from the server answer', () => {
   assert.deepEqual(normalizePersonTags({ favorited: 1, tags: [{ id: 1, name: 'A', hasTag: 1 }] }),
-    { favorited: true, tags: [{ id: 1, name: 'A', hasTag: true, owned: true, reserved: false }] });
+    { favorited: true, tags: [{ id: 1, name: 'A', displayName: '', mediaTypes: [], hasTag: true, owned: true, reserved: false }] });
   assert.deepEqual(normalizePersonTags(null), { favorited: false, tags: [] });
 });
 
