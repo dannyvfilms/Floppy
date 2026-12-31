@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { SettingsCard } from '../settings/SettingsCard';
+import { CopyField } from './CopyField';
+import { ProgressBar } from './ProgressBar';
+import { TextField } from './TextField';
+import { Tooltip } from './controls/Tooltip';
 import { ArtworkImage } from './ArtworkImage';
 import { Tabs } from './controls/Navigation';
 import { HistoryRow } from './HistoryRow';
@@ -14,7 +19,7 @@ import { Button } from './Button';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { FormSaveBar } from './FormSaveBar';
-import { GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
+import { ExpandableRow, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
 import { IconButton } from './IconButton';
 import { MarkdownNotes } from './MarkdownNotes';
 import { FormError, FormStatus } from './MediaCardFormControls';
@@ -63,8 +68,8 @@ function Actions({ palette }) {
   </>;
 }
 
-function Confirmation({ palette }) {
-  const [open, setOpen] = useState(false);
+function Confirmation({ palette, initialOpen }) {
+  const [open, setOpen] = useState(Boolean(initialOpen));
   const [message, setMessage] = useState('Nothing is deleted here.');
   const close = text => { setOpen(false); setMessage(text); };
   return <Example name="Remove something for good" palette={palette}>
@@ -215,8 +220,8 @@ function Back({ palette }) {
   </Example>;
 }
 
-function Sheet({ palette, renderSheet }) {
-  const [open, setOpen] = useState(false);
+function Sheet({ palette, renderSheet, initialOpen }) {
+  const [open, setOpen] = useState(Boolean(initialOpen));
   return <Example name="Open and dismiss a read-only panel" palette={palette}>
     <Button label="Open activity details" onPress={() => setOpen(true)} />
     <RatingSheet open={open} title="Activity details" subtitle="Last 30 days" onClose={() => setOpen(false)}
@@ -226,8 +231,8 @@ function Sheet({ palette, renderSheet }) {
   </Example>;
 }
 
-function Tracking({ palette }) {
-  const [open, setOpen] = useState(false);
+function Tracking({ palette, initialOpen }) {
+  const [open, setOpen] = useState(Boolean(initialOpen));
   const [values, setValues] = useState({ status: 'In progress' });
   const [saved, setSaved] = useState('');
   const close = () => setOpen(false);
@@ -290,6 +295,50 @@ function Surface({ palette }) {
   </Example>;
 }
 
+function CandidateTextField({ palette }) {
+  const [name, setName] = useState('Census list');
+  return <Example name="Enter a list name" palette={palette}>
+    <TextField id="preview-list-name" label="List name" value={name} onChangeText={setName} palette={palette} />
+  </Example>;
+}
+
+function CandidateSettingsCard({ palette }) {
+  return <Example name="Provider connection status" palette={palette}>
+    <SettingsCard title="Media server" palette={palette}>
+      <FormStatus message="Connected" palette={palette} />
+    </SettingsCard>
+  </Example>;
+}
+
+function CandidateExpandableRow({ palette }) {
+  return <Example name="Expand a media breakdown" palette={palette}>
+    <RowGroup title="Activity" palette={palette}>
+      <ExpandableRow label="TV shows" summary="3 plays" items={[{ key: 'drama', label: 'Drama', count: 3 }]} palette={palette} />
+    </RowGroup>
+  </Example>;
+}
+
+function CandidateProgress({ palette }) {
+  const [progress, setProgress] = useState(50);
+  return <Example name="Update watch progress" palette={palette}>
+    <ProgressBar percent={progress} label={progress + '% watched'} palette={palette} />
+    <Button label="Mark another episode watched" onPress={() => setProgress(value => Math.min(100, value + 25))} />
+  </Example>;
+}
+
+function CandidateTooltip({ palette }) {
+  return <Example name="Explain a measurement" palette={palette} wrap>
+    <Text style={{ color: palette.text }}>Watch time</Text>
+    <Tooltip label="About watch time" text="Time spent watching episodes." palette={palette} />
+  </Example>;
+}
+
+function CandidateCopyField({ palette }) {
+  return <Example name="Copy a sample reference" palette={palette}>
+    <CopyField label="Reference" value="FLOPPY-EXAMPLE" onCopy={async () => true} palette={palette} />
+  </Example>;
+}
+
 const galleries = {
   action: ['Buttons and saving', Actions],
   confirmation: ['Confirmation', Confirmation],
@@ -316,17 +365,23 @@ const galleries = {
   statistics: ['Statistics', Statistics],
   surface: ['Surface', Surface],
   'grouped-form': ['Grouped form', Groups],
+  'gap-text-field': ['Text field', CandidateTextField],
+  'gap-settings-card': ['Settings card', CandidateSettingsCard],
+  'gap-expandable-row': ['Expandable row', CandidateExpandableRow],
+  'gap-progress-bar': ['Progress bar', CandidateProgress],
+  'gap-tooltip': ['Tooltip', CandidateTooltip],
+  'gap-copy-field': ['Copy field', CandidateCopyField],
 };
 export const galleryFamilies = Object.keys(galleries);
 
 /** One family's live examples. Without `onFamily` the host page owns the choice. */
-export function InteractionGallery({ family = 'action', onFamily, palette, Preview, renderSheet }) {
+export function InteractionGallery({ family = 'action', onFamily, palette, Preview, renderSheet, initialOpen = false }) {
   const Examples = galleries[family]?.[1];
   return <View style={styles.gallery}>
     {onFamily ? <SelectField label="Component" value={family} palette={palette}
       options={galleryFamilies.map(value => ({ value, label: galleries[value][0] }))}
       onChange={event => onFamily(event.target.value)} /> : null}
-    {Examples ? <Examples key={family} palette={palette} Preview={Preview} renderSheet={renderSheet} />
+    {Examples ? <Examples key={family} palette={palette} Preview={Preview} renderSheet={renderSheet} initialOpen={initialOpen} />
       : <FormStatus message="No live example yet." palette={palette} />}
   </View>;
 }

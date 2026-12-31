@@ -1,11 +1,12 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.expo_dashboard import ROOT, Scan, Source, component_reference
+from scripts.expo_dashboard import ROOT, Scan, Source, component_evidence, component_reference
 
 
 class DashboardTest(unittest.TestCase):
@@ -35,6 +36,21 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(library["coverageSource"], "audit revision")
         self.assertEqual(library["entries"][0]["coverage"][0]["status"], "partial")
         self.assertEqual(library["entries"][0]["coverage"][0]["parts"][0]["status"], "enforced")
+
+    def test_capture_requires_review_note_and_revision_for_a_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "sheet-web.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (directory / "manifest.json").write_text(json.dumps({"sheet": {
+                "web": {"image": "sheet-web.png", "status": "pass", "note": "Title visible"},
+                "ios": {"image": "sheet-web.png", "status": "update", "note": "Clipped",
+                        "revision": "123abc"},
+                "android": {"image": "../sheet-android.png", "status": "pass"},
+            }}))
+            evidence = component_evidence(directory)["sheet"]
+            self.assertEqual(evidence["web"]["status"], "unverified")
+            self.assertEqual(evidence["ios"]["status"], "update")
+            self.assertNotIn("android", evidence)
 
     @patch("scripts.expo_dashboard.git")
     def test_signoffs(self, git):

@@ -12,10 +12,10 @@ setIconRenderer((spec, options) => createElement(Icon, { spec, ...options }));
 const host = document.getElementById('gallery');
 let unmount;
 window.galleryFamilies = galleryFamilies;
-window.showFamily = (family, theme) => {
+window.showFamily = (family, theme, initialOpen = false) => {
   unmount?.();
   document.documentElement.className = theme;
-  unmount = mountRoot(host, createElement(InteractionGallery, { family, palette: readThemePalette(), Preview: MarkdownPreview }));
+  unmount = mountRoot(host, createElement(InteractionGallery, { family, palette: readThemePalette(), Preview: MarkdownPreview, initialOpen }));
 };
 new ResizeObserver(() => parent.galleryHeight?.(host.scrollHeight)).observe(host);
 parent.galleryReady?.();

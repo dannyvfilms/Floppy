@@ -36,12 +36,12 @@ page totals. A page that imports a listed file directly still counts it.
 
 The **Components** tab shows one registered family at a time.
 
-- **Platform comparison** outlines web, iOS and Android appearance and links to W3C, Apple HIG and Material 3 guidance. Illustrations represent intended anatomy.
+- **Platform screenshots** show actual gallery captures, linked to W3C, Apple HIG and Material 3 guidance. Each shows its revision, scenario and scoped verdict. Activate a frame to download it.
 - **Placement and usage** describes which interaction belongs here and where it sits.
 - **Live example** runs the shared React components with local demo data. It includes working examples such as selection, dismissal and editing. The dark and light toggle changes the preview theme.
 - **Automatic misuse detection** lists current source findings and the rule ledger’s enforcement, partial coverage, guidance or approval status. Expand a rule to see its checks and known audit occurrences.
 - **Component owners** shows files and platform variants, along with appearance overrides by call site.
-- **Gaps** lists unruled shared uses and candidate UI files outside the catalog. The candidates can include utility exports. Review their ownership before assigning a component contract.
+- **Unregistered components** lists shared exports observed in JSX, their platform files and consumers. Use the preview filter to see exports with a fixture and screenshots. The other uncatalogued files list can include utilities and components without an observed import.
 
 By default, coverage comes from the scanned revision. To bring in the audit ledger from a separate local branch, run:
 
@@ -120,3 +120,24 @@ The rule is repeated in [the register's maintenance section](component-register.
 - Sign-offs come from the ref being read. A line added on a branch shows after it reaches `latest`,
   or immediately with `--worktree` on that branch.
 - The Components tab stays useful after native sign-off.
+
+
+### Refresh platform screenshots
+
+Generate the dashboard snapshot first with `python3 scripts/expo_dashboard.py --worktree --no-open`.
+Use Chromium and Playwright for web captures. For native captures, start the local development
+preview with `EXPO_PUBLIC_INTERACTION_PREVIEW=catalog EXPO_PUBLIC_COMPONENT_PREVIEW_CONTROL=8265`.
+Open that Expo project on the chosen simulators. On Android, reverse the Metro port and 8265.
+Then run the capture script with the selected device IDs.
+
+```sh
+python3 scripts/capture_dashboard_components.py --web --ios YOUR_UDID --android YOUR_SERIAL
+python3 scripts/expo_dashboard.py --worktree --no-open
+```
+
+Each new frame starts **Unverified**. In `.floppy/component-evidence/manifest.json`, set
+`status` to `pass` or `update` and record the exact observed criterion in `note`.
+The verdict covers that scenario and revision. Other states and actual production
+uses still need their own evidence. Each recapture clears the previous verdict.
+Keep screenshot packs in local review storage. Use `--evidence-dir` to open a shared
+pack or generate a self-contained dashboard snapshot with embedded images.

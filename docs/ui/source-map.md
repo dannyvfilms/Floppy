@@ -2260,3 +2260,5 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
 
 The dashboard’s Components iframe mounts `frontend/ui/InteractionGallery.jsx` through `frontend/ui/mountInteractionGallery.web.js`. The Expo development preview mounts the same React presentation through `expo/app/routes/interaction-preview.jsx` and supplies its native sheet presenter.
+
+The gallery screenshot driver selects fixtures in the development preview through a loopback-only capture controller. The dashboard reads the local capture manifest to show revision-scoped evidence alongside the same gallery.

@@ -163,22 +163,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
 .component-platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
 .component-platform{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
 .component-platform h3{margin:0}.component-platform p{margin:8px 0}
-.component-specimen{min-height:84px;display:grid;place-items:center;text-align:center;padding:12px;margin:8px 0;border-radius:10px;background:#e9eef9;color:#192942;font-weight:700}
-.component-platform:nth-child(2) .component-specimen{background:#eaf0f7;color:#0952a2}
-.component-platform:nth-child(3) .component-specimen{background:#ede6f8;color:#493178;border-radius:22px}
+ .component-shot{display:grid;place-items:center;height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#18212b;margin:8px 0}
+.component-shot img{width:100%;height:100%;object-fit:contain;display:block}
+.component-shot.empty-shot{background:transparent;color:inherit;text-align:center;padding:12px}
+.component-review{display:inline-block;border-radius:999px;padding:2px 8px;background:#e8edf4;color:#26394f;font-size:12px;font-weight:700}
+.component-review.pass{background:#d9f2e3;color:#165431}.component-review.update{background:#f8e7c0;color:#654507}
+.candidate-filter{width:100%;padding:8px 10px;margin:8px 0}.candidate-list{display:grid;gap:5px;max-height:460px;overflow:auto}
+.candidate-list button{text-align:left}#libmatrix summary{cursor:pointer}#libmatrix td{white-space:nowrap}.candidate-list small{display:block;overflow-wrap:anywhere}
 .component-evidence{margin:14px 0}.coverage-link{display:inline-block;margin-top:8px;font-size:13px;text-decoration:underline}
-.component-specimen{display:flex;gap:12px;justify-content:center;align-items:center}
-.preview-primary{background:#4b3ccd;color:white;border-radius:6px;padding:5px 12px}
-.component-platform:nth-child(2) .preview-primary{color:#0952a2;background:transparent}
-.component-platform:nth-child(3) .preview-primary{border-radius:30px}
-.preview-switch{width:42px;height:24px;display:flex;align-items:center;justify-content:end;padding:3px;border-radius:20px;background:#5043c6}
-.preview-switch::after{content:'';width:17px;height:17px;border-radius:50%;background:white}
-.component-platform:nth-child(2) .preview-switch{background:#23784c}
-.component-platform:nth-child(3) .preview-switch{width:49px;height:27px}
-.component-platform:nth-child(3) .preview-switch::after{width:21px;height:21px}
-.preview-choice{border:1px solid #667298;border-radius:8px;overflow:hidden;display:flex}
-.preview-choice span{padding:4px 9px}.preview-choice span:first-child{background:#cdd7f6}
-.component-platform:nth-child(3) .preview-choice{border-radius:30px}.component-evidence details{padding:6px 0}
+.component-evidence details{padding:6px 0}
 .component-paths{overflow-wrap:anywhere}.component-platform a{color:inherit;text-decoration:underline}
 @media(max-width:760px){.component-platforms{grid-template-columns:1fr}}
 </style>
@@ -219,6 +212,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
   <div id="groups"></div>
   </div>
   <div id="v-components" role="tabpanel" aria-labelledby="t-components" hidden>
+    <details id="libmatrix"><summary>Platform review across all component families</summary><div class="tscroll" id="libmatrixbody"></div></details>
     <div class="lib">
       <nav class="libnav" id="libnav" aria-label="Components"></nav>
       <div class="libmain">
@@ -241,6 +235,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
 
 <script>
 let DATA = /*DATA*/null;
+const COMPONENT_EVIDENCE = /*EVIDENCE*/{};
 </script>
 <script>
 (function(){
@@ -403,17 +398,17 @@ document.addEventListener('input',e=>{const t=e.target; if(t.id&&t.id.startsWith
 /* ---- components ---- */
 const NAMES={action:'Buttons',confirmation:'Confirmation',group:'Grouped rows',selection:'Selection and menus',feedback:'Status and errors',rating:'Rating',date:'Dates',markdown:'Notes',sheet:'Sheets',navigation:'Screen frame',tracking:'Tracking form',history:'History',media:'Media cards',typography:'Titles',icon:'Icons',badge:'Badges',chip:'Chips',heading:'Headings',toolbar:'Toolbars',artwork:'Artwork','content-row':'Content rows',statistics:'Statistics',surface:'Surfaces'};
 // Presentation records have no catalog key of their own for a live example.
-let family='action', theme='dark', openUse=null, allFiles=false;
+let family='action', theme='dark', openUse=null, allFiles=false, candidate=null;
 const sum=(list,key)=>list.reduce((n,c)=>n+c[key],0);
 const code=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
 const lib=()=>DATA.interactions.library;
 const entry=()=>lib().entries.find(e=>e.id===family);
 function drawExample(){
   const frame=$('#gallery').contentWindow;
-  const e=entry(), live=e&&[e.id,e.gallery].find(id=>frame?.galleryFamilies?.includes(id));
+  const e=entry(), live=[candidate?.gallery,e?.id,e?.gallery].find(id=>id&&frame?.galleryFamilies?.includes(id));
   $('#stage').hidden=!live;
   $('#libexamplegap').hidden=Boolean(live);
-  $('#libexamplegap').textContent=e?'No working gallery example is registered for this family. Owner files are listed below.':'These files need a catalog owner and a working example.';
+  $('#libexamplegap').textContent=candidate?'No live fixture is mapped to this export yet.':e?'No working gallery example is registered for this family. Owner files are listed below.':'These files need a catalog owner and a working example.';
   if(live) $('#gallery').contentWindow?.showFamily?.(live,theme);
 }
 window.galleryReady=drawExample; // the frame may finish before or after this script
@@ -428,23 +423,49 @@ function useTable(components){
   }).join('')+'</tbody></table></div>';
 }
 const COVERAGE_LABELS={enforced:'Enforced',partial:'Partial checks',missing:'Guidance only', 'awaiting-owner':'Awaiting approval'};
-function specimen(e,p,index){
-  if(e.id==='action')return '<span>Cancel</span><span class="preview-primary">Save</span>';
-  if(e.id==='group')return '<span>Activity reminders</span><span class="preview-switch" role="img" aria-label="Switch on"></span>';
-  if(e.id==='selection')return '<span class="preview-choice"><span>'+ (index===1?'':'✓ ')+'Grid</span><span>List</span></span>';
-  return esc(Array.isArray(p.visual)?p.visual[index]:p.visual);
+const REVIEW_LABELS={pass:'Pass',update:'Needs updates',unverified:'Unverified'};
+function platformEvidence(key, profile={}){
+  const platforms=[
+    ['web','Web',profile.web,'W3C APG','https://www.w3.org/WAI/ARIA/apg/patterns/',profile.apg],
+    ['ios','iOS',profile.ios,'Apple HIG','https://developer.apple.com/design/human-interface-guidelines/',profile.hig],
+    ['android','Android',profile.android,'Material 3','https://m3.material.io/components/',profile.m3],
+  ];
+  const evidence=COMPONENT_EVIDENCE[key]||{};
+  return '<div class="component-platforms">'+platforms.map(([id,name,rule,label,base,slug])=>{
+    const frame=evidence[id];
+    const status=frame?.status||'unverified';
+    const image=frame?'<a class="component-shot" href="'+esc(frame.image)+'" download="'+esc(key.replace(/[^a-z0-9-]/gi,'-')+'-'+id+'.png')+'"><img loading="lazy" src="'+esc(frame.image)+'" alt="'+esc(name+' real component screenshot')+'"></a>'
+      :'<div class="component-shot empty-shot">No capture supplied</div>';
+    return '<section class="component-platform"><h3>'+name+'</h3>'+image+
+      '<span class="component-review '+esc(status)+'">'+REVIEW_LABELS[status]+'</span>'+
+      (frame?'<p>'+esc(frame.note||'Frame captured. Review is pending.')+'</p><small class="muted">'+esc([frame.source,frame.scenario,frame.revision].filter(Boolean).join(' · '))+'</small>':'')+
+      (rule?'<p>'+esc(rule)+'</p><a href="'+base+encodeURIComponent(slug)+(id==='android'?'/overview':id==='web'?'/':'')+'">'+label+'</a>':'')+'</section>';
+  }).join('')+'</div>';
 }
 function comparison(e){
-  const p=e.comparison;
-  if(!p?.visual)return '<p class="muted">Platform comparison pending.</p>';
-  const platforms=[
-    ['Web',p.web,'W3C APG','https://www.w3.org/WAI/ARIA/apg/patterns/'+encodeURIComponent(p.apg)+'/'],
-    ['iOS',p.ios,'Apple HIG','https://developer.apple.com/design/human-interface-guidelines/'+encodeURIComponent(p.hig)],
-    ['Android',p.android,'Material 3','https://m3.material.io/components/'+encodeURIComponent(p.m3)+'/overview'],
-  ];
-  return '<p class="muted">Platform illustrations · live component below</p><div class="component-platforms">'+
-    platforms.map(([name,rule,source,url],index)=>'<section class="component-platform"><h3>'+name+'</h3><div class="component-specimen">'+specimen(e,p,index)+'</div><p>'+esc(rule)+'</p><a href="'+esc(url)+'">'+source+'</a></section>').join('')+
-    '</div><h3>Placement and usage</h3><p>'+esc(p.usage)+'</p>';
+  const p=e.comparison||{};
+  return '<p class="muted">Review scope is shown under each screenshot. Open the live example below to exercise other states.</p>'+
+    platformEvidence(e.id,p)+(p.usage?'<h3>Placement and usage</h3><p>'+esc(p.usage)+'</p>':'');
+}
+function candidateList(query=''){
+  const q=query.trim().toLowerCase();
+  const previewOnly=$('#candidate-preview-only').checked;
+  const rows=lib().unruled.filter(c=>(!previewOnly||c.gallery)&&(c.name+' '+c.owner).toLowerCase().includes(q));
+  $('#candidate-count').textContent=rows.length+' of '+lib().unruled.length+' components';
+  $('#libcandidates').innerHTML=rows.length?rows.map(c=>'<button type="button" data-candidate="'+esc(c.id)+'" aria-pressed="'+(candidate?.id===c.id)+'">'+esc(c.name)+' · '+c.uses+' uses'+(c.gallery?' · Preview':'')+'<small>'+esc(c.owner)+'</small></button>').join(''):'<p>No matching components.</p>';
+}
+function showCandidate(next){
+  candidate=next;
+  $('#libplatforms').innerHTML='<h3>'+esc(candidate.name)+'</h3>'+platformEvidence(candidate.gallery||candidate.id);
+  const siblings=lib().unruled.filter(c=>c.id!==candidate.id&&c.name===candidate.name);
+  const related=lib().entries.filter(e=>e.id===candidate.gallery||e.components.some(c=>c.name===candidate.name));
+  $('#libcoverage').innerHTML='<h3>Formalization status</h3><p>This export has no individual catalog entry.</p>'+
+    (related.length?'<h4>Related registered families</h4><ul>'+related.map(e=>'<li><button data-fam="'+esc(e.id)+'">'+esc(NAMES[e.id]||e.id)+'</button></li>').join('')+'</ul>':'')+
+    (siblings.length?'<h4>Other owners with the same export name</h4><ul>'+siblings.map(c=>'<li>'+esc(c.owner)+'</li>').join('')+'</ul>':'')+
+    '<h4>Platform files</h4><ul>'+((candidate.variants||[]).length?candidate.variants:[candidate.owner]).map(path=>'<li class="component-paths">'+esc(path)+'</li>').join('')+'</ul>'+
+    '<h4>Observed consumers</h4><ul>'+candidate.files.map(f=>'<li class="component-paths">'+esc(f.path)+' · '+f.uses+' uses</li>').join('')+'</ul>';
+  drawExample();
+  candidateList($('#candidate-query').value);
 }
 function coverage(e,L){
   const rows=e.coverage||[];
@@ -460,16 +481,33 @@ function coverage(e,L){
     '<details><summary>Show detection by rule</summary><ul class="rules">'+rows.map(r=>'<li><strong>'+esc(r.contract)+' · '+esc(COVERAGE_LABELS[r.status]||r.status)+'</strong> '+code(r.text)+
       '<div class="muted">'+esc(r.check)+'</div>'+((r.violations||[]).length?'<details><summary>Known audit occurrences · '+r.violations.length+'</summary><ul>'+r.violations.map(v=>'<li class="component-paths">'+esc(v)+'</li>').join('')+'</ul></details>':'')+((r.parts||[]).length?'<ul>'+r.parts.map(p=>'<li>'+esc(p.disposition||p.name)+' · '+esc(COVERAGE_LABELS[p.status]||p.status)+' · '+esc(p.check||'')+'</li>').join('')+'</ul>':'')+'</li>').join('')+'</ul></details>';
 }
+function renderEvidenceMatrix(entries){
+  const rows=entries.map(e=>'<tr><td><button data-fam="'+esc(e.id)+'">'+esc(NAMES[e.id]||e.id)+'</button></td>'+
+    ['web','ios','android'].map(platform=>{
+      const frame=COMPONENT_EVIDENCE[e.id]?.[platform];
+      const status=frame?.status||'unverified';
+      return '<td><span class="component-review '+esc(status)+'">'+REVIEW_LABELS[status]+'</span>'+(frame?'':' <small>no capture</small>')+'</td>';
+    }).join('')+'</tr>').join('');
+  $('#libmatrixbody').innerHTML='<table><thead><tr><th>Family</th><th>Web</th><th>iOS</th><th>Android</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
 function renderLib(){
-  const L=lib(), item=e=>{const o=sum(e.components,'overridden');return '<button data-fam="'+e.id+'" aria-current="'+(family===e.id)+'"><span>'+esc(NAMES[e.id]||e.id)+'</span><span class="n" title="Uses where the screen sets the look">'+o+'</span></button>'};
+  const L=lib();
+  if(!$('#libmatrixbody').children.length)renderEvidenceMatrix(L.entries);
+  const item=e=>{const o=sum(e.components,'overridden');return '<button data-fam="'+e.id+'" aria-current="'+(family===e.id)+'"><span>'+esc(NAMES[e.id]||e.id)+'</span><span class="n" title="Uses where the screen sets the look">'+o+'</span></button>'};
   $('#libnav').innerHTML='<h2>Controls</h2>'+L.entries.filter(e=>e.kind==='control').map(item).join('')+'<h2>Presentation</h2>'+L.entries.filter(e=>e.kind==='presentation').map(item).join('')+
-    '<h2>Gaps</h2><button data-fam="unruled" aria-current="'+(family==='unruled')+'"><span>No rule yet</span><span class="n">'+L.unruled.length+'</span></button>';
+    '<h2>Gaps</h2><button data-fam="unruled" aria-current="'+(family==='unruled')+'"><span>Unregistered components</span><span class="n">'+L.unruled.length+'</span></button>';
   const e=entry();
   $('#libplatforms').innerHTML=e?comparison(e):'';
   $('#libcoverage').innerHTML=e?coverage(e,L):'<h3>Automatic misuse detection</h3><p>Unmapped to a contract in this catalog.</p>';
   if(!e){
-    $('#libhead').innerHTML='<h2>No rule yet</h2><p>Shared components that several files use and restyle, but that no design contract describes. Nothing says how these should look, so each screen decides.</p>';
-    $('#libuse').innerHTML=useTable(L.unruled)+'<details><summary>Uncatalogued UI files ('+(L.uncatalogued||[]).length+')</summary><ul class="component-paths">'+(L.uncatalogued||[]).map(path=>'<li>'+esc(path)+'</li>').join('')+'</ul></details>'; $('#librules').innerHTML=''; return;
+    $('#libhead').innerHTML='<h2>Unregistered components</h2><p>Browse shared JSX exports observed in the app. Check the owning files and consumers before deciding where to formalize or consolidate.</p>'+
+      '<input id="candidate-query" class="candidate-filter" type="search" aria-label="Filter unregistered components" placeholder="Filter by component or path"><label><input id="candidate-preview-only" type="checkbox"> With a preview</label> <span id="candidate-count" aria-live="polite" class="muted"></span><div id="libcandidates" class="candidate-list"></div>';
+    $('#libuse').innerHTML='<details><summary>Other uncatalogued UI files ('+(L.uncatalogued||[]).length+')</summary><ul class="component-paths">'+
+      (L.uncatalogued||[]).map(path=>'<li>'+esc(path)+'</li>').join('')+'</ul></details>';
+    $('#librules').innerHTML='';
+    if(candidate)showCandidate(candidate);
+    else candidateList();
+    return;
   }
   const uses=sum(e.components,'uses'), over=sum(e.components,'overridden');
   $('#libhead').innerHTML='<h2>'+esc(NAMES[e.id]||e.id)+'</h2><p>'+code(e.choose||e.use)+'</p>'+(e.avoid?'<p class="muted">Avoid '+code([e.avoid].flat().join(', '))+'</p>':'');
@@ -486,13 +524,15 @@ function view(name){
   for(const v of ['pages','components']){ $('#v-'+v).hidden=v!==name; $('#t-'+v).setAttribute('aria-selected',v===name) }
   document.querySelector('header.top .controls').hidden=name!=='pages';
 }
-function go(id){ family=id; openUse=null; renderLib(); drawExample(); history.replaceState(null,'','#'+id) }
+function go(id){ family=id; candidate=null; openUse=null; renderLib(); drawExample(); history.replaceState(null,'','#'+id) }
+document.addEventListener('input',ev=>{if(['candidate-query','candidate-preview-only'].includes(ev.target.id))candidateList($('#candidate-query').value)});
 document.addEventListener('click',ev=>{
   if(ev.target.closest('[data-coverage-link]')){ev.preventDefault();$('#libcoverage').scrollIntoView();return}
   const b=ev.target.closest('button'); if(!b) return;
   if(b.id==='t-pages'){view('pages');history.replaceState(null,'',' ')}
   else if(b.id==='t-components'){view('components');go(family)}
-  else if(b.dataset.fam) go(b.dataset.fam);
+  else if(b.dataset.fam){if(b.closest('#libmatrix'))$('#libmatrix').open=false;go(b.dataset.fam)}
+  else if(b.dataset.candidate){const next=lib().unruled.find(c=>c.id===b.dataset.candidate);if(next){showCandidate(next);$('#libcandidates button[aria-pressed=true]')?.focus()}}
   else if(b.dataset.use){openUse=openUse===b.dataset.use?null:b.dataset.use;allFiles=false;renderLib()}
   else if('all' in b.dataset){allFiles=true;renderLib()}
   else if(b.dataset.themePick){theme=b.dataset.themePick;document.querySelectorAll('[data-theme-pick]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawExample()}
