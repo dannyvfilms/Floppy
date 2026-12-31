@@ -52,8 +52,14 @@ play's watched time and start time.
 
 - A jump further than the time passed allows (up to double speed), or further
   than 150 seconds, is a skip and counts for nothing.
-- A video first seen between two polls counts its position if that is at most
-  150 seconds.
+- A video first seen between two polls counts its position if it could have
+  played that far since the last poll.
+- A video you mark as watched in TubeHaus is completed, with no watch time added.
+  A video shorter than the time since the last poll (about a minute) can't be
+  told apart from one you played, and is counted.
+- TubeHaus's Shorts viewer saves a resume point only every ten seconds of
+  playback, not when you move to the next Short, so part or all of a Short's
+  watch time can be missing.
 - History read on the first sync has no measured time, so Floppy estimates it
   from the position, as it does for other sources.
 - A play measured only in part shows the measured part. Watching while Floppy was

@@ -108,6 +108,9 @@ class TubeHausSyncTests(TestCase):
 
     def poll(self, data):
         """Run the minute poll against the light history and position replies."""
+        TubeHausAccount.objects.update(
+            last_sync_at=timezone.now() - datetime.timedelta(minutes=1),
+        )
         replies = [
             Response({"items": data["hist"], "total": len(data["hist"])}),
             Response({key: value[:2] for key, value in data["pos"].items()}),
@@ -143,6 +146,39 @@ class TubeHausSyncTests(TestCase):
         self.sync(data)
         self.poll(library(position=40))
         self.assertEqual(VideoPlay.objects.get().observed_seconds, 40)
+
+    def test_marking_watched_adds_no_watch_time(self):
+        self.sync(library(position=0, at=WATCHED_AT, id="aaaaaaaaaaa"))
+
+        self.poll(library(position=83, at=timezone.now(), len=83))
+
+        play = VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
+        self.assertEqual(play.observed_seconds, 0)
+        self.assertIsNone(play.observed_started_at)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
+
+    def test_marking_a_started_video_watched_keeps_its_time(self):
+        self.sync(library(position=30, at=timezone.now() - datetime.timedelta(days=1)))
+
+        self.poll(library(position=200, at=timezone.now()))
+
+        play = VideoPlay.objects.order_by("end_date").last()
+        self.assertEqual(play.observed_seconds, 0)
+
+    def test_marking_watched_without_a_length_is_not_a_second_long(self):
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        TubeHausAccount.objects.update(
+            last_sync_at=timezone.now() - datetime.timedelta(minutes=1),
+        )
+        data = library(position=1, at=timezone.now(), len=0)
+        data["pos"][VIDEO_ID][1] = 1
+
+        self.poll(data)
+
+        play = VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
+        self.assertEqual((play.progress, play.observed_seconds), (0, 0))
+        self.assertEqual(play.video.length_seconds, 0)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
 
     def test_recorded_sittings_are_read_incrementally(self):
         start = int(WATCHED_AT.timestamp())
