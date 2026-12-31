@@ -35,6 +35,12 @@ Each contract has a **card** that the tools read. Its lines carry different weig
 under a card give the values; where they list numbers without saying otherwise,
 those are defaults.
 
+**Every rule needs an automatic check**, so that places that break it can be found.
+A new or changed `Must` or `Default` line ends by naming its check, as
+"Checked by `npm run <script>`", and says what the check cannot see. Older lines do
+not all have one yet: `npm run check:ui-contracts` counts them, and `-- --list`
+prints them.
+
 Identifiers (`F-…` foundations, `C-…` components) are stable. Cite them in plans,
 pull requests and reviews: "follows C-ROW.3, F-PLAT.2". Do not restate a contract
 elsewhere; link to its identifier.
@@ -692,6 +698,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
 - Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: if one row in a group has a logo, every row in it has one, including the rows an expandable row opens. Checked by `npm run check:ui-contracts` (CI, `lint.yml`): it reads `image` on the rows written inside a `RowGroup` or `ExpandableRow`. It reports and does not fail. It does not see rows drawn by another component, or the second branch of a condition whose first draws rows.
 - Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
 - Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size, opened rows indented under a label that has no icon.
