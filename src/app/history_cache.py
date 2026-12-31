@@ -103,6 +103,7 @@ from app.history_entry_builders import (  # noqa: F401
     _build_movie_entry,
     _build_music_play_entry,
     _build_video_play_entry,
+    _day_entry_played_at,
     _entry_dates,
     _format_boardgame_plays,
     _format_game_hours,
@@ -1005,7 +1006,7 @@ def _build_game_entries(
                         "date_range_display": date_range_display,
                         "episode_label": None,
                         "episode_code": None,
-                        "played_at_local": day_dt,
+                        "played_at_local": _day_entry_played_at(game, day_dt),
                         **_entry_dates(game),
                         "runtime_minutes": minutes_for_day,
                         "runtime_display": helpers.minutes_to_hhmm(minutes_for_day)
@@ -1074,7 +1075,7 @@ def _build_game_entries(
                         "date_range_display": date_range_display,
                         "episode_label": None,
                         "episode_code": None,
-                        "played_at_local": day_dt,
+                        "played_at_local": _day_entry_played_at(boardgame, day_dt),
                         **_entry_dates(boardgame),
                         "runtime_minutes": minutes_for_day,
                         "runtime_display": " · ".join(filter(None, (

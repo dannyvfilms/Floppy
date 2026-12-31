@@ -38,10 +38,10 @@ class SettingsViewModelTests(SimpleTestCase):
         )
         self.assertEqual(
             [item["label"] for item in model["navigation"][0]["items"]],
-            ["Account", "Preferences", "Notifications"],
+            ["Account", "About", "Preferences", "Notifications"],
         )
         self.assertEqual(
-            model["navigation"][0]["items"][1]["url"],
+            model["navigation"][0]["items"][2]["url"],
             reverse("preferences"),
         )
 
@@ -56,8 +56,8 @@ class SettingsViewModelTests(SimpleTestCase):
             french = settings_view_model(request)
         with translation.override("en"):
             english = settings_view_model(request)
-        self.assertEqual(french["navigation"][0]["items"][1]["label"], "Préférences")
-        self.assertEqual(english["navigation"][0]["items"][1]["label"], "Preferences")
+        self.assertEqual(french["navigation"][0]["items"][2]["label"], "Préférences")
+        self.assertEqual(english["navigation"][0]["items"][2]["label"], "Preferences")
 
     def test_users_item_requires_superuser(self):
         regular = settings_view_model(settings_request("about"))

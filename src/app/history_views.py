@@ -1619,20 +1619,6 @@ def _history_row_date_line(entry, media_type, history_mode, user):
         # From when to when, so the break between two sittings can be read.
         when = f"{user_tags.user_date_format(played_at, user)} {heard}"
     else:
-        # A repeats game entry is one per day, stamped midnight. When the play
-        # stayed within that day, its saved end is the time it was played.
-        ended = entry.get("end_date")
-        if (
-            media_type in (MediaTypes.GAME.value, MediaTypes.BOARDGAME.value)
-            and _is_date_only(played_at)
-            and ended
-            and all(
-                timezone.localdate(value) == timezone.localdate(played_at)
-                for value in (entry.get("start_date"), ended)
-                if value
-            )
-        ):
-            played_at = ended
         # Exact midnight means only the date is known.
         when = (
             user_tags.user_date_format(played_at, user)
