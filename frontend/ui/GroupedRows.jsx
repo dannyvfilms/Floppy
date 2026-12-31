@@ -367,10 +367,10 @@ export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPal
   </View>;
 }
 
-export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
+export function GroupedSwitchRow({ icon, image, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
   const palette = groupPalette(suppliedPalette);
   const web = groupedVariant(variant) === 'web';
-  const row = <GroupedRow icon={icon} label={label} tone={tone} palette={palette}>
+  const row = <GroupedRow icon={icon} image={image} label={label} tone={tone} palette={palette}>
     <View style={styles.switchSlot}>
       <Switch nativeID={id} accessibilityLabel={label} accessibilityHint={help} value={!!value} disabled={disabled}
         // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.

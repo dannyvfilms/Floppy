@@ -222,7 +222,7 @@ Play estimates pick up a new length on the next duration reconciliation sweep.
 
 **Experimental and off by default.** It writes to your real account through the
 same unofficial session, and has not yet been confirmed against live YouTube.
-Turn it on under **Providers > YouTube > Sync > Send plays to YouTube**: open **Platforms**, switch on **TubeHaus** and save. Both
+Turn it on under **Providers > YouTube > Sync > Platform sync**: open **Send plays to YouTube**, switch on **TubeHaus** and save. Both
 YouTube and TubeHaus must be connected.
 
 **What is sent.** Viewing TubeHaus measured that started after you turned the

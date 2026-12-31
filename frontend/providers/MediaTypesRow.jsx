@@ -10,6 +10,7 @@ import { ExpandableRow, GroupedSwitchRow } from '../ui/GroupedRows';
  *
  * Also picks the platforms to send plays from: without `allLabel` the row names
  * each choice, `help` is its second line and a `disabled` option is greyed out.
+ * The row and every choice then carry a `logo`.
  */
 export function MediaTypesRow({ field, id, value, onChange, palette, allowEmpty = false }) {
   const chosen = value || [];
@@ -17,9 +18,9 @@ export function MediaTypesRow({ field, id, value, onChange, palette, allowEmpty 
   const summary = picked.length === field.options.length && field.allLabel ? field.allLabel
     : picked.map(option => option.label).join(', ') || 'None';
   return <View>
-    <ExpandableRow label={field.label} detail={field.help} summary={summary} palette={palette}>
+    <ExpandableRow image={field.logo} label={field.label} detail={field.help} summary={summary} palette={palette}>
     {field.options.map(option => <View key={option.value} style={option.disabled ? { opacity: 0.5 } : null}><GroupedSwitchRow id={`${id}-${option.value}`}
-      label={option.label} value={chosen.includes(option.value)} disabled={Boolean(option.disabled)} palette={palette}
+      image={option.logo} label={option.label} value={chosen.includes(option.value)} disabled={Boolean(option.disabled)} palette={palette}
       onValueChange={on => {
         const next = field.options.map(item => item.value)
           .filter(item => (item === option.value ? on : chosen.includes(item)));

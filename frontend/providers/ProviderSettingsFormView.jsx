@@ -118,7 +118,7 @@ function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, o
   }
 
   return <View style={styles.body}>
-    {alone ? null : <RowGroup title={title} intro={form.intro || null} palette={colors}>
+    {alone ? null : <RowGroup title={title} intro={form.intro || null} note={form.note || null} palette={colors}>
       {fields.map(field => fieldRow({ field: instant ? { ...field, disabled: field.disabled || runtime.isSubmitting } : field,
         formId: form.id, values: runtime.values,
         setValue: instant ? (name, value) => { runtime.setValue(name, value); submit(); } : runtime.setValue, colors }))}

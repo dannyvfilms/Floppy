@@ -16,6 +16,7 @@ from integrations.models import RatingAccount
 from integrations.rating_login_flows import FLOWS
 from integrations.rating_services import SERVICES
 from integrations.state import rating_logins
+from users.templatetags.user_tags import SOURCES_CONFIG
 
 
 def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
@@ -190,19 +191,22 @@ def _youtube_send_form(request, account):
     options = [{
         "value": slug,
         "label": name if connected else _("%(name)s (not connected)") % {"name": name},
+        "logo": SOURCES_CONFIG.get(slug, {}).get("logo", ""),
         "disabled": not connected,
     } for slug, name, connected in sources]
     chosen = ["tubehaus"] if account.send_history and sources[0][2] else []
     form = _form(request, "youtube-send", "youtube_send_history", [
-        {"name": "platforms", "type": "multi_select", "label": _("Platforms"),
+        {"name": "platforms", "type": "multi_select", "label": _("Send plays to YouTube"),
+         "logo": SOURCES_CONFIG.get("youtube", {}).get("logo", ""),
          "value": chosen, "options": options,
-         "help": _("Unofficial. Adds to your watch history.")},
+         "help": _("Only syncs plays while enabled.")},
     ], submit="Save")
-    form["title"] = _("Send plays to YouTube")
+    form["title"] = _("Platform sync")
+    # Explanations sit under the card (C-ROW), never under the heading.
     if not getattr(request.user, "tubehaus_account", None):
-        form["intro"] = _("Connect TubeHaus first.")
+        form["note"] = _("Connect TubeHaus first.")
     else:
-        form["intro"] = _("Only new viewing is sent.")
+        form["note"] = _("Unofficial. Adds to your watch history.")
     return form
 
 

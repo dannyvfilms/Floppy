@@ -2363,3 +2363,4 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 - `ProviderActivityView` (React-owned; web, iOS and Android) draws YouTube's **Send plays to YouTube** history row with `ExpandableRow`, which gained `detail` and `accessory`. Its other callers pass neither. Verified on web and the iOS simulator; Android not run.
 - The Sync tab picks which platforms to send from with the existing `MediaTypesRow` (the Media types picker), through a `multi_select` provider field. It gained `help` as its second line and greyed-out (`disabled`) choices; Import and Export callers are unchanged. `GroupedRow` wraps a second line instead of pushing trailing controls past the row edge.
+- The send picker sits under **Platform sync** as **Send plays to YouTube**, with a logo on the row and on each platform (`GroupedSwitchRow` gained `image`) and its explanation in the group footer (`form.note`).
