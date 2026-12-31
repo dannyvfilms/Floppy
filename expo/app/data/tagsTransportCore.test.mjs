@@ -28,6 +28,9 @@ test('maps the fork tags list payload into shared index records', () => {
   assert.deepEqual(tags[0], {
     id: 3,
     name: 'Sci-fi',
+    displayName: '',
+    image: '',
+    mediaTypes: [],
     count: 27,
     createdAt: '2026-01-02T03:04:05Z',
     types: [],
@@ -39,7 +42,7 @@ test('maps the fork tags list payload into shared index records', () => {
 test('accepts bare arrays and drops malformed entries', () => {
   assert.deepEqual(
     tagsFromPayload([tagPayload({ id: 9 }), { name: 'Lost' }, null]),
-    [{ id: 9, name: 'Sci-fi', count: 27, createdAt: '2026-01-02T03:04:05Z', types: [] }],
+    [{ id: 9, name: 'Sci-fi', displayName: '', image: '', mediaTypes: [], count: 27, createdAt: '2026-01-02T03:04:05Z', types: [] }],
   );
   assert.deepEqual(tagsFromPayload(undefined), []);
   assert.deepEqual(tagsFromPayload({}), []);
@@ -108,7 +111,7 @@ test('maps the per-media-type breakdown into chip records', () => {
     })],
   });
   assert.deepEqual(tag.types, [
-    { key: 'movie', label: 'Movie', count: 3 },
-    { key: 'tv', label: 'Tv', count: 1 },
+    { key: 'movie', label: 'Movies', count: 3 },
+    { key: 'tv', label: 'TV', count: 1 },
   ]);
 });

@@ -7397,6 +7397,33 @@
           "evidence": "Endpoint and payload logic shared by the Expo slots and the web settings adapter."
         }
       }
+    },
+    "frontend/ui/tagTypes.js": {
+      "components": [
+        "tagLabel",
+        "sortTags",
+        "typeSummary",
+        "typeOptions",
+        "startingType",
+        "tagsOfType",
+        "itemTypeKey",
+        "mediaTypeLabel"
+      ],
+      "register": "TAGS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "scripts/tagTypes.test.mjs covers the display name, the starting media type, filtering, options and the one-line summary."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
     }
   },
   "platform": {

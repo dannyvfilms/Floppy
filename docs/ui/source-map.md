@@ -1894,6 +1894,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/StatisticsSummary.jsx`
 - `frontend/ui/StremioConfigurator.jsx`
 - `frontend/ui/TagManagement.jsx`
+- `frontend/ui/tagTypes.js`
 - `frontend/ui/TextField.jsx`
 - `frontend/ui/TierBoard.jsx`
 - `frontend/ui/ToggleChip.jsx`
@@ -2274,3 +2275,7 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Every About and static-cache row has a leading icon from `actionIcons` (seven shapes added there); specification and attribution items name theirs in `about_props`.
 - Attribution and Floppy licence rows use the official logos from `static/img` (`GroupedRow image`); rows with no logo file keep a line icon.
 - The Version row drops the `-g<hash>` part of a between-releases version, which the Commit row already shows, so it stays on one line.
+
+## Tag display name, artwork and media type filter
+
+Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.

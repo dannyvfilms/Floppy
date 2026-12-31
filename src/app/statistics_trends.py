@@ -32,7 +32,7 @@ from datetime import date, datetime, timedelta
 from django.utils import dateformat, timezone
 from django.utils.translation import get_language_info, gettext, ngettext
 
-from app import media_concepts
+from app import media_concepts, tag_presentation
 from app.history_artwork import attach_list_art
 from app.models import Album, MediaTypes, PodcastShow, VideoPlay
 from app.services import youtube_api, youtube_game_inference
@@ -972,6 +972,7 @@ def _enrich_activities(user, period_buckets):
         if item_ids and user is not None
         else ({}, defaultdict(list))
     )
+    tag_labels = tag_presentation.display_labels(user) if any(tags.values()) else {}
     studios = _read_studios(list(item_ids)) if item_ids and user is not None else {}
     video_ids = [
         activity["item_id"]
@@ -1116,7 +1117,11 @@ def _enrich_activities(user, period_buckets):
                 row["languages"] = _name_list(_coerce_genre_list(item.get("languages")))
                 release = item.get("release_datetime")
                 row["decades"] = [_decade(release.year)] if release else []
-                row["tags"] = [str(name) for name in tags.get(item["id"], []) if name]
+                row["tags"] = [
+                    tag_labels.get(name, str(name))
+                    for name in tags.get(item["id"], [])
+                    if name
+                ]
                 row["studios"] = studios.get(item["id"], [])
                 row["authors"] = (
                     authors.get(item["id"], []) if kind in READING_KINDS else []

@@ -246,6 +246,7 @@ function TagDialog({ request, close, palette }) {
     open
     itemCount={request.itemIds.length}
     tags={request.tags || []}
+    itemType={request.itemType}
     selectedTag={selectedTag}
     action={action}
     busy={busy}

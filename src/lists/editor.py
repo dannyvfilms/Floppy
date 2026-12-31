@@ -91,7 +91,8 @@ def _form_labels():
     }
 
 
-def _cover_labels():
+def cover_labels():
+    """Return the cover editor's wording, shared by lists and tags."""
     return {
         "title": _("Cover"),
         "save": _("Save"),
@@ -131,7 +132,7 @@ def list_editor_props(request, custom_list=None, *, url_template="", tags=None):
     props = {
         "csrfToken": get_token(request),
         "labels": _form_labels(),
-        "coverLabels": _cover_labels(),
+        "coverLabels": cover_labels(),
         "tagSuggestions": sorted(CustomListForm._normalize_tags(tags), key=str.lower),
         "saveUrl": reverse("list_create"),
         "listsUrl": reverse("lists"),

@@ -178,7 +178,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     plain
     variant="web"
     showClose={false}
-    item={{ id: tab.itemId, title: itemTitle }}
+    item={{ id: tab.itemId, title: itemTitle, mediaType: tab.itemType }}
     tags={tab.tags}
     palette={palette}
     busy={busy}

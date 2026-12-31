@@ -12,7 +12,7 @@
            value="{{ preview_implied_genres_json|default:'[]'|escape }}">
     <ul class="space-y-3">
       {% for tag in user_tags %}
-        <li data-tag-row data-tag-id="{{ tag.id }}" data-tag-name="{{ tag.name }}" data-has-tag="{{ tag.has_tag|yesno:'true,false' }}"
+        <li data-tag-row data-tag-id="{{ tag.id }}" data-tag-name="{{ tag.name }}" data-tag-display-name="{{ tag.display_name }}" data-tag-media-types="{{ tag.media_types|join:' ' }}" data-has-tag="{{ tag.has_tag|yesno:'true,false' }}"
             class="flex items-center justify-between bg-[var(--color-surface-strong)] p-3 rounded-md gap-1">
           <span class="text-[var(--color-text)]">{{ tag.name }}</span>
           <div class="flex items-center gap-1.5 shrink-0">
@@ -81,7 +81,7 @@
       </div>
       <ul class="space-y-3">
         {% for tag in user_tags %}
-          <li data-tag-row data-tag-id="{{ tag.id }}" data-tag-name="{{ tag.name }}" data-has-tag="{{ tag.has_tag|yesno:'true,false' }}"
+          <li data-tag-row data-tag-id="{{ tag.id }}" data-tag-name="{{ tag.name }}" data-tag-display-name="{{ tag.display_name }}" data-tag-media-types="{{ tag.media_types|join:' ' }}" data-has-tag="{{ tag.has_tag|yesno:'true,false' }}"
               class="flex items-center justify-between bg-[var(--color-surface-strong)] p-3 rounded-md gap-1">
             <span class="text-[var(--color-text)]">{{ tag.name }}</span>
             <div class="flex items-center gap-1.5 shrink-0">

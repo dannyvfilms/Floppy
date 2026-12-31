@@ -2369,3 +2369,9 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - Every About and static-cache row has a leading icon from `actionIcons` (seven shapes added there); specification and attribution items name theirs in `about_props`.
 - Attribution and Floppy licence rows use the official logos from `static/img` (`GroupedRow image`); rows with no logo file keep a line icon.
 - The Version row drops the `-g<hash>` part of a between-releases version, which the Commit row already shows, so it stays on one line.
+
+## Tag display name, artwork and media type filter
+
+- Ownership: `Partial / coexisting`. `TagIndex`, `TagNameDialog`, `TagAssignmentDialog`, `TagBulkDialog` and the new `TagChoiceList` (`frontend/ui/TagManagement.jsx`) are shared React Native presentation; `frontend/ui/tagTypes.js` is the shared naming and filtering logic (`tagLabel`, `sortTags`, `typeSummary`, `typeOptions`, `startingType`, `tagsOfType`, `itemTypeKey`, `mediaTypeLabel`). `WebCoverDialog` is the browser cover adapter. `TagsPageView` draws the Tags page on web (`mountTags.jsx`) and Expo (`TagsScreen.jsx`). Pickers: web detail, track and person dialogs; Expo detail sheet, Track sheet (`TagsBody` in `TrackTabsGrouped.jsx`), person sheet and library bulk bar. The Django Tags page markup remains the server fallback and retires with it.
+- Artwork reuses `CoverEditor`: web through `WebCoverDialog` in `mountArtworkPicker.jsx` (also list covers), Expo through `surfaces/CoverDialog.jsx`. Display name uses `RatingSheet` with the platform sheet. On the web title page, `TagAssignmentDialog` draws its own card (title and Close) on the host's dimmed overlay.
+- Verification: web in Chromium; Expo Web (Tags page, name and artwork sheets) in Chromium; iOS and Android unverified (no simulator in the session).
