@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BulkActionDialog, BulkOptionRow } from './BulkActions';
 import { DropdownHeading, DropdownItem, DropdownMenu } from './DropdownMenu';
@@ -9,6 +9,9 @@ import { RatingSheet } from './RatingSheet';
 import { Spinner } from './Spinner';
 import { actionIcons } from './actionIcons';
 import { TextField } from './TextField';
+import { SelectField } from './SelectField';
+import { ArtworkImage } from './ArtworkImage';
+import { ALL_TYPES, mediaTypeLabel, startingType, tagLabel, tagsOfType, typeOptions, typeSummary } from './tagTypes';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { matchesText } from './foldText.mjs';
@@ -61,10 +64,10 @@ function previewChipPalette(colors, tone) {
 }
 
 function deleteMessage(tag) {
-  return `Delete the "${tag.name}" tag from your library? This removes it from every item and person.`;
+  return `Delete the "${tagLabel(tag)}" tag from your library? This removes it from every item and person.`;
 }
 
-function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
+export function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
   const colors = mergePalette(palette);
   return <ConfirmDialog
     visible={!!tag}
@@ -79,56 +82,53 @@ function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
     onConfirm={onConfirm} />;
 }
 
-function TagTypeChips({ tag, palette, onOpenType }) {
-  const colors = mergePalette(palette);
-  const types = tag.types || [];
-  if (!types.length) {
-    return <Text style={[styles.muted, { color: colors.textMuted }]}>Not used yet</Text>;
-  }
-  return <View style={styles.chipRow}>
-    {types.map(type => <Chip
-      key={type.key}
-      label={`${type.label} (${type.count})`}
-      pill
-      palette={{
-        badgeBorder: 'transparent',
-        badgeBackground: colors.surface,
-        badgeText: colors.textSecondary,
-        badgeHover: colors.surfaceMuted,
-        interactiveStyle: { paddingVertical: 2, borderWidth: 0 },
-        focusStyle: {},
-      }}
-      onPress={onOpenType ? () => onOpenType(tag, type) : undefined}
-      accessibilityLabel={onOpenType ? `Open ${type.label} filtered by ${tag.name}` : undefined} />)}
-  </View>;
-}
-
 // Where the person pressed, so the menu opens beside the button instead of at the screen edge.
 function pressAnchor(event) {
   const native = event?.nativeEvent;
   return native && Number.isFinite(native.pageX) ? { x: native.pageX, y: native.pageY, width: 0, height: 0 } : null;
 }
 
-function TagRow({ tag, palette, onDelete, onOpenType }) {
+// The media types a tag can open: the one being filtered for, else all of them.
+function destinations(tag, type) {
+  const links = tag.types || [];
+  return type === ALL_TYPES ? links : links.filter(link => link.key === type);
+}
+
+function TagRow({ tag, type, palette, showThumb, onDelete, onOpenType, onEditName, onEditArtwork }) {
   const colors = mergePalette(palette);
   const [menu, setMenu] = useState(null);
+  const name = tagLabel(tag);
   const total = tag.count === 1 ? '1 item' : `${tag.count} items`;
+  const used = typeSummary(tag.mediaTypes);
+  const links = onOpenType ? destinations(tag, type) : [];
+  const pick = action => () => { setMenu(null); action(); };
+  // One place to go opens it at once; several ask which.
+  const press = event => (links.length === 1 ? onOpenType(tag, links[0]) : setMenu(pressAnchor(event) || {}));
   return <View style={styles.indexRow}>
-    <View style={styles.indexHead}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${total}`} onPress={press}
+      style={({ pressed }) => [styles.indexHead, { opacity: pressed ? 0.6 : 1 }]}>
+      {!showThumb ? null : tag.image ? <ArtworkImage src={tag.image} style={styles.thumb} />
+        : <View style={[styles.thumb, styles.thumbEmpty, { borderColor: colors.border }]}>
+          <Icon spec={actionIcons.tag} color={colors.textMuted} size={18} />
+        </View>}
       <View style={styles.tagBody}>
-        <Text numberOfLines={1} style={[styles.tagName, { color: colors.text }]}>{tag.name}</Text>
-        <Text style={[styles.count, { color: colors.textMuted }]}>{total}</Text>
+        <Text numberOfLines={1} style={[styles.tagName, { color: colors.text }]}>{name}</Text>
+        <Text numberOfLines={1} style={[styles.count, { color: colors.textMuted }]}>
+          {used ? `${total} · ${used}` : total}
+        </Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
-        onPress={event => setMenu(pressAnchor(event) || {})} style={({ pressed }) => [styles.choiceMore, { opacity: pressed ? 0.6 : 1 }]}>
-        <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
-      </Pressable>
-    </View>
-    <TagTypeChips tag={tag} palette={colors} onOpenType={onOpenType} />
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${name}`} hitSlop={4}
+      onPress={event => setMenu(pressAnchor(event) || {})} style={({ pressed }) => [styles.choiceMore, { opacity: pressed ? 0.6 : 1 }]}>
+      <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
+    </Pressable>
     <DropdownMenu open={!!menu} anchor={menu?.x == null ? undefined : menu} align="end" onClose={() => setMenu(null)} palette={colors} closeLabel="Close menu">
-      <DropdownHeading palette={colors}>{tag.name}</DropdownHeading>
-      <DropdownItem label="Delete tag" danger palette={colors}
-        onPress={() => { setMenu(null); onDelete?.(tag); }} />
+      <DropdownHeading palette={colors}>{name}</DropdownHeading>
+      {links.map(link => <DropdownItem key={link.key} label={`Open ${mediaTypeLabel(link.key)}`} detail={String(link.count)} palette={colors}
+        onPress={pick(() => onOpenType(tag, link))} />)}
+      {onEditName ? <DropdownItem label="Edit display name" palette={colors} onPress={pick(() => onEditName(tag))} /> : null}
+      {onEditArtwork ? <DropdownItem label="Change artwork" palette={colors} onPress={pick(() => onEditArtwork(tag))} /> : null}
+      <DropdownItem label="Delete tag" danger palette={colors} onPress={pick(() => onDelete?.(tag))} />
     </DropdownMenu>
   </View>;
 }
@@ -146,9 +146,15 @@ export function TagIndex({
   onSortChange,
   onDelete,
   onOpenType,
+  onEditName,
+  onEditArtwork,
 }) {
   const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
+  const [type, setType] = useState(ALL_TYPES);
+  const options = useMemo(() => typeOptions(tags), [tags]);
+  const active = options.some(option => option.value === type) ? type : ALL_TYPES;
+  const visible = tagsOfType(tags, active);
   return <View style={styles.stack}>
     {showControls ? <>
       <TextField
@@ -169,13 +175,40 @@ export function TagIndex({
           onPress={() => onSortChange?.(option.value)} />)}
       </View>
     </> : null}
-    {tags.length
+    {options.length > 2 ? <SelectField label="Media type" labelHidden value={active} options={options}
+      onChange={event => setType(event.target.value)} palette={colors} popover testID="tag-type-filter" /> : null}
+    {visible.length
       ? <RowGroup palette={colors} variant={variant}>
-        {tags.map(tag => <TagRow key={tag.id} tag={tag} palette={colors}
-          onDelete={onDelete} onOpenType={onOpenType} />)}
+        {visible.map(tag => <TagRow key={tag.id} tag={tag} type={active} palette={colors} showThumb={tags.some(row => row.image)}
+          onDelete={onDelete} onOpenType={onOpenType} onEditName={onEditName} onEditArtwork={onEditArtwork} />)}
       </RowGroup>
       : <Text style={[styles.empty, { color: colors.textSecondary }]}>{emptyText}</Text>}
   </View>;
+}
+
+// The name shown in place of the raw tag, on the same sheet path as the cover editor.
+export function TagNameDialog({ tag, palette, renderSheet, onSave, onClose }) {
+  const colors = mergePalette(palette);
+  const [value, setValue] = useState(tag.displayName || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(value.trim());
+      onClose();
+    } catch (cause) {
+      setError(cause?.detail || cause?.message || 'The name could not be saved.');
+      setBusy(false);
+    }
+  }
+  return <RatingSheet renderSheet={renderSheet} open title="Display name" subtitle={tag.name} palette={colors}
+    onClose={onClose} onRequestClose={() => { if (!busy) onClose(); }} primaryLabel="Save" primaryPendingLabel="Saving"
+    primaryBusy={busy} primaryDisabled={value.trim() === (tag.displayName || '')} onPrimary={save}>
+    <TextField label="Display name" value={value} maxLength={80} placeholder={tag.name} error={error}
+      onChangeText={setValue} onSubmitEditing={save} palette={colors} />
+  </RatingSheet>;
 }
 
 export function TagMediaFilter({
@@ -273,10 +306,20 @@ export function TagAssignmentDialog({
   const [menuTag, setMenuTag] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [pendingId, setPendingId] = useState(null);
+  const itemType = target === 'person' ? 'people' : item?.mediaType;
+  // Chosen once the tags arrive, so ticking one does not move the list under the finger.
+  const [type, setType] = useState(null);
+  const touched = useRef(new Set());
+  if (type === null && tags.length) setType(startingType(tags, itemType));
+  const activeType = type || ALL_TYPES;
+  const options = useMemo(() => typeOptions(tags, itemType), [tags, itemType]);
+  tags.forEach(tag => { if (tag.hasTag) touched.current.add(tag.id); });
   const name = query.trim();
   const needle = name.toLowerCase();
-  const filtered = useMemo(() => tags.filter(tag => matchesText(tag.name, name)),
-    [name, tags]);
+  // Searching reads every tag, so a name that exists is found rather than offered again.
+  const filtered = name
+    ? tags.filter(tag => matchesText(tag.name, name) || matchesText(tag.displayName || '', name))
+    : tagsOfType(tags, activeType, touched.current);
   const exists = tags.some(tag => tag.name.toLowerCase() === needle);
   const canCreate = name.length > 0 && !exists && !busy;
 
@@ -284,6 +327,8 @@ export function TagAssignmentDialog({
     setQuery('');
     setMenuTag(null);
     setDeleteTarget(null);
+    setType(null);
+    touched.current = new Set();
     onClose?.();
   }
 
@@ -316,15 +361,16 @@ export function TagAssignmentDialog({
     const pending = pendingId === tag.id && busy;
     return <View key={tag.id} style={styles.choiceRow}>
       <View style={styles.choiceMain}>
-        <DropdownItem accessibilityRole="checkbox" label={tag.name} checked={!!tag.hasTag} numberOfLines={1}
+        <DropdownItem accessibilityRole="checkbox" label={tagLabel(tag)} checked={!!tag.hasTag} numberOfLines={1}
+          description={typeSummary(tag.mediaTypes) || undefined}
           disabled={locked} palette={colors} onPress={() => toggle(tag)}
           icon={pending ? <Spinner size={16} color={colors.textMuted} /> : null} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
+      {onDelete ? <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tagLabel(tag)}`} hitSlop={4}
         disabled={busy || tag.owned === false} onPress={event => setMenuTag({ tag, anchor: pressAnchor(event) })}
         style={({ pressed }) => [styles.choiceMore, { opacity: pressed || busy ? 0.6 : 1 }]}>
         <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
-      </Pressable>
+      </Pressable> : null}
     </View>;
   });
 
@@ -332,6 +378,8 @@ export function TagAssignmentDialog({
     <TextField label="Search or create a tag" labelHidden value={query} maxLength={50}
       placeholder="Search or create a tag" accessibilityLabel="Search or create a tag"
       onChangeText={setQuery} onSubmitEditing={createTag} error={error} palette={colors} />
+    {options.length > 2 && !name ? <SelectField label="Media type" labelHidden value={activeType} options={options}
+      onChange={event => setType(event.target.value)} palette={colors} popover testID="tag-type-filter" /> : null}
     {canCreate || pendingId === 'new' ? <RowGroup palette={groupColors} variant={variant}>
       <GroupedRow icon={actionIcons.plus} tone="accent" label={`Create tag "${name}"`}
         disabled={busy} onPress={createTag} palette={groupColors}>
@@ -340,12 +388,12 @@ export function TagAssignmentDialog({
     </RowGroup> : null}
     {rows.length ? <RowGroup palette={groupColors} variant={variant}>{rows}</RowGroup>
       : <Text style={[styles.empty, { color: colors.textSecondary }]}>
-        {tags.length ? 'No tags match. Create one above.' : 'No tags yet. Type a name to create your first.'}
+        {tags.length ? (name ? 'No tags match. Create one above.' : 'No tags of this type yet.') : 'No tags yet. Type a name to create your first.'}
       </Text>}
   </View>;
 
   const menu = <DropdownMenu open={!!menuTag} anchor={menuTag?.anchor || undefined} align="end" onClose={() => setMenuTag(null)} palette={colors} closeLabel="Close menu">
-    <DropdownHeading palette={colors}>{menuTag?.tag.name}</DropdownHeading>
+    <DropdownHeading palette={colors}>{tagLabel(menuTag?.tag)}</DropdownHeading>
     <DropdownItem label="Delete tag from library" danger palette={colors}
       onPress={() => { setDeleteTarget(menuTag.tag); setMenuTag(null); }} />
   </DropdownMenu>;
@@ -364,6 +412,23 @@ export function TagAssignmentDialog({
   </>;
 }
 
+// One tag among many, filtered to the media type of what is selected.
+export function TagChoiceList({ tags = [], itemType, isSelected, onSelect, palette }) {
+  const colors = mergePalette(palette);
+  const [type, setType] = useState(null);
+  if (type === null && tags.length) setType(startingType(tags, itemType));
+  const options = typeOptions(tags, itemType);
+  return <>
+    {options.length > 2 ? <SelectField label="Media type" labelHidden value={type || ALL_TYPES} options={options}
+      onChange={event => setType(event.target.value)} palette={colors} popover testID="tag-type-filter" /> : null}
+    {tagsOfType(tags, type || ALL_TYPES).map(entry => <BulkOptionRow key={entry.id} label={tagLabel(entry)}
+      detail={Number.isFinite(entry.count)
+        ? `${entry.count} ${entry.count === 1 ? 'item' : 'items'}`
+        : undefined}
+      selected={isSelected(entry)} palette={colors} onPress={() => onSelect(entry)} />)}
+  </>;
+}
+
 export function TagBulkDialog({
   open = false,
   selectedItems = [],
@@ -378,6 +443,7 @@ export function TagBulkDialog({
   onActionChange,
   onApply,
   onClose,
+  itemType,
 }) {
   const colors = mergePalette(palette);
   const tag = tags.find(entry => entry.name === selectedTag);
@@ -408,16 +474,13 @@ export function TagBulkDialog({
     </View>
     <View style={styles.bulkBlock}>
       <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>Tag</Text>
-      {tags.length ? tags.map(entry => <BulkOptionRow key={entry.id} label={entry.name}
-        detail={Number.isFinite(entry.count)
-          ? `${entry.count} ${entry.count === 1 ? 'item' : 'items'}`
-          : undefined}
-        selected={selectedTag === entry.name} palette={colors}
-        onPress={() => onSelectTag?.(entry.name)} />) : <Text style={[styles.muted, { color: colors.textMuted }]}>
-        No tags yet. Create a tag from an item first.
-      </Text>}
+      {tags.length ? <TagChoiceList tags={tags} itemType={itemType} palette={colors}
+        isSelected={entry => selectedTag === entry.name} onSelect={entry => onSelectTag?.(entry.name)} />
+        : <Text style={[styles.muted, { color: colors.textMuted }]}>
+          No tags yet. Create a tag from an item first.
+        </Text>}
       {tag ? <Text style={[styles.bulkNote, { color: colors.textMuted }]}>
-        {`${action === 'add' ? 'Add' : 'Remove'} "${tag.name}" ${action === 'add' ? 'to' : 'from'} ${count} selected ${count === 1 ? 'item' : 'items'}.`}
+        {`${action === 'add' ? 'Add' : 'Remove'} "${tagLabel(tag)}" ${action === 'add' ? 'to' : 'from'} ${count} selected ${count === 1 ? 'item' : 'items'}.`}
       </Text> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     </View>
@@ -427,9 +490,11 @@ export function TagBulkDialog({
 const styles = StyleSheet.create({
   stack: { gap: 12 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  indexRow: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
-  indexHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tagBody: { flex: 1, minWidth: 0, gap: 8 },
+  indexRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
+  indexHead: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 40, height: 40, borderRadius: 6 },
+  thumbEmpty: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  tagBody: { flex: 1, minWidth: 0, gap: 2 },
   tagName: { flexShrink: 1, fontSize: 16, fontWeight: '500', lineHeight: 24 },
   count: { fontSize: 12 },
   muted: { fontSize: 12 },

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Text, TextInput, View } from 'react-native';
 import { BulkActionDialog, BulkGameDialog, BulkOptionRow, BulkToolbar } from '../../../frontend/ui/BulkActions';
+import { TagChoiceList } from '../../../frontend/ui/TagManagement';
 import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
 import { palette, radius, spacing } from '../theme';
 
@@ -9,7 +10,7 @@ const STATUSES = [
   ['3', 'Completed'], ['4', 'Dropped'],
 ];
 
-export default function LibraryBulkActions({ rows, selectedRows, transport, selecting, onToggleSelect, onClearSelection, onDone }) {
+export default function LibraryBulkActions({ rows, selectedRows, transport, selecting, onToggleSelect, onClearSelection, onDone, itemType }) {
   const [dialog, setDialog] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('3');
@@ -138,9 +139,9 @@ export default function LibraryBulkActions({ rows, selectedRows, transport, sele
       {dialog === 'list' ? lists.map(list => <BulkOptionRow key={list.id} label={list.name}
         selected={String(listId) === String(list.id)} detail={list.is_public ? 'Shared' : 'Private'}
         palette={palette} onPress={() => setListId(String(list.id))} />) : null}
-      {dialog === 'tag' ? tags.map(tag => <BulkOptionRow key={tag.id} label={tag.name}
-        selected={String(tagId) === String(tag.id)} palette={palette}
-        onPress={() => setTagId(String(tag.id))} />) : null}
+      {dialog === 'tag' ? <TagChoiceList palette={palette} itemType={itemType}
+        tags={tags.map(tag => ({ id: tag.id, name: tag.name, displayName: tag.display_name, mediaTypes: tag.media_types }))}
+        isSelected={tag => String(tagId) === String(tag.id)} onSelect={tag => setTagId(String(tag.id))} /> : null}
       {dialog === 'plays' && !preview ? <>
         <Text style={{ color: palette.textSecondary }}>Choose which episodes to include.</Text>
         {['aired', 'watched', 'seasons'].map(value => <BulkOptionRow key={value}

@@ -1,5 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TagsPageView } from '../../../frontend/pages/TagsPageView';
+import { TagNameDialog } from '../../../frontend/ui/TagManagement';
+import { tagLabel } from '../../../frontend/ui/tagTypes';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
+import { CoverDialog } from '../surfaces/CoverDialog';
 import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
 import { createTagsTransport } from '../data/tagsTransport';
 import { sortTags, tagsFromPayload } from '../data/tagsTransportCore';
@@ -11,7 +15,7 @@ export const surface = {
   status: 'ported',
   title: 'Tag index with real counts and delete',
   where: 'Tags page; the assignment, bulk-tag and settings filter surfaces stay with TagManagement consumers',
-  note: 'The tag index renders the shared TagsPageView composition. Signed-in loads map GET /api/v1/tags/ (with its per-media-type breakdown) and delete maps DELETE /api/v1/tags/{id}/ through tagsTransport, with loading, empty, error/retry and signed-out states. Type chips open that media library. The web page offers delete only, so rename and merge are not offered here either.',
+  note: 'Tag list, counts, name, artwork, delete.',
 };
 
 const SIGNED_OUT_ERROR = {
@@ -30,17 +34,23 @@ export default function TagsScreen({ onBack, navigate }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [naming, setNaming] = useState(null);
+  const [artwork, setArtwork] = useState(null);
+
+  const loaded = useRef(false);
 
   const signedOut = transport.mode !== 'server';
 
   useEffect(() => {
     if (!signedOut) {
       let active = true;
-      setLoading(true);
+      // A reload after an edit keeps the list (and its media type filter) on screen.
+      setLoading(!loaded.current);
       setLoadError('');
       transport.load()
         .then(payload => {
           if (!active) return;
+          loaded.current = true;
           setTags(tagsFromPayload(payload));
           setLoading(false);
         })
@@ -57,6 +67,17 @@ export default function TagsScreen({ onBack, navigate }) {
     setLoadError('');
     return undefined;
   }, [transport, reloadToken, signedOut]);
+
+  const loadCovers = useCallback(async () => {
+    const answer = await transport.loadCovers({ tagId: artwork.id });
+    return {
+      custom: Boolean(answer.custom),
+      current: answer.current || '',
+      candidates: (answer.candidates || []).map((row, index) => ({ ...row, id: row.id ?? `${index}-${row.image}`, uri: row.image })),
+    };
+  }, [transport, artwork]);
+
+  const refresh = () => setReloadToken(current => current + 1);
 
   const visibleTags = useMemo(() => sortTags(tags, sort), [tags, sort]);
 
@@ -97,13 +118,24 @@ export default function TagsScreen({ onBack, navigate }) {
         : () => setReloadToken(current => current + 1)}
       onSortChange={setSort}
       onDelete={setDeleteTarget}
+      onEditName={setNaming}
+      onEditArtwork={setArtwork}
       onOpenType={(tag, type) => (type.key === 'people'
         ? navigate?.('TagPeople', { tagId: tag.id })
         : navigate?.('Library', { mediaType: type.key, tag: tag.name }))} />
+    {naming ? <TagNameDialog tag={naming} palette={palette} renderSheet={renderBrowseSheet}
+      onSave={async displayName => { await transport.rename({ tagId: naming.id, displayName }); refresh(); }}
+      onClose={() => setNaming(null)} /> : null}
+    {artwork ? <CoverDialog open load={loadCovers} palette={{ ...palette, ...palette.mediaCard }}
+      labels={{ title: 'Tag artwork', remove: 'Remove artwork' }}
+      save={cover => transport.saveCover({ tagId: artwork.id, ...cover })}
+      remove={artwork.image ? () => transport.removeCover({ tagId: artwork.id }) : undefined}
+      onSaved={() => { setArtwork(null); refresh(); }}
+      onClose={() => setArtwork(null)} /> : null}
     <ConfirmDialog
       visible={!!deleteTarget}
       title="Delete tag"
-      message={deleteTarget ? `Delete the "${deleteTarget.name}" tag from your library? This removes it from every item and person.` : ''}
+      message={deleteTarget ? `Delete the "${tagLabel(deleteTarget)}" tag from your library? This removes it from every item and person.` : ''}
       warning={deleteTarget ? 'This removes the tag from every item and person that uses it.' : ''}
       confirmLabel="Delete tag"
       cancelLabel="Keep tag"

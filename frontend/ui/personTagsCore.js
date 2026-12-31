@@ -19,6 +19,8 @@ export function normalizePersonTags(payload) {
     tags: tags.map(tag => ({
       id: tag.id,
       name: String(tag.name || ''),
+      displayName: String(tag.displayName || ''),
+      mediaTypes: Array.isArray(tag.mediaTypes) ? tag.mediaTypes : [],
       hasTag: Boolean(tag.hasTag),
       owned: tag.owned !== false,
       reserved: Boolean(tag.reserved),
@@ -31,7 +33,7 @@ export function normalizePersonTags(payload) {
 export function personTagPreview(tags, labels = {}) {
   return [{
     title: labels.title || 'Your tags',
-    entries: tags.filter(tag => tag.hasTag).map(tag => ({ label: tag.name, tagId: tag.id })),
+    entries: tags.filter(tag => tag.hasTag).map(tag => ({ label: tag.displayName || tag.name, tagId: tag.id })),
     empty_label: labels.empty || 'Add tags',
   }];
 }

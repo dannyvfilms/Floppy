@@ -469,6 +469,11 @@ urlpatterns = [
         name="api_tag_detail",
     ),
     re_path(
+        r"^tags/(?P<tag_id>\d+)/cover/?$",
+        fork_views_tracking.TagCoverView.as_view(),
+        name="api_tag_cover",
+    ),
+    re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/progress/?$",
         fork_views.MediaProgressView.as_view(),
         name="api_media_progress",

@@ -343,6 +343,10 @@ class Tag(models.Model):
     # Empty for an ordinary user tag. A reserved kind gives the tag a stable
     # identity independent of its (editable) display name.
     kind = models.CharField(max_length=20, blank=True, default="")
+    # Shown in place of the name; the name stays the identity that filters,
+    # imports and exports use.
+    display_name = models.CharField(max_length=80, blank=True, default="")
+    cover_image = models.CharField(max_length=100, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -373,6 +377,11 @@ class Tag(models.Model):
         """Return the save."""
         self.name = " ".join(self.name.split())
         super().save(*args, **kwargs)
+
+    @property
+    def label(self):
+        """Return the name a person should read."""
+        return self.display_name or self.name
 
 
 class ItemTag(models.Model):

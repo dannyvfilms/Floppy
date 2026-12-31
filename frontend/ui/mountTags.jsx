@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { TagsPageView } from '../pages/TagsPageView';
+import { sortTags } from './tagTypes';
 import {
   TagAssignmentDialog,
   TagIndex,
+  TagNameDialog,
+  TagDeleteDialog,
   TagMediaFilter,
   TagPreview,
 } from './TagManagement';
 import { themePalette } from './themePalette';
+import { WebCoverDialog } from './mountArtworkPicker';
+import { createWebRequest } from './webRequest.web';
 
 const palette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
@@ -68,6 +73,8 @@ export function readTags(parsed) {
   return [...parsed.querySelectorAll('[data-tag-row]')].map((row) => ({
     id: Number(row.dataset.tagId),
     name: row.dataset.tagName || '',
+    displayName: row.dataset.tagDisplayName || '',
+    mediaTypes: (row.dataset.tagMediaTypes || '').split(' ').filter(Boolean),
     hasTag: row.dataset.hasTag === 'true',
     owned: true,
   }));
@@ -76,11 +83,13 @@ export function readTags(parsed) {
 function TagIndexAdapter({ props }) {
   const [tags, setTags] = useState(props.tags || []);
   const [sort, setSort] = useState(props.sort || 'name');
+  const [naming, setNaming] = useState(null);
+  const [artwork, setArtwork] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const request = useMemo(() => createWebRequest({ csrfToken: props.csrfToken }), [props.csrfToken]);
 
   const visible = useMemo(() => {
-    return [...tags].sort((left, right) => sort === 'count'
-      ? right.count - left.count || left.name.toLowerCase().localeCompare(right.name.toLowerCase())
-      : left.name.toLowerCase().localeCompare(right.name.toLowerCase()));
+    return sortTags(tags, sort);
   }, [sort, tags]);
 
   function openType(_tag, type) {
@@ -95,7 +104,7 @@ function TagIndexAdapter({ props }) {
   }
 
   function remove(tag) {
-    if (!window.confirm(tag.confirmMessage || `Delete the "${tag.name}" tag from your library? This removes it from every item.`)) return;
+    setDeleting(null);
     window.fetch(props.urls.delete, {
       method: 'POST',
       credentials: 'same-origin',
@@ -105,11 +114,17 @@ function TagIndexAdapter({ props }) {
       if (!response.ok) throw new Error('Delete failed');
       setTags((current) => current.filter((entry) => entry.id !== tag.id));
     }).catch(() => {
-      window.alert('The tag could not be deleted. Try again.');
+      window.showTrackToast?.({ message: 'The tag could not be deleted. Try again.', type: 'error' });
     });
   }
 
-  return <TagsPageView
+  async function saveName(displayName) {
+    const saved = await request(`/api/v1/tags/${naming.id}/`, { method: 'PATCH', body: { display_name: displayName } });
+    setTags(current => current.map(entry => entry.id === naming.id
+      ? { ...entry, displayName: saved.display_name } : entry));
+  }
+
+  return <><TagsPageView
     variant="web"
     title={props.title}
     subtitle={props.subtitle}
@@ -118,8 +133,17 @@ function TagIndexAdapter({ props }) {
     labels={{ ...(props.labels || {}), empty: props.emptyText || props.labels?.empty }}
     palette={palette}
     onSortChange={changeSort}
-    onDelete={remove}
-    onOpenType={openType} />;
+    onDelete={setDeleting}
+    onOpenType={openType}
+    onEditName={setNaming}
+    onEditArtwork={setArtwork} />
+    <TagDeleteDialog tag={deleting} palette={palette} onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />
+    {naming ? <TagNameDialog tag={naming} palette={palette} onSave={saveName} onClose={() => setNaming(null)} /> : null}
+    {artwork ? <WebCoverDialog url={`/api/v1/tags/${artwork.id}/cover/`} csrfToken={props.csrfToken}
+      labels={props.coverLabels} palette={palette} onClose={() => setArtwork(null)}
+      // The server draws the thumbnails, so reading the page again shows the new one.
+      onSaved={() => window.location.reload()} /> : null}
+  </>;
 }
 
 function TagAssignmentAdapter({ host, props }) {

@@ -11,7 +11,7 @@ rendering a rating surface or visiting Tags never creates it.
 
 from django.db import IntegrityError, transaction
 
-from app import cache_utils
+from app import cache_utils, tag_presentation
 from app.models import Item, ItemTag, Person, PersonTag, Tag
 
 BASE_NAME = "Favorites"
@@ -136,10 +136,13 @@ def person_tag_state(user, person):
             flat=True,
         ),
     )
+    media_types = tag_presentation.media_types_by_tag(user)
     tags = [
         {
             "id": tag.id,
             "name": tag.name,
+            "displayName": tag.display_name,
+            "mediaTypes": media_types.get(tag.id, []),
             "hasTag": tag.id in applied,
             "owned": True,
             "reserved": bool(tag.kind),

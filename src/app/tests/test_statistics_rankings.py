@@ -234,7 +234,8 @@ class StatisticsRankingTests(SimpleTestCase):
         )
         user = Mock(rating_scale_max=10)
         user.get_enabled_media_types.return_value = ["movie", "music"]
-        rankings = build_statistics_rankings(acc, user, [], None, None)
+        with patch("app.statistics_rankings._read_track_tags", return_value={}):
+            rankings = build_statistics_rankings(acc, user, [], None, None)
         decades = rankings["interests"]["decades"]
         self.assertEqual(decades["movie"][0]["title"], "1990s")
         self.assertEqual(decades["music"][0]["title"], "1990s")
