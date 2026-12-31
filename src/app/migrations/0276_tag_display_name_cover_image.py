@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
 
@@ -10,12 +12,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="tag",
             name="cover_image",
             field=models.CharField(blank=True, default="", max_length=100),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="tag",
             name="display_name",
             field=models.CharField(blank=True, default="", max_length=80),
