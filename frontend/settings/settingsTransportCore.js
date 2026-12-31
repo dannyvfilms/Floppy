@@ -347,6 +347,7 @@ export function absoluteUrl(serverUrl, path) {
 export function aboutFromPayload(payload, serverUrl = '') {
   const releases = Array.isArray(payload?.releases) ? payload.releases : [];
   const specs = (payload?.specs || []).map(spec => ({ ...spec, path: spec.url, url: absoluteUrl(serverUrl, spec.url) }));
+  const withLogo = item => (item.logo ? { ...item, logo: absoluteUrl(serverUrl, item.logo) } : item);
   return {
     version: payload?.version || '',
     commit: payload?.commit || '',
@@ -358,8 +359,8 @@ export function aboutFromPayload(payload, serverUrl = '') {
     guideUrl: payload?.guideUrl || '',
     resources: payload?.resources || [],
     specs,
-    attributions: payload?.attributions || [],
-    licenses: payload?.licenses || [],
+    attributions: (payload?.attributions || []).map(withLogo),
+    licenses: (payload?.licenses || []).map(withLogo),
   };
 }
 
