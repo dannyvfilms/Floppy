@@ -14,12 +14,14 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 import shlex
+import string
 import time
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from itertools import pairwise
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 import requests
@@ -31,6 +33,10 @@ logger = logging.getLogger(__name__)
 ORIGIN = "https://www.youtube.com"
 HISTORY_PAGE_URL = f"{ORIGIN}/feed/history?hl=en&gl=US"
 BROWSE_URL = f"{ORIGIN}/youtubei/v1/browse?prettyPrint=false"
+WATCH_URL = f"{ORIGIN}/watch"
+# Tracking links come out of a YouTube page; cookies follow them only here.
+TRACKING_HOSTS = frozenset({"s.youtube.com", "www.youtube.com"})
+CPN_ALPHABET = string.ascii_letters + string.digits + "-_"
 REQUEST_TIMEOUT = 20
 # YouTube serves a different, unusable page to clients it does not know.
 USER_AGENT = (
@@ -340,7 +346,7 @@ class YouTubeHistoryClient:
             and f".{cookie.domain.lstrip('.')}".endswith(".youtube.com")
         }
 
-    def _send(self, method, url, **kwargs):
+    def _send(self, method, url, *, accept=(HTTPStatus.OK,), **kwargs):
         headers = {
             "User-Agent": USER_AGENT,
             "Accept-Language": "en-US,en;q=0.9",
@@ -365,7 +371,7 @@ class YouTubeHistoryClient:
             )
             msg = "Couldn't reach YouTube. Floppy will try again."
             raise YouTubeNetworkError(msg) from error
-        if response.status_code != HTTPStatus.OK:
+        if response.status_code not in accept:
             # Path, status and redirect host only: nothing from the account.
             logger.warning(
                 "YouTube %s %s answered %s %s",
@@ -374,7 +380,7 @@ class YouTubeHistoryClient:
                 response.status_code,
                 urlsplit(response.headers.get("Location", "")).hostname or "",
             )
-        self._check(response)
+            self._check(response)
         return response
 
     def _check(self, response):
@@ -445,6 +451,67 @@ class YouTubeHistoryClient:
         }
         return self._config
 
+    def watch_tracking(self, video_id):
+        """Return the watch-reporting links the website gets for one video.
+
+        Fetching the page records nothing; only ``report_watch`` does.
+        """
+        config = self._load_config()
+        headers = {"X-Goog-AuthUser": config["index"]}
+        if config["delegated"]:
+            headers["X-Goog-PageId"] = config["delegated"]
+        html = self._send(
+            "GET",
+            WATCH_URL,
+            params={"v": video_id, "hl": "en", "gl": "US"},
+            headers=headers,
+        ).text
+        return parse_watch_tracking(html)
+
+    def report_watch(self, tracking, watched_seconds=None, start_seconds=0):
+        """Tell YouTube a video was watched, which changes the account.
+
+        @param tracking - From ``watch_tracking``.
+        @param watched_seconds - Seconds really watched, counted from
+            ``start_seconds``. Without it only the history entry is reported,
+            never any watch time.
+        @returns ``(name, HTTP status)`` for each report sent. A success status
+            does not prove YouTube recorded anything.
+        """
+        config = self._load_config()
+        watched = f"{start_seconds + (watched_seconds or 0):.3f}"
+        common = {
+            "ver": "2",
+            "cpn": "".join(secrets.choice(CPN_ALPHABET) for _ in range(16)),
+            "cmt": watched,
+            # Otherwise the link reports a Shorts feed view.
+            "el": "detailpage",
+        }
+        reports = [("playback", tracking.playback_url, common)]
+        if watched_seconds:
+            reports.append(
+                ("watchtime", tracking.watchtime_url, {**common, "st": f"{start_seconds:.3f}" if start_seconds else "0", "et": watched}),
+            )
+        headers = {
+            "Referer": f"{WATCH_URL}?v={tracking.video_id}",
+            "X-Goog-AuthUser": config["index"],
+        }
+        if config["delegated"]:
+            headers["X-Goog-PageId"] = config["delegated"]
+        sent = []
+        for name, url, extra in reports:
+            parts = urlsplit(url)
+            query = parse_qs(parts.query)
+            query.update({key: [value] for key, value in extra.items()})
+            response = self._send(
+                "GET",
+                parts._replace(query=urlencode(query, doseq=True)).geturl(),
+                accept=(HTTPStatus.OK, HTTPStatus.NO_CONTENT),
+                headers=headers,
+            )
+            sent.append((name, response.status_code))
+        return sent
+
     def history_page(self, continuation=""):
         """Return the newest page, or the one a continuation token points at."""
         config = self._load_config()
@@ -486,6 +553,52 @@ class YouTubeHistoryClient:
         except ValueError as error:
             raise YouTubeFormatError(UNREADABLE) from error
         return parse_history_page(payload)
+
+
+@dataclass
+class WatchTracking:
+    """Where one video's watch reports go."""
+
+    video_id: str
+    length_seconds: int
+    playback_url: str
+    watchtime_url: str
+
+
+def _tracking_url(tracking, key):
+    url = str((tracking.get(key) or {}).get("baseUrl") or "")
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc not in TRACKING_HOSTS:
+        return ""
+    return url if parts.path.startswith("/api/stats/") else ""
+
+
+def parse_watch_tracking(html):
+    """Read the reporting links out of a watch page.
+
+    @raises YouTubeFormatError when the video has none, such as one that is
+        private, removed or behind a check.
+    """
+    match = re.search(r"ytInitialPlayerResponse\s*=\s*(?=\{)", html)
+    try:
+        player = json.JSONDecoder().raw_decode(html, match.end())[0] if match else {}
+    except ValueError:
+        player = {}
+    details = player.get("videoDetails") or {}
+    tracking = player.get("playbackTracking") or {}
+    playback = _tracking_url(tracking, "videostatsPlaybackUrl")
+    watchtime = _tracking_url(tracking, "videostatsWatchtimeUrl")
+    length = str(details.get("lengthSeconds") or "")
+    if not (playback and watchtime and details.get("videoId")):
+        status = (player.get("playabilityStatus") or {}).get("status") or "no player"
+        msg = f"YouTube offered no watch reporting for this video ({status})."
+        raise YouTubeFormatError(msg)
+    return WatchTracking(
+        video_id=str(details["videoId"]),
+        length_seconds=int(length) if length.isdigit() else 0,
+        playback_url=playback,
+        watchtime_url=watchtime,
+    )
 
 
 def _text(value):

@@ -177,7 +177,10 @@ Django apps live under `src/`. Paths below are repository-relative.
   `docs/integrations/romm.md`.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
-  (plays, backfill and back-off) and `src/integrations/youtube_views.py`
+  (plays, backfill and back-off), `src/integrations/youtube_history_export.py`
+  (opt-in send of TubeHaus viewing), the report command
+  `src/integrations/management/commands/youtube_history_report.py`, the hand-run write experiment
+  `src/integrations/management/commands/youtube_history_probe.py`, and `src/integrations/youtube_views.py`
   (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
   flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
 - **YouTube watch duration.** `src/app/play_duration.py` resolves per-play watch

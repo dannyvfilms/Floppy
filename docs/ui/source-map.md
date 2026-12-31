@@ -2259,4 +2259,8 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Idle Sync prompt: `users/provider_views.py` `_sync_needs_connection` -> `page.connectFirst` -> `ProviderDetailView` (web and Expo), ahead of `TrackerSyncView` and `ProviderSendView`.
 
 - Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
+
+## YouTube Sync tab
+
+`src/users/provider_forms.py` builds the switch and counts; `frontend/pages/ProviderDetailView.jsx` draws it on every platform.
 - 2026-12-27 notes toolbar row and played time: `frontend/ui/MarkdownNotes.jsx` (`TOOL_ICONS`, `groupedTools`, `copyNotes` with `frontend/ui/clipboard.js` (with `.web.js` and `.native.js`)), `expo/app/data/libraryTransportCore.js`, `expo/app/data/listTransportCore.js`.
