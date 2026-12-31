@@ -5,7 +5,7 @@ import { copyText, saveTextFile } from '../../expo/app/data/fileFlows.web.js';
 import { Button } from '../ui/Button';
 import { CacheStatusCard } from '../ui/CacheStatusCard';
 import { getCacheStatus } from '../ui/serviceWorkerStatus';
-import { getInstallState, openInstallGuide, requestInstall, subscribeInstallState } from '../ui/installPrompt';
+import { getInstallState, requestInstall, subscribeInstallState } from '../ui/installPrompt';
 import { GroupNote } from '../ui/GroupedRows';
 import { createWatchTogether } from '../ui/watchTogetherApi';
 import { createWebRequest } from '../ui/webRequest.web';
@@ -66,11 +66,8 @@ function StaticCache({ presentation, palette }) {
 function AboutWeb({ transport, data, palette }) {
   const installLabels = data.presentation?.install?.labels || {};
   const install = useInstall(installLabels);
-  const guide = data.guideUrl;
   return <AboutController transport={transport} data={data} palette={palette} heading={false}
-    // The installed app opens the guide in the same window so Back returns here.
-    link={url => url === guide ? { linkProps: { href: url }, onPress: () => openInstallGuide(url) } : link(url)}
-    copyText={copyText} saveFile={saveFile} install={install}
+    link={link} copyText={copyText} saveFile={saveFile} install={install}
     cache={data.presentation?.cache ? <StaticCache presentation={data.presentation.cache} palette={palette} /> : null} />;
 }
 

@@ -3809,6 +3809,15 @@ class YouTubeAccount(models.Model):
         default="",
         help_text="YouTube's token for the next older page",
     )
+    send_history = models.BooleanField(
+        default=False,
+        help_text="Send new TubeHaus viewing to this account's watch history",
+    )
+    send_since = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Only viewing that started after this is sent",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -3826,6 +3835,51 @@ class YouTubeAccount(models.Model):
     def is_connected(self):
         """Return True when the saved session is believed to work."""
         return bool(self.cookies) and not self.connection_broken
+
+
+class YouTubeHistoryExport(models.Model):
+    """One video and day to write to YouTube watch history, and how it went."""
+
+    class Status(models.TextChoices):
+        """Where the delivery stands."""
+
+        WAITING = "waiting", "Not watched long enough yet"
+        PENDING = "pending", "Waiting to be sent"
+        SENT = "sent", "Sent, not yet seen in the history"
+        RECORDED = "recorded", "Seen in the history"
+        ALREADY_THERE = "already_there", "YouTube already had it"
+        UNCONFIRMED = "unconfirmed", "Sent, never seen in the history"
+        FAILED = "failed", "Gave up"
+
+    account = models.ForeignKey(
+        YouTubeAccount,
+        on_delete=models.CASCADE,
+        related_name="exports",
+    )
+    video_id = models.CharField(max_length=11)
+    day = models.DateField()
+    status = models.CharField(max_length=16, choices=Status.choices)
+    watched_seconds = models.PositiveIntegerField(default=0)
+    position_seconds = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    detail = models.CharField(max_length=255, blank=True, default="")
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One delivery per video and day."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "video_id", "day"],
+                name="integrations_youtube_export_once",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"YouTubeHistoryExport({self.video_id}, {self.day}, {self.status})"
 
 
 class YouTubeSeenPlay(models.Model):

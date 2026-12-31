@@ -605,6 +605,91 @@ class SyncMetadataViewTests(TestCase):
             force=True,
         )
 
+    def _sync_season_with_overview(self, overview, **episode_fields):
+        """Sync a season whose one episode carries this overview; return the episode."""
+        shared = {
+            "media_id": "81189",
+            "source": Sources.TMDB.value,
+            "season_number": 1,
+        }
+        Item.objects.create(
+            **shared, media_type=MediaTypes.SEASON.value, title="Breaking Bad"
+        )
+        episode_item = Item.objects.create(
+            **shared,
+            media_type=MediaTypes.EPISODE.value,
+            episode_number=1,
+            title="Pilot",
+            **episode_fields,
+        )
+        metadata = {
+            **shared,
+            "media_type": MediaTypes.SEASON.value,
+            "title": "Breaking Bad",
+            "image": "https://example.com/season.jpg",
+            "details": {},
+            "related": {},
+            "episodes": [{"episode_number": 1, "name": "Pilot", "overview": overview}],
+        }
+        with (
+            patch(
+                "app.providers.services.get_media_metadata", return_value=metadata
+            ),
+            patch(
+                "app.services.metadata_sync.enrich_synced_item",
+                return_value=([], None),
+            ),
+            patch("app.helpers.get_tmdb_backdrop_image", return_value=None),
+            patch("app.metadata_sync_views._sync_plex_rating"),
+            patch("app.views.Item.fetch_releases"),
+        ):
+            response = self.client.post(
+                reverse(
+                    "sync_metadata",
+                    kwargs={
+                        "source": Sources.TMDB.value,
+                        "media_type": MediaTypes.SEASON.value,
+                        "media_id": "81189",
+                        "season_number": 1,
+                    },
+                ),
+                {"next": "/"},
+            )
+        self.assertEqual(response.status_code, 302)
+        episode_item.refresh_from_db()
+        # Proof that the sync wrote this row, for the cases that keep the description.
+        self.assertIsNotNone(episode_item.localized_title)
+        return episode_item
+
+    def test_season_sync_saves_the_episode_description(self):
+        episode = self._sync_season_with_overview(
+            "A teacher starts over.", synopsis="Old text."
+        )
+
+        self.assertEqual(episode.synopsis, "A teacher starts over.")
+
+    def test_season_sync_keeps_the_saved_description_without_a_real_overview(self):
+        for overview in ("", None, "No synopsis available."):
+            with self.subTest(overview=overview):
+                Item.objects.all().delete()
+                episode = self._sync_season_with_overview(
+                    overview, synopsis="Saved text."
+                )
+
+                self.assertEqual(episode.synopsis, "Saved text.")
+
+    def test_season_sync_keeps_a_locked_episode_description(self):
+        episode = self._sync_season_with_overview(
+            "Provider text.",
+            synopsis="My own text.",
+            manual_metadata={
+                "synopsis": "My own text.",
+                "_locked_fields": ["synopsis"],
+            },
+        )
+
+        self.assertEqual(episode.synopsis, "My own text.")
+
     @patch("app.history_cache.invalidate_history_cache")
     @patch("app.metadata_sync_views._sync_plex_rating")
     @patch("app.views.Item.fetch_releases")

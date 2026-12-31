@@ -89,6 +89,22 @@ class AboutInstallSectionTests(SerialStaticLiveServerTestCase):
         # No event means no button, and no claim that install is impossible.
         expect(self.install_button(page)).to_be_hidden()
 
+    def test_the_guide_opens_in_a_new_tab_and_about_stays_put(self):
+        page = self.open_about()
+        page.context.route(
+            "https://github.com/**",
+            lambda route: route.fulfill(body="guide", content_type="text/html"),
+        )
+        about_url = page.url
+
+        with page.context.expect_page() as opened:
+            page.get_by_role("link", name="Installation guide").click()
+        page.wait_for_timeout(500)
+
+        self.assertIn("installing-floppy", opened.value.url)
+        self.assertEqual(page.url, about_url)
+        self.assertEqual(len(page.context.pages), 2)
+
     def test_button_appears_when_an_install_event_is_available(self):
         page = self.open_about()
 

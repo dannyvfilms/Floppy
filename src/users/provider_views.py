@@ -294,6 +294,8 @@ def provider_detail(request, slug):
         or (tab == "connection" and slug in ACCOUNT_IMPORTS and slug != "mal")
     ) and provider.get("import_slug"):
         context.update(views.import_data_context(request))
+    if slug == "youtube" and tab == "sync":
+        context["youtube_account"] = getattr(request.user, "youtube_account", None)
     if tab == "activity" or (
         provider.get("integration")
         and tab in {"connection", "import", "tracking", "sync"}
@@ -602,7 +604,7 @@ def _sync_needs_connection(request, slug, context):
     if slug == "mal":
         account = getattr(request.user, "mal_account", None)
         return not (account and account.is_connected)
-    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", *SERVICES} and not any(
+    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", "youtube", *SERVICES} and not any(
         form.get("tab") == "sync" for form in context["provider_forms"].values()
     )
 
