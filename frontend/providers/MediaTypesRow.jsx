@@ -19,13 +19,13 @@ export function MediaTypesRow({ field, id, value, onChange, palette, allowEmpty 
     : picked.map(option => option.label).join(', ') || 'None';
   return <View>
     <ExpandableRow image={field.logo} label={field.label} detail={field.help} summary={summary} palette={palette}>
-    {field.options.map(option => <View key={option.value} style={option.disabled ? { opacity: 0.5 } : null}><GroupedSwitchRow id={`${id}-${option.value}`}
+    {field.options.map(option => <GroupedSwitchRow key={option.value} id={`${id}-${option.value}`} dimmed={option.disabled}
       image={option.logo} label={option.label} value={chosen.includes(option.value)} disabled={Boolean(option.disabled)} palette={palette}
       onValueChange={on => {
         const next = field.options.map(item => item.value)
           .filter(item => (item === option.value ? on : chosen.includes(item)));
         if (allowEmpty || next.length) onChange(next);
-      }} /></View>)}
+      }} />)}
     </ExpandableRow>
   </View>;
 }

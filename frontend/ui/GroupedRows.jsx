@@ -278,6 +278,9 @@ export function ManagementRow({ title, detail, primary, actions = [], menuLabel,
 // `info` ({ label, onPress }) adds a small i button right after the label that opens a link.
 // A row with its own controls (`action`, or a `link` title) cannot be one big button, so only the
 // arrow opens it; `children` then replaces the breakdown (for example one row per season).
+// Opened rows that carry their own icon or logo line it up with the parent's, so they are not indented.
+const ownLead = children => React.Children.toArray(children).every(child => child.props?.icon || child.props?.image);
+
 export function ExpandableRow({ icon, image, link, action, label, detail, accessory, summary, items = [], info, busyLabel, palette: suppliedPalette, children }) {
   const [expanded, setExpanded] = useState(false);
   const palette = groupPalette(suppliedPalette);
@@ -306,8 +309,8 @@ export function ExpandableRow({ icon, image, link, action, label, detail, access
         {action}
       </View>
     </GroupedRow>
-    {/* C-ROW: the body starts where the label does, so it is indented only past an icon or logo. */}
-    {expanded ? children ? <View style={icon || image ? styles.expandRows : null}>{children}</View>
+    {/* C-ROW: rows with no lead start where the label does; rows with their own start where the parent's does. */}
+    {expanded ? children ? <View style={(icon || image) && !ownLead(children) ? styles.expandRows : null}>{children}</View>
       : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
         {items.map((item, index) => <BreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
           swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
@@ -367,7 +370,7 @@ export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPal
   </View>;
 }
 
-export function GroupedSwitchRow({ icon, image, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
+export function GroupedSwitchRow({ dimmed, icon, image, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
   const palette = groupPalette(suppliedPalette);
   const web = groupedVariant(variant) === 'web';
   const row = <GroupedRow icon={icon} image={image} label={label} tone={tone} palette={palette}>
@@ -380,7 +383,7 @@ export function GroupedSwitchRow({ icon, image, label, help, tone, id, value, on
         onValueChange={onValueChange} />
     </View>
   </GroupedRow>;
-  if (!help) return row;
+  if (!help) return dimmed ? <View style={styles.disabled}>{row}</View> : row;
   return <View style={disabled && styles.disabled}>
     {row}
     <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text>
