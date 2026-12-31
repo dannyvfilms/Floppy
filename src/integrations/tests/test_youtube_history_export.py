@@ -98,6 +98,26 @@ class ExportTests(TestCase):
         self.run_due()
         self.assertEqual(len(self.reports), 2)
 
+    def test_the_activity_tab_lists_what_was_sent(self):
+        self.client.force_login(self.user)
+
+        def groups():
+            response = self.client.get(
+                reverse("provider_detail", args=["youtube"]) + "?tab=activity",
+            )
+            return {
+                group["title"]: {row["label"]: row["value"] for row in group["rows"]}
+                for group in response.context["provider_detail"]["statusGroups"]
+            }
+
+        self.assertEqual(groups()["Sent from Floppy"]["Waiting"], "0")
+        self.assertNotIn("Recent results", groups())
+
+        self.watch()
+
+        self.assertEqual(groups()["Sent from Floppy"]["Waiting"], "1")
+        self.assertEqual(list(groups()["Recent results"].values()), ["Waiting"])
+
     def test_never_listed_ends_unconfirmed_without_resending(self):
         """An accepted request is not repeated."""
         self.watch()

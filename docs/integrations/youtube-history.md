@@ -167,6 +167,10 @@ nothing.
 
 The Activity tab lists every run. No browser and no new dependency is involved.
 
+With **Send to YouTube** on, the Activity tab also shows **Sent from Floppy**
+(since when, and how many are waiting, being checked, in the history or not
+confirmed) and the ten latest videos under **Recent results**.
+
 ## Limits
 
 - Shorts have a title only; see [Shorts](#shorts).
