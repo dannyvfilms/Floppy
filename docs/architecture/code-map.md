@@ -155,8 +155,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
   and, after a removal, checks which of a title's other versions are gone.
   `src/integrations/tasks/_jellyfin_library.py` (Import library now) records
-  every movie already on the server through the same ownership and copy code;
-  it only adds and updates.
+  every movie already on the server through the same ownership and copy code.
+  It removes nothing that is missing from the listing, but a movie whose match
+  was changed in Jellyfin leaves its former title.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
 - **Which server holds a title.** `src/integrations/availability.py` (provider
@@ -176,7 +177,10 @@ Django apps live under `src/`. Paths below are repository-relative.
   `docs/integrations/romm.md`.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
-  (plays, backfill and back-off) and `src/integrations/youtube_views.py`
+  (plays, backfill and back-off), `src/integrations/youtube_history_export.py`
+  (opt-in send of TubeHaus viewing), the report command
+  `src/integrations/management/commands/youtube_history_report.py`, the hand-run write experiment
+  `src/integrations/management/commands/youtube_history_probe.py`, and `src/integrations/youtube_views.py`
   (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
   flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
 - **YouTube watch duration.** `src/app/play_duration.py` resolves per-play watch

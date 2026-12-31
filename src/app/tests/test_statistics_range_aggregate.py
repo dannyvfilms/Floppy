@@ -5,7 +5,6 @@ work a range must not repeat, and that a range built inside a pass publishes
 exactly what it publishes when built alone.
 """
 
-import random
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -24,6 +23,22 @@ from app.statistics_talent import STATISTICS_TOP_N
 
 ALL_RANGES = (*statistics_sync.HOT_RANGES, *statistics_sync.HEAVY_RANGES)
 COMPLETED_BOOKS = STATISTICS_TOP_N + 10
+
+
+class FirstPick:
+    """Stand in for ``random`` with choices that never vary."""
+
+    @staticmethod
+    def choice(entries):
+        return entries[0]
+
+    @staticmethod
+    def shuffle(entries):
+        pass
+
+    @staticmethod
+    def random():
+        return 0.0
 
 
 class RangeAggregateTestCase(TestCase):
@@ -113,7 +128,6 @@ class RangeAggregateTestCase(TestCase):
 
     def build_alone(self, range_name):
         start_date, end_date = _get_predefined_range_dates(range_name)
-        random.seed(range_name)
         data = _aggregate_statistics_from_days(
             self.user,
             _resolve_day_list(self.user, start_date, end_date),
@@ -129,10 +143,24 @@ class RangeAggregateTestCase(TestCase):
 
 
 class PassEqualityTests(RangeAggregateTestCase):
+    def setUp(self):
+        """Hold the clock and the highlight picks still between the two builds.
+
+        Seeding the shared generator was not enough: any other draw, such as
+        one from a thread an earlier test left running, changed one range's
+        cards. A run over midnight also moved every date range.
+        """
+        super().setUp()
+        for patcher in (
+            patch("django.utils.timezone.now", return_value=timezone.now()),
+            patch.object(statistics_highlights, "random", FirstPick),
+            patch.object(statistics_aggregator, "_random", FirstPick),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_a_range_built_in_a_pass_equals_the_range_built_alone(self):
-        # Warm first. Building a day draws random numbers (backfill jitter), a
-        # different count inline than in a batch, and the highlight cards pick
-        # at random: only warm runs draw the same sequence.
+        # Warm first: only warm builds are compared.
         for name in ALL_RANGES:
             self.warm(name)
         alone = {name: self.build_alone(name) for name in ALL_RANGES}
@@ -140,7 +168,6 @@ class PassEqualityTests(RangeAggregateTestCase):
         pass_memo = {}
         for name in ALL_RANGES:
             with self.subTest(range=name):
-                random.seed(name)
                 data = statistics_sync._aggregate_range(
                     self.user, name, 0, pass_memo=pass_memo
                 )

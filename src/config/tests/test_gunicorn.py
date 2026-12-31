@@ -15,6 +15,27 @@ if sys.platform != "win32":
 class GunicornConfigTests(SimpleTestCase):
     """Test Gunicorn configuration."""
 
+    def test_macos_workers_do_not_ask_the_system_for_proxies(self):
+        """The macOS proxy lookup kills a forked worker."""
+        environ = {}
+
+        gunicorn_config._skip_macos_proxy_lookup(environ, "darwin")
+
+        self.assertEqual(environ, {"no_proxy": "*"})
+
+    def test_proxy_settings_are_left_alone(self):
+        """An explicit proxy, or a non-macOS host, is not overridden."""
+        for environ, platform in (
+            ({"HTTPS_PROXY": "http://proxy:3128"}, "darwin"),
+            ({"no_proxy": "example.test"}, "darwin"),
+            ({}, "linux"),
+        ):
+            before = dict(environ)
+
+            gunicorn_config._skip_macos_proxy_lookup(environ, platform)
+
+            self.assertEqual(environ, before)
+
     @mock.patch("django.core.cache.caches")
     @mock.patch("django.db.connections")
     def test_pre_fork_closes_database_connections_and_pools(

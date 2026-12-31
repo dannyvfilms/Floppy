@@ -2,6 +2,7 @@ import gc
 import importlib
 import logging.handlers
 import os
+import sys
 import time
 
 from config.runtime_profile import (
@@ -18,6 +19,24 @@ from config.runtime_profile import (
 bind = "localhost:8001"
 preload_app = True
 loglevel = os.getenv("LOG_LEVEL", "info").lower()
+
+
+def _skip_macos_proxy_lookup(environ, platform):
+    """Keep a forked worker on macOS from asking the system for proxy settings.
+
+    With no proxy variable set, urllib (and so requests) asks macOS. That call
+    is not safe in a worker forked from the preloaded master: the system kills
+    the worker, the master forks another, and each one raises a crash dialog.
+    Any proxy variable stops the lookup. Variables already set are left alone,
+    and a system-wide proxy is then only honoured through them.
+    """
+    if platform == "darwin" and not any(
+        value and name.lower().endswith("_proxy") for name, value in environ.items()
+    ):
+        environ["no_proxy"] = "*"
+
+
+_skip_macos_proxy_lookup(os.environ, sys.platform)
 
 # Threaded workers so one slow request can't stall the whole UI.  The
 # container also runs nginx, up to three celery workers, and beat, so keep the

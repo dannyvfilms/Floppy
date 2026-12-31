@@ -13,7 +13,7 @@ from django_celery_beat.models import PeriodicTask
 from app.models import Status, Video, VideoPlay
 from integrations import tasks
 from integrations.imports import helpers, tubehaus
-from integrations.models import TubeHausAccount
+from integrations.models import TubeHausAccount, YouTubeAccount
 from integrations.tubehaus_api import TubeHausClient
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -268,3 +268,34 @@ class TubeHausSyncTests(TestCase):
         self.assertFalse(
             PeriodicTask.objects.filter(task="Import from TubeHaus (Recurring)").exists(),
         )
+
+
+class TubeHausSendToYouTubeTests(TestCase):
+    """A measured poll queues viewing for YouTube; a library read does not."""
+
+    setUp = TubeHausSyncTests.setUp
+    sync = TubeHausSyncTests.sync
+    poll = TubeHausSyncTests.poll
+
+    def test_only_viewing_measured_after_opt_in_is_queued_and_sent(self):
+        account = YouTubeAccount.objects.create(
+            user=self.user,
+            cookies="unused",
+            send_history=True,
+            send_since=WATCHED_AT - datetime.timedelta(hours=1),
+        )
+        self.sync(library(position=30))
+        self.assertFalse(account.exports.exists())
+
+        later = WATCHED_AT + datetime.timedelta(minutes=1)
+        with patch("integrations.tasks.send_youtube_history.delay") as delay:
+            self.poll(library(position=90, at=later))
+            row = account.exports.get()
+            self.assertEqual(
+                (row.status, row.watched_seconds, row.position_seconds),
+                ("pending", 60, 90),
+            )
+            delay.assert_not_called()
+            account.exports.update(next_attempt_at=timezone.now())
+            self.poll(library(position=90, at=later))
+        delay.assert_called_once_with(user_id=self.user.id)

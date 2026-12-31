@@ -15,7 +15,12 @@ from app.log_safety import exception_summary
 from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
-from integrations import connection_health, import_progress, netflix_settle
+from integrations import (
+    connection_health,
+    import_progress,
+    netflix_settle,
+    youtube_history_export,
+)
 from integrations.imports import (
     anilist,
     audiobookshelf,
@@ -1402,7 +1407,20 @@ def import_tubehaus_recurring(user_id):
         counts, _warnings = tubehaus.poll(user)
     except MediaImportError as error:
         return f"TubeHaus sync failed: {error}"
+    finally:
+        if youtube_history_export.has_due(user_id):
+            send_youtube_history.delay(user_id=user_id)
     return counts
+
+
+@shared_task(
+    name="Send YouTube watch history",
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def send_youtube_history(user_id):
+    """Write queued TubeHaus viewing to the user's YouTube watch history."""
+    return youtube_history_export.send(user_id)
 
 
 @shared_task(name="Import from Vestigo")
