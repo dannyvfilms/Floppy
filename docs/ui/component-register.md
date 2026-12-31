@@ -2361,4 +2361,4 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 ## YouTube send activity
 
-- `ProviderDetailView` `StatusGroups` (unchanged) now also draws YouTube's **Sent from Floppy** and **Recent results**, from `provider_payload._youtube_send_groups`. Server data only; web, iOS and Android read the same payload.
+- `ProviderActivityView` (React-owned; web, iOS and Android) draws YouTube's **Send plays to YouTube** history row with `ExpandableRow`, which gained `detail` and `accessory`. Its other callers pass neither. Verified on web and the iOS simulator; Android not run.

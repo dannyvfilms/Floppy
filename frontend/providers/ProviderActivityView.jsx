@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { RatingSheet } from '../ui/RatingSheet';
 import { SelectField } from '../ui/SelectField';
 import { IconButton } from '../ui/IconButton';
-import { GroupBody, GroupNote, GroupedRow, ManagementRow, RowGroup } from '../ui/GroupedRows';
+import { ExpandableRow, GroupBody, GroupNote, GroupedRow, ManagementRow, RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { usePoller } from '../ui/usePoller';
 import { isLightTheme, toneText } from '../settings/statusTones';
@@ -276,6 +276,11 @@ export function ProviderActivityView({ renderSheet,
       <View style={styles.section}>
         <RowGroup title={copy.historyTitle} palette={colors} headingLevel={headingLevel}>
           {results.length ? results.flatMap(result => {
+            // A task that runs all day is one row; opening it lists what it did.
+            if (result.items) return [<ExpandableRow key={result.id} label={result.title} palette={colors}
+              detail={[result.summary, result.date].filter(Boolean).join(' · ')}
+              accessory={<Chip label={result.statusLabel} palette={colors} />}
+              items={result.items.map(item => ({ ...item, swatch: false }))} />];
             const rows = [<GroupedRow key={result.id} multiline palette={colors}
               label={named(result, result.date)} detail={result.summary || undefined}
               accessibilityLabel={result.errors ? `${result.status === 'FAILURE' ? copy.showTraceback : copy.showDetails}: ${result.date}` : undefined}

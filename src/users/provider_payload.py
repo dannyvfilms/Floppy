@@ -11,9 +11,7 @@ from django.utils.translation import gettext_lazy, ngettext
 
 from app import helpers as app_helpers
 from app.log_safety import redact_secrets
-from app.models import Item, Sources
 from integrations.imports import media_types
-from integrations.models import YouTubeAccount, YouTubeHistoryExport
 from integrations.rating_services import SERVICES
 from users.templatetags.user_tags import user_datetime_format
 
@@ -268,50 +266,6 @@ def _match_row(reference, *, saved):
     return row
 
 
-def _youtube_send_groups(user, when):
-    """List what was sent to YouTube watch history, and what became of it."""
-    account = YouTubeAccount.objects.filter(user=user).first()
-    if account is None:
-        return []
-    exports = list(account.exports.order_by("-updated_at"))
-    if not account.send_history and not exports:
-        return []
-    status = YouTubeHistoryExport.Status
-    failed = (status.UNCONFIRMED, status.FAILED)
-    rows = []
-    if account.send_history and account.send_since:
-        rows.append({"label": _("Sending since"), "value": when(account.send_since),
-                     "detail": _("Only viewing after this time is sent.")})
-    for label, states, tone in (
-            (_("Waiting"), (status.WAITING, status.PENDING), ""),
-            (_("Checking"), (status.SENT,), ""),
-            (_("In history"), (status.RECORDED, status.ALREADY_THERE), ""),
-            (_("Not confirmed"), failed, "warning")):
-        total = sum(row.status in states for row in exports)
-        rows.append({"label": label, "value": str(total), "tone": tone if total else ""})
-    groups = [{"title": _("Sent from Floppy"), "rows": rows}]
-    recent = exports[:10]
-    if recent:
-        titles = dict(Item.objects.filter(
-            source=Sources.YOUTUBE.value, media_id__in=[row.video_id for row in recent],
-        ).values_list("media_id", "title"))
-        labels = {
-            status.WAITING: _("Watching"), status.PENDING: _("Waiting"),
-            status.SENT: _("Checking"), status.RECORDED: _("In history"),
-            status.ALREADY_THERE: _("Already there"),
-            status.UNCONFIRMED: _("Not confirmed"), status.FAILED: _("Failed"),
-        }
-        groups.append({"title": _("Recent results"), "rows": [{
-            "label": titles.get(row.video_id) or row.video_id,
-            "detail": " • ".join(filter(None, [
-                when(row.updated_at),
-                redact_secrets(row.detail) if row.status in failed else ""])),
-            "value": labels[row.status],
-            "tone": "warning" if row.status in failed else "",
-        } for row in recent]})
-    return groups
-
-
 def status_groups(request, slug, tab, context):
     """List the read-only facts an Activity tab leads with, as titled groups of rows."""
     if tab != "activity":
@@ -334,8 +288,6 @@ def status_groups(request, slug, tab, context):
             row = {"label": _("No webhooks received yet"), "tone": "warning", "detail": _(
                 "Check that webhooks are on in Plex and that the URL matches the one on Connection.")}
         groups.append({"title": _("Webhook"), "rows": [row]})
-    if slug == "youtube":
-        groups += _youtube_send_groups(user, when)
     status = context.get("rating_sync" if slug in SERVICES else f"{slug}_sync")
     # Services Floppy only reads from have nothing under "Sent from Floppy".
     sends = slug not in SERVICES or SERVICES[slug].sends

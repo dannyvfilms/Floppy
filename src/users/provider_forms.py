@@ -176,13 +176,29 @@ def youtube_forms(request, tab, account):
     }
 
 
+# Platforms whose plays can be sent to YouTube watch history: (slug, name, account).
+YOUTUBE_SEND_SOURCES = (("tubehaus", "TubeHaus", "tubehaus_account"),)
+
+
 def _youtube_send_form(request, account):
-    """Build the opt-in switch for sending TubeHaus viewing, with its counts."""
+    """Build the platform picker for sending plays to YouTube, with its counts."""
+    sources = [
+        (slug, name, bool(getattr(request.user, attribute, None)))
+        for slug, name, attribute in YOUTUBE_SEND_SOURCES
+    ]
+    # Connected platforms first; the rest stay listed, greyed out.
+    sources.sort(key=lambda source: not source[2])
+    options = [{"value": "", "label": _("Off")}] + [{
+        "value": slug,
+        "label": name if connected else _("%(name)s (not connected)") % {"name": name},
+        "disabled": not connected,
+    } for slug, name, connected in sources]
     form = _form(request, "youtube-send", "youtube_send_history", [
-        {"name": "enabled", "type": "toggle", "label": _("Send TubeHaus watches"),
-         "value": account.send_history, "help": _("Unofficial. Adds to your watch history.")},
+        {"name": "platform", "type": "select", "label": _("Platform"),
+         "value": "tubehaus" if account.send_history else "", "options": options,
+         "help": _("Unofficial. Adds to your watch history.")},
     ], submit="Save")
-    form["title"] = _("Send to YouTube")
+    form["title"] = _("Send plays to YouTube")
     if not getattr(request.user, "tubehaus_account", None):
         form["intro"] = _("Connect TubeHaus first.")
     else:

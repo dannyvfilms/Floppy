@@ -2264,3 +2264,5 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 
 `src/users/provider_forms.py` builds the switch and counts; `frontend/pages/ProviderDetailView.jsx` draws it on every platform.
 - 2026-12-27 notes toolbar row and played time: `frontend/ui/MarkdownNotes.jsx` (`TOOL_ICONS`, `groupedTools`, `copyNotes` with `frontend/ui/clipboard.js` (with `.web.js` and `.native.js`)), `expo/app/data/libraryTransportCore.js`, `expo/app/data/listTransportCore.js`.
+
+- YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
