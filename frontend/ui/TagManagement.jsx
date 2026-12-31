@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { BulkActionDialog, BulkOptionRow } from './BulkActions';
 import { DropdownHeading, DropdownItem, DropdownMenu } from './DropdownMenu';
 import { GroupedRow, RowGroup } from './GroupedRows';
 import { groupedVariant } from './groupedVariant';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
+import { Title } from './Title';
 import { RatingSheet } from './RatingSheet';
 import { Spinner } from './Spinner';
 import { actionIcons } from './actionIcons';
@@ -302,6 +304,7 @@ export function TagAssignmentDialog({
 }) {
   const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
+  const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
   const [menuTag, setMenuTag] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -404,6 +407,19 @@ export function TagAssignmentDialog({
       onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />
   </>;
 
+  // `embedded` without `plain` sits on a host's dimmed overlay that has no surface of its
+  // own (the web title page), so the dialog card is drawn here.
+  if (embedded && !plain && showClose) return <>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={styles.cardBar}>
+        <Title size="bar" color={colors.text}>Tags</Title>
+        <IconButton icon={actionIcons.x} label="Close" palette={colors} onPress={close} />
+      </View>
+      <ScrollView style={{ maxHeight: Math.round(height * 0.6) }} contentContainerStyle={styles.cardBody}
+        keyboardShouldPersistTaps="handled">{panel}</ScrollView>
+    </View>
+    {tail}
+  </>;
   if (embedded || plain) return <>{panel}{tail}</>;
   return <>
     <RatingSheet open={open} title="Tags" subtitle={item?.title ? `${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}` : undefined}
@@ -507,6 +523,10 @@ const styles = StyleSheet.create({
   previewEmpty: { alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   previewEmptyText: { fontSize: 14, fontWeight: '500' },
   assign: { gap: 12 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: 'hidden' },
+  cardBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 10 },
+  cardBody: { paddingHorizontal: 16, paddingBottom: 16 },
   // Native sheets hand over an unpadded body; the web hosts pad their own.
   assignNative: { paddingHorizontal: 16 },
   choiceRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50 },
