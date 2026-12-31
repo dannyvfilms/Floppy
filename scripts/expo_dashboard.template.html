@@ -163,8 +163,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
 .component-platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
 .component-platform{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
 .component-platform h3{margin:0}.component-platform p{margin:8px 0}
- .component-shot{display:grid;place-items:center;height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#18212b;margin:8px 0}
-.component-shot img{width:100%;height:100%;object-fit:contain;display:block}
+ .component-shot{display:flex;align-items:center;justify-content:center;height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#18212b;margin:8px 0}
+.component-shot img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain;display:block}
 .component-shot.empty-shot{background:transparent;color:inherit;text-align:center;padding:12px}
 .component-review{display:inline-block;border-radius:999px;padding:2px 8px;background:#e8edf4;color:#26394f;font-size:12px;font-weight:700}
 .component-review.pass{background:#d9f2e3;color:#165431}.component-review.update{background:#f8e7c0;color:#654507}
