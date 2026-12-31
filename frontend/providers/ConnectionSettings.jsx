@@ -66,10 +66,11 @@ function FieldRow({ field, value, disabled, onChange, colors, labels }) {
       value={value ?? field.value ?? field.options?.[0]?.value} options={field.options || []}
       disabled={disabled} help={field.help} onChange={event => onChange(event.target.value)} />;
   }
-  const masked = field.stored && !value ? field.maskedPreview || '••••••••' : undefined;
+  // A key from the environment locks its field and is not "stored", but it is set.
+  const masked = (field.stored || field.environment) && !value ? field.maskedPreview || '••••••••' : undefined;
   return <GroupedTextRow id={field.name} label={field.label} value={value} editable={!disabled}
     secure={Boolean(field.secret) || field.type === 'password'} keyboardType={field.type === 'url' ? 'url' : undefined}
-    placeholder={masked ? undefined : field.disabled ? (field.stored ? labels.stored : labels.notSet) : field.placeholder || labels.notSet}
+    placeholder={masked ? undefined : field.disabled ? (field.usingDefault ? labels.bundled : labels.notSet) : field.placeholder || labels.notSet}
     help={fieldHelp(field, labels)} masked={masked} autoComplete="off" autoCapitalize="none"
     palette={colors} onChangeText={onChange} />;
 }

@@ -584,8 +584,12 @@ def resilient_request(method, url, **kwargs):
 class ProviderAPIError(Exception):
     """Exception raised when a provider API fails to respond."""
 
-    def __init__(self, provider, error, details=None):
-        """Initialize the exception with the provider name."""
+    def __init__(self, provider, error, details=None, *, expected_status=None):
+        """Initialize the exception with the provider name.
+
+        `expected_status` is an HTTP status the caller handles as a normal
+        answer, so it is logged at DEBUG instead of as a fault.
+        """
         self.provider = provider
         self.response = getattr(error, "response", None)
         self.status_code = getattr(self.response, "status_code", None)
@@ -619,6 +623,8 @@ class ProviderAPIError(Exception):
         log_method = (
             logger.warning if self.status_code == HTTPStatus.NOT_FOUND else logger.error
         )
+        if expected_status is not None and self.status_code == expected_status:
+            log_method = logger.debug
         if response is None:
             log_method(
                 "%s api request failed error=%s",
