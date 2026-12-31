@@ -11,7 +11,6 @@ from django.utils.translation import gettext as _
 
 from app.log_safety import redact_secrets
 from app.services.metadata_fields import RATING_PROVIDERS
-from integrations import youtube_history_export
 from integrations.imports import media_types
 from integrations.models import RatingAccount
 from integrations.rating_login_flows import FLOWS
@@ -181,7 +180,7 @@ YOUTUBE_SEND_SOURCES = (("tubehaus", "TubeHaus", "tubehaus_account"),)
 
 
 def _youtube_send_form(request, account):
-    """Build the platform picker for sending plays to YouTube, with its counts."""
+    """Build the platform picker for sending plays to YouTube."""
     sources = [
         (slug, name, bool(getattr(request.user, attribute, None)))
         for slug, name, attribute in YOUTUBE_SEND_SOURCES
@@ -203,7 +202,7 @@ def _youtube_send_form(request, account):
     if not getattr(request.user, "tubehaus_account", None):
         form["intro"] = _("Connect TubeHaus first.")
     else:
-        form["intro"] = youtube_history_export.summary(account) or _("Only new viewing is sent.")
+        form["intro"] = _("Only new viewing is sent.")
     return form
 
 
