@@ -646,8 +646,8 @@ class AdvancedAboutTests(SettingsTestCase):
         self.assertTrue(data["version"])
         self.assertTrue(data["resources"])
         self.assertTrue(data["specs"])
-        self.assertEqual(data["presentation"]["overview"]["labels"]["title"], "Description")
-        self.assertIn("info", data["presentation"]["overview"]["icons"])
+        self.assertEqual(data["presentation"]["resources"]["labels"]["title"], "Project")
+        self.assertIn("github", data["presentation"]["resources"]["icons"])
         self.assertNotIn("csrfToken", data["presentation"])
         self.assertTrue(all(spec["url"].startswith("/") for spec in data["specs"]))
 

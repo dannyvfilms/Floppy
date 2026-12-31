@@ -6,6 +6,13 @@ const icon = children => ({ viewBox: '0 0 24 24', root, children });
 export const actionIcons = {
   lock: icon([{ tag: 'rect', attrs: { width: '18', height: '11', x: '3', y: '11', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M7 11V7a5 5 0 0 1 10 0v4' }, children: [] }]),
   unlock: icon([{ tag: 'rect', attrs: { width: '18', height: '11', x: '3', y: '11', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M7 11V7a5 5 0 0 1 9.9-1' }, children: [] }]),
+  gitCommit: icon([{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '3' }, children: [] }, { tag: 'path', attrs: { d: 'M3 12h6m6 0h6' }, children: [] }]),
+  smartphone: icon([{ tag: 'rect', attrs: { x: '5', y: '2', width: '14', height: '20', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M12 18h.01' }, children: [] }]),
+  film: icon([{ tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M7 3v18M17 3v18M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4' }, children: [] }]),
+  braces: icon([{ tag: 'path', attrs: { d: 'M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1' }, children: [] }]),
+  database: icon([{ tag: 'ellipse', attrs: { cx: '12', cy: '5', rx: '9', ry: '3' }, children: [] }, { tag: 'path', attrs: { d: 'M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3' }, children: [] }]),
+  subtitles: icon([{ tag: 'rect', attrs: { x: '3', y: '5', width: '18', height: '14', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M7 15h4m4 0h2M7 11h2m4 0h4' }, children: [] }]),
+  scale: icon([{ tag: 'path', attrs: { d: 'M12 3v18M7 21h10M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2M16 16l3-8 3 8c-2 1.3-4 1.3-6 0ZM2 16l3-8 3 8c-2 1.3-4 1.3-6 0Z' }, children: [] }]),
   gamepad: icon([{ tag: 'path', attrs: { d: 'M6 11h4m-2-2v4m7-1h.01M18 10h.01M17.32 5H6.68A4 4 0 0 0 2.7 8.59C2.65 9.42 2 14.46 2 16a3 3 0 0 0 5.12 2.12l1.3-1.3A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59l1.3 1.3A3 3 0 0 0 22 16c0-1.54-.65-6.58-.7-7.41A4 4 0 0 0 17.32 5Z' }, children: [] }]),
   trophy: icon([{ tag: 'path', attrs: { d: 'M8 21h8M12 17v4M7 3h10v8a5 5 0 0 1-10 0V3Zm0 2H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4' }, children: [] }]),
   search: icon([{ tag: 'circle', attrs: { cx: '11', cy: '11', r: '8' }, children: [] }, { tag: 'path', attrs: { d: 'm21 21-4.3-4.3' }, children: [] }]),
