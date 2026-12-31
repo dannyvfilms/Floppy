@@ -130,13 +130,14 @@ class ExportTests(TestCase):
                 reverse("provider_detail", args=["youtube"]) + "?tab=sync",
             )
             [field] = response.context["provider_detail"]["forms"]["youtube_send"]["fields"]
-            return {option["value"]: option.get("disabled", False) for option in field["options"]}
+            return {option["value"]: option["disabled"] for option in field["options"]}
 
-        self.assertEqual(options(), {"": False, "tubehaus": True})
-        self.client.post(url, {"platform": ""})
+        self.assertEqual(options(), {"tubehaus": True})
+        # Nothing checked posts no value at all, and turns sending off.
+        self.client.post(url, {})
         self.account.refresh_from_db()
         self.assertFalse(self.account.send_history)
-        self.client.post(url, {"platform": "tubehaus"})
+        self.client.post(url, {"platforms": ["tubehaus"]})
         self.account.refresh_from_db()
         self.assertTrue(self.account.send_history)
 

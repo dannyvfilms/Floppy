@@ -112,7 +112,7 @@ def youtube_send_history(request):
     if account is None:
         messages.error(request, "Connect a YouTube account first.")
         return _redirect(request)
-    enabled = request.POST.get("platform") == "tubehaus"
+    enabled = "tubehaus" in request.POST.getlist("platforms")
     youtube_history_export.set_enabled(account, enabled)
     messages.success(
         request,

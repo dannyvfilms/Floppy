@@ -188,14 +188,15 @@ def _youtube_send_form(request, account):
     ]
     # Connected platforms first; the rest stay listed, greyed out.
     sources.sort(key=lambda source: not source[2])
-    options = [{"value": "", "label": _("Off")}] + [{
+    options = [{
         "value": slug,
         "label": name if connected else _("%(name)s (not connected)") % {"name": name},
         "disabled": not connected,
     } for slug, name, connected in sources]
+    chosen = ["tubehaus"] if account.send_history and sources[0][2] else []
     form = _form(request, "youtube-send", "youtube_send_history", [
-        {"name": "platform", "type": "select", "label": _("Platform"),
-         "value": "tubehaus" if account.send_history else "", "options": options,
+        {"name": "platforms", "type": "multi_select", "label": _("Platforms"),
+         "value": chosen, "options": options,
          "help": _("Unofficial. Adds to your watch history.")},
     ], submit="Save")
     form["title"] = _("Send plays to YouTube")
