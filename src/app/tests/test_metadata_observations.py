@@ -535,7 +535,7 @@ class MetadataObservationTests(TestCase):
         with (
             patch(
                 "app.providers.tvdb._request",
-                side_effect=lambda path: {"data": replies[path]},
+                side_effect=lambda path, **_: {"data": replies[path]},
             ),
             capture_provider_observations(),
         ):
