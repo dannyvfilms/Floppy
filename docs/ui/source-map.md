@@ -2264,3 +2264,4 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 
 `src/users/provider_forms.py` builds the switch and counts; `frontend/pages/ProviderDetailView.jsx` draws it on every platform.
 - 2026-12-27 notes toolbar row and played time: `frontend/ui/MarkdownNotes.jsx` (`TOOL_ICONS`, `groupedTools`, `copyNotes` with `frontend/ui/clipboard.js` (with `.web.js` and `.native.js`)), `expo/app/data/libraryTransportCore.js`, `expo/app/data/listTransportCore.js`.
+- 2026-12-31 environment credentials shown as set: `frontend/providers/ConnectionSettings.jsx` (`FieldRow`), fed by `users.provider_ui.provider_credentials` on web and by `users/provider_payload.py` in Expo.
