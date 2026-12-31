@@ -3,6 +3,7 @@
 import datetime
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
@@ -97,6 +98,13 @@ class ExportTests(TestCase):
         self.watch(60)
         self.run_due()
         self.assertEqual(len(self.reports), 2)
+
+    def test_a_send_does_not_wait_behind_backfills(self):
+        routes = settings.CELERY_TASK_ROUTES
+        self.assertEqual(
+            routes["Send YouTube watch history"],
+            routes["Import from TubeHaus (Recurring)"],
+        )
 
     def test_the_activity_tab_lists_what_was_sent(self):
         self.client.force_login(self.user)
