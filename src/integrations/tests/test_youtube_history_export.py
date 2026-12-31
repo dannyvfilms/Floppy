@@ -120,6 +120,10 @@ class ExportTests(TestCase):
         [row] = send_rows()
         self.assertEqual(row["summary"], "1 waiting")
         self.assertEqual([item["value"] for item in row["items"]], ["Waiting"])
+        # The tab polls until the send settles.
+        self.assertTrue(import_activity(self.user, sources={"youtube"})["active"])
+        YouTubeHistoryExport.objects.update(status=Status.RECORDED)
+        self.assertFalse(import_activity(self.user, sources={"youtube"})["active"])
 
     def test_the_platform_picker_turns_sending_on_and_off(self):
         self.client.force_login(self.user)

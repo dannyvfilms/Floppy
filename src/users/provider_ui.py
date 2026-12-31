@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from celery import states
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils import timezone
@@ -904,6 +904,14 @@ def metadata_page(user, provider, context):
     }
 
 
+def _youtube_send_outstanding(user):
+    """Say whether a send is still on its way, so the Activity tab keeps polling."""
+    return YouTubeHistoryExport.objects.filter(
+        account__user=user, account__send_history=True,
+        status__in=(YouTubeHistoryExport.Status.PENDING, YouTubeHistoryExport.Status.SENT),
+    ).exists()
+
+
 def _youtube_send_result(user):
     """Return the one history row for sending to YouTube watch history, or None.
 
@@ -913,18 +921,18 @@ def _youtube_send_result(user):
     account = YouTubeAccount.objects.filter(user=user).first()
     if account is None:
         return None
-    exports = list(account.exports.order_by("-updated_at"))
-    if not account.send_history and not exports:
+    recent = list(account.exports.order_by("-updated_at")[:10])
+    if not account.send_history and not recent:
         return None
     status = YouTubeHistoryExport.Status
     failed = (status.UNCONFIRMED, status.FAILED)
-    counts = [(sum(row.status in states for row in exports), label) for states, label in (
+    totals = dict(account.exports.values_list("status").annotate(Count("pk")).order_by())
+    counts = [(sum(totals.get(state, 0) for state in group), label) for group, label in (
         ((status.RECORDED, status.ALREADY_THERE), _("in history")),
         ((status.SENT,), _("checking")),
         ((status.WAITING, status.PENDING), _("waiting")),
         (failed, _("not confirmed")))]
     summary = " · ".join(f"{total} {label}" for total, label in counts if total)
-    recent = exports[:10]
     titles = dict(Item.objects.filter(
         source=Sources.YOUTUBE.value, media_id__in=[row.video_id for row in recent],
     ).values_list("media_id", "title"))
@@ -934,7 +942,7 @@ def _youtube_send_result(user):
         status.ALREADY_THERE: _("Already there"),
         status.UNCONFIRMED: _("Not confirmed"), status.FAILED: _("Failed"),
     }
-    latest = exports[0].updated_at if exports else account.send_since
+    latest = recent[0].updated_at if recent else account.send_since
     return {
         "source": "youtube", "sourceLabel": "YouTube",
         "sourceLogo": SOURCES_CONFIG.get("youtube", {}).get("logo", ""),
@@ -976,6 +984,8 @@ def import_activity(user, page=1, *, sources=None, activity=None):
         active = any(helpers.task_kwargs_belong_to_user(kwargs, user.pk)
                      for kwargs in waiting.values_list("task_kwargs", flat=True).iterator())
     send = _youtube_send_result(user) if page == 1 and sources and "youtube" in sources else None
+    if send and not active:
+        active = _youtube_send_outstanding(user)
     return {
         "page": page,
         "hasMore": len(activity["results"]) > ACTIVITY_PAGE_SIZE and page < MAX_ACTIVITY_PAGES,
