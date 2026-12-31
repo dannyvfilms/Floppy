@@ -100,7 +100,6 @@ from integrations.models import (
 from integrations.plex_watchlist import WATCHLIST_TASK_NAME
 from users import appearance as appearance_config
 from users import cache_management, helpers, rating_scales, release_notes
-from users.advanced_props import about_props as build_about_props
 from users.advanced_props import advanced_props as build_advanced_props
 from users.advanced_props import server_port_props as build_server_port_props
 from users.forms import (
@@ -3585,16 +3584,7 @@ def whats_new(request):
 @require_GET
 def about(request):
     """Render the about page."""
-    return render(
-        request,
-        "users/about.html",
-        {
-            "user": request.user,
-            "version": settings.VERSION,
-            "commit": settings.COMMIT_SHA_SHORT,
-            "about_props": build_about_props(request),
-        },
-    )
+    return render(request, "users/about.html")
 
 
 def _import_source_media_summary(user, sources=None):

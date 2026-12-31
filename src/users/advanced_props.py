@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.core.cache import cache
 from django.middleware.csrf import get_token
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import formats
 from django.utils.translation import gettext as _
@@ -317,34 +318,22 @@ def _about_labels() -> dict[str, object]:
     """Return the translated About card copy."""
     return {
         "overview": {
-            "title": _("Description"),
-            "description": _(
-                "Floppy is an open-source, self-hosted media tracker and personal "
-                "diary. Track, rate, and organize movies, shows, video games, "
-                "books, music, podcasts, anime, comics, and more in one unified "
-                "library."
-            ),
-            "support": _("Floppy is free and supported by"),
-            "supportLink": _("users like you"),
+            "note": _("Self-hosted media tracker and diary."),
+            "support": _("Sponsor Floppy"),
+            "supportDetail": _("Free, supported by users like you"),
         },
         "whatsNew": {
             "title": _("What's new"),
-            "empty": _("Release notes could not be loaded from GitHub."),
+            "empty": _("Release notes are unavailable."),
             "loading": _("Loading release notes…"),
-            "noHighlights": _("See the release page for what changed."),
-            "releasePage": _("Release page on GitHub"),
-            "allReleases": _("All releases on GitHub"),
+            "noHighlights": _("See the release page for details."),
+            "releasePage": _("Release page"),
+            "allReleases": _("All releases"),
             "installed": _("Installed"),
-            "newer": _("Newer than yours"),
-            "releaseNotes": _("{tag} release notes"),
-            "releasePageLabel": _("{tag} release page on GitHub"),
+            "newer": _("Newer"),
         },
         "install": {
             "title": _("Install Floppy"),
-            "intro": _(
-                "Floppy is an installable PWA. Add it to your Home Screen to "
-                "launch it like an app directly from your browser."
-            ),
             "install": _("Install Floppy"),
             "iosTitle": _("iOS and iPadOS"),
             "iosSteps": [
@@ -362,35 +351,16 @@ def _about_labels() -> dict[str, object]:
                     "Confirm with Install, following your browser's wording."
                 ),
             ],
-            "guidePrefix": _("Installing on a phone instead? The"),
-            "guideLink": _("installation guide"),
-            "guideSuffix": _("has the iOS and Android steps."),
-            "noControl": _(
-                "No install control anywhere? Serve the instance over HTTPS and "
-                "open it in a full browser rather than an in-app one. Tracking "
-                "still needs a connection to your Floppy server."
-            ),
-            "guideLabel": _("Installation guide"),
-            "installedStatus": _(
-                "Installing Floppy. Look for it alongside your other apps."
-            ),
-            "dismissedStatus": _(
-                "Installation dismissed. You can still add Floppy using the steps "
-                "below."
-            ),
-            "failedStatus": _(
-                "Your browser could not open the install prompt. Use the steps "
-                "below instead."
-            ),
+            "guideLink": _("Installation guide"),
+            "note": _("Needs HTTPS and a full browser."),
+            "installedStatus": _("Installing. Look for it with your apps."),
+            "dismissedStatus": _("Dismissed. Use the steps above."),
+            "failedStatus": _("Prompt failed. Use the steps above."),
+            "unavailableStatus": _("No prompt. Use the steps above."),
         },
         "cache": {
             "title": _("Static cache"),
-            "badge": _("Web only"),
-            "description": _(
-                "Service workers and the static cache belong to the browser "
-                "app. They keep static assets available when the network is "
-                "slow; tracking data still needs your Floppy server."
-            ),
+            "note": _("Kept by this browser."),
             "unavailable": _(
                 "The service worker status could not be read in this browser."
             ),
@@ -420,24 +390,20 @@ def _about_labels() -> dict[str, object]:
                 "none": _("None"),
             },
         },
-        "resources": {"title": _("Project Resources"), "open": _("Open")},
+        "resources": {"title": _("Project")},
         "specs": {
-            "title": _("Developer & API Specifications"),
-            "description": _(
-                "Reviewed contracts and live schemas served by this instance."
-            ),
-            "formatSeparator": _(" · "),
+            "title": _("Developer & API"),
             "open": _("Open"),
             "preview": _("Preview"),
             "download": _("Download"),
             "previewLabel": _("Preview {label}"),
             "downloadLabel": _("Download {label}"),
         },
-        "attributions": {"title": _("Metadata & Attributions"), "open": _("Open")},
-        "licenses": {"title": _("License & Legal"), "open": _("Open")},
+        "attributions": {"title": _("Attributions")},
+        "licenses": {"title": _("License")},
         "version": {
-            "version": _("Version:"),
-            "commit": _("Commit:"),
+            "version": _("Version"),
+            "commit": _("Commit"),
             "unavailable": _("Unavailable"),
         },
     }
@@ -484,144 +450,84 @@ def about_props(request) -> dict[str, object]:
         "cache": {
             "kind": "cache",
             "labels": labels["cache"],
-            "icons": {"server": file_icon("server")},
         },
         "resources": {
             "kind": "resources",
             "labels": labels["resources"],
             "icons": {
-                "externalLink": file_icon("external-link"),
                 "globe": file_icon("globe"),
                 "github": file_icon("github"),
                 "bookOpen": file_icon("book-open"),
                 "bug": file_icon("bug"),
                 "persons": file_icon("persons"),
-                "heart": file_icon("heart"),
             },
             "items": [
                 {
                     "label": _("Project Website"),
-                    "description": _(
-                        "Official documentation, guides, and live release "
-                        "announcements"
-                    ),
+                    "description": _("Guides and announcements"),
                     "url": "https://dannyvfilms.github.io/floppy/",
+                    "icon": "globe",
                 },
                 {
                     "label": _("Source Code"),
-                    "description": _(
-                        "GitHub repository, issue tracker, pull requests, and "
-                        "releases"
-                    ),
+                    "description": _("Repository and releases"),
                     "url": "https://github.com/dannyvfilms/Floppy",
+                    "icon": "github",
                 },
                 {
                     "label": _("Documentation"),
-                    "description": _(
-                        "Community wiki, container deployment, reverse proxy "
-                        "setup, and guides"
-                    ),
+                    "description": _("Wiki and deployment guides"),
                     "url": "https://github.com/dannyvfilms/Floppy/wiki",
+                    "icon": "bookOpen",
                 },
                 {
                     "label": _("Bug Reports"),
-                    "description": _(
-                        "Report bugs, submit sanitized logs, and request new "
-                        "features"
-                    ),
+                    "description": _("Report bugs and request features"),
                     "url": "https://github.com/dannyvfilms/Floppy/issues",
+                    "icon": "bug",
                 },
                 {
                     "label": _("Community Discord"),
-                    "description": _(
-                        "Connect with other Floppy users, share setups, and help "
-                        "each other out"
-                    ),
+                    "description": _("Chat with other users"),
                     "url": "https://discord.gg/uFgha7Kb6n",
-                },
-                {
-                    "label": _("Support Floppy"),
-                    "description": _(
-                        "Floppy is free and open source, with no paid features. "
-                        "If it has earned a place in your routine, sponsoring "
-                        "helps it keep improving for everyone."
-                    ),
-                    "url": (
-                        "https://github.com/sponsors/dannyvfilms"
-                        "?metadata_source=app-about"
-                    ),
+                    "icon": "persons",
                 },
             ],
         },
         "specs": {
             "kind": "specs",
             "labels": labels["specs"],
-            "icons": {
-                "page": file_icon("page"),
-                "bookOpen": file_icon("book-open"),
-                "download": file_icon("download"),
-            },
             "items": [
                 {
                     "label": _("API Reference"),
-                    "format": _("HTML Docs"),
-                    "description": _(
-                        "Interactive index, tasks, authentication recipes, and "
-                        "curl cheat sheets"
-                    ),
+                    "icon": "page",
                     "url": reverse("swagger-ui"),
                 },
                 {
                     "label": _("Verified API Schema"),
-                    "format": _("OpenAPI 3.0.3 (YAML)"),
+                    "icon": "circleCheck",
                     "badge": "YAML",
-                    "previewTitle": _(
-                        "Verified API Schema (OpenAPI 3.0.3)"
-                    ),
-                    "description": _(
-                        "Reviewed 41-operation subset for stable integrations "
-                        "and MCP grounding"
-                    ),
                     "url": reverse("openapi-contract"),
                     "downloadName": "openapi.yaml",
                 },
                 {
-                    "label": _("Domain Context (JSON-LD)"),
-                    "format": _("JSON-LD 1.1"),
+                    "label": _("Domain Context"),
+                    "icon": "braces",
                     "badge": "JSON-LD",
-                    "previewTitle": _("Domain Context (JSON-LD 1.1)"),
-                    "description": _(
-                        "Semantic RDF / schema.org vocabulary mapping for Floppy "
-                        "entities"
-                    ),
                     "url": reverse("jsonld-context"),
                     "downloadName": "context.jsonld",
                 },
                 {
-                    "label": _("Full Diagnostic API Schema"),
-                    "format": _("Live OpenAPI (YAML)"),
+                    "label": _("Full API Schema"),
+                    "icon": "database",
                     "badge": _("Live"),
-                    "previewTitle": _(
-                        "Full Diagnostic API Schema (Live OpenAPI)"
-                    ),
-                    "description": _(
-                        "Dynamically generated OpenAPI schema covering all active "
-                        "routes on this instance"
-                    ),
                     "url": reverse("schema"),
                     "downloadName": "openapi-live.yaml",
                 },
                 {
-                    "label": _("Asynchronous Channels (AsyncAPI)"),
-                    "format": _("AsyncAPI 3.0.0 (JSON)"),
+                    "label": _("Async Channels"),
+                    "icon": "pulse",
                     "badge": "AsyncAPI",
-                    "previewTitle": _(
-                        "Asynchronous Channels (AsyncAPI 3.0.0)"
-                    ),
-                    "description": _(
-                        "Inbound webhook routes, Celery queues, and worker "
-                        "concurrency profiles"
-                    ),
                     "url": reverse("asyncapi-contract"),
                     "downloadName": "asyncapi.json",
                 },
@@ -634,47 +540,49 @@ def about_props(request) -> dict[str, object]:
             "items": [
                 {
                     "provider": _("The Movie Database (TMDB)"),
-                    "media": _(
-                        "Movies, TV Shows, Seasons, Episodes & Cast/Crew Credits"
-                    ),
+                    "icon": "film",
+                    "logo": static("img/tmdb-logo.png"),
+                    "media": _("Movies, TV and credits"),
                     "url": "https://www.themoviedb.org/",
                 },
                 {
                     "provider": "IGDB",
-                    "media": _(
-                        "Video Games, Platforms, Developers & Publishers"
-                    ),
+                    "icon": "gamepad",
+                    "logo": static("img/igdb-logo.png"),
+                    "media": _("Games and studios"),
                     "url": "https://www.igdb.com/",
                 },
                 {
                     "provider": "MusicBrainz",
-                    "media": _(
-                        "Music Releases, Artists, Discographies & Tracklists"
-                    ),
+                    "icon": "disc",
+                    "logo": static("img/musicbrainz-logo.png"),
+                    "media": _("Music and artists"),
                     "url": "https://musicbrainz.org/",
                 },
                 {
                     "provider": _("Hardcover & Open Library"),
-                    "media": _("Books, Authors, Editions & Page Counts"),
+                    "icon": "book",
+                    "logo": static("img/hardcover-logo.png"),
+                    "media": _("Books and editions"),
                     "url": "https://hardcover.app/",
                 },
                 {
                     "provider": "JustWatch",
-                    "media": _(
-                        "Streaming, Rent & Buy Availability Across Regions"
-                    ),
+                    "icon": "monitor",
+                    "media": _("Streaming availability"),
                     "url": "https://www.justwatch.com/",
                 },
                 {
                     "provider": "OpenSubtitles",
-                    "media": _("Multilingual Subtitles Synchronization"),
+                    "icon": "subtitles",
+                    "media": _("Subtitles"),
                     "url": "https://www.opensubtitles.com/",
                 },
                 {
                     "provider": "Pocket Casts",
-                    "media": _(
-                        "Podcast RSS Directories, Episode Feeds & Artwork"
-                    ),
+                    "icon": "audioLines",
+                    "logo": static("img/pocketcasts-logo.svg"),
+                    "media": _("Podcast feeds and artwork"),
                     "url": "https://pocketcasts.com/",
                 },
             ],
@@ -682,22 +590,18 @@ def about_props(request) -> dict[str, object]:
         "licenses": {
             "kind": "licenses",
             "labels": labels["licenses"],
-            "icons": {"page": file_icon("page")},
             "items": [
                 {
-                    "subject": _("Floppy Application"),
-                    "terms": _(
-                        "GNU Affero General Public License v3.0 (AGPL-3.0)"
-                    ),
+                    "subject": _("Floppy"),
+                    "logo": static("img/floppy-icon.png"),
+                    "terms": "AGPL-3.0",
                     "url": (
                         "https://github.com/dannyvfilms/Floppy/blob/release/LICENSE"
                     ),
                 },
                 {
-                    "subject": _("Upstream Heritage"),
-                    "terms": _(
-                        "Yamtrack (Original codebase fork; CSV exports supported)"
-                    ),
+                    "subject": _("Yamtrack"),
+                    "terms": _("Original codebase"),
                     "url": "https://github.com/FuzzyGrim/Yamtrack",
                 },
             ],

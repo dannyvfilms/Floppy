@@ -13,6 +13,7 @@ export const settingsNavigation = [
     title: 'General',
     items: [
       { id: 'account', label: 'Account', page: 'settingsAccount', icon: 'person' },
+      { id: 'about', label: 'About', page: 'settingsAbout', icon: 'info' },
       { id: 'preferences', label: 'Preferences', page: 'settingsPreferences', icon: 'vertical-sliders' },
       { id: 'notifications', label: 'Notifications', page: 'settingsNotifications', icon: 'bell' },
     ],
@@ -42,7 +43,6 @@ export const settingsNavigation = [
     items: [
       { id: 'advanced', label: 'Advanced', page: 'settingsAdvanced', icon: 'shield-alert' },
       { id: 'users', label: 'Users', page: 'settingsUsers', icon: 'persons', permission: 'superuser' },
-      { id: 'about', label: 'About', page: 'settingsAbout', icon: 'info' },
     ],
   },
 ];
