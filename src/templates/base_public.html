@@ -10,6 +10,7 @@
       class="scheme-dark bg-[var(--color-page-bg)]">
   <head>
     <meta charset="UTF-8">
+    {% include "_back_reload.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="keywords" content="Floppy, Media Tracker">
     <meta name="description" content="Search and track media on Floppy.">
@@ -45,6 +46,10 @@
       // Boosted navigation: never serve history entries from the local
       // snapshot cache; back/forward instead does a normal full page load.
       if (window.htmx) {
+        // Same switch as base.html, for pages on this shell (public lists):
+        // HTMX GETs get `org.htmx.cache-buster=true`, so a fragment is never
+        // answered from a full page saved under the same address.
+        htmx.config.getCacheBusterParam = true;
         htmx.config.historyCacheSize = 0;
         htmx.config.refreshOnHistoryMiss = true;
       }

@@ -138,30 +138,4 @@
     </div>
   {% endif %}
 
-  <script>
-    (function() {
-      // Reload when Safari's back/forward cache restores the page
-      window.addEventListener('pageshow', function(event) {
-        if (event.persisted) {
-          window.location.reload();
-        }
-      });
-    })();
-  </script>
-  <script>
-    // Enable cache-busting for HTMX GET requests (including track modal requests)
-    // Set this immediately to ensure it's applied before any HTMX requests
-    (function() {
-      if (window.htmx) {
-        htmx.config.getCacheBusterParam = true;
-      } else {
-        // If HTMX isn't loaded yet, wait for it
-        document.addEventListener('DOMContentLoaded', function() {
-          if (window.htmx) {
-            htmx.config.getCacheBusterParam = true;
-          }
-        });
-      }
-    })();
-  </script>
 {% endblock content %}
