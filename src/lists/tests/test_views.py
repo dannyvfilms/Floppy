@@ -93,6 +93,33 @@ class ListsViewTests(TestCase):
             item=self.item2,
         )
 
+    def test_unchanged_lists_pages_answer_304(self):
+        """Lists follow the shared page rule: kept by the browser, revalidated."""
+        self.client.login(**self.credentials)
+        for url in (
+            reverse("lists"),
+            reverse("list_detail", args=[self.list1.public_reference]),
+        ):
+            with self.subTest(url):
+                first = self.client.get(url)
+                again = self.client.get(url, headers={"if-none-match": first["ETag"]})
+
+                self.assertEqual(first["Cache-Control"], "private, no-cache")
+                self.assertEqual(again.status_code, 304)
+
+    def test_lists_fragments_and_table_data_are_never_kept(self):
+        """Pieces of a Lists page still tell the browser to keep no copy."""
+        self.client.login(**self.credentials)
+        fragment = self.client.get(reverse("lists"), headers={"hx-request": "true"})
+        table = self.client.get(
+            reverse("list_detail", args=[self.list1.public_reference]),
+            {"layout": "table", "table_json": "1"},
+            headers={"hx-request": "true"},
+        )
+
+        self.assertIn("no-store", fragment["Cache-Control"])
+        self.assertIn("no-store", table["Cache-Control"])
+
     def test_lists_owner_view(self):
         """Test the lists view response and context for owner."""
         self.client.login(**self.credentials)

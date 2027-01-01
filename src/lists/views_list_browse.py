@@ -165,7 +165,6 @@ def user_profile(request, username):
     )
 
 
-@never_cache
 @require_GET
 def lists(request):
     """Return the custom list page."""
@@ -317,31 +316,20 @@ def lists(request):
         custom_list.role = custom_list.user_role(request.user)
     _attach_cached_covers(lists_page)
 
-    # Add timestamp to context for cache busting
-    import time
-
-    cache_buster = int(time.time())
-
     # Boosted navigation still sends HX-Request but needs the full page
     if helpers.is_htmx_fragment(request):
-        response = render(
+        # No cache headers here: PageEtagMiddleware marks every HTMX fragment
+        # `no-store`, so the browser never keeps this grid.
+        return render(
             request,
             "lists/components/list_grid.html",
             {
                 "custom_lists": lists_page,
                 "current_sort": sort_by,
                 "current_direction": direction,
-                "cache_buster": cache_buster,
                 "list_url_template": _build_list_url_template(request),
             },
         )
-        # Explicitly set cache control headers for HTMX responses
-        response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
-        response["Pragma"] = "no-cache"
-        response["Expires"] = "0"
-        response["Vary"] = "Cookie, HX-Request, HX-Boosted"
-        response["X-Cache-Buster"] = str(cache_buster)
-        return response
 
     # Trakt refuses non-HTTPS redirect URIs, so this instance may only be able to
     # connect through the device code flow, which registers the OOB value (#681).
@@ -352,7 +340,8 @@ def lists(request):
     trakt_account = TraktAccount.objects.filter(user=request.user).first()
     mdblist_account = MDBListAccount.objects.filter(user=request.user).first()
 
-    response = render(
+    # The full page gets its cache rule from PageEtagMiddleware, like every page.
+    return render(
         request,
         "lists/custom_lists.html",
         {
@@ -371,18 +360,9 @@ def lists(request):
             ),
             "mdblist_account": mdblist_account,
             "lists_page_model": {"testID": "lists-page"},
-            "cache_buster": cache_buster,
             "list_url_template": _build_list_url_template(request),
         },
     )
-    # Explicitly set cache control headers for Safari compatibility
-    # @never_cache should handle this, but Safari can be aggressive with caching
-    response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
-    response["Pragma"] = "no-cache"
-    response["Expires"] = "0"
-    response["Vary"] = "Cookie"
-    response["X-Cache-Buster"] = str(cache_buster)
-    return response
 
 
 @login_not_required
