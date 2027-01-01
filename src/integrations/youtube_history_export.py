@@ -164,7 +164,9 @@ def has_due(user_id):
 
 def send(user_id):
     """Deliver and confirm what is due, one run at a time per user."""
-    key = f"youtube_send_lock_{user_id}"
+    from integrations.imports.youtube_history import session_lock_key
+
+    key = session_lock_key(user_id)
     if not cache_safety.acquire_lock(
         key, timeout=LOCK_SECONDS, on_error=cache_safety.ON_ERROR_SKIP,
     ):

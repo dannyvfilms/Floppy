@@ -158,7 +158,7 @@ def save_sidebar_pins(request):
 
 # Providers with settings described as data; web and native draw the same forms.
 FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | provider_forms.ACCOUNT_IMPORT_FORMS | {
-    "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
+    "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "tubehaus", "youtube", "mangabaka", "mal", "tmdb", "simkl",
 } | frozenset(SERVICES)
 INSTANCE_CONNECTIONS = {
     "radarr": ("Radarr", "Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex.",
@@ -604,7 +604,7 @@ def _sync_needs_connection(request, slug, context):
     if slug == "mal":
         account = getattr(request.user, "mal_account", None)
         return not (account and account.is_connected)
-    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", "youtube", *SERVICES} and not any(
+    return slug in {"jellyfin", "emby", "kodi", "wetrakr", "simkl", "tubehaus", "youtube", *SERVICES} and not any(
         form.get("tab") == "sync" for form in context["provider_forms"].values()
     )
 

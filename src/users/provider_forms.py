@@ -210,6 +210,48 @@ def _youtube_send_form(request, account):
     return form
 
 
+def tubehaus_watch_later_forms(request, account):
+    """Build the Watch Later preference and manual sync for both clients."""
+    from users.templatetags.user_tags import user_datetime_format
+
+    if account is None:
+        return {}
+
+    youtube = getattr(request.user, "youtube_account", None)
+    state = getattr(account, "watch_later_sync", None)
+    enabled = bool(state and state.enabled)
+    ready = bool(account.is_connected and youtube and youtube.is_connected and youtube.account_key)
+    settings = _form(request, "tubehaus-watch-later", "tubehaus_watch_later_settings", [{
+        "name": "enabled", "type": "toggle", "label": _("Sync Watch Later from YouTube"),
+        "value": enabled, "disabled": not ready and not enabled,
+    }])
+    settings.update(title=_("Watch Later"), groupColumn=True)
+    if not account.is_connected:
+        settings["note"] = _("Connect TubeHaus first.")
+    elif not youtube or not youtube.is_connected:
+        settings["note"] = _("Connect YouTube first.")
+    elif not youtube.account_key:
+        settings["note"] = _("Sync YouTube history first.")
+    elif state and state.last_error_message:
+        if not enabled:
+            settings["note"] = _("YouTube account changed. Enable again.")
+        elif state.retry_after:
+            settings["note"] = _("Watch Later sync failed. Will retry.")
+        else:
+            settings["note"] = _("TubeHaus Watch Later is full.")
+    elif enabled and state.last_sync_at:
+        settings["note"] = _("Last sync: %(when)s") % {"when": user_datetime_format(state.last_sync_at, request.user)}
+    else:
+        settings["note"] = _("Syncs every 15 minutes when enabled.")
+    forms = {"tubehaus_watch_later": settings}
+    if enabled and ready:
+        forms["tubehaus_watch_later_now"] = _form(
+            request, "tubehaus-watch-later-now", "tubehaus_watch_later_now", [], submit="Sync Watch Later now",
+        )
+        forms["tubehaus_watch_later_now"]["groupColumn"] = True
+    return _on_sync_tab(forms)
+
+
 # Media servers whose plays can turn a MAL-tracked anime into per-episode tracking.
 SCROBBLE_SERVERS = frozenset({"plex", "jellyfin", "emby", "kodi", "stremio"})
 IMPORT_FREQUENCIES = (("once", "One Time Import"), ("daily", "Every Day"), ("2days", "Every 2 Days"))
@@ -742,6 +784,8 @@ def build(request, slug, tab, context):
         forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
     if slug == "youtube":
         forms.update(youtube_forms(request, tab, context.get("youtube_account")))
+    if slug == "tubehaus" and tab == "sync":
+        forms.update(tubehaus_watch_later_forms(request, getattr(user, "tubehaus_account", None)))
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))
