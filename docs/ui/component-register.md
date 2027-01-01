@@ -1371,6 +1371,12 @@ their presentation is unchanged. Status: React-owned shared rows and feed,
 with the existing web grid adapter and server fallback coexisting. Retire the
 fallback when the web feed has an equivalent no-script replacement.
 
+History row actions and single-play removal are fully React-owned. `HistoryRow` contains the trailing `SettingsMenu` inside its divider, with independent navigation and native long press. The web `HistoryFeed.web` and Expo `HistoryFeed` build commands from entry capabilities. The shared `HistoryDeleteDialog` uses `ConfirmDialog` for confirmation, busy and retry states. Reviews and rankings without History actions retain their own layout. The History preview exercises the row and local removal without sending requests.
+
+Video editing uses `TrackDialog` and `TrackForm` in the existing web `ModalHost` and Expo `TrackPresentation`. Tracking is partial/coexisting on web while `mountTrackForm` still needs the fallback form for submission and legacy callers. Keep the fallback until all callers can submit from React and recover failed mounts. Only the play-scoped action deletes a viewing. Ordinary tracker edits retain their existing actions.
+
+Browser evidence covers menu anchoring, editor handoff, cancel, retry and immediate refresh. iOS and Android Expo Go evidence covers the shared list preview. Authenticated native editing and persistence require separate runtime verification.
+
 History list rows (`HistoryRow`, Django island, PWA and Expo) end their date line with the time spent for every media type except video, which prints its own watch time. A repeats game or board game play kept within one day shows its saved end time; an entry with no time of day shows the date only. The web line is built by `_history_row_date_line`, the native one by `rowDateLine` in `HistoryScreen`. The date line may wrap to two lines.
 
 Video list entries use the shared React Native `HistoryRow` on web, iOS and

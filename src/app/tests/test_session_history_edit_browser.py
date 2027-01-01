@@ -9,7 +9,7 @@ from django.test import tag
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
-from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.models import Item, MediaTypes, Movie, Sources, Status, Video, VideoPlay
 from app.tests.live_server import SerialStaticLiveServerTestCase
 
 
@@ -94,6 +94,50 @@ class SessionHistoryEditBrowserTests(SerialStaticLiveServerTestCase):
             self.page.locator("[role=dialog][aria-modal=true]:not([aria-label])"),
         ).to_be_visible()
         return notes
+
+    def test_history_video_menu_edits_and_removes_only_one_play(self):
+        """The list opens a single editor and refreshes after confirmed deletion."""
+        video = Video.objects.create(
+            user=self.user, status=Status.COMPLETED.value, length_seconds=300,
+            item=Item.objects.create(
+                media_id="M7lc1UVf-VE", source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value, title="History video", image=settings.IMG_NONE,
+            ),
+        )
+        play = VideoPlay.objects.create(
+            video=video, pk=video.pk + 100, end_date=timezone.now(),
+            external_id="youtube:M7lc1UVf-VE:2027-01-01", observed_seconds=80,
+        )
+        page = self.page
+        page.goto(f"{self.live_server_url}/history?layout=list")
+        trigger = page.get_by_role("button", name="History video · Actions")
+        trigger.focus()
+        page.keyboard.press("Enter")
+        edit = page.get_by_text("Edit tracking", exact=True).filter(visible=True)
+        expect(edit).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(edit).to_have_count(0)
+        expect(trigger).to_be_focused()
+        trigger.click()
+        expect(edit).to_be_visible()
+        page.set_viewport_size({"width": 1280, "height": 800})
+        expect(edit).to_have_count(0)
+        trigger.click()
+        expect(edit).to_be_visible()
+        self.assertLess(abs(trigger.bounding_box()["x"] - edit.bounding_box()["x"]), 250)
+        edit.click()
+        delete = page.get_by_text("Delete play", exact=True).filter(visible=True)
+        expect(delete).to_be_visible()
+        expect(page.locator("[data-track-fallback]")).to_be_hidden()
+        delete.click()
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        page.keyboard.press("Escape")
+        trigger.click()
+        delete.click()
+        page.get_by_role("button", name="Delete play", exact=True).click()
+        expect(trigger).to_have_count(0)
+        self.assertFalse(VideoPlay.objects.filter(pk=play.pk).exists())
+        self.assertTrue(Video.objects.filter(pk=video.pk).exists())
 
     def test_clicks_inside_the_editor_keep_it_open(self):
         """Labels, blank space and fields are not outside the editor."""

@@ -1102,3 +1102,25 @@ test('a score can be typed in tenths with a decimal comma or point', () => {
   assert.deepEqual(validateTrackValues(fields, { score: scoreInputToStored('7,5', 10) }), {});
   assert.ok(validateTrackValues(fields, { score: scoreInputToStored('11', 10) }).score);
 });
+
+test('video history loads and saves tracker fields in seconds under the tracker ID', async () => {
+  const identity = { mediaType: 'video', source: 'youtube', mediaId: 'example', instanceId: 17 };
+  const path = '/api/v1/media/video/youtube/example/history/17/';
+  const { calls, session } = authFixture(url => {
+    if (url.endsWith('/state/')) return { tracked: true };
+    if (url === path) return { consumption_id: 17, progress: 770, status: 'Completed', entry_source: 'tubehaus' };
+    return { title: 'Example', max_progress: 1 };
+  });
+  configureMediaCardTransport({ auth: session });
+  try {
+    const { model } = await loadTrack(identity);
+    const fields = Object.fromEntries(model.fields.map(field => [field.name, field]));
+    assert.equal(fields.progress.unit, 'seconds');
+    assert.equal(fields.progress.max, null);
+    assert.ok(fields.start_date && fields.end_date && fields.entry_source);
+    await saveTrack(identity, model, initialTrackValues(model), true);
+    const saved = calls.find(call => call.options.method === 'PATCH');
+    assert.equal(saved.path, path);
+    assert.equal(saved.options.body.progress, 770);
+  } finally { resetMediaCardTransport(); }
+});
