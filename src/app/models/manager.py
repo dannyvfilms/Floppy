@@ -1199,6 +1199,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 "_card_dropped_count": Count("pk", filter=Q(status=Status.DROPPED.value)),
                 "_card_first_end": Min("end_date"),
                 "_card_last_end": Max("end_date"),
+                # Newest play, for the quick-watch replay identity (media_card_model).
+                "_card_last_id": Max("pk"),
             }
             season_lookup = "related_season__related_tv_id" if queryset.model == TV else "related_season_id"
             # Different Items sharing one episode number can interleave in

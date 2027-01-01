@@ -7,6 +7,7 @@ modals and the rating button are added by later slices.
 """
 
 import re
+from uuid import NAMESPACE_OID, uuid5
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -1276,11 +1277,38 @@ def progress_changer_model(media, csrf_token="", library_card=False):
         "libraryCard": bool(library_card),
         "csrfToken": str(csrf_token or ""),
         "watchOperationId": (
-            app_tags.watch_operation_id()
+            _watch_operation_id(media, media_type)
             if media_type in {MediaTypes.TV.value, MediaTypes.SEASON.value}
             else ""
         ),
     }
+
+
+def _watch_operation_id(media, media_type):
+    """Return the replay identity of the next quick watch on this title.
+
+    It is derived from the title's newest play, not random, so a page built
+    twice holds the same ID and the browser's copy can be reused. Row ids only
+    grow, so every recorded play moves it on, and an ID whose play still
+    exists is never issued again.
+    """
+    from django.conf import settings
+
+    try:
+        seasons = media.seasons.all() if media_type == MediaTypes.TV.value else [media]
+        newest = max(
+            (
+                getattr(episode, "_card_last_id", episode.id)
+                for season in seasons
+                for episode in season.episodes.all()
+            ),
+            default=0,
+        )
+    except AttributeError:
+        # Not a stored title with plays to read: fall back to a one-off ID.
+        return app_tags.watch_operation_id()
+    name = f"{settings.SECRET_KEY}:{media.user_id}:{media_type}:{media.id}:{newest}"
+    return str(uuid5(NAMESPACE_OID, name))
 
 
 def list_card_model(custom_list, user, request=None, profile_username=None):
