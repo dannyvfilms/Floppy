@@ -654,7 +654,7 @@ class TagIndexViewTest(TestCase):
         self.assertEqual(favorite["count"], 2)
         self.assertEqual(favorite["types"][0]["label"], "Movie")
         self.assertEqual(favorite["types"][0]["count"], 2)
-        self.assertIn("Favorite", favorite["confirmMessage"])
+        self.assertEqual(favorite["displayName"], "")
 
     def test_tag_link_ignores_saved_status_filter(self):
         """Following a tag link lists every tagged entry, whatever status was saved."""
@@ -1140,7 +1140,6 @@ class TagPeopleViewTest(TestCase):
         people = [entry for entry in row["types"] if entry["key"] == "people"]
         self.assertEqual(people[0]["count"], 1)
         self.assertEqual(people[0]["url"], reverse("tag_people", args=[self.tag.id]))
-        self.assertIn("every item and person", row["confirmMessage"])
 
     def test_people_page_lists_only_the_viewers_tagged_people(self):
         other = get_user_model().objects.create_user(username="other", password="x")

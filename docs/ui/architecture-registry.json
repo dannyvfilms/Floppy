@@ -2608,35 +2608,6 @@
         }
       }
     },
-    "frontend/settings/AboutSettings.jsx": {
-      "components": [
-        "AboutSpecificationPreview",
-        "ReleaseUpdateBanner",
-        "AboutOverviewCard",
-        "WhatsNewCard",
-        "InstallCard",
-        "ProjectResourcesCard",
-        "DeveloperSpecsCard",
-        "AttributionsCard",
-        "LicenseCard",
-        "AboutVersionFooter"
-      ],
-      "register": "SET-SYSTEM",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Expo About compared at 375x812: translated labels/icons and full page frame. AboutSpecificationPreview loads all four specification formats and copies their original text; verified schema downloaded. Loading and initial diagnostic 406 failure observed, Accept negotiation corrected and retested. Static browser cache/Utilities placement still partial."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
-        }
-      }
-    },
     "frontend/onboarding/OnboardingWizard.jsx": {
       "components": [
         "OnboardingWizard",
@@ -4288,15 +4259,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Expo About frame and per-card translated labels/icons compared at 375x812 against Django. Preview/copy for four schemas and verified schema download exercised. Full scrolled parity incomplete."
+          "evidence": "Rebuilt on grouped rows."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Rebuilt on grouped rows."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Rebuilt on grouped rows."
         }
       }
     },
@@ -5388,6 +5359,26 @@
         "android": {
           "status": "unverified",
           "evidence": "Shared by the Expo settings slots; not yet captured on this platform."
+        }
+      }
+    },
+    "frontend/settings/AboutController.jsx": {
+      "components": [
+        "AboutController"
+      ],
+      "register": "SET-SYSTEM",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, desktop and phone width, before and after captures (2026-12-30)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Plus simulator, iOS 18.6, Expo Go: About page and specification preview (2026-12-30)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not yet captured."
         }
       }
     }
@@ -7404,6 +7395,33 @@
         "android": {
           "status": "unverified",
           "evidence": "Endpoint and payload logic shared by the Expo slots and the web settings adapter."
+        }
+      }
+    },
+    "frontend/ui/tagTypes.js": {
+      "components": [
+        "tagLabel",
+        "sortTags",
+        "typeSummary",
+        "typeOptions",
+        "startingType",
+        "tagsOfType",
+        "itemTypeKey",
+        "mediaTypeLabel"
+      ],
+      "register": "TAGS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "scripts/tagTypes.test.mjs covers the display name, the starting media type, filtering, options and the one-line summary."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
         }
       }
     }
@@ -9660,7 +9678,7 @@
     },
     "frontend/settings/mountAbout.jsx": {
       "register": "SET-SYSTEM",
-      "purpose": "Browser adapter for the shared About cards: supplies theme tokens, loads release notes from the fragment endpoint, owns the update-banner dismissal, PWA install prompt and platform narrowing, and dispatches API preview/download and project, attribution, licence and guide link intents while retaining the server fallback."
+      "purpose": "Browser adapter for the one-time update notice toast."
     },
     "frontend/ui/SpinnerTheme.web.jsx": {
       "register": "SPINNER",
@@ -9875,10 +9893,6 @@
       "register": "WEB-UTILITIES",
       "purpose": "Mount the shared copy field over the server-rendered provider URL and Access & Tokens credential fallbacks: resolve theme tokens and copy through the browser clipboard adapter while the server input and copy control remain the no-JavaScript fallback. Credential fields (`credential: true`, `variant: inline`) carry labels only; the adapter moves the server input into CopyField's valueSlot and copies from it, so a token never enters props. The inline variant keeps the server control's input-plus-copy-icon row."
     },
-    "frontend/ui/mountCacheStatus.jsx": {
-      "register": "WEB-UTILITIES",
-      "purpose": "Mount the shared static-cache card over the About page fallback: read the browser service-worker registration, controller, scope and floppy cache names through the platform adapter and refresh on request."
-    },
     "frontend/ui/mountDeviceApproval.jsx": {
       "register": "DEVICE-CONNECT",
       "purpose": "Browser adapter for the OAuth device approval card: look a code up with a GET and answer it with the existing CSRF-protected POST form; the server template stays the fallback."
@@ -10041,7 +10055,7 @@
     },
     "frontend/settings/webSettingsPages.web.jsx": {
       "register": "SET-DATA",
-      "purpose": "Load Access, Exports, RSS, connected applications and library maintenance from /api/v1 over the Django session and draw them with the same controllers the Expo app uses."
+      "purpose": "Load About, Access, Exports, RSS, connected applications and library maintenance from /api/v1 over the Django session and draw them with the same controllers the Expo app uses. About adds links, downloads, the install prompt and static-cache status."
     }
   }
 }

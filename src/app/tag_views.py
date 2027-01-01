@@ -12,13 +12,14 @@ from django.urls import reverse
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import cache_utils
+from app import cache_utils, tag_presentation
 from app import statistics as stats
 from app.models import Item, ItemTag, MediaTypes, Person, PersonTag, Tag
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.manual_access import openable_item, openable_item_or_404
 from app.templatetags import app_tags
+from lists.editor import cover_labels
 from users.models import MediaStatusChoices
 
 
@@ -216,7 +217,7 @@ def _user_tags_for_item(user, item):
     """Return the user's tags annotated with whether they apply to the item."""
     from django.db import models as db_models
 
-    return (
+    tags = list(
         Tag.objects.filter(user=user)
         .annotate(
             has_tag=db_models.Exists(
@@ -228,16 +229,26 @@ def _user_tags_for_item(user, item):
         )
         .order_by("name")
     )
+    media_types = tag_presentation.media_types_by_tag(user)
+    for tag in tags:
+        tag.media_types = media_types.get(tag.id, [])
+    return tags
 
 
 def _tag_assignment_data(request, item, tags, preview_genres, preview_implied):
     """Return JSON data for the shared tag assignment dialog."""
     return {
-        "item": {"id": item.id, "title": item.title},
+        "item": {
+            "id": item.id,
+            "title": item.title,
+            "mediaType": tag_presentation.item_type_key(request.user, item),
+        },
         "tags": [
             {
                 "id": tag.id,
                 "name": tag.name,
+                "displayName": tag.display_name,
+                "mediaTypes": tag.media_types,
                 "hasTag": bool(tag.has_tag),
                 "owned": True,
             }
@@ -376,6 +387,7 @@ def tag_index(request):
     )
     counts_by_tag = tag_type_counts(request.user)
     person_counts = tag_person_counts(request.user)
+    media_types = tag_presentation.media_types_by_tag(request.user)
     for tag in tags:
         tag.person_count = person_counts.get(tag.id, 0)
         tag.item_count += tag.person_count
@@ -409,9 +421,9 @@ def tag_index(request):
             )
 
     if sort == "count":
-        tags.sort(key=lambda tag: (-tag.item_count, tag.name.lower()))
+        tags.sort(key=lambda tag: (-tag.item_count, tag.label.lower()))
     else:
-        tags.sort(key=lambda tag: tag.name.lower())
+        tags.sort(key=lambda tag: tag.label.lower())
 
     tag_index_data = {
         "title": gettext("Tags"),
@@ -426,12 +438,10 @@ def tag_index(request):
             {
                 "id": tag.id,
                 "name": tag.name,
+                "displayName": tag.display_name,
+                "image": app_tags.image_url(tag.cover_image) if tag.cover_image else "",
+                "mediaTypes": media_types.get(tag.id, []),
                 "count": tag.item_count,
-                "confirmMessage": gettext(
-                    'Delete the "%(name)s" tag from your library? '
-                    "This removes it from every item and person."
-                )
-                % {"name": tag.name},
                 "types": [
                     {
                         "key": entry["media_type"],
@@ -450,6 +460,12 @@ def tag_index(request):
         ),
         "urls": {"delete": reverse("tag_delete")},
         "csrfToken": get_token(request),
+        "coverLabels": {
+            **cover_labels(),
+            "title": gettext("Tag artwork"),
+            "remove": gettext("Remove artwork"),
+            "updated": gettext("Artwork updated."),
+        },
     }
 
     return render(

@@ -167,6 +167,10 @@ nothing.
 
 The Activity tab lists every run. No browser and no new dependency is involved.
 
+With **Send plays to YouTube** on, Import History on that tab starts with one **Send plays
+to YouTube** row counting the videos in history, being checked, waiting and not
+confirmed. Opening it lists the ten latest.
+
 ## Limits
 
 - Shorts have a title only; see [Shorts](#shorts).
@@ -218,7 +222,7 @@ Play estimates pick up a new length on the next duration reconciliation sweep.
 
 **Experimental and off by default.** It writes to your real account through the
 same unofficial session, and has not yet been confirmed against live YouTube.
-Turn it on under **Providers > YouTube > Sync > Send TubeHaus watches**. Both
+Turn it on under **Providers > YouTube > Sync > Platform sync**: open **Send plays to YouTube**, switch on **TubeHaus** and save. Both
 YouTube and TubeHaus must be connected.
 
 **What is sent.** Viewing TubeHaus measured that started after you turned the

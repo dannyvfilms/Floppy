@@ -31,6 +31,7 @@ import { ReviewShareFields } from '../../../frontend/ui/ReviewShareFields';
 import { shareLink } from '../../../frontend/ui/shareLink';
 import { reviewLink } from './mediaCardTransport';
 import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
+import { itemTypeKey } from '../../../frontend/ui/tagTypes';
 import { TrackDialog } from '../../../frontend/ui/TrackDialog';
 import { RequestPanel } from '../../../frontend/ui/IntegrationPanels';
 import {
@@ -1357,7 +1358,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     <TagAssignmentDialog
       open={dialog.kind === 'tags'}
       embedded showClose={false}
-      item={{ title }}
+      item={{ title, mediaType: itemTypeKey(identity?.mediaType, identity?.libraryMediaType) }}
       tags={dialog.kind === 'tags' ? dialog.data || [] : []}
       palette={formPalette}
       busy={dialog.busy}

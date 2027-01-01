@@ -24,6 +24,16 @@ export function directoryFromPayload(payload, serverUrl = '') {
   };
 }
 
+// A choice can carry a logo (the send platforms); the app needs its full address.
+function withOptionLogos(forms, serverUrl) {
+  if (!forms || typeof forms !== 'object') return {};
+  const option = item => (item.logo ? { ...item, logo: resolveServerUrl(item.logo, serverUrl) } : item);
+  return Object.fromEntries(Object.entries(forms).map(([key, form]) => [key, form?.fields
+    ? { ...form, fields: form.fields.map(field => (field.type === 'multi_select'
+      ? { ...option(field), options: field.options.map(option) } : field)) }
+    : form]));
+}
+
 // The detail endpoint returns the shared provider page model plus the pieces each tab body needs.
 export function detailFromPayload(payload, serverUrl = '') {
   const data = payload && typeof payload === 'object' ? payload : {};
@@ -50,7 +60,7 @@ export function detailFromPayload(payload, serverUrl = '') {
     fileImport: data.fileImport && typeof data.fileImport === 'object' ? data.fileImport : null,
     // One upload per saved connection, for providers that hold several.
     fileImports: array(data.fileImports),
-    forms: data.forms && typeof data.forms === 'object' ? data.forms : {},
+    forms: withOptionLogos(data.forms, serverUrl),
     // Two-way tracker sync (MyAnimeList): its last run, matches and copy.
     trackerSync: data.trackerSync || null,
     // Sync now for an import that uses a saved account, with what it last did.

@@ -35,6 +35,12 @@ Each contract has a **card** that the tools read. Its lines carry different weig
 under a card give the values; where they list numbers without saying otherwise,
 those are defaults.
 
+**Every rule needs an automatic check**, so that places that break it can be found.
+A new or changed `Must` or `Default` line ends by naming its check, as
+"Checked by `npm run <script>`", and says what the check cannot see. Older lines do
+not all have one yet: `npm run check:ui-contracts` counts them, and `-- --list`
+prints them.
+
 Identifiers (`F-…` foundations, `C-…` components) are stable. Cite them in plans,
 pull requests and reviews: "follows C-ROW.3, F-PLAT.2". Do not restate a contract
 elsewhere; link to its identifier.
@@ -682,7 +688,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
-- Must: the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.
+- Must: the rows an expandable row opens start on the same x as its label. Opened rows with their own icon or logo are not indented: theirs lines up under the parent's. Rows without one are indented only past a lead icon or logo the parent row has; and never add an icon or checkmark just to fill the space.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
@@ -692,6 +698,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
 - Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: if one row in a group has a logo, every row in it has one, including the rows an expandable row opens. Checked by `npm run check:ui-contracts` (CI, `lint.yml`): it reads `image` on the rows written inside a `RowGroup` or `ExpandableRow`. It reports and does not fail. It does not see rows drawn by another component, or the second branch of a condition whose first draws rows.
 - Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
 - Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size, opened rows indented under a label that has no icon.
@@ -734,7 +741,7 @@ platform), value row (opens selector), switch row (whole row toggles), editable 
 management row (leading art or icon, primary + meta, trailing overflow — one primary
 target plus one sibling menu per the interaction contract), expandable row (chevron
 rotates 90°/180°, body starts where the label starts: indented only past a lead icon or
-logo).
+logo, and not at all when the opened rows carry their own).
 
 **C-ROW.7 Placeholders and wide controls.** The trailing slot is what is left after the
 label, so it holds a value or a short hint. A hint that is clipped ("Or enter a new artist

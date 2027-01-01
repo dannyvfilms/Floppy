@@ -9,7 +9,6 @@ import { SettingsCardsView } from '../pages/SettingsCardsView';
 import { SettingsHomeView } from '../pages/SettingsHomeScreenView';
 import { SettingsNotificationsView } from '../pages/SettingsNotificationsView';
 import { SettingsAdvancedView } from '../pages/SettingsAdvancedView';
-import { SettingsAboutView } from '../pages/SettingsAboutView';
 import { SettingsUsersView } from '../pages/SettingsUsersView';
 import { ProvidersView } from '../pages/ProvidersView';
 import { WebSettingsPage } from './webSettingsPages.web';
@@ -28,7 +27,6 @@ const PAGES = {
   settingsHome: SettingsHomeView,
   settingsNotifications: SettingsNotificationsView,
   settingsAdvanced: SettingsAdvancedView,
-  settingsAbout: SettingsAboutView,
   settingsUsers: SettingsUsersView,
   providers: ProvidersView,
 };

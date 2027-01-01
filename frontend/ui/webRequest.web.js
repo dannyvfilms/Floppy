@@ -41,7 +41,7 @@ export function createWebRequest({ csrfToken = '', fetchImpl, onTiming, basePath
       throw error;
     }
     // Downloads (CSV) come back as they are.
-    if (/text\/(csv|plain)/.test(response.headers?.get?.('content-type') || '')) return text;
+    if (options.responseType === 'text' || /text\/(csv|plain)/.test(response.headers?.get?.('content-type') || '')) return text;
     return text ? JSON.parse(text) : null;
   }
 

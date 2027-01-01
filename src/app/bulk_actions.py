@@ -10,6 +10,7 @@ from django.db.models import Count
 from django.middleware.csrf import get_token
 from django.utils.translation import gettext_lazy as _
 
+from app import tag_presentation
 from app.models import Item, Media, Status, Tag
 from app.services import metadata_resolution
 from app.services.manual_access import openable_item_ids
@@ -65,11 +66,22 @@ def build_bulk_action_data(
     delete_url: str = "",
     remove_url: str = "",
     list_id: int | None = None,
+    item_type: str = "",
 ) -> dict:
     """Return JSON-serializable configuration for the bulk-action controller."""
     from lists.models import CustomList
 
+    tag_rows = list(
+        Tag.objects.filter(user=user)
+        .annotate(item_count=Count("item_tags"))
+        .order_by("name")
+        .values_list("id", "name", "display_name", "item_count")
+    )
+    # Skip the lookup for the many viewers who have no tags.
+    tag_media_types = tag_presentation.media_types_by_tag(user) if tag_rows else {}
+
     return {
+        "itemType": item_type,
         "statusUrl": status_url,
         "listUrl": list_url,
         "collectionUrl": collection_url,
@@ -89,15 +101,16 @@ def build_bulk_action_data(
             for value, label in Status.choices
         ]
         + [{"value": NO_STATUS_VALUE, "label": str(_("No status"))}],
-        "tags": list(Tag.objects.filter(user=user).order_by("name").values_list("name", flat=True)),
+        "tags": [name for _id, name, _display, _count in tag_rows],
         "tagOptions": [
-            {"id": tag_id, "name": name, "count": count}
-            for tag_id, name, count in (
-                Tag.objects.filter(user=user)
-                .annotate(item_count=Count("item_tags"))
-                .order_by("name")
-                .values_list("id", "name", "item_count")
-            )
+            {
+                "id": tag_id,
+                "name": name,
+                "count": count,
+                "displayName": display_name,
+                "mediaTypes": tag_media_types.get(tag_id, []),
+            }
+            for tag_id, name, display_name, count in tag_rows
         ],
         # Names and ids only. get_user_lists prefetches every Item in every
         # list so the list pages can render their contents; this dropdown

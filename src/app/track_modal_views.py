@@ -622,6 +622,7 @@ def track_tabs_presentation(context):
             "kind": "tags",
             "tags": tags_data.get("tags", []),
             "itemId": tags_data.get("item", {}).get("id"),
+            "itemType": tags_data.get("item", {}).get("mediaType"),
             "urls": tags_data.get("urls", {}),
             "csrfToken": tags_data.get("csrfToken", ""),
             "previewGenresJson": tags_data.get("previewGenresJson", "[]"),

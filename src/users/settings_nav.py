@@ -19,6 +19,7 @@ SETTINGS_NAVIGATION = [
         _("General"),
         [
             ("account", _("Account"), "settingsAccount", "person", "account"),
+            ("about", _("About"), "settingsAbout", "info", "about"),
             (
                 "preferences",
                 _("Preferences"),
@@ -78,7 +79,6 @@ SETTINGS_NAVIGATION = [
                 "persons",
                 "manage_users",
             ),
-            ("about", _("About"), "settingsAbout", "info", "about"),
         ],
     ),
 ]
