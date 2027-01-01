@@ -34,14 +34,22 @@ page totals. A page that imports a listed file directly still counts it.
 
 ## Components
 
-The **Components** tab shows one shared component family at a time:
+The **Components** tab shows one registered family at a time.
 
-- **Live example**: the real component from this checkout, in its tones, sizes and states, on the dark or light theme.
-  Nothing is saved.
-- **Uses that still take their look from the screen**: how many uses pass a palette, colour or style, by component.
-  Press a component to list the files. Choices a component offers itself (`tone`, `size`, `variant`) do not count.
-- **Rule**: the design contract that decides how it looks, read from the file that defines it.
-- **No rule yet**: shared components that several files restyle and no contract describes.
+- **Platform screenshots** show actual gallery captures, linked to W3C, Apple HIG and Material 3 guidance. Each shows its revision, scenario and scoped verdict. Activate a frame to download it.
+- **Placement and usage** describes which interaction belongs here and where it sits.
+- **Live example** runs the shared React components with local demo data. It includes working examples such as selection, dismissal and editing. The dark and light toggle changes the preview theme.
+- **Automatic misuse detection** lists current source findings and the rule ledger’s enforcement, partial coverage, guidance or approval status. Expand a rule to see its checks and known audit occurrences.
+- **Component owners** shows files and platform variants, along with appearance overrides by call site.
+- **Unregistered components** lists shared exports observed in JSX, their platform files and consumers. Use the preview filter to see exports with a fixture and screenshots. The other uncatalogued files list can include utilities and components without an observed import.
+
+By default, coverage comes from the scanned revision. To bring in the audit ledger from a separate local branch, run:
+
+```sh
+python3 scripts/expo_dashboard.py --serve --coverage-ref phase2/2426-rule-coverage
+```
+
+The tab labels that ledger’s revision separately. A missing ledger or rule is unknown. Partial coverage may rely on supplied runtime measurements, and source occurrence counts do not show that a component works at runtime.
 
 The goal for each count is zero: the component and its contract decide, and one change there reaches every screen.
 A count includes uses that only pass the theme through, because the screen could still change it.
@@ -49,8 +57,7 @@ A count includes uses that only pass the theme through, because the screen could
 `scripts/ui_library.mjs` does the counting. It reads the chosen ref as data and never runs it, while the examples and
 rules always come from this checkout. For hand-built controls that bypass a component, use `npm run ui:inventory`.
 
-To add a live example, extend `frontend/ui/InteractionGallery.jsx` and set `gallery` on the family in
-`docs/ui/architecture-registry.json` (presentation records are listed in the page's `LIVE`). Pass values and the
+Add platform guidance in `docs/ui/component-comparisons.json`. To add a live example, register the family in `frontend/ui/InteractionGallery.jsx`. A family can point to another registered gallery via the registry’s `gallery` key. Pass values and the
 theme only: an example that needs styling shows a gap in the component.
 
 The same examples run on a device in development. From `expo/`:
@@ -113,3 +120,28 @@ The rule is repeated in [the register's maintenance section](component-register.
 - Sign-offs come from the ref being read. A line added on a branch shows after it reaches `latest`,
   or immediately with `--worktree` on that branch.
 - The Components tab stays useful after native sign-off.
+
+
+### Refresh platform screenshots
+
+Generate the dashboard snapshot first with `python3 scripts/expo_dashboard.py --worktree --no-open`.
+Use Chromium and Playwright for web captures. For native captures, start the local development
+preview with `EXPO_PUBLIC_INTERACTION_PREVIEW=catalog EXPO_PUBLIC_COMPONENT_PREVIEW_CONTROL=8265`.
+Open that Expo project on the chosen simulators. On Android, reverse the Metro port and 8265.
+Then run the capture script with the selected device IDs.
+
+```sh
+python3 scripts/capture_dashboard_components.py --web --ios YOUR_UDID --android YOUR_SERIAL
+python3 scripts/expo_dashboard.py --worktree --no-open
+```
+
+Each new frame starts **Unverified**. In `.floppy/component-evidence/manifest.json`, set
+`status` to `pass` or `update` and record the exact observed criterion in `note`.
+The verdict covers that scenario and revision. Other states and actual production
+uses still need their own evidence. Each recapture clears the previous verdict.
+Keep screenshot packs in local review storage. Use `--evidence-dir` to open a shared
+pack or generate a self-contained dashboard snapshot with embedded images.
+
+Use the unregistered filters to find formalization, consolidation and infrastructure recommendations. `docs/ui/component-triage.json` records the rationale per owner and export. An export without a recommendation remains in Needs triage. Screenshots show the mapped fixture in context.
+
+The unregistered list puts the most observed JSX uses first. Apply **With a preview** to focus on exports with a fixture, and filter by recommendation to find infrastructure or consolidation candidates. When a fixture is native-only, capture it by passing the two native devices and its `--family` without `--web`.

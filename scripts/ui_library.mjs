@@ -36,6 +36,10 @@ export function componentUse(sources, owners = new Set()) {
     if (!path || seen.has(key)) return null;
     seen.add(key);
     for (const node of trees[path] || []) {
+      if (name === 'default' && node.type === 'ExportDefaultDeclaration') {
+        const symbol = node.declaration.id?.name || node.declaration.name || posix.basename(canonical(path)).split('.')[0];
+        return [path, symbol];
+      }
       if (node.type === 'ExportNamedDeclaration') {
         if (declares(node, name)) return [path, name];
         const item = node.specifiers.find(specifier => specifier.exported?.name === name);
@@ -122,11 +126,10 @@ export function library(sources, patterns, design) {
     ...Object.entries(patterns).map(([id, item]) => entry(id, item, design.index.families[id]?.contracts || [], 'control')),
     ...Object.entries(design.index.records).map(([id, item]) => entry(id, item, item.contracts, 'presentation')),
   ];
-  // Used by several files, restyled by callers, and named by no contract: nothing says what these should look like.
+  // Include every observed JSX consumer of an unregistered shared owner.
   const undefinedLook = [...grouped].filter(([key]) => !claimed.has(key))
     .map(([key, uses]) => summary(...key.split('#'), uses))
-    .filter(item => item.overridden && item.files.length > 1)
-    .sort((a, b) => b.overridden - a.overridden);
+    .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name) || a.owner.localeCompare(b.owner));
   return { entries, unruled: undefinedLook };
 }
 

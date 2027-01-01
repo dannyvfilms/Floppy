@@ -13,7 +13,8 @@ and docs/ui/component-register.md (owner sign-off). A file counts as signed off 
 `- Sign-off:` line in the register lists it; the format is in docs/ui/expo-dashboard.md.
 Requires Node and the repository's locked npm dependencies.
 """
-import argparse, collections, html, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
+import argparse, base64, collections, html, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'expo_dashboard.template.html')
@@ -108,6 +109,95 @@ def load_pages(source):
                 page[k] = m.group(1)
         pages.append(page)
     return pages
+
+
+def component_triage():
+    """Return recommendations and explicit fixture mappings for known exports."""
+    with open(os.path.join(ROOT, 'docs/ui/component-triage.json')) as stream:
+        return json.load(stream)
+
+
+def component_gallery_candidates():
+    """Return reusable fixtures, keyed by their unregistered export."""
+    return {key: item['gallery'] for key, item in component_triage().items() if 'gallery' in item}
+
+
+def component_reference(library, source, coverage_source):
+    """Attach current design guidance and separate, revision-labelled rule evidence."""
+    with open(os.path.join(ROOT, 'docs/ui/component-comparisons.json')) as stream:
+        profiles = json.load(stream)
+    ledger_path = 'docs/ui/rule-coverage.json'
+    ledger = json.loads(coverage_source.read(ledger_path)) if coverage_source.isfile(ledger_path) else {}
+    claimed = set()
+    for entry in library['entries']:
+        profile = profiles.get(entry['id'], {})
+        entry['comparison'] = profile
+        ids = dict.fromkeys([*(rule['id'] for rule in entry['rules']), *profile.get('contracts', [])])
+        entry['coverage'] = [
+            dict(contract=contract, text=rule, status=record['status'], check=record.get('check', ''),
+                 violations=record.get('violations', []),
+                 parts=[dict(name=name, **part) for name, part in record.get('parts', {}).items()])
+            for contract in ids for rule, record in ledger.get(contract, {}).items()
+        ]
+        for component in entry['components']:
+            stem = stem_of(component['owner'])
+            variants = [path for path in _VARIANTS(stem) if source.isfile(path)]
+            component['variants'] = variants
+            claimed.update(variants)
+    triage = component_triage()
+    for candidate in library.get('unruled', []):
+        stem = stem_of(candidate['owner'])
+        candidate['variants'] = [path for path in _VARIANTS(stem) if source.isfile(path)]
+        candidate['id'] = candidate['owner'] + '#' + candidate['name']
+        candidate['triage'] = triage.get(candidate['id'], {})
+        candidate['gallery'] = candidate['triage'].get('gallery')
+        claimed.update(candidate['variants'])
+    library['coverageSource'] = coverage_source.label if ledger else None
+    library['uncatalogued'] = sorted(
+        path for folder in ('frontend/ui/', 'expo/app/components/') for path in source.under(folder)
+        if path not in claimed and not re.search(r'\.(test|spec)\.|/__tests__/', path)
+        and SRC_EXT.search(path)
+        and re.search(r'\bexport\s+(?:default\s+)?(?:function|class|const)\s+[A-Z][A-Za-z0-9]+\b', source.read(path))
+    )
+    return library
+
+
+def component_evidence(directory):
+    """Load a local screenshot manifest without reading references outside its directory."""
+    root = Path(directory).resolve()
+    path = root / 'manifest.json'
+    if not path.is_file():
+        return {}
+    supplied = json.loads(path.read_text())
+    if not isinstance(supplied, dict):
+        raise ValueError('Component screenshot manifest must be keyed by family.')
+    evidence = {}
+    for key, platforms in supplied.items():
+        if not isinstance(platforms, dict):
+            continue
+        for platform in ('web', 'ios', 'android'):
+            item = platforms.get(platform)
+            if not isinstance(item, dict):
+                continue
+            image = item.get('image', '')
+            if not isinstance(image, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]*\.png', image):
+                continue
+            file = root / image
+            if file.is_symlink() or not file.is_file():
+                continue
+            payload = file.read_bytes()
+            if not payload.startswith(b'\x89PNG\r\n\x1a\n'):
+                continue
+            status = item.get('status')
+            note = item.get('note') if isinstance(item.get('note'), str) else ''
+            if status not in ('pass', 'update') or not note.strip() or not item.get('revision'):
+                status = 'unverified'
+            evidence.setdefault(key, {})[platform] = {
+                'image': 'data:image/png;base64,' + base64.b64encode(payload).decode('ascii'),
+                'status': status, 'note': note, 'source': item.get('source', ''),
+                'revision': item.get('revision', ''), 'scenario': item.get('scenario', ''),
+            }
+    return evidence
 
 
 class Scan:
@@ -416,12 +506,13 @@ def gallery_document():
     bundle = subprocess.run([
         os.path.join(ROOT, 'node_modules/.bin/esbuild'), 'frontend/ui/mountInteractionGallery.web.js',
         '--bundle', '--minify', '--jsx=automatic', '--alias:react-native=react-native-web',
+        '--loader:.png=dataurl',
         '--resolve-extensions=.web.tsx,.web.ts,.web.jsx,.web.js,.tsx,.ts,.jsx,.js,.json',
         '--define:global=globalThis', '--define:process.env.NODE_ENV="production"',
     ], cwd=ROOT, capture_output=True, text=True, check=False)
     if bundle.returncode:
         raise RuntimeError('Gallery build failed: ' + bundle.stderr[:1000])
-    css = local('src/static/css/main.css') + local('src/static/ui/settings-islands.css')
+    css = local('src/static/css/main.css') + '\n' + local('frontend/ui/controls.css')
     scripts = local('src/static/js/libraries/marked-12.0.2.min.js') + '\n;' + bundle.stdout
     return ('<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><style>' + css
             + 'body{margin:0;background:var(--color-page-bg);color:var(--color-text)}#gallery{padding:24px}'
@@ -429,12 +520,13 @@ def gallery_document():
             + scripts.replace('</script', '<\\/script') + '</script></body></html>')
 
 
-def render(data, *, live=False):
+def render(data, *, live=False, evidence=None):
     with open(TEMPLATE) as stream:
         template = stream.read()
     return (template.replace('/*LIVE*/false', json.dumps(live))
             .replace('/*GALLERY*/', html.escape(gallery_document(), quote=True))
-            .replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/')))
+            .replace('/*DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/'))
+            .replace('/*EVIDENCE*/{}', json.dumps(evidence or {}, separators=(',', ':')).replace('</', '<\\/')))
 
 
 _cache = {'key': None, 'data': None, 'fetched': 0.0}
@@ -452,9 +544,12 @@ def current(args):
         except RuntimeError as e:
             print(f'fetch skipped: {e}', file=sys.stderr)
     source = Source(ref)
-    key = source.commit if ref else None
+    coverage_source = Source(args.coverage_ref) if getattr(args, 'coverage_ref', None) else source
+    key = (source.commit, coverage_source.commit) if ref else None
     if key is None or key != _cache['key']:
-        _cache.update(key=key, data=Scan(source).build())
+        data = Scan(source).build()
+        component_reference(data['interactions']['library'], source, coverage_source)
+        _cache.update(key=key, data=data)
     return _cache['data']
 
 
@@ -569,6 +664,9 @@ def main():
     ap.add_argument('--ref', default='latest', help='branch, tag or commit to read (default: latest)')
     ap.add_argument('--worktree', action='store_true', help='read the files on disk in this checkout instead of a git ref')
     ap.add_argument('--fetch', action='store_true', help='fetch the ref from its remote (at most once a minute) before scanning')
+    ap.add_argument('--evidence-dir', default=os.path.join(ROOT, '.floppy', 'component-evidence'),
+                    help='load screenshot and visual review evidence from this local directory')
+    ap.add_argument('--coverage-ref', help='read rule coverage from a separate local Git ref, labeled in Components')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-open', action='store_true')
     ap.add_argument('--inventory', action='store_true', help='print interaction debt by family instead of opening HTML')
@@ -598,7 +696,7 @@ def main():
     if not args.serve:
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
-        open(OUT, 'w').write(render(data))
+        open(OUT, 'w').write(render(data, evidence=component_evidence(args.evidence_dir)))
         signed = sum(1 for f in data['files'] if f[13] and not f[13].get('stale'))
         print(f"{OUT}\n{data['source']}\n{len(data['pages'])} pages, {len(data['files'])} files, {signed} signed off")
         if not args.no_open:
@@ -610,7 +708,7 @@ def main():
             try:
                 data = current(args)
                 is_json = self.path.startswith('/data.json')
-                body, ctype = (json.dumps(data) if is_json else render(data, live=True)).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
+                body, ctype = (json.dumps(data) if is_json else render(data, live=True, evidence=component_evidence(args.evidence_dir))).encode(), 'application/json' if is_json else 'text/html; charset=utf-8'
                 self.send_response(200)
             except Exception as e:  # show the failure in the browser instead of a dead tab
                 body, ctype = f'scan failed: {e}'.encode(), 'text/plain'

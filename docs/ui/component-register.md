@@ -2380,3 +2380,13 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - `ProviderActivityView` (React-owned; web, iOS and Android) draws YouTube's **Send plays to YouTube** history row with `ExpandableRow`, which gained `detail` and `accessory`. Its other callers pass neither. Verified on web and the iOS simulator; Android not run.
 - The Sync tab picks which platforms to send from with the existing `MediaTypesRow` (the Media types picker), through a `multi_select` provider field. It gained `help` as its second line and greyed-out (`disabled`) choices; Import and Export callers are unchanged. `GroupedRow` wraps a second line instead of pushing trailing controls past the row edge.
 - The send picker sits under **Platform sync** as **Send plays to YouTube**, with a logo on the row and on each platform (`GroupedSwitchRow` gained `image`) and its explanation in the group footer (`form.note`).
+
+## Interaction gallery
+
+`InteractionGallery` is shared React presentation for the Expo dashboard browser iframe and Expo’s development preview route. The previews reuse the registered component owners with local values, including navigation, sheets, tracking, media, history, and statistics. Browser verification covers every gallery family. All registered family examples have real frames from the iPhone 16 Pro and Android API 35 development previews. The capture manifest records which checks were actually reviewed for each frame.
+
+The gallery also includes isolated examples for unregistered TextField, SettingsCard, ExpandableRow, ProgressBar, Tooltip and CopyField exports. These fixtures appear in the dashboard without assigning component contracts to their owners.
+
+The gallery includes contextual fixtures for unregistered menu, form, breakdown, media rail, bulk feedback, people and reading components. The same fixture may show several exports. The maintenance index records which owner and parts each comparison represents.
+
+The shared React gallery also exercises title facts and synopsis, parent search, provider marks, related and loading shelves, statistics charts and rankings, the list editor and membership picker, tag assignment, management rows, view selection and refresh feedback. These are development fixtures for the existing owners. The browser and real iOS and Android captures are recorded separately. The Expo route supplies examples of its own Screen and Music headings on iOS and Android.

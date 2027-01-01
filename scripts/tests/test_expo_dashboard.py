@@ -1,12 +1,71 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
+import json
+import re
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.expo_dashboard import Scan, Source
+from scripts.expo_dashboard import ROOT, Scan, Source, component_evidence, component_reference, component_triage
 
 
 class DashboardTest(unittest.TestCase):
+    def test_component_reference_covers_every_registered_family(self):
+        ui = Path(ROOT) / "docs/ui"
+        registry = json.loads((ui / "architecture-registry.json").read_text())
+        index = json.loads((ui / "design-index.json").read_text())
+        profiles = json.loads((ui / "component-comparisons.json").read_text())
+        self.assertEqual(set(profiles), set(registry["patterns"]) | set(index["records"]))
+        for profile in profiles.values():
+            self.assertTrue(all(profile[field] for field in ("web", "ios", "android", "usage", "contracts")))
+
+    def test_coverage_uses_named_revision_and_missing_data_is_unknown(self):
+        library = {"entries": [{"id": "action", "rules": [{"id": "C-ACTION"}], "components": []}]}
+        source = Mock(spec=Source)
+        source.under.return_value = []
+        coverage = Mock(spec=Source, label="audit revision")
+        coverage.isfile.return_value = False
+        component_reference(library, source, coverage)
+        self.assertIsNone(library["coverageSource"])
+        self.assertEqual(library["entries"][0]["coverage"], [])
+        coverage.isfile.return_value = True
+        coverage.read.return_value = json.dumps({
+            "C-ACTION": {"one primary": {"status": "partial", "parts": {"static": {"status": "enforced"}}}},
+        })
+        component_reference(library, source, coverage)
+        self.assertEqual(library["coverageSource"], "audit revision")
+        self.assertEqual(library["entries"][0]["coverage"][0]["status"], "partial")
+        self.assertEqual(library["entries"][0]["coverage"][0]["parts"][0]["status"], "enforced")
+
+    def test_capture_requires_review_note_and_revision_for_a_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "sheet-web.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (directory / "manifest.json").write_text(json.dumps({"sheet": {
+                "web": {"image": "sheet-web.png", "status": "pass", "note": "Title visible"},
+                "ios": {"image": "sheet-web.png", "status": "update", "note": "Clipped",
+                        "revision": "123abc"},
+                "android": {"image": "../sheet-android.png", "status": "pass"},
+            }}))
+            evidence = component_evidence(directory)["sheet"]
+            self.assertEqual(evidence["web"]["status"], "unverified")
+            self.assertEqual(evidence["ios"]["status"], "update")
+            self.assertNotIn("android", evidence)
+
+    def test_triage_mappings_name_real_owners_and_preview_fixtures(self):
+        gallery = (Path(ROOT) / "frontend/ui/InteractionGallery.jsx").read_text()
+        for key, advice in component_triage().items():
+            owner, symbol = key.split("#")
+            pathname = Path(ROOT) / owner
+            variants = [item for item in pathname.parent.glob(pathname.stem + ".*")
+                        if item.suffix in {".jsx", ".js", ".tsx", ".ts"}]
+            self.assertTrue(any(symbol in item.read_text() for item in variants), key)
+            self.assertIn(advice["action"], {"formalize", "compare", "infrastructure"})
+            self.assertTrue(advice["note"].strip(), key)
+            if fixture := advice.get("gallery"):
+                self.assertRegex(gallery, r"(?m)^  '?" + re.escape(fixture) + r"'?: \[")
+
     @patch("scripts.expo_dashboard.git")
     def test_signoffs(self, git):
         source = Mock(spec=Source, ref=None)

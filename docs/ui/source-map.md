@@ -2280,3 +2280,11 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+
+The dashboard’s Components iframe mounts `frontend/ui/InteractionGallery.jsx` through `frontend/ui/mountInteractionGallery.web.js`. The Expo development preview mounts the same React presentation through `expo/app/routes/interaction-preview.jsx` and supplies its native sheet presenter.
+
+The gallery screenshot driver selects fixtures in the development preview through a loopback-only capture controller. The dashboard reads the local capture manifest to show revision-scoped evidence alongside the same gallery.
+
+Unregistered preview mappings and recommendations come from `docs/ui/component-triage.json`. The dashboard matches each mapping by source path and export name before reusing a shared fixture.
+
+The gallery uses the shared detail, list, tag, search, statistics and feedback owners with locally defined sample models and state. `interaction-preview.jsx` supplies the native-only Screen and Music section headings. Those entries show simulator evidence with the web variant marked inapplicable.

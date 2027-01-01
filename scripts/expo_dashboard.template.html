@@ -159,6 +159,21 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
 @media (max-width:900px){.lib{grid-template-columns:minmax(0,1fr)}.libnav{position:static;flex-direction:row;overflow-x:auto}.libnav h2{display:none}.libnav button{white-space:nowrap}}
 .tl{display:none;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.component-platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.component-platform{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.component-platform h3{margin:0}.component-platform p{margin:8px 0}
+ .component-shot{display:flex;align-items:center;justify-content:center;height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#18212b;margin:8px 0}
+.component-shot img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain;display:block}
+.component-shot.empty-shot{background:transparent;color:inherit;text-align:center;padding:12px}
+.component-review{display:inline-block;border-radius:999px;padding:2px 8px;background:#e8edf4;color:#26394f;font-size:12px;font-weight:700}
+.component-review.pass{background:#d9f2e3;color:#165431}.component-review.update{background:#f8e7c0;color:#654507}
+.candidate-filter{width:100%;padding:8px 10px;margin:8px 0}.candidate-list{display:grid;gap:5px;max-height:460px;overflow:auto}
+.candidate-list button{text-align:left}#libmatrix summary{cursor:pointer}#libmatrix td{white-space:nowrap}.candidate-list small{display:block;overflow-wrap:anywhere}
+.component-evidence{margin:14px 0}.coverage-link{display:inline-block;margin-top:8px;font-size:13px;text-decoration:underline}
+.component-evidence details{padding:6px 0}
+.component-paths{overflow-wrap:anywhere}.component-platform a{color:inherit;text-decoration:underline}
+@media(max-width:760px){.component-platforms{grid-template-columns:1fr}}
 </style>
 
 </head><body>
@@ -197,14 +212,18 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
   <div id="groups"></div>
   </div>
   <div id="v-components" role="tabpanel" aria-labelledby="t-components" hidden>
+    <details id="libmatrix"><summary>Platform review across all component families</summary><div class="tscroll" id="libmatrixbody"></div></details>
     <div class="lib">
       <nav class="libnav" id="libnav" aria-label="Components"></nav>
       <div class="libmain">
         <div id="libhead"></div>
+        <section id="libplatforms" aria-label="Platform comparisons"></section>
         <section class="stage" id="stage" aria-label="Live example">
           <header><strong>Live example</strong><div class="seg" role="group" aria-label="App theme"><button data-theme-pick="dark" aria-pressed="true">Dark</button><button data-theme-pick="light" aria-pressed="false">Light</button></div></header>
           <iframe id="gallery" title="Live component example" srcdoc="/*GALLERY*/"></iframe>
         </section>
+        <p id="libexamplegap" class="muted" hidden></p>
+        <div id="libcoverage"></div>
         <div id="libuse"></div>
         <div id="librules"></div>
       </div>
@@ -216,6 +235,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
 
 <script>
 let DATA = /*DATA*/null;
+const COMPONENT_EVIDENCE = /*EVIDENCE*/{};
 </script>
 <script>
 (function(){
@@ -378,15 +398,18 @@ document.addEventListener('input',e=>{const t=e.target; if(t.id&&t.id.startsWith
 /* ---- components ---- */
 const NAMES={action:'Buttons',confirmation:'Confirmation',group:'Grouped rows',selection:'Selection and menus',feedback:'Status and errors',rating:'Rating',date:'Dates',markdown:'Notes',sheet:'Sheets',navigation:'Screen frame',tracking:'Tracking form',history:'History',media:'Media cards',typography:'Titles',icon:'Icons',badge:'Badges',chip:'Chips',heading:'Headings',toolbar:'Toolbars',artwork:'Artwork','content-row':'Content rows',statistics:'Statistics',surface:'Surfaces'};
 // Presentation records have no catalog key of their own for a live example.
-const LIVE=['typography','icon','badge','chip'];
-let family='action', theme='dark', openUse=null, allFiles=false;
+let family='action', theme='dark', openUse=null, allFiles=false, candidate=null;
 const sum=(list,key)=>list.reduce((n,c)=>n+c[key],0);
 const code=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
 const lib=()=>DATA.interactions.library;
 const entry=()=>lib().entries.find(e=>e.id===family);
 function drawExample(){
-  const e=entry(), live=e&&(e.gallery||(LIVE.includes(e.id)&&e.id));
+  const frame=$('#gallery').contentWindow;
+  const nativeOnly=candidate?.triage?.platforms&&!candidate.triage.platforms.includes('web');
+  const e=entry(), live=[nativeOnly?null:candidate?.gallery,e?.id,e?.gallery].find(id=>id&&frame?.galleryFamilies?.includes(id));
   $('#stage').hidden=!live;
+  $('#libexamplegap').hidden=Boolean(live);
+  $('#libexamplegap').textContent=nativeOnly?'Try this example in the Expo development preview.':candidate?.triage?.action==='infrastructure'&&!candidate.gallery?'Review this behavior through its host component.':candidate?'No live fixture is mapped to this export yet.':e?'No working gallery example is registered for this family. Owner files are listed below.':'These files need a catalog owner and a working example.';
   if(live) $('#gallery').contentWindow?.showFamily?.(live,theme);
 }
 window.galleryReady=drawExample; // the frame may finish before or after this script
@@ -394,39 +417,136 @@ window.galleryHeight=h=>{$('#gallery').style.height=Math.max(340,h)+'px'};
 function useTable(components){
   return '<div class="tscroll"><table id="use"><thead><tr><th>Component</th><th class="num">Uses</th><th class="num">Files</th><th>Look set by the screen</th><th>What screens set</th></tr></thead><tbody>'+components.map(c=>{
     const key=c.owner+'#'+c.name, open=openUse===key, hot=c.files.filter(f=>f.lines.length);
-    return '<tr><td><button data-use="'+esc(key)+'" aria-expanded="'+open+'"'+(hot.length?'':' disabled')+'>'+esc(c.name)+'</button><div class="pth mono muted">'+esc(c.owner)+'</div></td><td class="num">'+c.uses+'</td><td class="num">'+c.files.length+'</td>'+
+    return '<tr><td><button data-use="'+esc(key)+'" aria-expanded="'+open+'"'+(hot.length?'':' disabled')+'>'+esc(c.name)+'</button><div class="pth mono muted">'+esc(c.owner)+'</div>'+((c.variants||[]).length?'<details class="component-paths"><summary>Platform files</summary>'+c.variants.map(path=>'<div class="mono muted">'+esc(path)+'</div>').join('')+'</details>':'')+'</td><td class="num">'+c.uses+'</td><td class="num">'+c.files.length+'</td>'+
       '<td class="w"><div class="meter" aria-hidden="true"><i style="width:'+(c.uses?100*c.overridden/c.uses:0)+'%"></i></div><span class="muted">'+(c.uses?c.overridden+' of '+c.uses:'No uses found')+'</span></td>'+
       '<td class="muted">'+(c.props.map(p=>'<span class="mono">'+esc(p[0])+'</span> '+p[1]).join(', ')||'Nothing')+'</td></tr>'+
       (open?hot.slice(0,allFiles?hot.length:12).map(f=>'<tr class="sub"><td colspan="4"><span class="mono">'+esc(f.path)+'</span></td><td class="muted mono" title="Lines '+f.lines.join(', ')+'">'+f.lines.length+(f.lines.length===1?' place, line ':' places, from line ')+f.lines[0]+'</td></tr>').join('')+(!allFiles&&hot.length>12?'<tr class="sub"><td colspan="5"><button data-all>Show all '+hot.length+' files</button></td></tr>':''):'');
   }).join('')+'</tbody></table></div>';
 }
+const COVERAGE_LABELS={enforced:'Enforced',partial:'Partial checks',missing:'Guidance only', 'awaiting-owner':'Awaiting approval'};
+const REVIEW_LABELS={pass:'Pass',update:'Needs updates',unverified:'Unverified'};
+const TRIAGE_LABELS={formalize:'Formalize',compare:'Compare for consolidation',infrastructure:'Infrastructure',review:'Needs triage'};
+function platformEvidence(key, profile={}, allowed){
+  const platforms=[
+    ['web','Web',profile.web,'W3C APG','https://www.w3.org/WAI/ARIA/apg/patterns/',profile.apg],
+    ['ios','iOS',profile.ios,'Apple HIG','https://developer.apple.com/design/human-interface-guidelines/',profile.hig],
+    ['android','Android',profile.android,'Material 3','https://m3.material.io/components/',profile.m3],
+  ];
+  const evidence=COMPONENT_EVIDENCE[key]||{};
+  return '<div class="component-platforms">'+platforms.map(([id,name,rule,label,base,slug])=>{
+    const applicable=!allowed||allowed.includes(id);
+    const frame=applicable?evidence[id]:null;
+    const status=frame?.status||'unverified';
+    const image=frame?'<a class="component-shot" href="'+esc(frame.image)+'" download="'+esc(key.replace(/[^a-z0-9-]/gi,'-')+'-'+id+'.png')+'"><img loading="lazy" src="'+esc(frame.image)+'" alt="'+esc(name+' real component screenshot')+'"></a>'
+      :'<div class="component-shot empty-shot">'+(applicable?'No capture supplied':'This export is native-only in this fixture')+'</div>';
+    return '<section class="component-platform"><h3>'+name+'</h3>'+image+
+      '<span class="component-review '+esc(status)+'">'+(applicable?REVIEW_LABELS[status]:'Not applicable')+'</span>'+
+      (frame?'<p>'+esc(frame.note||'Frame captured. Review is pending.')+'</p><small class="muted">'+esc([frame.source,frame.scenario,frame.revision].filter(Boolean).join(' · '))+'</small>':'')+
+      (rule?'<p>'+esc(rule)+'</p><a href="'+base+encodeURIComponent(slug)+(id==='android'?'/overview':id==='web'?'/':'')+'">'+label+'</a>':'')+'</section>';
+  }).join('')+'</div>';
+}
+function comparison(e){
+  const p=e.comparison||{};
+  return '<p class="muted">Review scope is shown under each screenshot. Open the live example below to exercise other states.</p>'+
+    platformEvidence(e.id,p)+(p.usage?'<h3>Placement and usage</h3><p>'+esc(p.usage)+'</p>':'');
+}
+const candidateEvidenceKey=c=>COMPONENT_EVIDENCE[c.id]?c.id:c.gallery||c.id;
+function candidateList(query=''){
+  const q=query.trim().toLowerCase();
+  const previewOnly=$('#candidate-preview-only').checked;
+  const triage=$('#candidate-triage').value;
+  const rows=lib().unruled.filter(c=>(!previewOnly||c.gallery||COMPONENT_EVIDENCE[c.id])&&(!triage||(c.triage?.action||'review')===triage)&&(c.name+' '+c.owner).toLowerCase().includes(q));
+  rows.sort((a,b)=>b.uses-a.uses||a.name.localeCompare(b.name)||a.owner.localeCompare(b.owner));
+  $('#candidate-count').textContent=rows.length+' of '+lib().unruled.length+' components';
+  $('#libcandidates').innerHTML=rows.length?rows.map(c=>'<button type="button" data-candidate="'+esc(c.id)+'" aria-pressed="'+(candidate?.id===c.id)+'">'+esc(c.name)+' · '+c.uses+' uses'+(COMPONENT_EVIDENCE[candidateEvidenceKey(c)]?' · Captured':c.gallery?' · Live example':'')+'<small>'+esc(TRIAGE_LABELS[c.triage?.action||'review'])+' · '+esc(c.owner)+'</small></button>').join(''):'<p>No matching components.</p>';
+}
+function showCandidate(next){
+  candidate=next;
+  const contextOnly=candidate.triage?.action==='infrastructure'&&!candidate.gallery&&!COMPONENT_EVIDENCE[candidate.id];
+  $('#libplatforms').innerHTML='<h3>'+esc(candidate.name)+'</h3>'+
+    (contextOnly?'<p class="muted">Visual evidence belongs with the rendered host.</p>':platformEvidence(candidateEvidenceKey(candidate),{},candidate.triage?.platforms));
+  const siblings=lib().unruled.filter(c=>c.id!==candidate.id&&c.name===candidate.name);
+  const related=lib().entries.filter(e=>e.id===candidate.gallery||e.components.some(c=>c.name===candidate.name));
+  const advice=candidate.triage||{};
+  $('#libcoverage').innerHTML='<h3>Maintenance recommendation</h3><p><strong>'+esc(TRIAGE_LABELS[advice.action||'review'])+'</strong> · '+esc(advice.note||'Inspect a real consumer and compare its role with the registered families.')+'</p>'+
+    '<p class="muted">This export has no individual catalog entry. A gallery frame can show several owners in context.</p>'+
+    (related.length?'<h4>Related registered families</h4><ul>'+related.map(e=>'<li><button data-fam="'+esc(e.id)+'">'+esc(NAMES[e.id]||e.id)+'</button></li>').join('')+'</ul>':'')+
+    (siblings.length?'<h4>Other owners with the same export name</h4><ul>'+siblings.map(c=>'<li>'+esc(c.owner)+'</li>').join('')+'</ul>':'')+
+    '<h4>Platform files</h4><ul>'+((candidate.variants||[]).length?candidate.variants:[candidate.owner]).map(path=>'<li class="component-paths">'+esc(path)+'</li>').join('')+'</ul>'+
+    '<h4>Observed consumers</h4><ul>'+candidate.files.map(f=>'<li class="component-paths">'+esc(f.path)+' · '+f.uses+' uses</li>').join('')+'</ul>';
+  drawExample();
+  candidateList($('#candidate-query').value);
+}
+function coverage(e,L){
+  const rows=e.coverage||[];
+  const findings=(DATA.interactions.rows||[]).flatMap(row=>(row.findings||[])
+    .filter(finding=>finding.id===e.id).map(finding=>({path:row.path,...finding})));
+  const head='<h3>Automatic misuse detection</h3><p class="muted">Current source scan · '+findings.length+
+    ' findings mapped to this family. A clean scan alone does not establish coverage.</p>'+
+    (findings.length?'<details><summary>Show source findings</summary><ul>'+findings.map(f=>'<li class="component-paths">'+
+      esc(f.path+':'+f.line+' · '+f.reason)+'</li>').join('')+'</ul></details>':'');
+  if(!rows.length)return head+'<p class="muted">'+(L.coverageSource?'No matching rules in the selected coverage ledger.':'No coverage ledger for this revision. Use --coverage-ref to compare a labeled audit branch.')+'</p>';
+  const counts=Object.entries(COVERAGE_LABELS).map(([key,label])=>rows.filter(r=>r.status===key).length+' '+label.toLowerCase()).join(' · ');
+  return head+'<p>'+esc(counts)+'</p><p class="muted">Coverage source · '+esc(L.coverageSource)+'</p>'+
+    '<details><summary>Show detection by rule</summary><ul class="rules">'+rows.map(r=>'<li><strong>'+esc(r.contract)+' · '+esc(COVERAGE_LABELS[r.status]||r.status)+'</strong> '+code(r.text)+
+      '<div class="muted">'+esc(r.check)+'</div>'+((r.violations||[]).length?'<details><summary>Known audit occurrences · '+r.violations.length+'</summary><ul>'+r.violations.map(v=>'<li class="component-paths">'+esc(v)+'</li>').join('')+'</ul></details>':'')+((r.parts||[]).length?'<ul>'+r.parts.map(p=>'<li>'+esc(p.disposition||p.name)+' · '+esc(COVERAGE_LABELS[p.status]||p.status)+' · '+esc(p.check||'')+'</li>').join('')+'</ul>':'')+'</li>').join('')+'</ul></details>';
+}
+function renderEvidenceMatrix(entries){
+  const order=[...entries].sort((a,b)=>{
+    const updates=e=>Object.values(COMPONENT_EVIDENCE[e.id]||{}).filter(frame=>frame.status==='update').length;
+    return updates(b)-updates(a);
+  });
+  const rows=order.map(e=>'<tr><td><button data-fam="'+esc(e.id)+'">'+esc(NAMES[e.id]||e.id)+'</button></td>'+
+    ['web','ios','android'].map(platform=>{
+      const frame=COMPONENT_EVIDENCE[e.id]?.[platform];
+      const status=frame?.status||'unverified';
+      return '<td><span class="component-review '+esc(status)+'">'+REVIEW_LABELS[status]+'</span>'+(frame?'':' <small>no capture</small>')+'</td>';
+    }).join('')+'</tr>').join('');
+  $('#libmatrixbody').innerHTML='<table><thead><tr><th>Family</th><th>Web</th><th>iOS</th><th>Android</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
 function renderLib(){
-  const L=lib(), item=e=>{const o=sum(e.components,'overridden');return '<button data-fam="'+e.id+'" aria-current="'+(family===e.id)+'"><span>'+esc(NAMES[e.id]||e.id)+'</span><span class="n" title="Uses where the screen sets the look">'+o+'</span></button>'};
+  const L=lib();
+  if(!$('#libmatrixbody').children.length)renderEvidenceMatrix(L.entries);
+  const item=e=>{const o=sum(e.components,'overridden');return '<button data-fam="'+e.id+'" aria-current="'+(family===e.id)+'"><span>'+esc(NAMES[e.id]||e.id)+'</span><span class="n" title="Uses where the screen sets the look">'+o+'</span></button>'};
   $('#libnav').innerHTML='<h2>Controls</h2>'+L.entries.filter(e=>e.kind==='control').map(item).join('')+'<h2>Presentation</h2>'+L.entries.filter(e=>e.kind==='presentation').map(item).join('')+
-    '<h2>Gaps</h2><button data-fam="unruled" aria-current="'+(family==='unruled')+'"><span>No rule yet</span><span class="n">'+L.unruled.length+'</span></button>';
+    '<h2>Gaps</h2><button data-fam="unruled" aria-current="'+(family==='unruled')+'"><span>Unregistered components</span><span class="n">'+L.unruled.length+'</span></button>';
   const e=entry();
+  $('#libplatforms').innerHTML=e?comparison(e):'';
+  $('#libcoverage').innerHTML=e?coverage(e,L):'<h3>Automatic misuse detection</h3><p>Unmapped to a contract in this catalog.</p>';
   if(!e){
-    $('#libhead').innerHTML='<h2>No rule yet</h2><p>Shared components that several files use and restyle, but that no design contract describes. Nothing says how these should look, so each screen decides.</p>';
-    $('#libuse').innerHTML=useTable(L.unruled); $('#librules').innerHTML=''; return;
+    $('#libhead').innerHTML='<h2>Unregistered components</h2><p>Ordered by observed JSX uses. Filter by maintenance recommendation.</p>'+
+      '<input id="candidate-query" class="candidate-filter" type="search" aria-label="Filter unregistered components" placeholder="Filter by component or path"><label><input id="candidate-preview-only" type="checkbox"> With a preview</label> <select id="candidate-triage" aria-label="Filter by recommendation"><option value="">All recommendations</option>'+Object.entries(TRIAGE_LABELS).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select> <span id="candidate-count" aria-live="polite" class="muted"></span><div id="libcandidates" class="candidate-list"></div>';
+    $('#libuse').innerHTML='<details><summary>Other uncatalogued UI files ('+(L.uncatalogued||[]).length+')</summary><ul class="component-paths">'+
+      (L.uncatalogued||[]).map(path=>'<li>'+esc(path)+'</li>').join('')+'</ul></details>';
+    $('#librules').innerHTML='';
+    if(candidate)showCandidate(candidate);
+    else candidateList();
+    return;
   }
   const uses=sum(e.components,'uses'), over=sum(e.components,'overridden');
-  $('#libhead').innerHTML='<h2>'+esc(NAMES[e.id]||e.id)+'</h2><p>'+code(e.choose||e.use)+'</p>';
+  $('#libhead').innerHTML='<h2>'+esc(NAMES[e.id]||e.id)+'</h2><p>'+code(e.choose||e.use)+'</p>'+(e.avoid?'<p class="muted">Avoid '+code([e.avoid].flat().join(', '))+'</p>':'');
+  const rules=e.coverage||[];
+  if(rules.length)$('#libhead').insertAdjacentHTML('beforeend','<a class="coverage-link" href="#libcoverage" data-coverage-link>Detection · '+
+    Object.entries(COVERAGE_LABELS).map(([key,label])=>rules.filter(r=>r.status===key).length+' '+label.toLowerCase()).join(' · ')+'</a>');
   $('#libuse').innerHTML='<h3>'+(over?over+' of '+uses+' uses still take their look from the screen':uses?'The component owns its look everywhere':'No uses found')+'</h3>'+useTable(e.components);
   const cap=s=>s[0].toUpperCase()+s.slice(1), list=(items,kind,label)=>items.length?'<div class="rulekind">'+label+'</div><ul class="rules">'+items.map(x=>'<li class="'+kind+'">'+code(cap(x))+'</li>').join('')+'</ul>':'';
   $('#librules').innerHTML=e.rules.map((r,i)=>'<h3'+(i?' style="margin-top:32px"':'')+'>Rule: '+esc(r.title)+'</h3><p style="margin:0">Defined once, as <span class="mono">'+esc(r.id)+'</span> in <span class="mono">'+esc(r.doc)+'</span>.</p>'+list(r.must,'must','Always')+list(r.default,'','Unless a screen has a stated reason')).join('');
 }
 const INTRO=$('#intro').innerHTML;
 function view(name){
-  $('#intro').innerHTML=name==='pages'?INTRO:'Each shared component as its owner draws it, the rule it follows, and the screens that still set its look themselves. The count beside a name is how many uses are left to fix.';
+  $('#intro').innerHTML=name==='pages'?INTRO:'Compare platform patterns, try the real shared components, and review where their usage rules are checked. The count beside a family is the number of uses that set appearance from the screen.';
   for(const v of ['pages','components']){ $('#v-'+v).hidden=v!==name; $('#t-'+v).setAttribute('aria-selected',v===name) }
   document.querySelector('header.top .controls').hidden=name!=='pages';
 }
-function go(id){ family=id; openUse=null; renderLib(); drawExample(); history.replaceState(null,'','#'+id) }
+function go(id){ family=id; candidate=null; openUse=null; renderLib(); drawExample(); history.replaceState(null,'','#'+id) }
+document.addEventListener('input',ev=>{if(['candidate-query','candidate-preview-only','candidate-triage'].includes(ev.target.id))candidateList($('#candidate-query').value)});
 document.addEventListener('click',ev=>{
+  if(ev.target.closest('[data-coverage-link]')){ev.preventDefault();$('#libcoverage').scrollIntoView();return}
   const b=ev.target.closest('button'); if(!b) return;
   if(b.id==='t-pages'){view('pages');history.replaceState(null,'',' ')}
   else if(b.id==='t-components'){view('components');go(family)}
-  else if(b.dataset.fam) go(b.dataset.fam);
+  else if(b.dataset.fam){if(b.closest('#libmatrix'))$('#libmatrix').open=false;go(b.dataset.fam)}
+  else if(b.dataset.candidate){const next=lib().unruled.find(c=>c.id===b.dataset.candidate);if(next){showCandidate(next);$('#libcandidates button[aria-pressed=true]')?.focus()}}
   else if(b.dataset.use){openUse=openUse===b.dataset.use?null:b.dataset.use;allFiles=false;renderLib()}
   else if('all' in b.dataset){allFiles=true;renderLib()}
   else if(b.dataset.themePick){theme=b.dataset.themePick;document.querySelectorAll('[data-theme-pick]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawExample()}
