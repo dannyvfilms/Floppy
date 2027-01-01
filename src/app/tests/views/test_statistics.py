@@ -629,6 +629,10 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["selected_compare_mode"], "none")
 
+    @patch(
+        "django.utils.timezone.now",
+        new=lambda: datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
+    )
     def test_statistics_view_uses_year_labels_for_ytd_last_year_comparison(self):
         """Year-to-date cards should prefer semantic year labels over raw date spans."""
         cache.clear()
@@ -1410,6 +1414,10 @@ class StatisticsViewTests(TestCase):
         self.assertContains(response, "Range Author")
         self.assertNotContains(response, "Other Author")
 
+    @patch(
+        "django.utils.timezone.now",
+        new=lambda: datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
+    )
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_for_this_year_cached_range(
         self, mock_get_metadata
