@@ -976,7 +976,7 @@ jobs:
           import time
           import urllib.error
           import urllib.request
-from urllib.parse import urlsplit
+          from urllib.parse import urlsplit
 
           url = os.environ.get("WEBHOOK_URL", "")
           secret = os.environ.get("WEBHOOK_SECRET", "")
@@ -994,7 +994,7 @@ from urllib.parse import urlsplit
               raise SystemExit("OpenBot webhook URL has an unexpected host or path")
 
           version = os.environ["VERSION"]
-          if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+", version):
+          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
               raise SystemExit(f"Expected a vMAJOR.MINOR.PATCH release version, got {version!r}")
 
           body = json.dumps(
