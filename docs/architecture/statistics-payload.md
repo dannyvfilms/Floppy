@@ -15,7 +15,7 @@ type needs without a request:
 | Part | First response |
 | --- | --- |
 | Summary, highlights, goals, insights, comparison | complete |
-| Heat maps (all, and one per media type) | compact: first day, week count, last day and `[day number, count, ...]` pairs for active days only (`_compact_heatmap_weeks`); `expandHeatmap` in `frontend/ui/statisticsActivityData.js` rebuilds the weeks |
+| Heat maps (all, and one per media type) | compact: first day, week count, day count, last day and `[day number, count, ...]` pairs for active days only (`_compact_heatmap_weeks`); `expandHeatmap` in `frontend/ui/statisticsActivityData.js` rebuilds the weeks |
 | Rhythm and hours-by-month/weekday/time series | complete (small) |
 | Top Content, Rated, Media Types rankings | complete |
 | Top Interests and Ratings by Interest | the Genres mode and its contributor rows; other modes are listed in `interestKinds` / `ratingInterestKinds` |

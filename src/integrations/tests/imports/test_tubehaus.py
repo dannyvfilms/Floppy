@@ -108,6 +108,9 @@ class TubeHausSyncTests(TestCase):
 
     def poll(self, data):
         """Run the minute poll against the light history and position replies."""
+        TubeHausAccount.objects.update(
+            last_sync_at=timezone.now() - datetime.timedelta(minutes=1),
+        )
         replies = [
             Response({"items": data["hist"], "total": len(data["hist"])}),
             Response({key: value[:2] for key, value in data["pos"].items()}),
@@ -143,6 +146,62 @@ class TubeHausSyncTests(TestCase):
         self.sync(data)
         self.poll(library(position=40))
         self.assertEqual(VideoPlay.objects.get().observed_seconds, 40)
+
+    def first_seen(self, **entry):
+        """Poll one new video after a save made long before; return its play."""
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        self.poll(library(at=timezone.now(), **entry))
+        return VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
+
+    def test_a_short_seen_only_at_its_end_is_guessed_up_to_one_poll(self):
+        play = self.first_seen(position=83, len=83)
+
+        # A minute since the last reading, plus the player's save interval.
+        self.assertEqual(play.observed_seconds, 70)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
+
+    def test_marking_a_longer_video_watched_adds_no_watch_time(self):
+        play = self.first_seen(position=600, len=600)
+
+        self.assertEqual(play.observed_seconds, 0)
+        self.assertIsNone(play.observed_started_at)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
+
+    def test_shorts_saved_moments_apart_share_that_time(self):
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        now = timezone.now()
+        data = library(position=60, at=now - datetime.timedelta(seconds=5), len=60)
+        second = library(position=60, at=now, id="bbbbbbbbbbb", len=60)
+        data["hist"] += second["hist"]
+        data["pos"]["bbbbbbbbbbb"] = second["pos"][VIDEO_ID]
+
+        self.poll(data)
+
+        play = VideoPlay.objects.get(video__item__media_id="bbbbbbbbbbb")
+        self.assertEqual(play.observed_seconds, 5)
+
+    def test_marking_a_started_video_watched_keeps_its_time(self):
+        self.sync(library(position=30, at=timezone.now() - datetime.timedelta(days=1)))
+
+        self.poll(library(position=200, at=timezone.now()))
+
+        play = VideoPlay.objects.order_by("end_date").last()
+        self.assertEqual(play.observed_seconds, 0)
+
+    def test_marking_watched_without_a_length_is_not_a_second_long(self):
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        TubeHausAccount.objects.update(
+            last_sync_at=timezone.now() - datetime.timedelta(minutes=1),
+        )
+        data = library(position=1, at=timezone.now(), len=0)
+        data["pos"][VIDEO_ID][1] = 1
+
+        self.poll(data)
+
+        play = VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
+        self.assertEqual((play.progress, play.observed_seconds), (0, 70))
+        self.assertEqual(play.video.length_seconds, 0)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
 
     def test_recorded_sittings_are_read_incrementally(self):
         start = int(WATCHED_AT.timestamp())
