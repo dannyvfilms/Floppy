@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from expo_dashboard import OUT, ROOT, component_gallery_candidates
+from expo_dashboard import OUT, ROOT, component_triage
 
 ROOT = Path(ROOT)
 DEVICES = {
@@ -19,7 +19,9 @@ DEVICES = {
 }
 OPENED = {'sheet': 'Three sessions this month', 'confirmation': 'Delete Weekend watchlist?',
           'tracking': 'Track Census Show', 'gap-menu-details': 'Search genres',
-          'gap-progress-dialog': 'Watching progress'}
+          'gap-progress-dialog': 'Watching progress',
+          'gap-list-membership': 'Census Show lists', 'gap-list-editor': 'Edit List',
+          'gap-tag-assignment': 'Tags'}
 
 
 @contextmanager
@@ -83,6 +85,12 @@ def capture_browser(output, result, families, revision, channel):
         page.on('pageerror', lambda error: print(f'Gallery error: {error}', flush=True))
         page.goto(Path(OUT).as_uri() + '#action')
         page.wait_for_function("Boolean(document.querySelector('#gallery').contentWindow?.showFamily)")
+        # Keep the preview viewport stable so anchored controls and opened
+        # sheets aren't clipped by the previous example's content height.
+        page.evaluate("""() => {
+            window.galleryHeight = () => {};
+            document.querySelector('#gallery').style.height = '680px';
+        }""")
         frame = page.frame_locator('#gallery')
         for family in families:
             print(f'web {family}', flush=True)
@@ -138,7 +146,11 @@ def main():
     if not devices and not args.web:
         parser.error('choose --web, --ios or --android')
     index = json.loads((ROOT / 'docs/ui/design-index.json').read_text())
-    known = list(dict.fromkeys([*index['families'], *index['records'], *component_gallery_candidates().values()]))
+    fixtures = {}
+    for advice in component_triage().values():
+        if 'gallery' in advice:
+            fixtures.setdefault(advice['gallery'], set()).update(advice.get('platforms', ('web', *DEVICES)))
+    known = list(dict.fromkeys([*index['families'], *index['records'], *fixtures]))
     families = args.family or known
     if set(families) - set(known):
         parser.error('unknown family')
@@ -149,8 +161,9 @@ def main():
     revision = subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, text=True).strip()
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True):
         revision += ' + worktree'
-    if args.web:
-        capture_browser(output, result, families, revision, args.browser_channel)
+    web_families = [family for family in families if family not in fixtures or 'web' in fixtures[family]]
+    if args.web and web_families:
+        capture_browser(output, result, web_families, revision, args.browser_channel)
     if devices:
         capture_native(output, result, families, revision, args.port, devices)
 

@@ -405,10 +405,11 @@ const lib=()=>DATA.interactions.library;
 const entry=()=>lib().entries.find(e=>e.id===family);
 function drawExample(){
   const frame=$('#gallery').contentWindow;
-  const e=entry(), live=[candidate?.gallery,e?.id,e?.gallery].find(id=>id&&frame?.galleryFamilies?.includes(id));
+  const nativeOnly=candidate?.triage?.platforms&&!candidate.triage.platforms.includes('web');
+  const e=entry(), live=[nativeOnly?null:candidate?.gallery,e?.id,e?.gallery].find(id=>id&&frame?.galleryFamilies?.includes(id));
   $('#stage').hidden=!live;
   $('#libexamplegap').hidden=Boolean(live);
-  $('#libexamplegap').textContent=candidate?'No live fixture is mapped to this export yet.':e?'No working gallery example is registered for this family. Owner files are listed below.':'These files need a catalog owner and a working example.';
+  $('#libexamplegap').textContent=nativeOnly?'Try this example in the Expo development preview.':candidate?.triage?.action==='infrastructure'&&!candidate.gallery?'Review this behavior through its host component.':candidate?'No live fixture is mapped to this export yet.':e?'No working gallery example is registered for this family. Owner files are listed below.':'These files need a catalog owner and a working example.';
   if(live) $('#gallery').contentWindow?.showFamily?.(live,theme);
 }
 window.galleryReady=drawExample; // the frame may finish before or after this script
@@ -424,7 +425,7 @@ function useTable(components){
 }
 const COVERAGE_LABELS={enforced:'Enforced',partial:'Partial checks',missing:'Guidance only', 'awaiting-owner':'Awaiting approval'};
 const REVIEW_LABELS={pass:'Pass',update:'Needs updates',unverified:'Unverified'};
-const TRIAGE_LABELS={formalize:'Formalize',compare:'Compare for consolidation',infrastructure:'Document with its owner',review:'Needs triage'};
+const TRIAGE_LABELS={formalize:'Formalize',compare:'Compare for consolidation',infrastructure:'Infrastructure',review:'Needs triage'};
 function platformEvidence(key, profile={}, allowed){
   const platforms=[
     ['web','Web',profile.web,'W3C APG','https://www.w3.org/WAI/ARIA/apg/patterns/',profile.apg],
@@ -455,12 +456,15 @@ function candidateList(query=''){
   const previewOnly=$('#candidate-preview-only').checked;
   const triage=$('#candidate-triage').value;
   const rows=lib().unruled.filter(c=>(!previewOnly||c.gallery||COMPONENT_EVIDENCE[c.id])&&(!triage||(c.triage?.action||'review')===triage)&&(c.name+' '+c.owner).toLowerCase().includes(q));
+  rows.sort((a,b)=>b.uses-a.uses||a.name.localeCompare(b.name)||a.owner.localeCompare(b.owner));
   $('#candidate-count').textContent=rows.length+' of '+lib().unruled.length+' components';
   $('#libcandidates').innerHTML=rows.length?rows.map(c=>'<button type="button" data-candidate="'+esc(c.id)+'" aria-pressed="'+(candidate?.id===c.id)+'">'+esc(c.name)+' · '+c.uses+' uses'+(COMPONENT_EVIDENCE[candidateEvidenceKey(c)]?' · Captured':c.gallery?' · Live example':'')+'<small>'+esc(TRIAGE_LABELS[c.triage?.action||'review'])+' · '+esc(c.owner)+'</small></button>').join(''):'<p>No matching components.</p>';
 }
 function showCandidate(next){
   candidate=next;
-  $('#libplatforms').innerHTML='<h3>'+esc(candidate.name)+'</h3>'+platformEvidence(candidateEvidenceKey(candidate),{},candidate.triage?.platforms);
+  const contextOnly=candidate.triage?.action==='infrastructure'&&!candidate.gallery&&!COMPONENT_EVIDENCE[candidate.id];
+  $('#libplatforms').innerHTML='<h3>'+esc(candidate.name)+'</h3>'+
+    (contextOnly?'<p class="muted">Visual evidence belongs with the rendered host.</p>':platformEvidence(candidateEvidenceKey(candidate),{},candidate.triage?.platforms));
   const siblings=lib().unruled.filter(c=>c.id!==candidate.id&&c.name===candidate.name);
   const related=lib().entries.filter(e=>e.id===candidate.gallery||e.components.some(c=>c.name===candidate.name));
   const advice=candidate.triage||{};
@@ -510,7 +514,7 @@ function renderLib(){
   $('#libplatforms').innerHTML=e?comparison(e):'';
   $('#libcoverage').innerHTML=e?coverage(e,L):'<h3>Automatic misuse detection</h3><p>Unmapped to a contract in this catalog.</p>';
   if(!e){
-    $('#libhead').innerHTML='<h2>Unregistered components</h2><p>Browse shared JSX exports observed in the app. Check the owning files and consumers before deciding where to formalize or consolidate.</p>'+
+    $('#libhead').innerHTML='<h2>Unregistered components</h2><p>Ordered by observed JSX uses. Filter by maintenance recommendation.</p>'+
       '<input id="candidate-query" class="candidate-filter" type="search" aria-label="Filter unregistered components" placeholder="Filter by component or path"><label><input id="candidate-preview-only" type="checkbox"> With a preview</label> <select id="candidate-triage" aria-label="Filter by recommendation"><option value="">All recommendations</option>'+Object.entries(TRIAGE_LABELS).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select> <span id="candidate-count" aria-live="polite" class="muted"></span><div id="libcandidates" class="candidate-list"></div>';
     $('#libuse').innerHTML='<details><summary>Other uncatalogued UI files ('+(L.uncatalogued||[]).length+')</summary><ul class="component-paths">'+
       (L.uncatalogued||[]).map(path=>'<li>'+esc(path)+'</li>').join('')+'</ul></details>';

@@ -7,6 +7,19 @@ import { ReorderList } from './ReorderList';
 import { BulkOptionRow, BulkJobMessage, BulkJobProgress, BulkNote } from './BulkActions';
 import { CopyBlock } from './CopyBlock';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
+import { DetailHeader, DetailSynopsis } from './DetailComposition';
+import { DetailMetadata } from './DetailSecondary';
+import { DetailRelated } from './DetailRelated';
+import { ShelfSkeleton } from './HomeShelves';
+import { ParentPicker } from './ParentPicker.jsx';
+import { ListForm } from './ListFormView';
+import { ListsForm } from './ListsFormView';
+import { TagAssignmentDialog } from './TagManagement';
+import { Insight, TrendBars } from './StatisticsActivity';
+import { RankedRows } from './StatisticsRankings';
+import { ProviderLogo } from './ProviderLogo';
+import { RefreshNotice } from './RefreshNotice';
+import { ViewToggle } from './ViewToggle';
 import { ListPeople } from './ListPeople';
 import { Rail } from './Rail';
 import { RailTitle } from './RailTitle';
@@ -21,7 +34,7 @@ import { HistoryRow } from './HistoryRow';
 import { MediaCard } from './MediaCard';
 import { PageBack } from './PageBack';
 import { RatingSheet } from './RatingSheet';
-import { StatisticsSummaryCards } from './StatisticsSummary';
+import { StatisticsState, StatisticsSummaryCards } from './StatisticsSummary';
 import { ToolbarMenu } from './StatisticsToolbar';
 import { TrackForm } from './TrackForm';
 import { Badge } from './Badge';
@@ -29,7 +42,7 @@ import { Button } from './Button';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { FormSaveBar } from './FormSaveBar';
-import { BreakdownCard, BreakdownRow, DisclosureRow, ExpandableRow, GroupBody, GroupColumns, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
+import { BreakdownCard, BreakdownRow, DisclosureRow, ExpandableRow, GroupBody, GroupColumns, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, ManagementRow, RowGroup } from './GroupedRows';
 import { IconButton } from './IconButton';
 import { MarkdownNotes } from './MarkdownNotes';
 import { EditorActions, FormError, FormSelect, FormStatus } from './MediaCardFormControls';
@@ -488,6 +501,172 @@ function CandidateProgressDialog({ palette, renderSheet, initialOpen }) {
   </Example>;
 }
 
+function CandidateTitleDetails({ palette }) {
+  const model = { title: 'Census Show', subtitle: 'Series · 2026', synopsis: {
+    text: 'A records clerk discovers an unlisted street on a map of her hometown. She starts knocking on doors and finds that each neighbour remembers a different version of the same summer. Keeping the town records straight becomes a mystery of its own.',
+  } };
+  return <Example name="Read a synopsis and title facts" palette={palette}>
+    <DetailHeader model={model} compact palette={palette} />
+    <DetailSynopsis model={model} palette={palette} />
+    <DetailMetadata palette={palette} facts={[
+      { key: 'status', label: 'Status', values: [{ text: 'Returning series' }] },
+      { key: 'runtime', label: 'Runtime', values: [{ text: '48 min' }] },
+    ]} />
+  </Example>;
+}
+
+function CandidateRelated({ palette }) {
+  const [opened, setOpened] = useState('');
+  return <Example name="Browse related titles" palette={palette}>
+    <DetailRelated palette={palette} onOpen={item => setOpened(item.title)} model={{ mediaType: 'tv',
+      sections: [{ id: 'similar', label: 'Similar series', items: [
+        { id: 'census', title: 'Census Show', mediaType: 'tv' },
+        { id: 'weekend', title: 'Weekend Special', mediaType: 'tv' },
+        { id: 'harbor', title: 'Harbor Lights', mediaType: 'tv' },
+      ] }],
+    }} />
+    {opened ? <FormStatus message={'Opened ' + opened} palette={palette} /> : null}
+  </Example>;
+}
+
+function CandidateShelfLoading({ palette }) {
+  const [ready, setReady] = useState(false);
+  return <Example name="Reserve space while a shelf is loading" palette={palette}>
+    {ready ? <CandidateRelated palette={palette} /> : <ShelfSkeleton palette={palette} itemWidth={144} />}
+    <Button label={ready ? 'Show loading shelf' : 'Show loaded shelf'} onPress={() => setReady(value => !value)} />
+  </Example>;
+}
+
+const activityBars = [
+  { name: 'Monday', short: 'Mon', value: 3, lines: ['3 h'] },
+  { name: 'Tuesday', short: 'Tue', value: 1, lines: ['1 h'] },
+  { name: 'Wednesday', short: 'Wed', value: 2, lines: ['2 h'] },
+];
+function CandidateActivityChart({ palette }) {
+  const [active, setActive] = useState(null);
+  const bar = activityBars[active ?? 0];
+  const color = palette.link || palette.accent;
+  return <Example name="Inspect a day of viewing activity" palette={palette}>
+    <Insight headline={bar.value + ' hours'} sentence={'Viewing on ' + bar.name} color={color} palette={palette} />
+    <TrendBars bars={activityBars} color={color} palette={palette} active={active} leader={0} onPick={setActive} />
+  </Example>;
+}
+
+const rankingRows = [
+  { key: 'census', title: 'Census Show', kind: 'tv', minutes: 180, subtitle: '3 hours' },
+  { key: 'weekend', title: 'Weekend Special', kind: 'tv', minutes: 60, subtitle: '1 hour' },
+];
+function CandidateRanking({ palette }) {
+  const [selected, setSelected] = useState('');
+  return <Example name="Inspect ranked titles by time watched" palette={palette}>
+    <RankedRows rows={rankingRows} denominator={240} testID="gallery-ranks" palette={palette}
+      narrow onSelect={row => setSelected(row.title)} />
+    {selected ? <FormStatus message={'Opened ' + selected} palette={palette} /> : null}
+  </Example>;
+}
+
+function CandidateParentSearch({ palette }) {
+  const [query, setQuery] = useState('Census');
+  const [selection, setSelection] = useState(null);
+  const results = [{ id: 'census', title: 'Census Show', subtitle: 'Series · 2026' }];
+  return <Example name="Find the parent series for an entry" palette={palette}>
+    <View style={styles.parentSearch}>
+      <ParentPicker plain title="Parent series" query={query}
+        results={results.filter(item => item.title.toLowerCase().includes(query.trim().toLowerCase()))}
+        selectedId={selection} onQueryChange={setQuery} onSelect={item => setSelection(item.id)} palette={palette} />
+    </View>
+  </Example>;
+}
+
+function CandidateProviderLogo({ palette, providerLogoSource }) {
+  return <Example name="Identify a streaming provider" palette={palette}>
+    <GroupedRow label="Netflix" palette={palette}>
+      <ProviderLogo source={providerLogoSource} style={styles.providerLogo} />
+    </GroupedRow>
+  </Example>;
+}
+
+const reviewLists = { lists: [{ id: 'weekend', name: 'Weekend watchlist' }, { id: 'later', name: 'Watch later' }] };
+function CandidateListMembership({ palette, renderSheet, initialOpen }) {
+  const [open, setOpen] = useState(initialOpen);
+  const [membership, setMembership] = useState({ weekend: true });
+  return <Example name="Change which lists contain this title" palette={palette}>
+    <Button label="Choose lists" onPress={() => setOpen(true)} />
+    <RatingSheet renderSheet={renderSheet} open={open} title="Census Show lists"
+      palette={palette} onClose={() => setOpen(false)}>
+      <ListsForm model={reviewLists} membership={membership} palette={palette} showHeader={false}
+        onToggle={item => setMembership(current => ({ ...current, [item.id]: !current[item.id] }))} />
+    </RatingSheet>
+  </Example>;
+}
+
+function CandidateListEditor({ palette, renderSheet, initialOpen }) {
+  const [open, setOpen] = useState(initialOpen);
+  const [list, setList] = useState({ name: 'Weekend watchlist', visibility: 'private' });
+  return <Example name="Edit a list's name and visibility" palette={palette}>
+    <Button label="Edit list" onPress={() => setOpen(true)} />
+    {open ? <ListForm mode="edit" list={list} palette={palette} renderSheet={renderSheet}
+      onClose={() => setOpen(false)} onSubmit={updated => { setList({ ...list, ...updated }); setOpen(false); }} /> : null}
+    <FormStatus message={list.name} palette={palette} />
+  </Example>;
+}
+
+function CandidateTagAssignment({ palette, initialOpen }) {
+  const [open, setOpen] = useState(initialOpen);
+  const [tags, setTags] = useState([
+    { id: 1, name: 'Weekend', hasTag: true },
+    { id: 2, name: 'Rewatch', hasTag: false },
+  ]);
+  return <Example name="Apply tags to a series" palette={palette}>
+    <Button label="Choose tags" onPress={() => setOpen(true)} />
+    <TagAssignmentDialog open={open} item={{ title: 'Census Show', mediaType: 'tv' }}
+      tags={tags} palette={palette} onClose={() => setOpen(false)}
+      onToggle={tag => setTags(current => current.map(item => item.id === tag.id
+        ? { ...item, hasTag: !item.hasTag } : item))} />
+  </Example>;
+}
+
+function CandidateFeedback({ palette }) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  return <>
+    <Example name="Show saved data when refresh fails" palette={palette}>
+      <RefreshNotice state={refreshing ? 'loading' : 'error'} palette={palette}
+        onRetry={refreshing ? undefined : () => setRefreshing(true)} />
+      <GroupedRow label="Census Show" value="3 hours" palette={palette} />
+    </Example>
+    <Example name="Recover when statistics could not load at all" palette={palette}>
+      <StatisticsState kind={retrying ? 'loading' : 'error'} palette={palette} onRetry={() => setRetrying(true)} />
+    </Example>
+  </>;
+}
+
+function CandidateManagementRow({ palette }) {
+  const [message, setMessage] = useState('');
+  return <Example name="Manage a saved collection" palette={palette}>
+    <RowGroup title="Collections" palette={palette}>
+      <ManagementRow title="Weekend watchlist" detail="12 titles" primary={{
+        label: 'Edit Weekend watchlist', onPress: () => setMessage('Opened list settings.'),
+      }} actions={[{
+        key: 'share', label: 'Share', onPress: () => setMessage('Opened sharing options.'),
+      }]} menuLabel="More actions for Weekend watchlist" palette={palette} />
+    </RowGroup>
+    {message ? <FormStatus message={message} palette={palette} /> : null}
+  </Example>;
+}
+
+const views = [
+  { value: 'grid', label: 'Grid', icon: 'grid' },
+  { value: 'list', label: 'List', icon: 'list' },
+];
+function CandidateViewToggle({ palette }) {
+  const [view, setView] = useState('grid');
+  return <Example name="Choose how library titles are laid out" palette={palette}>
+    <ViewToggle options={views} value={view} label="Library view" onChange={setView} palette={palette} />
+    <FormStatus message={view === 'grid' ? 'Grid view selected' : 'List view selected'} palette={palette} />
+  </Example>;
+}
+
 const galleries = {
   action: ['Buttons and saving', Actions],
   confirmation: ['Confirmation', Confirmation],
@@ -531,17 +710,32 @@ const galleries = {
   'gap-alphabet': ['Alphabet navigation', CandidateAlphabet],
   'gap-bulk-option': ['Bulk option', CandidateBulkOption],
   'gap-progress-dialog': ['Progress dialog', CandidateProgressDialog],
+  'gap-title-details': ['Title details', CandidateTitleDetails],
+  'gap-related-titles': ['Related titles', CandidateRelated],
+  'gap-shelf-loading': ['Loading shelf', CandidateShelfLoading],
+  'gap-activity-chart': ['Activity chart', CandidateActivityChart],
+  'gap-ranked-rows': ['Ranked rows', CandidateRanking],
+  'gap-parent-search': ['Parent search', CandidateParentSearch],
+  'gap-provider-logo': ['Provider logo', CandidateProviderLogo],
+  'gap-native-section-headings': ['Native section headings', null],
+  'gap-list-membership': ['List membership', CandidateListMembership],
+  'gap-list-editor': ['List editor', CandidateListEditor],
+  'gap-tag-assignment': ['Tag assignment', CandidateTagAssignment],
+  'gap-refresh-feedback': ['Refresh feedback', CandidateFeedback],
+  'gap-management-row': ['Management row', CandidateManagementRow],
+  'gap-view-toggle': ['View toggle', CandidateViewToggle],
 };
 export const galleryFamilies = Object.keys(galleries);
 
 /** One family's live examples. Without `onFamily` the host page owns the choice. */
-export function InteractionGallery({ family = 'action', onFamily, palette, Preview, renderSheet, initialOpen = false }) {
-  const Examples = galleries[family]?.[1];
+export function InteractionGallery({ family = 'action', onFamily, palette, Preview, renderSheet, initialOpen = false, NativeSectionExamples, providerLogoSource }) {
+  const Examples = family === 'gap-native-section-headings' ? NativeSectionExamples : galleries[family]?.[1];
   return <View style={styles.gallery}>
     {onFamily ? <SelectField label="Component" value={family} palette={palette}
       options={galleryFamilies.map(value => ({ value, label: galleries[value][0] }))}
       onChange={event => onFamily(event.target.value)} /> : null}
-    {Examples ? <Examples key={family} palette={palette} Preview={Preview} renderSheet={renderSheet} initialOpen={initialOpen} />
+    {Examples ? <Examples key={family} palette={palette} Preview={Preview} renderSheet={renderSheet}
+      initialOpen={initialOpen} providerLogoSource={providerLogoSource} />
       : <FormStatus message="No live example yet." palette={palette} />}
   </View>;
 }
@@ -551,6 +745,8 @@ const styles = StyleSheet.create({
   alphabet: { height: 96 },
   card: { width: 180 },
   poster: { width: 112, aspectRatio: 2 / 3 },
+  parentSearch: { minHeight: 122 },
+  providerLogo: { width: 64, height: 24 },
   example: { gap: 10 },
   name: { fontSize: 12, lineHeight: 16 },
   stack: { gap: 12 },

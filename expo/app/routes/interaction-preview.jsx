@@ -1,14 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { nextComponentPreview } from '../data/componentPreviewControl';
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
+import providerLogo from '../../../src/static/img/netflix-logo.png';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
-import { Screen } from '../components/Screen';
+import { Screen, Section } from '../components/Screen';
+import { SectionHeading } from '../components/MusicParts';
 import { PreviewFrame } from '../components/PreviewFrame';
 import { palette } from '../theme';
 import { MarkdownPreview } from '../../../frontend/ui/MarkdownPreview';
 import { Button } from '../../../frontend/ui/Button';
 import { InteractionGallery, galleryFamilies } from '../../../frontend/ui/InteractionGallery';
+
+const providerLogoSource = typeof providerLogo === 'string' ? providerLogo : Image.resolveAssetSource(providerLogo)?.uri;
+
+function NativeSectionExamples() {
+  const [retry, setRetry] = useState(false);
+  return <>
+    <Section title={retry ? 'People' : 'People could not load'}
+      copy={retry ? 'No people match this filter.' : 'Check the connection and try again.'}>
+      {!retry ? <Button label="Retry" width="auto" onPress={() => setRetry(true)} /> : null}
+    </Section>
+    <SectionHeading title="Albums" meta="3" copy="Recently played music" />
+  </>;
+}
 
 // Development only: every shared control on a device, with no account and no writes.
 export default function InteractionPreview() {
@@ -48,7 +63,9 @@ export default function InteractionPreview() {
     <Screen title="Components" subtitle="Live examples. Nothing here is saved.">
       {capture ? <Button label="Next example" width="auto"
         onPress={() => setFamily(captureFamilies[(captureFamilies.indexOf(family) + 1) % captureFamilies.length])} /> : null}
-      <InteractionGallery family={family} onFamily={setFamily} palette={palette} Preview={MarkdownPreview} renderSheet={renderBrowseSheet} initialOpen={Boolean(capture && controlPort)} />
+      <InteractionGallery family={family} onFamily={setFamily} palette={palette} Preview={MarkdownPreview}
+        renderSheet={renderBrowseSheet} initialOpen={Boolean(capture && controlPort)} NativeSectionExamples={NativeSectionExamples}
+        providerLogoSource={providerLogoSource} />
     </Screen>
   </PreviewFrame>;
 }

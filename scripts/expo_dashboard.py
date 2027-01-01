@@ -506,6 +506,7 @@ def gallery_document():
     bundle = subprocess.run([
         os.path.join(ROOT, 'node_modules/.bin/esbuild'), 'frontend/ui/mountInteractionGallery.web.js',
         '--bundle', '--minify', '--jsx=automatic', '--alias:react-native=react-native-web',
+        '--loader:.png=dataurl',
         '--resolve-extensions=.web.tsx,.web.ts,.web.jsx,.web.js,.tsx,.ts,.jsx,.js,.json',
         '--define:global=globalThis', '--define:process.env.NODE_ENV="production"',
     ], cwd=ROOT, capture_output=True, text=True, check=False)

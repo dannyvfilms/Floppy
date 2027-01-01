@@ -143,3 +143,5 @@ Keep screenshot packs in local review storage. Use `--evidence-dir` to open a sh
 pack or generate a self-contained dashboard snapshot with embedded images.
 
 Use the unregistered filters to find formalization, consolidation and infrastructure recommendations. `docs/ui/component-triage.json` records the rationale per owner and export. An export without a recommendation remains in Needs triage. Screenshots show the mapped fixture in context.
+
+The unregistered list puts the most observed JSX uses first. Apply **With a preview** to focus on exports with a fixture, and filter by recommendation to find infrastructure or consolidation candidates. When a fixture is native-only, capture it by passing the two native devices and its `--family` without `--web`.

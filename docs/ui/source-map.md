@@ -2286,3 +2286,5 @@ The dashboard’s Components iframe mounts `frontend/ui/InteractionGallery.jsx` 
 The gallery screenshot driver selects fixtures in the development preview through a loopback-only capture controller. The dashboard reads the local capture manifest to show revision-scoped evidence alongside the same gallery.
 
 Unregistered preview mappings and recommendations come from `docs/ui/component-triage.json`. The dashboard matches each mapping by source path and export name before reusing a shared fixture.
+
+The gallery uses the shared detail, list, tag, search, statistics and feedback owners with locally defined sample models and state. `interaction-preview.jsx` supplies the native-only Screen and Music section headings. Those entries show simulator evidence with the web variant marked inapplicable.

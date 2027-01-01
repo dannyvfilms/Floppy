@@ -2388,3 +2388,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
 The gallery also includes isolated examples for unregistered TextField, SettingsCard, ExpandableRow, ProgressBar, Tooltip and CopyField exports. These fixtures appear in the dashboard without assigning component contracts to their owners.
 
 The gallery includes contextual fixtures for unregistered menu, form, breakdown, media rail, bulk feedback, people and reading components. The same fixture may show several exports. The maintenance index records which owner and parts each comparison represents.
+
+The shared React gallery also exercises title facts and synopsis, parent search, provider marks, related and loading shelves, statistics charts and rankings, the list editor and membership picker, tag assignment, management rows, view selection and refresh feedback. These are development fixtures for the existing owners. The browser and real iOS and Android captures are recorded separately. The Expo route supplies examples of its own Screen and Music headings on iOS and Android.
