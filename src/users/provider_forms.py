@@ -16,6 +16,7 @@ from integrations.models import RatingAccount
 from integrations.rating_login_flows import FLOWS
 from integrations.rating_services import SERVICES
 from integrations.state import rating_logins
+from users.templatetags.user_tags import SOURCES_CONFIG
 
 
 def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
@@ -165,12 +166,48 @@ def tautulli_forms(request, tab, account):
 
 def youtube_forms(request, tab, account):
     """Build the YouTube sync actions the Source card submits."""
+    if account is not None and tab == "sync":
+        return _on_sync_tab({"youtube_send": _youtube_send_form(request, account)})
     if account is None or tab != "import":
         return {}
     return {
         "youtube_sync": _form(request, "youtube-sync", "import_youtube_history", [], submit="Sync now"),
         "youtube_full": _form(request, "youtube-full", "import_youtube_history", [], {"full": "on"}, submit="Import all history"),
     }
+
+
+# Platforms whose plays can be sent to YouTube watch history: (slug, name, account).
+YOUTUBE_SEND_SOURCES = (("tubehaus", "TubeHaus", "tubehaus_account"),)
+
+
+def _youtube_send_form(request, account):
+    """Build the platform picker for sending plays to YouTube."""
+    sources = [
+        (slug, name, bool(getattr(request.user, attribute, None)))
+        for slug, name, attribute in YOUTUBE_SEND_SOURCES
+    ]
+    # Connected platforms first; the rest stay listed, greyed out.
+    sources.sort(key=lambda source: not source[2])
+    options = [{
+        "value": slug,
+        "label": name if connected else _("%(name)s (not connected)") % {"name": name},
+        "logo": SOURCES_CONFIG.get(slug, {}).get("logo", ""),
+        "disabled": not connected,
+    } for slug, name, connected in sources]
+    chosen = ["tubehaus"] if account.send_history and sources[0][2] else []
+    form = _form(request, "youtube-send", "youtube_send_history", [
+        {"name": "platforms", "type": "multi_select", "label": _("Send plays to YouTube"),
+         "logo": SOURCES_CONFIG.get("youtube", {}).get("logo", ""),
+         "value": chosen, "options": options,
+         "help": _("Only syncs plays while enabled.")},
+    ], submit="Save")
+    form["title"] = _("Platform sync")
+    # Explanations sit under the card (C-ROW), never under the heading.
+    if not getattr(request.user, "tubehaus_account", None):
+        form["note"] = _("Connect TubeHaus first.")
+    else:
+        form["note"] = _("Unofficial. Adds to your watch history.")
+    return form
 
 
 # Media servers whose plays can turn a MAL-tracked anime into per-episode tracking.

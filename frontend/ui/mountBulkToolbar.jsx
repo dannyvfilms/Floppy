@@ -89,7 +89,7 @@ function Toolbar({ config }) {
         kind: 'tag',
         tagUrl: config.tagUrl,
         csrfToken: config.csrfToken,
-        tags: config.tagOptions || config.tags.map(name => ({ id: name, name })),
+        tags: config.tagOptions || config.tags.map(name => ({ id: name, name })), itemType: config.itemType,
       }) },
     ...(config.videoGameUrl ? [{
       key: 'game', icon: 'game', label: 'Assign game', showLabel: true,

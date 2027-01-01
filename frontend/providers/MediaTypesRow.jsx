@@ -7,16 +7,20 @@ import { ExpandableRow, GroupedSwitchRow } from '../ui/GroupedRows';
  * opens a switch for each type. Every type starts on, and the last one stays on,
  * since an import of nothing is not a choice. `allowEmpty` lifts that where
  * something else can still be chosen, as with an export of lists only.
+ *
+ * Also picks the platforms to send plays from: without `allLabel` the row names
+ * each choice, `help` is its second line and a `disabled` option is greyed out.
+ * The row and every choice then carry a `logo`.
  */
 export function MediaTypesRow({ field, id, value, onChange, palette, allowEmpty = false }) {
   const chosen = value || [];
   const picked = field.options.filter(option => chosen.includes(option.value));
-  const summary = picked.length === field.options.length ? field.allLabel
+  const summary = picked.length === field.options.length && field.allLabel ? field.allLabel
     : picked.map(option => option.label).join(', ') || 'None';
   return <View>
-    <ExpandableRow label={field.label} summary={summary} palette={palette}>
-    {field.options.map(option => <GroupedSwitchRow key={option.value} id={`${id}-${option.value}`}
-      label={option.label} value={chosen.includes(option.value)} palette={palette}
+    <ExpandableRow image={field.logo} label={field.label} detail={field.help} summary={summary} palette={palette}>
+    {field.options.map(option => <GroupedSwitchRow key={option.value} id={`${id}-${option.value}`} dimmed={option.disabled}
+      image={option.logo} label={option.label} value={chosen.includes(option.value)} disabled={Boolean(option.disabled)} palette={palette}
       onValueChange={on => {
         const next = field.options.map(item => item.value)
           .filter(item => (item === option.value ? on : chosen.includes(item)));

@@ -7332,7 +7332,7 @@ paths:
   /api/v1/tags/{tag_id}/:
     patch:
       operationId: api_v1_tags_partial_update
-      description: Rename the tag.
+      description: Rename the tag, or set the display name shown in its place.
       parameters:
       - in: path
         name: tag_id

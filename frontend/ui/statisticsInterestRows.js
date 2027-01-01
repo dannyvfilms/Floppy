@@ -91,6 +91,8 @@ export function interestRows(groups, kinds, contributors, dimension, { rating = 
       ...(rating ? { average, metricLabel: `${formatRating(average)}/${scale}`, barValue: average / scale } : {}) };
   });
   return distinctArtwork(ranked).map(row => {
+    // A tag's own artwork replaces the borrowed title art.
+    if (row.cover) return { ...row, image: row.cover, landscape: undefined };
     const selected = row.artworkChoices.find(choice => choice.image === row.image && choice.href === row.href);
     return { ...row, landscape: selected?.landscape, artworkTypeLabel: selected?.typeLabel,
       artworkKind: selected?.kind };

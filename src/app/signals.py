@@ -23,7 +23,13 @@ from django.utils import timezone
 from django_celery_results.models import TaskResult
 
 from app import credits as credit_helpers
-from app import history_cache, live_updates, statistics_cache, statistics_title_facts
+from app import (
+    history_cache,
+    live_updates,
+    local_covers,
+    statistics_cache,
+    statistics_title_facts,
+)
 from app.discover import tab_cache as discover_tab_cache
 from app.history_cache_utils import HISTORY_LOGGING_STYLES
 from app.history_entry_builders import flat_anime_episode_watches
@@ -1236,6 +1242,14 @@ def refresh_statistics_on_item_tag_change(sender, instance, **kwargs):
     tag = getattr(instance, "tag", None)
     if tag:
         transaction.on_commit(lambda: statistics_cache.invalidate_statistics_cache(tag.user_id))
+
+
+@receiver(post_delete, sender=Tag)
+def discard_deleted_tag_cover(sender, instance, **kwargs):
+    """Remove a deleted tag's cover file once nothing else shows it."""
+    if instance.cover_image and not kwargs.get("raw"):
+        value = instance.cover_image
+        transaction.on_commit(lambda: local_covers.discard_if_unused(value))
 
 
 @receiver(post_save, sender=Tag)

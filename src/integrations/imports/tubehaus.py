@@ -28,7 +28,7 @@ from app.services import video_format as video_format_service
 from app.services.watch_state import importing_watch_state
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
-from integrations import connection_health, import_progress
+from integrations import connection_health, import_progress, youtube_history_export
 from integrations.imports import helpers
 from integrations.models import TubeHausAccount
 from integrations.tubehaus_api import VIDEO_ID, TubeHausClient
@@ -109,6 +109,7 @@ def _record(account, user, library, *, replace=False):
         account = TubeHausAccount.objects.select_for_update().get(pk=account.pk)
         now = timezone.now()
         read = watched
+        known = set(account.seen)
         if "plays" in library:
             watched, gains, sittings, broken = _sittings(
                 account, library["plays"], watched, whole=replace,
@@ -133,6 +134,11 @@ def _record(account, user, library, *, replace=False):
         account.last_sync_at = now
         connection_health.record_success(
             account, extra_fields=["seen", "sittings", "last_sync_at"],
+        )
+    if not replace:
+        # A whole-library read is history, not new viewing, and is never sent.
+        youtube_history_export.queue(
+            user, watched, gains, None if "plays" in library else known,
         )
     warnings = f"{unreadable} history entries couldn't be read." if unreadable else ""
     return counts, warnings

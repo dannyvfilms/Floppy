@@ -205,7 +205,8 @@ class ListPageBulkActionDataTests(TestCase):
         self.assertEqual(data["tags"], ["favorite"])
         self.assertEqual(
             data["tagOptions"],
-            [{"id": Tag.objects.get(user=self.owner, name="favorite").id, "name": "favorite", "count": 0}],
+            [{"id": Tag.objects.get(user=self.owner, name="favorite").id, "name": "favorite", "count": 0,
+              "displayName": "", "mediaTypes": []}],
         )
 
     def test_manual_and_smart_list_pages_pass_bulk_action_data(self):

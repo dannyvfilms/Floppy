@@ -34,7 +34,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               {% include "app/icons/tag.svg" with classes="w-4 h-4 text-[var(--color-text-muted)] shrink-0" %}
-              <span class="font-medium text-[var(--color-text)] truncate">{{ tag.name }}</span>
+              <span class="font-medium text-[var(--color-text)] truncate">{{ tag.label }}</span>
               <span class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=tag.item_count count count=tag.item_count %}{{ value_1 }} item{% plural %}{{ value_1 }} items{% endblocktranslate %}</span>
             </div>
             {% if tag.type_breakdown %}

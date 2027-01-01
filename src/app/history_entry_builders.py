@@ -2,6 +2,7 @@
 
 import logging
 from collections import defaultdict
+from datetime import timedelta
 
 from django.apps import apps
 from django.conf import settings
@@ -42,6 +43,24 @@ def _entry_dates(record, *, added_from=None):
         "start_date": getattr(record, "start_date", None),
         "end_date": getattr(record, "end_date", None),
     }
+
+
+def _day_entry_played_at(record, day_dt):
+    """Time a game or board game day entry is ordered and labelled by.
+
+    A play shorter than a day, such as a check-in, keeps its real time even
+    when it runs past midnight, so it sits among that day's other plays. A
+    longer span is spread across its days with no known time, so each stays at
+    midnight, which shows as the date alone.
+    """
+    start = _localize_datetime(record.start_date)
+    end = _localize_datetime(record.end_date)
+    if start and end and abs(end - start) >= timedelta(days=1):
+        return day_dt
+    for moment in (end, start):
+        if moment and moment.date() == day_dt.date():
+            return moment
+    return day_dt
 
 
 def _serialize_item(item):

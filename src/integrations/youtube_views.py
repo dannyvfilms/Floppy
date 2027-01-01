@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
-from integrations import tasks, youtube_history_api
+from integrations import tasks, youtube_history_api, youtube_history_export
 from integrations.imports import helpers, youtube_history
 from integrations.models import YouTubeAccount
 from integrations.view_helpers import (
@@ -103,6 +103,22 @@ def import_youtube_history(request):
             else "YouTube sync queued.",
         )
     return _redirect(request, tab="import")
+
+
+@require_POST
+def youtube_send_history(request):
+    """Turn sending TubeHaus viewing to YouTube on or off."""
+    account = YouTubeAccount.objects.filter(user=request.user).first()
+    if account is None:
+        messages.error(request, "Connect a YouTube account first.")
+        return _redirect(request)
+    enabled = "tubehaus" in request.POST.getlist("platforms")
+    youtube_history_export.set_enabled(account, enabled)
+    messages.success(
+        request,
+        "Sending new TubeHaus watches." if enabled else "Sending is off.",
+    )
+    return _redirect(request, tab="sync")
 
 
 @require_POST
