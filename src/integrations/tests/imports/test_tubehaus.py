@@ -147,15 +147,38 @@ class TubeHausSyncTests(TestCase):
         self.poll(library(position=40))
         self.assertEqual(VideoPlay.objects.get().observed_seconds, 40)
 
-    def test_marking_watched_adds_no_watch_time(self):
-        self.sync(library(position=0, at=WATCHED_AT, id="aaaaaaaaaaa"))
+    def first_seen(self, **entry):
+        """Poll one new video after a save made long before; return its play."""
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        self.poll(library(at=timezone.now(), **entry))
+        return VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
 
-        self.poll(library(position=83, at=timezone.now(), len=83))
+    def test_a_short_seen_only_at_its_end_is_guessed_up_to_one_poll(self):
+        play = self.first_seen(position=83, len=83)
 
-        play = VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
+        # A minute since the last reading, plus the player's save interval.
+        self.assertEqual(play.observed_seconds, 70)
+        self.assertEqual(play.video.status, Status.COMPLETED.value)
+
+    def test_marking_a_longer_video_watched_adds_no_watch_time(self):
+        play = self.first_seen(position=600, len=600)
+
         self.assertEqual(play.observed_seconds, 0)
         self.assertIsNone(play.observed_started_at)
         self.assertEqual(play.video.status, Status.COMPLETED.value)
+
+    def test_shorts_saved_moments_apart_share_that_time(self):
+        self.sync(library(position=0, id="aaaaaaaaaaa"))
+        now = timezone.now()
+        data = library(position=60, at=now - datetime.timedelta(seconds=5), len=60)
+        second = library(position=60, at=now, id="bbbbbbbbbbb", len=60)
+        data["hist"] += second["hist"]
+        data["pos"]["bbbbbbbbbbb"] = second["pos"][VIDEO_ID]
+
+        self.poll(data)
+
+        play = VideoPlay.objects.get(video__item__media_id="bbbbbbbbbbb")
+        self.assertEqual(play.observed_seconds, 5)
 
     def test_marking_a_started_video_watched_keeps_its_time(self):
         self.sync(library(position=30, at=timezone.now() - datetime.timedelta(days=1)))
@@ -176,7 +199,7 @@ class TubeHausSyncTests(TestCase):
         self.poll(data)
 
         play = VideoPlay.objects.get(video__item__media_id=VIDEO_ID)
-        self.assertEqual((play.progress, play.observed_seconds), (0, 0))
+        self.assertEqual((play.progress, play.observed_seconds), (0, 70))
         self.assertEqual(play.video.length_seconds, 0)
         self.assertEqual(play.video.status, Status.COMPLETED.value)
 

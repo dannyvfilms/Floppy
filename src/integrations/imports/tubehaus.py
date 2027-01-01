@@ -44,6 +44,9 @@ MAX_STEP_SECONDS = 150
 # TubeHaus stamps whole seconds and its player saves about every ten.
 STEP_SLACK_SECONDS = 5
 SAVE_INTERVAL_SECONDS = 10
+# The longest a Short can be. A video this short can be watched to its end with
+# no save on the way, so its time is guessed rather than dropped.
+SHORT_MAX_SECONDS = 180
 # What "Mark as watched" saves as position and length when it knows no length.
 # A player never saves this: its first save is at 3 seconds.
 MARKED_WITHOUT_LENGTH = [1, 1]
@@ -154,8 +157,13 @@ def _record(account, user, library, *, replace=False):
 def _measure(account, watched, now):
     """Return the seconds watched of each video since the last reading.
 
+    TubeHaus's apps save a Short only at its end, or when marked watched, and the
+    two look alike. A short video first seen there gets a guess: no more than its
+    length, the time since the reading before, or the time since the save before.
+
     Zero seconds means the resume point moved without the video playing, as
-    after a skip or "Mark as watched". A video with no entry couldn't be judged.
+    after a skip or marking a longer video watched. A video with no entry
+    couldn't be judged.
     """
     since_read = (
         (now - account.last_sync_at).total_seconds() if account.last_sync_at else None
@@ -167,10 +175,13 @@ def _measure(account, watched, now):
         if since_read is not None and since_read <= MAX_STEP_SECONDS else 0
     )
     newest = max((at for _position, at in account.seen.values()), default=0)
+    last_save = newest
     gains = {}
+    # Oldest first, so each entry follows the save made before it.
     for watch in watched:
         saved_at = int(watch["at"].timestamp())
         previous = account.seen.get(watch["id"])
+        seconds = None
         if previous:
             moved = watch["position"] - previous[0]
             elapsed = saved_at - previous[1]
@@ -178,21 +189,33 @@ def _measure(account, watched, now):
             if window:
                 elapsed = min(elapsed, window)
             limit = min(2 * elapsed, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS
+            if elapsed > 0 and 0 < moved <= limit:
+                seconds = moved
+            elif window and fresh and moved > 0:
+                seconds = 0
         else:
-            # A video first seen between two polls was started between them. One
-            # already at its end is allowed only normal speed, since marking a
-            # video watched puts it there at once.
             moved = watch["position"]
-            elapsed = window
             # An older entry that only now turns up is history, not a new save.
             fresh = saved_at >= newest
-            at_end = watch["length"] and watch["position"] >= watch["length"]
-            speed = 1 if at_end else 2
-            limit = min(speed * elapsed, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS
-        if elapsed > 0 and 0 < moved <= limit:
-            gains[watch["key"]] = (moved, watch["at"] - datetime.timedelta(seconds=moved))
-        elif window and fresh and (moved > 0 or watch["marked"]):
-            gains[watch["key"]] = (0, None)
+            ended = watch["marked"] or 0 < watch["length"] <= moved
+            if window and fresh and ended:
+                if watch["length"] > SHORT_MAX_SECONDS:
+                    seconds = 0
+                else:
+                    since_save = saved_at - last_save if last_save else window
+                    seconds = max(
+                        min(watch["length"] or window, window, since_save), 0,
+                    )
+            elif window and 0 < moved <= min(2 * window, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS:
+                # A video first seen between two polls was started between them.
+                seconds = moved
+            elif window and fresh and moved > 0:
+                seconds = 0
+        if fresh:
+            last_save = max(last_save, saved_at)
+        if seconds is not None:
+            started = watch["at"] - datetime.timedelta(seconds=seconds)
+            gains[watch["key"]] = (seconds, started if seconds else None)
     return gains
 
 
