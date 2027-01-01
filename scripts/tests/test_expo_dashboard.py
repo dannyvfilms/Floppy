@@ -1,12 +1,13 @@
 """The dashboard covers both native import trees without counting a page twice."""
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.expo_dashboard import ROOT, Scan, Source, component_evidence, component_reference
+from scripts.expo_dashboard import ROOT, Scan, Source, component_evidence, component_reference, component_triage
 
 
 class DashboardTest(unittest.TestCase):
@@ -51,6 +52,19 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(evidence["web"]["status"], "unverified")
             self.assertEqual(evidence["ios"]["status"], "update")
             self.assertNotIn("android", evidence)
+
+    def test_triage_mappings_name_real_owners_and_preview_fixtures(self):
+        gallery = (Path(ROOT) / "frontend/ui/InteractionGallery.jsx").read_text()
+        for key, advice in component_triage().items():
+            owner, symbol = key.split("#")
+            pathname = Path(ROOT) / owner
+            variants = [item for item in pathname.parent.glob(pathname.stem + ".*")
+                        if item.suffix in {".jsx", ".js", ".tsx", ".ts"}]
+            self.assertTrue(any(symbol in item.read_text() for item in variants), key)
+            self.assertIn(advice["action"], {"formalize", "compare", "infrastructure"})
+            self.assertTrue(advice["note"].strip(), key)
+            if fixture := advice.get("gallery"):
+                self.assertRegex(gallery, r"(?m)^  '?" + re.escape(fixture) + r"'?: \[")
 
     @patch("scripts.expo_dashboard.git")
     def test_signoffs(self, git):

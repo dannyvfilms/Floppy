@@ -373,3 +373,5 @@ Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser prefere
 Browse card sizing lives in `frontend/ui/mediaCardSizing.js`. Pass the window for the layout breakpoint and the measured usable pane for card arithmetic. `MediaCardSlot` subtracts flattened Screen content padding once for a virtualized Library. Grouped Library, ListResults and CollectionBrowser measure inside that padding.
 
 The local Expo dashboard uses `scripts/expo_dashboard.py` and `scripts/expo_dashboard.template.html`. Its Components tab reads platform guidance from `docs/ui/component-comparisons.json` and uses the shared interaction gallery for live examples. `scripts/capture_dashboard_components.py` drives that gallery to collect platform evidence. The development-only route gets the selected fixture through `expo/app/data/componentPreviewControl.js`.
+
+`docs/ui/component-triage.json` maps unregistered exports to reusable gallery fixtures and maintenance recommendations.

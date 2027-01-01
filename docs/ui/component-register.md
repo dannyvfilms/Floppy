@@ -2364,3 +2364,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
 `InteractionGallery` is shared React presentation for the Expo dashboard browser iframe and Expo’s development preview route. The previews reuse the registered component owners with local values, including navigation, sheets, tracking, media, history, and statistics. Browser verification covers every gallery family. All registered family examples have real frames from the iPhone 16 Pro and Android API 35 development previews. The capture manifest records which checks were actually reviewed for each frame.
 
 The gallery also includes isolated examples for unregistered TextField, SettingsCard, ExpandableRow, ProgressBar, Tooltip and CopyField exports. These fixtures appear in the dashboard without assigning component contracts to their owners.
+
+The gallery includes contextual fixtures for unregistered menu, form, breakdown, media rail, bulk feedback, people and reading components. The same fixture may show several exports. The maintenance index records which owner and parts each comparison represents.

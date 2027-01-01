@@ -141,3 +141,5 @@ The verdict covers that scenario and revision. Other states and actual productio
 uses still need their own evidence. Each recapture clears the previous verdict.
 Keep screenshot packs in local review storage. Use `--evidence-dir` to open a shared
 pack or generate a self-contained dashboard snapshot with embedded images.
+
+Use the unregistered filters to find formalization, consolidation and infrastructure recommendations. `docs/ui/component-triage.json` records the rationale per owner and export. An export without a recommendation remains in Needs triage. Screenshots show the mapped fixture in context.

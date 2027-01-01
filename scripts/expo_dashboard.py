@@ -111,18 +111,15 @@ def load_pages(source):
     return pages
 
 
+def component_triage():
+    """Return recommendations and explicit fixture mappings for known exports."""
+    with open(os.path.join(ROOT, 'docs/ui/component-triage.json')) as stream:
+        return json.load(stream)
+
+
 def component_gallery_candidates():
-    """Explicit reusable fixtures for unregistered exports."""
-    return {
-        'frontend/ui/TextField.jsx#TextField': 'gap-text-field',
-        'frontend/settings/SettingsCard.jsx#SettingsCard': 'gap-settings-card',
-        'frontend/ui/GroupedRows.jsx#ExpandableRow': 'gap-expandable-row',
-        'frontend/ui/ProgressBar.jsx#ProgressBar': 'gap-progress-bar',
-        'frontend/ui/controls/Tooltip.jsx#Tooltip': 'gap-tooltip',
-        'frontend/ui/CopyField.jsx#CopyField': 'gap-copy-field',
-        'frontend/ui/RatingSheet.jsx#RatingSheet': 'sheet',
-        'frontend/ui/StatisticsToolbar.jsx#ToolbarMenu': 'toolbar',
-    }
+    """Return reusable fixtures, keyed by their unregistered export."""
+    return {key: item['gallery'] for key, item in component_triage().items() if 'gallery' in item}
 
 
 def component_reference(library, source, coverage_source):
@@ -147,12 +144,13 @@ def component_reference(library, source, coverage_source):
             variants = [path for path in _VARIANTS(stem) if source.isfile(path)]
             component['variants'] = variants
             claimed.update(variants)
-    candidate_galleries = component_gallery_candidates()
+    triage = component_triage()
     for candidate in library.get('unruled', []):
         stem = stem_of(candidate['owner'])
         candidate['variants'] = [path for path in _VARIANTS(stem) if source.isfile(path)]
         candidate['id'] = candidate['owner'] + '#' + candidate['name']
-        candidate['gallery'] = candidate_galleries.get(candidate['id'])
+        candidate['triage'] = triage.get(candidate['id'], {})
+        candidate['gallery'] = candidate['triage'].get('gallery')
         claimed.update(candidate['variants'])
     library['coverageSource'] = coverage_source.label if ledger else None
     library['uncatalogued'] = sorted(

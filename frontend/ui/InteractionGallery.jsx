@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { AlphabetBar, AlphabetEmpty } from './AlphabetBar';
+import { FloatingActionButton } from './FloatingActionButton';
+import { ProgressDialog } from './ProgressDialog';
+import { ReorderList } from './ReorderList';
+import { BulkOptionRow, BulkJobMessage, BulkJobProgress, BulkNote } from './BulkActions';
+import { CopyBlock } from './CopyBlock';
+import { DetailActivitySubtitle } from './DetailActivitySubtitle';
+import { ListPeople } from './ListPeople';
+import { Rail } from './Rail';
+import { RailTitle } from './RailTitle';
 import { SettingsCard } from '../settings/SettingsCard';
 import { CopyField } from './CopyField';
 import { ProgressBar } from './ProgressBar';
@@ -17,13 +27,13 @@ import { TrackForm } from './TrackForm';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
+import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { FormSaveBar } from './FormSaveBar';
-import { ExpandableRow, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
+import { BreakdownCard, BreakdownRow, DisclosureRow, ExpandableRow, GroupBody, GroupColumns, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupSurface, RowGroup } from './GroupedRows';
 import { IconButton } from './IconButton';
 import { MarkdownNotes } from './MarkdownNotes';
-import { FormError, FormStatus } from './MediaCardFormControls';
-import { NumberPickerRow } from './NumberPickerRow';
+import { EditorActions, FormError, FormSelect, FormStatus } from './MediaCardFormControls';
+import { NumberPickerRow, NumberStepper } from './NumberPickerRow';
 import { RatingStars } from './RatingStars';
 import { SelectField } from './SelectField';
 import { Spinner } from './Spinner';
@@ -339,6 +349,145 @@ function CandidateCopyField({ palette }) {
   </Example>;
 }
 
+function CandidateFields({ palette }) {
+  const [shown, setShown] = useState('private');
+  const [score, setScore] = useState('8');
+  const [message, setMessage] = useState('');
+  return <Example name="Form fields in an edit task" palette={palette}>
+    <FormSelect label="Visibility" value={shown} options={visibility} onChange={setShown} palette={palette} />
+    <NumberStepper label="Score" value={score} min={0} max={10} step={0.5} onChange={setScore} palette={palette} />
+    <EditorActions label="Save" cancelLabel="Cancel" onCancel={() => setMessage('Canceled')}
+      onSubmit={() => setMessage('Saved ' + shown)} />
+    {message ? <FormStatus message={message} palette={palette} /> : null}
+  </Example>;
+}
+
+function CandidateMenuDetails({ palette, initialOpen }) {
+  const trigger = React.useRef(null);
+  const [anchor, setAnchor] = useState(null);
+  const [query, setQuery] = useState('Drama');
+  const close = () => setAnchor(null);
+  const open = React.useCallback(() => trigger.current?.measureInWindow(
+    (x, y, width, height) => setAnchor({ x, y, width, height }),
+  ), []);
+  return <Example name="Search within a filter menu level" palette={palette}>
+    <View ref={trigger} collapsable={false} style={styles.trigger} onLayout={initialOpen ? open : undefined}>
+      <Button tone="surface" label="Open genre filters" onPress={open} />
+    </View>
+    <DropdownMenu open={Boolean(anchor)} anchor={anchor} align="start" closeLabel="Close filters" palette={palette} onClose={close}>
+      <DropdownBackItem label="Filters" onPress={close} palette={palette} />
+      <DropdownHeading palette={palette}>Genre</DropdownHeading>
+      <DropdownField label="Search genres" value={query} onChangeText={setQuery} palette={palette} />
+      <DropdownItem label="Drama" checked palette={palette} onPress={close} />
+    </DropdownMenu>
+  </Example>;
+}
+
+function CandidateBreakdown({ palette }) {
+  const [open, setOpen] = useState(true);
+  return <Example name="Group and disclose a small breakdown" palette={palette}>
+    <GroupColumns>
+      <GroupBody>
+        <BreakdownCard title="Viewing by type" label="media types" meta="12 plays" defaultExpanded
+          segments={[{ key: 'tv', value: 9, color: palette.accent }, { key: 'movie', value: 3, color: palette.surfaceStrong }]} palette={palette}>
+          <BreakdownRow label="TV" count={9} palette={palette} />
+          <BreakdownRow label="Movies" count={3} palette={palette} />
+        </BreakdownCard>
+        <DisclosureRow label="About these totals" open={open} onPress={() => setOpen(value => !value)} palette={palette}>
+          <FormStatus message="Includes the last 30 days." palette={palette} />
+        </DisclosureRow>
+      </GroupBody>
+    </GroupColumns>
+  </Example>;
+}
+
+function CandidateRail({ palette }) {
+  const [opened, setOpened] = useState('');
+  const items = [{ ...exampleMedia }, { ...exampleMedia, title: 'Weekend Special' }];
+  return <Example name="Open a title from a horizontal rail" palette={palette}>
+    <RailTitle color={palette.text}>Recent titles</RailTitle>
+    <Rail items={items} renderItem={item => <MediaCard model={item} palette={palette} readOnly
+      onOpen={() => setOpened(item.title)} />} showArrows={false} itemWidth={144} palette={palette} />
+    {opened ? <FormStatus message={'Opened ' + opened} palette={palette} /> : null}
+  </Example>;
+}
+
+function CandidateBulk({ palette }) {
+  const [done, setDone] = useState(6);
+  return <Example name="Check progress of a batch action" palette={palette}>
+    <BulkJobMessage palette={palette}>Updating the selected titles</BulkJobMessage>
+    <BulkJobProgress label="Updated" total={12} done={done} palette={palette} />
+    <BulkNote palette={palette}>Unchanged titles stay in the library.</BulkNote>
+    <Button label="Simulate another completed item" onPress={() => setDone(value => Math.min(12, value + 1))} />
+  </Example>;
+}
+
+function CandidatePeople({ palette }) {
+  const [person, setPerson] = useState('');
+  return <Example name="Open a person from the credits" palette={palette}>
+    <ListPeople title="Cast" people={[{ id: 1, name: 'Sam Rivera', department: 'Acting' }]}
+      palette={palette} onOpen={item => setPerson(item.name)} />
+    {person ? <FormStatus message={'Opened ' + person} palette={palette} /> : null}
+  </Example>;
+}
+
+function CandidateReading({ palette, Preview }) {
+  return <Example name="Read exported notes" palette={palette}>
+    <DetailActivitySubtitle text="3 episodes • 2 hours" color={palette.textSecondary} />
+    <Preview markdown={'**My notes**\n\nWatched on a rainy evening.'} palette={palette} />
+    <CopyBlock label="Export sample" text="Census Show, Episode 2" onCopy={async () => true} palette={palette} />
+  </Example>;
+}
+
+function CandidateOrder({ palette }) {
+  const [items, setItems] = useState(['Census Show', 'Weekend Special']);
+  const move = (from, to) => setItems(current => {
+    const next = [...current];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    return next;
+  });
+  return <Example name="Reorder titles in a list" palette={palette}>
+    <ReorderList items={items} keyForItem={item => item} labelForItem={item => item} onMove={move}
+      icon={actionIcons.grip || actionIcons.menu} palette={palette}
+      renderItem={(item, index, handle) => <GroupedRow label={item} value={String(index + 1)} accessory={handle} palette={palette} />} />
+  </Example>;
+}
+
+function CandidateAlphabet({ palette }) {
+  const [initial, setInitial] = useState('A');
+  const options = ['A', 'B', 'C'].map(value => ({ value, label: value, selected: value === initial, href: '#gallery' }));
+  const select = (event, option) => { event?.preventDefault?.(); setInitial(option.value); };
+  return <Example name="Jump to a letter in the catalog" palette={palette}>
+    <View style={styles.alphabet}>
+      <AlphabetBar options={options} label="Jump to a letter" onNavigate={select}
+        palette={{ ...palette, selectedText: palette.accent, mutedText: palette.textSecondary,
+          letterSize: 16, captionSize: 13, badgeText: palette.text }} />
+    </View>
+    <AlphabetEmpty title={'No titles beginning with ' + initial} clearLabel="Clear letter"
+      option={options[0]} onNavigate={select} palette={{ ...palette, badgeText: palette.text }} />
+  </Example>;
+}
+
+function CandidateBulkOption({ palette }) {
+  const [current, setCurrent] = useState('keep');
+  return <Example name="Choose how a batch handles existing entries" palette={palette}>
+    <BulkOptionRow label="Keep saved values" detail="Leave entries you already tracked alone"
+      selected={current === 'keep'} onPress={() => setCurrent('keep')} palette={palette} />
+    <BulkOptionRow label="Replace saved values" detail="Apply the new value to each selected item"
+      selected={current === 'replace'} onPress={() => setCurrent('replace')} palette={palette} />
+  </Example>;
+}
+
+function CandidateProgressDialog({ palette, renderSheet, initialOpen }) {
+  const [open, setOpen] = useState(Boolean(initialOpen));
+  return <Example name="Inspect progress details" palette={palette}>
+    <FloatingActionButton label="Open progress" icon={actionIcons.info} palette={palette} onPress={() => setOpen(true)} />
+    {open ? <ProgressDialog visible renderSheet={renderSheet} title="Watching progress" palette={palette}
+      model={{ summary: { watched: 3, total: 9 }, seasons: [] }} onClose={() => setOpen(false)} /> : null}
+  </Example>;
+}
+
 const galleries = {
   action: ['Buttons and saving', Actions],
   confirmation: ['Confirmation', Confirmation],
@@ -371,6 +520,17 @@ const galleries = {
   'gap-progress-bar': ['Progress bar', CandidateProgress],
   'gap-tooltip': ['Tooltip', CandidateTooltip],
   'gap-copy-field': ['Copy field', CandidateCopyField],
+  'gap-editor-fields': ['Editor fields', CandidateFields],
+  'gap-menu-details': ['Menu details', CandidateMenuDetails],
+  'gap-breakdown': ['Breakdown', CandidateBreakdown],
+  'gap-rail': ['Media rail', CandidateRail],
+  'gap-bulk-feedback': ['Bulk feedback', CandidateBulk],
+  'gap-people': ['Credits', CandidatePeople],
+  'gap-reading': ['Reading and export', CandidateReading],
+  'gap-order': ['Reorder list', CandidateOrder],
+  'gap-alphabet': ['Alphabet navigation', CandidateAlphabet],
+  'gap-bulk-option': ['Bulk option', CandidateBulkOption],
+  'gap-progress-dialog': ['Progress dialog', CandidateProgressDialog],
 };
 export const galleryFamilies = Object.keys(galleries);
 
@@ -388,6 +548,7 @@ export function InteractionGallery({ family = 'action', onFamily, palette, Previ
 
 const styles = StyleSheet.create({
   gallery: { gap: 28 },
+  alphabet: { height: 96 },
   card: { width: 180 },
   poster: { width: 112, aspectRatio: 2 / 3 },
   example: { gap: 10 },

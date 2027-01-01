@@ -18,7 +18,8 @@ DEVICES = {
     'android': ('FLOPPY_ANDROID_ONLY', '-android-'),
 }
 OPENED = {'sheet': 'Three sessions this month', 'confirmation': 'Delete Weekend watchlist?',
-          'tracking': 'Track Census Show'}
+          'tracking': 'Track Census Show', 'gap-menu-details': 'Search genres',
+          'gap-progress-dialog': 'Watching progress'}
 
 
 @contextmanager

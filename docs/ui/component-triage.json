@@ -1,0 +1,241 @@
+{
+  "frontend/ui/TextField.jsx#TextField": {
+    "gallery": "gap-text-field",
+    "action": "formalize",
+    "note": "Document the shared field label, error and disabled states under C-ROW. This is a high-use component."
+  },
+  "frontend/settings/SettingsCard.jsx#SettingsCard": {
+    "gallery": "gap-settings-card",
+    "action": "formalize",
+    "note": "Register the framed and embedded variants under L-SURFACE and S-ROWS. Record what may paint the enclosing surface."
+  },
+  "frontend/ui/GroupedRows.jsx#ExpandableRow": {
+    "gallery": "gap-expandable-row",
+    "action": "compare",
+    "note": "Compare with DisclosureRow. Keep labelled value rows and generic disclosure distinct if the interaction contracts differ."
+  },
+  "frontend/ui/ProgressBar.jsx#ProgressBar": {
+    "gallery": "gap-progress-bar",
+    "action": "formalize",
+    "note": "Register the media progress variants and document which uses convey a changing value."
+  },
+  "frontend/ui/controls/Tooltip.jsx#Tooltip": {
+    "gallery": "gap-tooltip",
+    "action": "formalize",
+    "note": "Register inline info and standalone help under F-ICON with accessible naming and dismissal."
+  },
+  "frontend/ui/CopyField.jsx#CopyField": {
+    "gallery": "gap-copy-field",
+    "action": "compare",
+    "note": "Compare shared copy feedback with CopyBlock. Keep the field and selectable multiline document presentations distinct."
+  },
+  "frontend/ui/RatingSheet.jsx#RatingSheet": {
+    "gallery": "sheet",
+    "action": "formalize",
+    "note": "Register the read-only and editor presenter under C-SHEET-NAV and A-EDITOR."
+  },
+  "frontend/ui/StatisticsToolbar.jsx#ToolbarMenu": {
+    "gallery": "toolbar",
+    "action": "formalize",
+    "note": "Register the canonical section trigger under C-TOOLBAR and S-HEAD-SELECT, including native ownership."
+  },
+  "frontend/ui/Modal.jsx#Modal": {
+    "gallery": "confirmation",
+    "action": "infrastructure",
+    "note": "The confirmation frame shows one consumer. Keep the low-level host documented under the existing presentation family."
+  },
+  "frontend/ui/Modal.jsx#ModalCloseButton": {
+    "gallery": "tracking",
+    "action": "compare",
+    "note": "Compare the editor close affordance with SheetCloseButton and normal dialog dismissal. Preserve each presenter's semantics."
+  },
+  "frontend/ui/MediaCardFormControls.jsx#FormHeader": {
+    "gallery": "tracking",
+    "action": "compare",
+    "note": "Compare with presenter-owned editor headers. Document where an inline form still owns its title."
+  },
+  "frontend/ui/controls/Navigation.jsx#Tabs": {
+    "gallery": "navigation",
+    "action": "formalize",
+    "note": "Register destination tabs under L-NAV. Usage should distinguish a URL destination from a section-level value."
+  },
+  "expo/app/components/PreviewFrame.jsx#PreviewFrame": {
+    "action": "infrastructure",
+    "note": "Development framing only. Review with its native scene and avoid a separate product design contract."
+  },
+  "expo/app/components/SheetHost.jsx#SheetBodyScrollView": {
+    "gallery": "sheet",
+    "action": "infrastructure",
+    "note": "Scrolling behavior belongs in the sheet presenter contract. The native sheet shows the scroll container in use.",
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  },
+  "frontend/ui/DropdownMenu.jsx#DropdownBackItem": {
+    "gallery": "gap-menu-details",
+    "action": "formalize",
+    "note": "Document alongside nested menu navigation, separate from page Back."
+  },
+  "frontend/ui/DropdownMenu.jsx#DropdownField": {
+    "gallery": "gap-menu-details",
+    "action": "compare",
+    "note": "Compare text entry and error treatment with TextField while preserving menu focus and anchoring."
+  },
+  "frontend/ui/DropdownMenu.jsx#DropdownHeading": {
+    "gallery": "gap-menu-details",
+    "action": "formalize",
+    "note": "Record as an owning menu slot rather than a new page heading family."
+  },
+  "frontend/ui/GroupedRows.jsx#GroupBody": {
+    "gallery": "gap-breakdown",
+    "action": "infrastructure",
+    "note": "Layout slot inside grouped surfaces. Document through the group owner."
+  },
+  "frontend/ui/GroupedRows.jsx#GroupColumns": {
+    "gallery": "gap-breakdown",
+    "action": "formalize",
+    "note": "Register L-COLUMNS behavior, chiefly width and aligned edges. A single compact frame does not verify two-column transitions."
+  },
+  "frontend/ui/GroupedRows.jsx#DisclosureRow": {
+    "gallery": "gap-breakdown",
+    "action": "compare",
+    "note": "Compare with ExpandableRow to reuse state and label behavior. Keep justified slot differences."
+  },
+  "frontend/ui/GroupedRows.jsx#BreakdownRow": {
+    "gallery": "gap-breakdown",
+    "action": "formalize",
+    "note": "Document as the label and value slot for a related breakdown."
+  },
+  "frontend/ui/GroupedRows.jsx#BreakdownCard": {
+    "gallery": "gap-breakdown",
+    "action": "compare",
+    "note": "Compare surrounding chart group surface, expanded content and state with the Statistics insight owner."
+  },
+  "frontend/ui/MediaCardFormControls.jsx#FormSelect": {
+    "gallery": "gap-editor-fields",
+    "action": "compare",
+    "note": "Compare with SelectField and GroupedSelectRow. This sample exposes a radio group. A menu trigger remains a distinct control when there is insufficient room."
+  },
+  "frontend/ui/MediaCardFormControls.jsx#FormField": {
+    "gallery": "gap-editor-fields",
+    "action": "compare",
+    "note": "Compare label, help and validation slots with TextField and grouped field components."
+  },
+  "frontend/ui/MediaCardFormControls.jsx#EditorActions": {
+    "gallery": "gap-editor-fields",
+    "action": "formalize",
+    "note": "Register the commit and cancel row while keeping platform placement under the presenter."
+  },
+  "frontend/ui/NumberPickerRow.jsx#NumberInput": {
+    "gallery": "gap-editor-fields",
+    "action": "formalize",
+    "note": "Treat this editable number as the stepper's inner field. Document keyboard, range and decimal behavior."
+  },
+  "frontend/ui/NumberPickerRow.jsx#NumberStepper": {
+    "gallery": "gap-editor-fields",
+    "action": "formalize",
+    "note": "Document step size, disabled boundaries and platform input variants."
+  },
+  "frontend/ui/Rail.jsx#Rail": {
+    "gallery": "gap-rail",
+    "action": "formalize",
+    "note": "Register S-SHELF scrolling, first-card alignment and input-specific arrows."
+  },
+  "frontend/ui/RailTitle.jsx#RailTitle": {
+    "gallery": "gap-rail",
+    "action": "compare",
+    "note": "Compare heading hierarchy and actions with section headings. Preserve rail-specific spacing."
+  },
+  "frontend/ui/BulkActions.jsx#BulkJobProgress": {
+    "gallery": "gap-bulk-feedback",
+    "action": "compare",
+    "note": "Compare determinate track behavior with ProgressBar. Bulk actions also need counts and an indeterminate state."
+  },
+  "frontend/ui/BulkActions.jsx#BulkJobMessage": {
+    "gallery": "gap-bulk-feedback",
+    "action": "compare",
+    "note": "Compare semantics and tone handling with FormStatus. Preserve announcement of job completion."
+  },
+  "frontend/ui/BulkActions.jsx#BulkNote": {
+    "gallery": "gap-bulk-feedback",
+    "action": "infrastructure",
+    "note": "Text slot for the job summary, with no independent interaction."
+  },
+  "frontend/ui/ListPeople.jsx#ListPeople": {
+    "gallery": "gap-people",
+    "action": "formalize",
+    "note": "Document credits grid layout and the link to the shared person card."
+  },
+  "frontend/ui/People.jsx#PersonCard": {
+    "gallery": "gap-people",
+    "action": "formalize",
+    "note": "Register person artwork, fallback and destination behavior separately from media cards where they differ."
+  },
+  "frontend/ui/DetailActivitySubtitle.jsx#DetailActivitySubtitle": {
+    "gallery": "gap-reading",
+    "action": "compare",
+    "note": "Compare with the shared metadata role. The separator and styling should follow the typography contract."
+  },
+  "frontend/ui/MarkdownPreview.jsx#MarkdownPreview": {
+    "gallery": "gap-reading",
+    "action": "formalize",
+    "note": "Document read-only markdown output under A-READ, including safe link behavior and wrapping."
+  },
+  "frontend/ui/CopyBlock.jsx#CopyBlock": {
+    "gallery": "gap-reading",
+    "action": "compare",
+    "note": "Compare clipboard feedback and failure handling with CopyField. Keep scrolling document layout."
+  },
+  "frontend/ui/PageSlot.jsx#PageSlot": {
+    "action": "infrastructure",
+    "note": "Adapter that chooses page implementation. The rendered page owns appearance."
+  },
+  "frontend/ui/Modal.jsx#RailModalProvider": {
+    "action": "infrastructure",
+    "note": "Context and host coordination. The visible modal uses its presenter's screenshot."
+  },
+  "frontend/ui/MediaCardActionHost.jsx#MediaCardActionHost": {
+    "action": "infrastructure",
+    "note": "Action orchestration. Capture the visible editor or menu rather than the host component."
+  },
+  "expo/app/components/NativeStatusBar.jsx#NativeStatusBar": {
+    "action": "infrastructure",
+    "note": "System chrome adapter. Review with full-screen captures and platform settings."
+  },
+  "frontend/ui/ReorderList.jsx#ReorderList": {
+    "gallery": "gap-order",
+    "action": "formalize",
+    "note": "Register keyboard and pointer reordering and preserve the keep-focus behavior."
+  },
+  "frontend/ui/AlphabetBar.jsx#AlphabetBar": {
+    "gallery": "gap-alphabet",
+    "action": "formalize",
+    "note": "Register web links and the native jump rail. Use where an alphabet genuinely works as navigation."
+  },
+  "frontend/ui/AlphabetBar.jsx#AlphabetEmpty": {
+    "gallery": "gap-alphabet",
+    "action": "compare",
+    "note": "Compare empty copy and Clear action with C-FEEDBACK. Preserve the empty alphabet state instead of a generic first-use message."
+  },
+  "frontend/ui/BulkActions.jsx#BulkOptionRow": {
+    "gallery": "gap-bulk-option",
+    "action": "compare",
+    "note": "Compare this radio choice with FormSelect. Retain the secondary consequence text and confirm selected cues."
+  },
+  "frontend/ui/ProgressDialog.jsx#ProgressDialog": {
+    "gallery": "gap-progress-dialog",
+    "action": "formalize",
+    "note": "Keep data and cleanup actions local. Register the shared presentation and its read-only progress breakdown under the sheet family."
+  },
+  "frontend/ui/FloatingActionButton.jsx#FloatingActionButton": {
+    "gallery": "gap-progress-dialog",
+    "action": "compare",
+    "note": "Compare glyph, target and platform placement with the action-family IconButton. A real Android FAB is a distinct placement decision."
+  },
+  "frontend/ui/ProgressBreakdown.jsx#ProgressBreakdown": {
+    "gallery": "gap-progress-dialog",
+    "action": "formalize",
+    "note": "Record section, season and episode state in the progress presenter. Populated detail needs its own fixture."
+  }
+}
