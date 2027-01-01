@@ -14,7 +14,6 @@ import json
 import logging
 import time
 
-from django.db.models import Count
 from django.utils import timezone
 
 from app import cache_safety
@@ -358,16 +357,3 @@ def is_echo(user, video_id, day):
         .exclude(day=day)
         .exists()
     )
-
-
-def summary(account):
-    """One short line per fact for the settings card."""
-    counts = dict(
-        account.exports.values_list("status").annotate(total=Count("pk")),
-    )
-    if not counts:
-        return ""
-    in_history = counts.get(Status.RECORDED, 0) + counts.get(Status.ALREADY_THERE, 0)
-    waiting = sum(counts.get(name, 0) for name in (Status.WAITING, Status.PENDING, Status.SENT))
-    problems = counts.get(Status.FAILED, 0) + counts.get(Status.UNCONFIRMED, 0)
-    return f"In history: {in_history}\nWaiting: {waiting}\nNot confirmed: {problems}"

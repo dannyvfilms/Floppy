@@ -6,7 +6,7 @@ response (docs/architecture/statistics-payload.md).
 
 import json
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -156,6 +156,13 @@ class StreakRankingsTests(SimpleTestCase):
 
 class StatisticsPayloadTests(TestCase):
     def setUp(self):
+        # Use a rolling range that can be rendered as full heatmap weeks.
+        self.enterContext(
+            patch(
+                "django.utils.timezone.now",
+                return_value=datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
+            )
+        )
         # Statistics are cached by user id and range, and ids repeat across tests.
         cache.clear()
         self.addCleanup(cache.clear)

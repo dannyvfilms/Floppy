@@ -213,7 +213,8 @@ export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, lab
     ? <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]}>{value}</Text>
     : null;
   // C-ROW: a multiline (facts) row keeps its title whole; its value takes the rest of the line.
-  const whole = multiline && !labelWidth;
+  // A row with a second line and trailing controls wraps that line instead, so the controls stay inside.
+  const whole = multiline && !labelWidth && !(detail && children);
   const content = <>
     <RowLabel whole={whole} singleLine={singleLine} lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
     {/* Material rows show no disclosure chevron; the row itself is pressable. */}
@@ -277,25 +278,29 @@ export function ManagementRow({ title, detail, primary, actions = [], menuLabel,
 // `info` ({ label, onPress }) adds a small i button right after the label that opens a link.
 // A row with its own controls (`action`, or a `link` title) cannot be one big button, so only the
 // arrow opens it; `children` then replaces the breakdown (for example one row per season).
-export function ExpandableRow({ icon, image, link, action, label, summary, items = [], info, busyLabel, palette: suppliedPalette, children }) {
+// Opened rows that carry their own icon or logo line it up with the parent's, so they are not indented.
+const ownLead = children => React.Children.toArray(children).every(child => child.props?.icon || child.props?.image);
+
+export function ExpandableRow({ icon, image, link, action, label, detail, accessory, summary, items = [], info, busyLabel, palette: suppliedPalette, children }) {
   const [expanded, setExpanded] = useState(false);
   const palette = groupPalette(suppliedPalette);
   const expandable = items.length > 0 || React.Children.count(children) > 0;
   const separate = Boolean(action || link);
-  if (!expandable) return <GroupedRow icon={icon} image={image} link={link} label={label} palette={palette}>{action}</GroupedRow>;
+  if (!expandable) return <GroupedRow icon={icon} image={image} link={link} label={label} detail={detail} multiline={Boolean(detail)} accessory={accessory} palette={palette}>{action}</GroupedRow>;
   const toggle = () => setExpanded(value => !value);
-  const toggleLabel = [label, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ');
+  const toggleLabel = [label, detail, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ');
   const arrow = <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
     <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
   </View>;
   return <View>
-    <GroupedRow icon={icon} image={image} link={link} label={label} palette={palette}
+    <GroupedRow icon={icon} image={image} link={link} label={label} detail={detail} multiline={Boolean(detail)} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
         <Icon spec={actionIcons.info} size={infoIconSize(textRoles.cardTitle.fontSize)} color={palette.textMuted} />
       </Pressable> : undefined}
       accessibilityLabel={separate ? undefined : toggleLabel}
       expanded={separate ? undefined : expanded} onPress={separate ? undefined : toggle}>
-      <View style={styles.expandEnd}>
+      <View style={[styles.expandEnd, accessory ? styles.expandHeld : null]}>
+        {accessory}
         {busyLabel ? <ActivityIndicator size="small" color={palette.textMuted} accessible={false} /> : null}
         {summary ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{summary}</Text> : null}
         {/* The arrow sits left of a row's own button, so buttons line up with plain rows. */}
@@ -304,8 +309,8 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
         {action}
       </View>
     </GroupedRow>
-    {/* C-ROW: the body starts where the label does, so it is indented only past an icon or logo. */}
-    {expanded ? children ? <View style={icon || image ? styles.expandRows : null}>{children}</View>
+    {/* C-ROW: rows with no lead start where the label does; rows with their own start where the parent's does. */}
+    {expanded ? children ? <View style={(icon || image) && !ownLead(children) ? styles.expandRows : null}>{children}</View>
       : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
         {items.map((item, index) => <BreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
           swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
@@ -365,10 +370,10 @@ export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPal
   </View>;
 }
 
-export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
+export function GroupedSwitchRow({ dimmed, icon, image, label, help, tone, id, value, onValueChange, disabled = false, palette: suppliedPalette, variant }) {
   const palette = groupPalette(suppliedPalette);
   const web = groupedVariant(variant) === 'web';
-  const row = <GroupedRow icon={icon} label={label} tone={tone} palette={palette}>
+  const row = <GroupedRow icon={icon} image={image} label={label} tone={tone} palette={palette}>
     <View style={styles.switchSlot}>
       <Switch nativeID={id} accessibilityLabel={label} accessibilityHint={help} value={!!value} disabled={disabled}
         // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
@@ -378,7 +383,7 @@ export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueCh
         onValueChange={onValueChange} />
     </View>
   </GroupedRow>;
-  if (!help) return row;
+  if (!help) return dimmed ? <View style={styles.disabled}>{row}</View> : row;
   return <View style={disabled && styles.disabled}>
     {row}
     <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text>
@@ -504,6 +509,8 @@ const styles = StyleSheet.create({
   rowImage: { width: 20, height: 20, borderRadius: 4 },
   rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  // A chip beside the arrow keeps its width; the row's text wraps instead.
+  expandHeld: { flexShrink: 0 },
   groupRowMultiline: { paddingVertical: 8 },
   // C-ROW.8. The label column's width comes from the group.
   columnRow: { minHeight: 42, justifyContent: 'flex-start', gap: 12 },

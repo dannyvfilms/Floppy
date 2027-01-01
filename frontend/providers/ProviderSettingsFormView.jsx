@@ -25,7 +25,7 @@ const FOLLOWED = ['mode', 'frequency', 'time'];
 function initialValue(field) {
   if (field.type === 'toggle') return Boolean(field.value);
   if (field.type === 'choices') return [...(field.value || [])];
-  if (field.type === 'media_types') return field.value || [];
+  if (field.type === 'media_types' || field.type === 'multi_select') return field.value || [];
   return field.value ?? '';
 }
 
@@ -79,8 +79,9 @@ function fieldRow({ field, formId, values, setValue, colors }) {
       value={Boolean(values[field.name])} disabled={Boolean(field.disabled)} palette={colors}
       onValueChange={next => setValue(field.name, next)} />;
   }
-  if (field.type === 'media_types') {
+  if (field.type === 'media_types' || field.type === 'multi_select') {
     return <MediaTypesRow key={field.name} id={id} field={field} value={values[field.name]} palette={colors}
+      allowEmpty={field.type === 'multi_select'}
       onChange={next => setValue(field.name, next)} />;
   }
   if (field.type === 'select') {
@@ -117,7 +118,7 @@ function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, o
   }
 
   return <View style={styles.body}>
-    {alone ? null : <RowGroup title={title} intro={form.intro || null} palette={colors}>
+    {alone ? null : <RowGroup title={title} intro={form.intro || null} note={form.note || null} palette={colors}>
       {fields.map(field => fieldRow({ field: instant ? { ...field, disabled: field.disabled || runtime.isSubmitting } : field,
         formId: form.id, values: runtime.values,
         setValue: instant ? (name, value) => { runtime.setValue(name, value); submit(); } : runtime.setValue, colors }))}
