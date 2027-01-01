@@ -1582,6 +1582,11 @@ class MediaStoryDiscoveryQualityTests(MediaStoryCase):
             title["scoringFactors"]["dimensionWeight"], 0.88, places=4
         )
 
+    # The headline names the year once 2026 is over.
+    @patch(
+        "django.utils.timezone.now",
+        new=lambda: datetime(2026, 5, 15, 12, 0, tzinfo=UTC),
+    )
     def test_legitimate_title_binge_retains_significance(self):
         self.make_item(1, "The Last of Us")
         self.make_item(9, "Other Drama")
