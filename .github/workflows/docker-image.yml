@@ -927,7 +927,7 @@ jobs:
     name: Notify verified Docker release
     needs: [test, quality, build, bundled, verify-image]
     if: >-
-      ${{ always() &&
+      ${{ !cancelled() &&
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/release' || startsWith(github.ref, 'refs/tags/v')) &&
       needs.test.result == 'success' &&
@@ -976,6 +976,7 @@ jobs:
           import time
           import urllib.error
           import urllib.request
+from urllib.parse import urlsplit
 
           url = os.environ.get("WEBHOOK_URL", "")
           secret = os.environ.get("WEBHOOK_SECRET", "")
@@ -984,8 +985,13 @@ jobs:
                   "OPENBOT_RELEASE_WEBHOOK_URL and OPENBOT_RELEASE_WEBHOOK_SECRET "
                   "must be configured in GitHub Actions Secrets"
               )
-          if not url.startswith("https://"):
-              raise SystemExit("OpenBot webhook URL must use HTTPS")
+          parsed_url = urlsplit(url)
+          if (
+              parsed_url.scheme != "https"
+              or parsed_url.netloc != "signal.openbot.run"
+              or not parsed_url.path.startswith("/v1/webhooks/")
+          ):
+              raise SystemExit("OpenBot webhook URL has an unexpected host or path")
 
           version = os.environ["VERSION"]
           if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+", version):
