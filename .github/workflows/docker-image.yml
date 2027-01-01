@@ -919,3 +919,131 @@ jobs:
           RELEASE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/release_issue_recovery.py
+
+
+  # Announce only fully verified releases. The webhook routine deduplicates
+  # release-branch and version-tag deliveries by semantic version.
+  notify-release:
+    name: Notify verified Docker release
+    needs: [test, quality, build, bundled, verify-image]
+    if: >-
+      ${{ always() &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/release' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.test.result == 'success' &&
+      needs.quality.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.bundled.result == 'success' &&
+      needs.verify-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout release tags
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Send signed docker.published webhook
+        env:
+          WEBHOOK_URL: ${{ secrets.OPENBOT_RELEASE_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.OPENBOT_RELEASE_WEBHOOK_SECRET }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SHA: ${{ github.sha }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            VERSION="$REF_NAME"
+            IMAGE_TAG="$REF_NAME"
+          else
+            VERSION=$(git describe --tags --match 'v*.*.*' --abbrev=0 2>/dev/null || true)
+            IMAGE_TAG="release"
+          fi
+          export VERSION IMAGE_TAG
+          python3 - <<'PY'
+          import hashlib
+          import hmac
+          import json
+          import os
+          import re
+          import time
+          import urllib.error
+          import urllib.request
+
+          url = os.environ.get("WEBHOOK_URL", "")
+          secret = os.environ.get("WEBHOOK_SECRET", "")
+          if not url or not secret:
+              raise SystemExit(
+                  "OPENBOT_RELEASE_WEBHOOK_URL and OPENBOT_RELEASE_WEBHOOK_SECRET "
+                  "must be configured in GitHub Actions Secrets"
+              )
+          if not url.startswith("https://"):
+              raise SystemExit("OpenBot webhook URL must use HTTPS")
+
+          version = os.environ["VERSION"]
+          if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+", version):
+              raise SystemExit(f"Expected a vMAJOR.MINOR.PATCH release version, got {version!r}")
+
+          body = json.dumps(
+              {
+                  "type": "docker.published",
+                  "occurredAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "data": {
+                      "repository": os.environ["REPOSITORY"],
+                      "conclusion": "success",
+                      "version": version,
+                      "tag": version,
+                      "image_tag": os.environ["IMAGE_TAG"],
+                      "ref": os.environ["REF"],
+                      "docker_run_id": os.environ["RUN_ID"],
+                      "workflow_url": os.environ["WORKFLOW_URL"],
+                      "sha": os.environ["SHA"],
+                  },
+              },
+              separators=(",", ":"),
+          ).encode("utf-8")
+          delivery_id = (
+              f"floppy-{os.environ['RUN_ID']}-{os.environ['RUN_ATTEMPT']}-{version}"
+          )
+
+          for attempt in range(1, 4):
+              timestamp = str(int(time.time()))
+              signed = f"{timestamp}.{delivery_id}.".encode("utf-8") + body
+              signature = hmac.new(
+                  secret.encode("utf-8"), signed, hashlib.sha256
+              ).hexdigest()
+              request = urllib.request.Request(
+                  url,
+                  data=body,
+                  method="POST",
+                  headers={
+                      "Content-Type": "application/json",
+                      "X-OpenBot-Timestamp": timestamp,
+                      "X-OpenBot-Delivery-Id": delivery_id,
+                      "X-OpenBot-Signature": f"sha256={signature}",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      status = response.status
+              except urllib.error.HTTPError as error:
+                  status = error.code
+              except (urllib.error.URLError, TimeoutError) as error:
+                  status = 503
+                  print(f"OpenBot webhook attempt {attempt} had a transport error")
+              print(f"OpenBot webhook attempt {attempt}: HTTP {status}")
+              if status in (200, 202):
+                  break
+              if status != 503 or attempt == 3:
+                  raise SystemExit("OpenBot webhook delivery failed")
+              time.sleep(attempt * 10)
+          else:
+              raise SystemExit("OpenBot webhook delivery failed after retries")
+          PY
