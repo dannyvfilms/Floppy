@@ -63,6 +63,22 @@ class TVDBProviderTests(TestCase):
         self.assertFalse(tvdb.series_accepts_tmdb_id("202", "101"))
         request.assert_called_once_with("sources/types")
 
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch("app.providers.tvdb._get_token", return_value="token")
+    @patch("app.providers.tvdb.services.api_request")
+    def test_missing_translation_does_not_warn(self, api_request, _get_token):
+        for status, level in ((404, "DEBUG"), (500, "ERROR")):
+            with self.subTest(status=status):
+                cache.clear()
+                response = requests.Response()
+                response.status_code = status
+                api_request.side_effect = requests.exceptions.HTTPError(
+                    response=response
+                )
+                with self.assertLogs("app.providers.services", "DEBUG") as logs:
+                    self.assertEqual(tvdb._get_translation("seasons", 7), {})
+                self.assertEqual([r.levelname for r in logs.records], [level])
+
     @override_settings(TVDB_API_KEY="test-tvdb-key", TVDB_PIN="1234")
     @patch("app.providers.tvdb.services.api_request")
     def test_get_token_caches_login_response(self, mock_api_request):

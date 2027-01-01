@@ -170,13 +170,15 @@ def enabled(user=None) -> bool:
     return credentials.is_configured("tvdb", user)
 
 
-def handle_error(error, user=None):
+def handle_error(error, user=None, *, expected_status=None):
     """Handle TVDB API errors."""
     response = getattr(error, "response", None)
     status_code = getattr(response, "status_code", None)
     if status_code == requests.codes.unauthorized:
         cache.delete(_token_cache_key(user))
-    raise services.ProviderAPIError(Sources.TVDB.value, error)
+    raise services.ProviderAPIError(
+        Sources.TVDB.value, error, expected_status=expected_status
+    )
 
 
 def _unwrap_data(payload: Any):
@@ -377,7 +379,9 @@ def _get_token(user=None) -> str:
     return token
 
 
-def _request(path: str, *, params=None, retry: bool = True, user=None):
+def _request(
+    path: str, *, params=None, retry: bool = True, user=None, expected_status=None
+):
     """Make an authenticated TVDB request."""
     services.require_live_provider(Sources.TVDB.value)
     if not enabled(user):
@@ -402,8 +406,14 @@ def _request(path: str, *, params=None, retry: bool = True, user=None):
             == requests.codes.unauthorized
         ):
             cache.delete(_token_cache_key(user))
-            return _request(path, params=params, retry=False, user=user)
-        handle_error(error, user)
+            return _request(
+                path,
+                params=params,
+                retry=False,
+                user=user,
+                expected_status=expected_status,
+            )
+        handle_error(error, user, expected_status=expected_status)
 
 
 def _parse_tvdb_datetime(value):
@@ -484,8 +494,15 @@ def _get_translation(entity_type: str, entity_id: Any, *, language: str | None =
         return cached
 
     try:
+        # A 404 means TVDB has no translation in this language, which is common
+        # for seasons and not a fault.
         payload = (
-            _unwrap_data(_request(f"{entity_type}/{entity_id}/translations/{language}"))
+            _unwrap_data(
+                _request(
+                    f"{entity_type}/{entity_id}/translations/{language}",
+                    expected_status=requests.codes.not_found,
+                )
+            )
             or {}
         )
     except services.ProviderAPIError as error:
