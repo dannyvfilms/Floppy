@@ -323,6 +323,31 @@ def _opening_credit(play, position):
     return 0 if position == resumed and position < finished else position
 
 
+def _unsupported_opening(play, position, runtime, gap, start, kind):
+    """Whether a first history position exceeds plausible playback in its sync window."""
+    if (
+        kind not in ("regular", "unknown") or not play.from_history_sync
+        or play.from_progress_report or play.from_takeout
+        or gap is not None or start is not None or not runtime
+        or not getattr(play, "_position_samples", ())
+        or not play.window_start or not play.window_end
+    ):
+        return False
+    elapsed = (play.window_end - play.window_start).total_seconds()
+    first = play._position_samples[0]
+    if (
+        not 0 < elapsed <= MAX_SYNC_WINDOW
+        or not play.window_start <= first.observed_at <= play.window_end
+        or _day(play) not in (
+            timezone.localtime(play.window_start).date(), timezone.localtime(play.window_end).date(),
+        )
+    ):
+        return False
+    # A resume bar can predate this window. Earlier-day continuation is already
+    # accounted for, and one percent permits rounding of the reported bar.
+    return _opening_credit(play, position) > elapsed * 2 + runtime / 100
+
+
 def _only_opened(play, position, runtime):
     """Whether the bar sits at YouTube's lowest mark, which is not a position."""
     samples = [s.percent for s in getattr(play, "_position_samples", ()) if s.percent]
@@ -402,8 +427,11 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             if first.percent and runtime and not seen_live:
                 opening = runtime * first.percent // 100
                 window = (p.window_end - p.window_start).total_seconds() if p.window_start and p.window_end else 0
-                if not broadcast or (
-                    first.observed_at == p.window_end and opening <= window <= MAX_SYNC_WINDOW
+                if (
+                    not _unsupported_opening(p, opening, runtime, gap, start, kind)
+                    and (not broadcast or (
+                        first.observed_at == p.window_end and opening <= window <= MAX_SYNC_WINDOW
+                    ))
                 ):
                     progression += _opening_credit(p, opening)
             results[p.pk] = (progression, ["position_change"])
@@ -444,6 +472,12 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
                 positions.add(p.pk)
                 continue
             if gap is None:
+                first = samples[0] if samples else None
+                opening = runtime * first.percent // 100 if first and first.percent else position
+                if _unsupported_opening(p, opening, runtime, gap, start, kind):
+                    results[p.pk] = (None, ["unknown"])
+                    uncertain.add(p.pk)
+                    continue
                 position = _opening_credit(p, position)
                 if not position:
                     results[p.pk] = (None, ["unknown"])
