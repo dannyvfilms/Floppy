@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from celery import states
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils import timezone
@@ -16,13 +16,13 @@ from django_celery_results.models import TaskResult
 from app import config
 from app.icon_specs import file_icon
 from app.log_safety import redact_secrets
-from app.models import Status
+from app.models import Item, Sources, Status
 from app.providers import credentials
 from app.services import metadata_resolution
 from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.imports import media_types
-from integrations.models import ImportRun
+from integrations.models import ImportRun, YouTubeAccount, YouTubeHistoryExport
 from users import helpers, views
 from users.provider_catalog import (
     FILE_AND_ACCOUNT_IMPORTS,
@@ -904,6 +904,60 @@ def metadata_page(user, provider, context):
     }
 
 
+def _youtube_send_outstanding(user):
+    """Say whether a send is still on its way, so the Activity tab keeps polling."""
+    return YouTubeHistoryExport.objects.filter(
+        account__user=user, account__send_history=True,
+        status__in=(YouTubeHistoryExport.Status.PENDING, YouTubeHistoryExport.Status.SENT),
+    ).exists()
+
+
+def _youtube_send_result(user):
+    """Return the one history row for sending to YouTube watch history, or None.
+
+    The send runs every few minutes, so it is one row holding the latest videos
+    rather than a row per run.
+    """
+    account = YouTubeAccount.objects.filter(user=user).first()
+    if account is None:
+        return None
+    recent = list(account.exports.order_by("-updated_at")[:10])
+    if not account.send_history and not recent:
+        return None
+    status = YouTubeHistoryExport.Status
+    failed = (status.UNCONFIRMED, status.FAILED)
+    totals = dict(account.exports.values_list("status").annotate(Count("pk")).order_by())
+    counts = [(sum(totals.get(state, 0) for state in group), label) for group, label in (
+        ((status.RECORDED, status.ALREADY_THERE), _("in history")),
+        ((status.SENT,), _("checking")),
+        ((status.WAITING, status.PENDING), _("waiting")),
+        (failed, _("not confirmed")))]
+    summary = " · ".join(f"{total} {label}" for total, label in counts if total)
+    titles = dict(Item.objects.filter(
+        source=Sources.YOUTUBE.value, media_id__in=[row.video_id for row in recent],
+    ).values_list("media_id", "title"))
+    labels = {
+        status.WAITING: _("Watching"), status.PENDING: _("Waiting"),
+        status.SENT: _("Checking"), status.RECORDED: _("In history"),
+        status.ALREADY_THERE: _("Already there"),
+        status.UNCONFIRMED: _("Not confirmed"), status.FAILED: _("Failed"),
+    }
+    latest = recent[0].updated_at if recent else account.send_since
+    return {
+        "source": "youtube", "sourceLabel": "YouTube",
+        "sourceLogo": SOURCES_CONFIG.get("youtube", {}).get("logo", ""),
+        "id": "youtube-send", "title": _("Send plays to YouTube"),
+        "status": "", "statusLabel": _("On") if account.send_history else _("Off"),
+        "date": user_datetime_format(latest, user) if latest else "",
+        "summary": summary or _("Nothing sent yet"), "errors": "",
+        "items": [{
+            "key": f"{row.video_id}:{row.day}",
+            "label": titles.get(row.video_id) or row.video_id,
+            "value": labels[row.status],
+        } for row in recent],
+    }
+
+
 def import_activity(user, page=1, *, sources=None, activity=None):
     """Serialize existing activity controls with owned rows and bounded history pages.
 
@@ -929,6 +983,9 @@ def import_activity(user, page=1, *, sources=None, activity=None):
         ).exclude(Q(status=states.PENDING) & Q(date_created__lt=timezone.now() - timedelta(minutes=30)))
         active = any(helpers.task_kwargs_belong_to_user(kwargs, user.pk)
                      for kwargs in waiting.values_list("task_kwargs", flat=True).iterator())
+    send = _youtube_send_result(user) if page == 1 and sources and "youtube" in sources else None
+    if send and not active:
+        active = _youtube_send_outstanding(user)
     return {
         "page": page,
         "hasMore": len(activity["results"]) > ACTIVITY_PAGE_SIZE and page < MAX_ACTIVITY_PAGES,
@@ -949,7 +1006,7 @@ def import_activity(user, page=1, *, sources=None, activity=None):
             } if row.get("editable") else None),
         } for row in activity["schedules"]],
         "scheduleFrequencies": activity.get("schedule_frequencies", []),
-        "results": [{
+        "results": ([send] if send else []) + [{
             "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
             # An automatic Last.fm sync is listed without a task of its own.

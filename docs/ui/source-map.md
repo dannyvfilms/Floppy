@@ -2279,3 +2279,4 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 ## Tag display name, artwork and media type filter
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
+- YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
