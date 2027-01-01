@@ -599,7 +599,8 @@ def _sync_needs_connection(request, slug, context):
     """Say whether a Sync tab has nothing to show until an account is connected."""
     # These two draw their own Sync view, so ask their account directly.
     if slug == "plex":
-        account = context.get("plex_account")
+        # Only the Import and Connection tabs put plex_account in the context.
+        account = getattr(request.user, "plex_account", None)
         return not (account and account.plex_token)
     if slug == "mal":
         account = getattr(request.user, "mal_account", None)
