@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import re
@@ -13,11 +14,13 @@ from django.contrib.sessions.exceptions import SessionInterrupted
 from django.db import DatabaseError, connection
 from django.db.utils import OperationalError
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.middleware.csrf import _unmask_cipher_token
 from django.shortcuts import redirect, resolve_url
 from django.urls import reverse
 from django.utils import translation
+from django.utils.cache import get_conditional_response
 
-from app import db_diagnostics, request_timing, stall_watchdog
+from app import db_diagnostics, helpers, request_timing, stall_watchdog
 from app.db_retry import (
     is_contention_error,
     is_retryable_error,
@@ -89,17 +92,105 @@ class UserLanguageMiddleware:
         return response
 
 
-class NoStoreHtmlMiddleware:
-    """Stop browsers heuristically caching rendered HTML.
+# React mount points: Django writes a random ID into the page twice, once on the
+# JSON props and once on the element that reads them.
+_PROPS_ID = re.compile(
+    rb'data-props-id="[\w-]*?-([0-9a-f]{32}|[0-9a-f]{8})"'
+    # A card sent as data only (Home's shelves) names its random ending itself.
+    rb'|"cardUid": "([0-9a-f]{8})"',
+)
+# Where a mount ID can be used: 8 or 32 hex characters after `-` or `"` and
+# before a closing `"`. page_etag only blanks the ones _PROPS_ID found.
+_UID_USE = re.compile(rb'(?<=[-"])(?:[0-9a-f]{32}|[0-9a-f]{8})(?=")')
+_CSRF_TOKEN = re.compile(rb"(?<![A-Za-z0-9])[A-Za-z0-9]{64}(?![A-Za-z0-9])")
+# These pages can show a secret, so the browser keeps no copy: API tokens (settings,
+# accounts), the account token in feed and webhook URLs (calendar, setup), device codes.
+_NO_STORE_PATHS = (
+    "/settings/",
+    "/accounts/",
+    "/calendar",
+    "/setup/",
+    "/import/trakt/device",
+    "/lists/import/trakt/device",
+    "/oauth/device",
+)
+
+
+def page_etag(content: bytes, csrf_secret: str) -> str:
+    """Return an ETag that is the same for two renders of an unchanged page.
+
+    The ETag is a hash of the finished HTML, so anything a view or template
+    prints counts without the view having to declare it. Two things are still
+    new on every render of the same page, and are cut out before hashing:
+
+    1. React mount IDs. Each component tag in ``app_tags`` makes one with
+       ``uuid4`` (``media-card-90d42f5b``) and prints it on the JSON props and
+       on the element that reads them. A card's pop-up targets end in the same
+       ID (``#track-movie-1-90d42f5b``). They stay random because a fragment
+       swapped into an open page must not repeat an ID already on it.
+    2. This browser's CSRF token. Django hides the cookie's secret behind a
+       fresh random mask on every render, so the 64 characters always differ.
+
+    Left in, either one would change the hash every time and no page would
+    ever get a 304. The IDs are read from the page itself (``_PROPS_ID``), so
+    a new component needs no change here.
+
+    A per-render value this does not know about is safe: that page is simply
+    downloaded in full each time. Nothing can make a changed page look
+    unchanged, because only these two values are removed.
+    """
+    # Step 1: collect this render's mount IDs. The page names them itself, on
+    # every `data-props-id` and `cardUid`.
+    uids = {match[1] or match[2] for match in _PROPS_ID.finditer(content)}
+
+    # Step 2: one pass over the page. _UID_USE stops at every 8 or 32 hex
+    # characters that end a quoted value, and the ID is blanked only if step 1
+    # collected it, so a title's own hex ID still counts. That covers
+    # `media-card-<id>"` on the props and mount point, `#track-movie-1-<id>"`
+    # on a card's pop-up targets, and `"<id>"` on its own (`cardUid`).
+    # One pass, not one replace per ID: a page of 600 cards took over a second.
+    def drop_mount_id(match):
+        return b"" if match[0] in uids else match[0]
+
+    if uids:
+        content = _UID_USE.sub(drop_mount_id, content)
+
+    # Step 3: the same for this browser's CSRF tokens.
+    def drop_own_token(match):
+        try:
+            own = _unmask_cipher_token(match[0].decode()) == csrf_secret
+        except ValueError:
+            own = False
+        return b"" if own else match[0]
+
+    # Any 64-character value could be a token, so each is unmasked and dropped
+    # only if it holds this cookie's secret. Other 64-character values count.
+    if csrf_secret:
+        content = _CSRF_TOKEN.sub(drop_own_token, content)
+    digest = hashlib.blake2b(content, digest_size=16)
+    # Step 4: hash what is left. The tokens were cut out, so the secret goes
+    # in instead: a saved page's
+    # tokens only work with the cookie it was built with, and a new cookie
+    # (a new login) must get a fresh page.
+    digest.update(csrf_secret.encode())
+    return f'"{digest.hexdigest()}"'
+
+
+class PageEtagMiddleware:
+    """Let browsers keep a full page, but make them ask before reusing it.
 
     Django sends no Cache-Control on ordinary HTML responses, which leaves the
     document heuristically cacheable. iOS Safari (and the installed PWA, which
     shares Safari's HTTP cache) takes that as licence to keep serving markup it
-    fetched days ago, so template fixes never reach the device until the user
-    deletes and re-adds the PWA. That is what made #442 look unfixable.
+    fetched days ago (#442). So every page gets an explicit rule.
 
-    Static assets are excluded: they are cache-busted by mtime and are the one
-    thing that *should* stay in the cache.
+    A full page gets ``private, no-cache`` and an ETag of its content: the
+    browser asks every time, the page is rendered as usual, and an unchanged
+    page is answered with a bodiless 304. Everything else rendered as HTML
+    (fragments, errors, non-GET, pages that may show secrets) stays ``no-store``.
+
+    Static assets are excluded: they are cache-busted by mtime.
+    See docs/architecture/page-cache.md.
     """
 
     def __init__(self, get_response):
@@ -107,20 +198,40 @@ class NoStoreHtmlMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        """Mark HTML responses as uncacheable."""
+        """Set the cache rule on HTML responses and answer 304 when unchanged."""
         response = self.get_response(request)
 
         if request.path_info.startswith(("/static/", "/media/")):
             return response
 
+        match = getattr(request, "resolver_match", None)
+        if request.method == "POST" and match and match.url_name == "account_logout":
+            # Saved pages must not outlive the session on a shared browser.
+            response.headers["Clear-Site-Data"] = '"cache"'
+
         if response.has_header("Cache-Control"):
             return response
 
         content_type = response.headers.get("Content-Type", "")
-        if content_type.startswith("text/html"):
-            response.headers["Cache-Control"] = "no-store, must-revalidate"
+        if not content_type.startswith("text/html"):
+            return response
 
-        return response
+        if (
+            request.method != "GET"
+            or response.status_code != HTTPStatus.OK
+            or response.streaming
+            or helpers.is_htmx_fragment(request)
+            or request.path_info.startswith(_NO_STORE_PATHS)
+            # A 304 would replay the saved copy's HX-Trigger and similar headers.
+            or any(name.lower().startswith("hx-") for name in response.headers)
+        ):
+            response.headers["Cache-Control"] = "no-store, must-revalidate"
+            return response
+
+        etag = page_etag(response.content, request.META.get("CSRF_COOKIE") or "")
+        response.headers["ETag"] = etag
+        response.headers["Cache-Control"] = "private, no-cache"
+        return get_conditional_response(request, etag=etag, response=response)
 
 
 class HtmxAuthRedirectMiddleware:

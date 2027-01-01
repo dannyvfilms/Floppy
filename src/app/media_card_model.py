@@ -1095,6 +1095,9 @@ def card_actions(ctx):
         "items": items,
         "ordering": ordering,
         "modals": {"track": track_id, "lists": lists_id},
+        # Names the random ending of the targets above, so page_etag can ignore it
+        # on pages that carry the card as data only (Home's shelves).
+        "cardUid": uid or "",
         "csrfToken": str(ctx.get("csrf_token") or ""),
         "clickable": bool(getattr(ctx.get("user"), "clickable_media_cards", False)),
     }

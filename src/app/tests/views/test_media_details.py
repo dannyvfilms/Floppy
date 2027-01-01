@@ -176,6 +176,34 @@ class MediaDetailsViewTests(TestCase):
             user=self.user,
         )
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_unchanged_title_page_answers_304(self, mock_get_metadata):
+        """Nothing random on a title page escapes the page ETag."""
+        mock_get_metadata.return_value = {
+            "media_id": "238",
+            "title": "Test Movie",
+            "media_type": MediaTypes.MOVIE.value,
+            "source": Sources.TMDB.value,
+            "image": "http://example.com/image.jpg",
+            "overview": "Test overview",
+            "release_date": "2023-01-01",
+        }
+        url = reverse(
+            "media_details",
+            kwargs={
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.MOVIE.value,
+                "media_id": "238",
+                "title": "test-movie",
+            },
+        )
+
+        first = self.client.get(url)
+        again = self.client.get(url, headers={"if-none-match": first["ETag"]})
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(again.status_code, 304)
+
     @patch("integrations.tasks.fetch_collection_metadata_for_item.delay")
     @patch("app.views.helpers.enrich_items_with_user_data")
     @patch("app.views.run_retryable_db_operation")

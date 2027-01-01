@@ -478,9 +478,9 @@ MIDDLEWARE = [
     # allocations, not just the view's.
     "app.memory_envelope.MemoryHighWaterMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    # Keep rendered HTML out of the browser's heuristic cache so template fixes
-    # actually reach iOS Safari and the installed PWA (#442)
-    "app.middleware.NoStoreHtmlMiddleware",
+    # Give every page an explicit cache rule, so iOS Safari and the installed
+    # PWA never reuse old markup without asking (#442)
+    "app.middleware.PageEtagMiddleware",
     "app.middleware.RequestPerformanceLoggingMiddleware",
     # Before anything touches the database, so a held request costs only a thread
     "app.request_lanes.RequestPriorityMiddleware",
