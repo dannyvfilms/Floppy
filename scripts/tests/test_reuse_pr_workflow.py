@@ -465,6 +465,7 @@ class DockerPublishingTests(unittest.TestCase):
             )
             docker.chmod(0o755)
             env = {**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
+                   "GITHUB_REF": "refs/heads/latest", "GITHUB_REF_NAME": "latest",
                    "STANDARD_TAGS": "image:latest\nlegacy:latest", "DIGEST": "standard",
                    "BUNDLED_TAGS": "image:latest-bundled", "BUNDLED_DIGEST": "bundled"}
             for expected, valid in [("bundled", True), ("wrong", False)]:
@@ -473,6 +474,38 @@ class DockerPublishingTests(unittest.TestCase):
                     ["/bin/bash", "-c", step["run"]], env=env, capture_output=True, check=False,
                 )
                 self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+    def test_tag_run_checks_only_version_tags(self):
+        jobs = load(DOCKER_IMAGE)["jobs"]
+        step = next(s for s in jobs["verify-image"]["steps"] if s.get("name") == "Verify published tag references")
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Path(directory) / "docker"
+            # Floating tags resolve to a newer digest, as after a later latest publish.
+            docker.write_text(
+                '#!/bin/bash\n'
+                'case "$4" in *:latest*|*:release*|*:26|*:26.12) digest=newer ;; *-bundled) digest=bundled ;; *) digest=standard ;; esac\n'
+                'printf "Digest: sha256:%s\\n" "$digest"\n',
+                encoding="utf-8",
+            )
+            docker.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
+                   "GITHUB_REF": "refs/tags/v26.12.31", "GITHUB_REF_NAME": "v26.12.31",
+                   "STANDARD_TAGS": "image:26.12.31\nimage:26.12\nimage:26\nimage:latest",
+                   "DIGEST": "sha256:standard",
+                   "BUNDLED_TAGS": "image:26.12.31-bundled\nimage:latest-bundled",
+                   "BUNDLED_DIGEST": "sha256:bundled"}
+            result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+                ["/bin/bash", "-c", step["run"]], env=env, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Skipping floating tag image:latest", result.stdout.decode())
+            # A wrong digest on the version tag itself still fails.
+            env["STANDARD_TAGS"] = "image:26.12.31"
+            env["DIGEST"] = "sha256:other"
+            result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+                ["/bin/bash", "-c", step["run"]], env=env, capture_output=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
 
     def test_metadata_rules_and_post_publish_verification(self):
         jobs = load(DOCKER_IMAGE)["jobs"]
