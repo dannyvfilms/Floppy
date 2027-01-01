@@ -80,6 +80,11 @@ def encrypt_cookies(cookies):
     return helpers.encrypt(json.dumps(cookies, sort_keys=True))
 
 
+def session_lock_key(user_id):
+    """Use one lock for jobs that can renew the saved YouTube session."""
+    return f"youtube-history:{user_id}"
+
+
 def client_for(cookies):
     """Return a history client that reads days in the server's time zone."""
     return youtube_history_api.YouTubeHistoryClient(

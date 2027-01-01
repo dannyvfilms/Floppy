@@ -2380,3 +2380,13 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - `ProviderActivityView` (React-owned; web, iOS and Android) draws YouTube's **Send plays to YouTube** history row with `ExpandableRow`, which gained `detail` and `accessory`. Its other callers pass neither. Verified on web and the iOS simulator; Android not run.
 - The Sync tab picks which platforms to send from with the existing `MediaTypesRow` (the Media types picker), through a `multi_select` provider field. It gained `help` as its second line and greyed-out (`disabled`) choices; Import and Export callers are unchanged. `GroupedRow` wraps a second line instead of pushing trailing controls past the row edge.
 - The send picker sits under **Platform sync** as **Send plays to YouTube**, with a logo on the row and on each platform (`GroupedSwitchRow` gained `image`) and its explanation in the group footer (`form.note`).
+
+## TubeHaus Watch Later
+
+- TubeHaus Watch Later uses the React-owned `ProviderDetailView` and
+  `ProviderSettingsFormView` on the new Sync tab. Web mounts the shared view
+  through `frontend/providers/mount.jsx`. iOS and Android mount it through
+  `expo/app/screens/ProviderDetailScreen.jsx`. The Watch Later controls have no
+  legacy consumers. The rest of the provider page keeps its existing ownership.
+  Browser verification used Chromium at desktop and phone widths. Native
+  verification used Expo on iPhone 16 Pro and an Android API 35 emulator.

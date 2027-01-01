@@ -17,6 +17,7 @@ EXPORT_FORMAT = "tubehaus-backup"
 NOT_A_LIBRARY = "The server's answer is not a TubeHaus library."
 VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
 # The most the positions endpoint answers at once.
+WATCH_LATER_LIMIT = 5000
 PAGE_SIZE = 200
 SITTINGS_PAGE = 500
 
@@ -32,12 +33,38 @@ class TubeHausClient:
 
     def healthcheck(self):
         """Check that the sign-in opens this account's own library."""
+        self._check_identity()
+        self.export()
+
+    def _check_identity(self, *, for_write=False):
         me = self._get("/api/p/auth/me")
         # A server that lets guests in answers a wrong password as a guest.
-        if me.get("accounts") and str(me.get("user") or "").lower() != self.username.lower():
+        accounts = me.get("accounts")
+        same_user = str(me.get("user") or "").lower() == self.username.lower()
+        if (accounts and not same_user) or (
+            for_write and (not isinstance(accounts, bool) or accounts != bool(self.username))
+        ):
             msg = "TubeHaus didn't accept that username and password."
             raise helpers.ConnectionAuthError(msg)
-        self.export()
+
+    def watch_later(self):
+        """Read Watch Later from the authenticated library."""
+        self._check_identity(for_write=True)
+        entries = self._get("/api/p/yt/lib").get("wl")
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("id"), str)
+            or not VIDEO_ID.fullmatch(entry["id"])
+            for entry in entries
+        ):
+            raise helpers.MediaImportError(NOT_A_LIBRARY)
+        return [entry["id"] for entry in entries]
+
+    def set_watch_later(self, video, *, on):
+        """Add or remove one video through TubeHaus's native list API."""
+        result = self._request("POST", "/api/p/yt/list", json={"list": "wl", "on": on, "video": video})
+        if result.get("ok") is not True:
+            raise helpers.MediaImportError(NOT_A_LIBRARY)
 
     def export(self):
         """Return the library: watch history under `hist`, resume points under `pos`."""
@@ -104,6 +131,9 @@ class TubeHausClient:
             since = last
 
     def _get(self, path):
+        return self._request("GET", path)
+
+    def _request(self, method, path, **kwargs):
         headers = {"Accept": "application/json"}
         if self.username:
             token = base64.b64encode(
@@ -112,7 +142,7 @@ class TubeHausClient:
             headers["Authorization"] = f"Basic {token}"
         try:
             response = send_to_self_hosted_pinned(
-                "GET", self.base_url + path, headers=headers,
+                method, self.base_url + path, headers=headers, **kwargs,
             )
             status = response.status_code
             if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):

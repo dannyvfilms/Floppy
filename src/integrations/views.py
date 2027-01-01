@@ -56,6 +56,7 @@ from integrations import (
     psn_api,
     seerr_api,
     tasks,
+    tubehaus_watch_later,
     xbox_api,
 )
 from integrations import plex as plex_api
@@ -173,6 +174,7 @@ from integrations.models import (
     StorytellerAccount,
     SyncBinding,
     TubeHausAccount,
+    TubeHausWatchLaterSync,
     VestigoAccount,
     XboxAccount,
 )
@@ -3180,6 +3182,9 @@ def tubehaus_connect(request):
         return _integration_redirect(request)
 
     def _connect():
+        TubeHausWatchLaterSync.objects.filter(destination__user=request.user).exclude(
+            destination__base_url=base_url, destination__username__iexact=username,
+        ).delete()
         TubeHausAccount.objects.update_or_create(
             user=request.user,
             defaults={
@@ -3223,6 +3228,46 @@ def import_tubehaus(request):
         messages.info(request, "TubeHaus sync queued.")
     _ensure_recurring_import_schedule(request.user, "TubeHaus", 1)
     return redirect("import_data")
+
+
+@require_POST
+def tubehaus_watch_later_settings(request):
+    """Enable or pause one-way Watch Later synchronization."""
+    enabled = request.POST.get("enabled") == "on"
+    try:
+        _run_with_lock_retry(
+            "configure TubeHaus Watch Later",
+            lambda: tubehaus_watch_later.configure(request.user, enabled=enabled),
+        )
+    except helpers.MediaImportError as error:
+        messages.error(request, str(error))
+    else:
+        if not enabled:
+            messages.success(request, "Watch Later sync is off.")
+        elif _queue_task_or_message(request, tasks.sync_tubehaus_watch_later, user_id=request.user.id) is not False:
+            messages.success(request, "Watch Later sync enabled and queued.")
+    return _tubehaus_sync_redirect(request)
+
+
+@require_POST
+def tubehaus_watch_later_now(request):
+    """Queue the Watch Later sync for the currently connected accounts."""
+    state = TubeHausWatchLaterSync.objects.select_related("source", "destination").filter(
+        destination__user=request.user, source__user=request.user, enabled=True,
+    ).first()
+    if state is None:
+        messages.error(request, "Enable Watch Later sync first.")
+    elif not state.source.is_connected or not state.destination.is_connected:
+        messages.error(request, "Reconnect YouTube and TubeHaus first.")
+    elif _queue_task_or_message(request, tasks.sync_tubehaus_watch_later, user_id=request.user.id) is not False:
+        messages.info(request, "Watch Later sync queued.")
+    return _tubehaus_sync_redirect(request)
+
+
+def _tubehaus_sync_redirect(request):
+    return _integration_redirect(
+        request, next_url=request.POST.get("next") or reverse("provider_detail", args=["tubehaus"]) + "?tab=sync",
+    )
 
 
 @require_POST

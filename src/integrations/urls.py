@@ -371,6 +371,8 @@ urlpatterns = [
         views.tubehaus_disconnect,
         name="tubehaus_disconnect",
     ),
+    path("import/tubehaus/watch-later/settings", views.tubehaus_watch_later_settings, name="tubehaus_watch_later_settings"),
+    path("import/tubehaus/watch-later/sync", views.tubehaus_watch_later_now, name="tubehaus_watch_later_now"),
     path("import/tubehaus", views.import_tubehaus, name="import_tubehaus"),
     path(
         "import/vestigo/connect",

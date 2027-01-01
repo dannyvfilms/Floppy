@@ -218,6 +218,13 @@ length stays unknown and is asked for again after six hours, five times, then
 weekly. Only a page that describes the video can record that it has no length.
 Play estimates pick up a new length on the next duration reconciliation sweep.
 
+## Watch Later
+
+The connected YouTube session can also read your Watch Later playlist. To copy
+it one way into TubeHaus, enable **Sync Watch Later from YouTube** under
+**Providers > TubeHaus > Sync**. See [TubeHaus Watch Later](tubehaus.md#sync-watch-later-from-youtube)
+for how additions, removals and retries work.
+
 ## Sending TubeHaus watches to YouTube
 
 **Experimental and off by default.** It writes to your real account through the

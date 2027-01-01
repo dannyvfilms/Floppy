@@ -3837,6 +3837,28 @@ class YouTubeAccount(models.Model):
         return bool(self.cookies) and not self.connection_broken
 
 
+class TubeHausWatchLaterSync(models.Model):
+    """A user's opt-in Watch Later sync and the entries it has managed."""
+
+    destination = models.OneToOneField(
+        TubeHausAccount, on_delete=models.CASCADE, related_name="watch_later_sync",
+    )
+    source = models.ForeignKey(YouTubeAccount, on_delete=models.CASCADE)
+    account_key = models.CharField(max_length=64)
+    enabled = models.BooleanField(default=False)
+    # The last successful writes and YouTube entries that TubeHaus controls.
+    managed = models.JSONField(default=list, blank=True)
+    ignored = models.JSONField(default=list, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    retry_after = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        """Identify the Watch Later configuration by its destination."""
+        return f"TubeHausWatchLaterSync({self.destination_id})"
+
+
 class YouTubeHistoryExport(models.Model):
     """One video and day to write to YouTube watch history, and how it went."""
 
