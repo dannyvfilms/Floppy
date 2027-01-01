@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="378" viewBox="0 0 800 378" font-family="system-ui,-apple-system,Segoe UI,sans-serif" role="img" aria-label="Returning to a tab: where the time goes">
+<rect width="800" height="378" fill="#fff"/>
+<text x="16" y="28" font-size="17" font-weight="600" fill="#191919">Returning to a tab: where the time goes</text>
+<text x="16" y="49" font-size="12.5" fill="#666">Simulated slow 4G, CPU slowed 4x. Median of 4 loads. History left out: not comparable.</text>
+<rect x="16" y="64" width="11" height="11" rx="2" fill="#257de0"/><text x="33" y="74" font-size="12.5" fill="#191919">Network round trip + Django</text>
+<rect x="239" y="64" width="11" height="11" rx="2" fill="#f47230"/><text x="256" y="74" font-size="12.5" fill="#191919">Network download</text>
+<rect x="385" y="64" width="11" height="11" rx="2" fill="#00b894"/><text x="402" y="74" font-size="12.5" fill="#191919">Browser draws the page</text>
+<line x1="150.0" x2="150.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="150.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">0 s</text>
+<line x1="262.0" x2="262.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="262.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">0.25 s</text>
+<line x1="374.0" x2="374.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="374.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">0.5 s</text>
+<line x1="486.0" x2="486.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="486.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">0.75 s</text>
+<line x1="598.0" x2="598.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="598.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">1 s</text>
+<line x1="710.0" x2="710.0" y1="92" y2="344" stroke="#e8e8e8"/><text x="710.0" y="362" font-size="11.5" fill="#666" text-anchor="middle">1.25 s</text>
+<text x="140" y="115" font-size="13" fill="#191919" text-anchor="end">Statistics</text>
+<rect x="150.0" y="100" width="65.6" height="20" rx="2" fill="#257de0"/>
+<rect x="217.6" y="100" width="216.2" height="20" rx="2" fill="#f47230"/>
+<rect x="435.8" y="100" width="214.4" height="20" rx="2" fill="#00b894"/>
+<text x="658.2" y="115" font-size="12.5" fill="#191919">1.12 s</text>
+<text x="140" y="149" font-size="13" fill="#191919" text-anchor="end">Movies / TV</text>
+<rect x="150.0" y="134" width="65.6" height="20" rx="2" fill="#257de0"/>
+<rect x="217.6" y="134" width="108.7" height="20" rx="2" fill="#f47230"/>
+<rect x="328.3" y="134" width="200.5" height="20" rx="2" fill="#00b894"/>
+<text x="536.8" y="149" font-size="12.5" fill="#191919">0.85 s</text>
+<text x="140" y="183" font-size="13" fill="#191919" text-anchor="end">Home</text>
+<rect x="150.0" y="168" width="66.1" height="20" rx="2" fill="#257de0"/>
+<rect x="218.1" y="168" width="84.0" height="20" rx="2" fill="#f47230"/>
+<rect x="304.1" y="168" width="209.9" height="20" rx="2" fill="#00b894"/>
+<text x="522.0" y="183" font-size="12.5" fill="#191919">0.82 s</text>
+<text x="140" y="217" font-size="13" fill="#191919" text-anchor="end">Collection</text>
+<rect x="150.0" y="202" width="65.6" height="20" rx="2" fill="#257de0"/>
+<rect x="217.6" y="202" width="83.1" height="20" rx="2" fill="#f47230"/>
+<rect x="302.8" y="202" width="204.5" height="20" rx="2" fill="#00b894"/>
+<text x="515.3" y="217" font-size="12.5" fill="#191919">0.80 s</text>
+<text x="140" y="251" font-size="13" fill="#191919" text-anchor="end">Calendar</text>
+<rect x="150.0" y="236" width="65.6" height="20" rx="2" fill="#257de0"/>
+<rect x="217.6" y="236" width="63.4" height="20" rx="2" fill="#f47230"/>
+<rect x="283.1" y="236" width="165.6" height="20" rx="2" fill="#00b894"/>
+<text x="456.6" y="251" font-size="12.5" fill="#191919">0.67 s</text>
+<text x="140" y="285" font-size="13" fill="#191919" text-anchor="end">Lists</text>
+<rect x="150.0" y="270" width="65.6" height="20" rx="2" fill="#257de0"/>
+<rect x="217.6" y="270" width="57.1" height="20" rx="2" fill="#f47230"/>
+<rect x="276.8" y="270" width="168.2" height="20" rx="2" fill="#00b894"/>
+<text x="453.0" y="285" font-size="12.5" fill="#191919">0.66 s</text>
+<text x="140" y="319" font-size="13" fill="#191919" text-anchor="end">Discover</text>
+<rect x="150.0" y="304" width="65.2" height="20" rx="2" fill="#257de0"/>
+<rect x="217.2" y="304" width="45.5" height="20" rx="2" fill="#f47230"/>
+<rect x="264.7" y="304" width="144.9" height="20" rx="2" fill="#00b894"/>
+<text x="417.6" y="319" font-size="12.5" fill="#191919">0.58 s</text>
+</svg>

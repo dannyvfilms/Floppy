@@ -4,7 +4,9 @@ The browser keeps a copy of each full page and asks the server before every use.
 An unchanged page is answered with an empty `304 Not Modified`, so a return
 visit skips the download. One middleware owns the rule for every page.
 
-Server-side caches are a different subject: see `view-caches.md`.
+Server-side caches are a different subject: see `view-caches.md`. Why the rule looks
+this way, with the measurements and the approaches that were set aside, is in
+`page-cache-design.md`.
 
 ## The rule
 
