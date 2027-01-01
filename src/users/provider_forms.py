@@ -214,16 +214,19 @@ def tubehaus_watch_later_forms(request, account):
     """Build the Watch Later preference and manual sync for both clients."""
     from users.templatetags.user_tags import user_datetime_format
 
+    if account is None:
+        return {}
+
     youtube = getattr(request.user, "youtube_account", None)
     state = getattr(account, "watch_later_sync", None)
     enabled = bool(state and state.enabled)
-    ready = bool(account and account.is_connected and youtube and youtube.is_connected and youtube.account_key)
+    ready = bool(account.is_connected and youtube and youtube.is_connected and youtube.account_key)
     settings = _form(request, "tubehaus-watch-later", "tubehaus_watch_later_settings", [{
         "name": "enabled", "type": "toggle", "label": _("Sync Watch Later from YouTube"),
         "value": enabled, "disabled": not ready and not enabled,
     }])
     settings.update(title=_("Watch Later"), groupColumn=True)
-    if not account or not account.is_connected:
+    if not account.is_connected:
         settings["note"] = _("Connect TubeHaus first.")
     elif not youtube or not youtube.is_connected:
         settings["note"] = _("Connect YouTube first.")

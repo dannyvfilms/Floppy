@@ -2266,8 +2266,8 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 manual action. The form model's `groupColumn` uses `GroupColumns` in
 `ProviderDetailView` and keeps both controls in a single readable column.
 `ProviderDetailView` and `ProviderSettingsFormView` render the controls on web via `frontend/providers/mount.jsx` and on iOS and Android via
-`expo/app/screens/ProviderDetailScreen.jsx`. The Watch Later controls are
-React-owned. The provider page retains its existing shared view and host adapters.
+`expo/app/screens/ProviderDetailScreen.jsx`. With no saved TubeHaus account, the shared Sync prompt opens the Connection
+tab. The Watch Later controls are React-owned. The provider page retains its existing shared view and host adapters.
 
 ## YouTube Sync tab
 
