@@ -2,7 +2,7 @@
 
 Floppy can read the watch history of an account on your own
 [TubeHaus](https://github.com/biolend83/tubehaus) server, and record how long each video was watched.
-Nothing is written back to TubeHaus. Released TubeHaus versions work unchanged.
+History sync reads from TubeHaus. The optional Watch Later sync below writes to its native list. Released TubeHaus versions work unchanged.
 
 ## Connect
 
@@ -20,6 +20,31 @@ stored encrypted with a key derived from `SECRET`.
 Servers that only allow single sign-on refuse Basic sign-in and cannot be
 connected. A public instance keeps each visitor's library in the browser, so
 there is nothing on the server to read unless it has accounts.
+
+
+## Sync Watch Later from YouTube
+
+Connect [YouTube](youtube-history.md) and TubeHaus, then open **Providers > TubeHaus > Sync**
+and turn on **Sync Watch Later from YouTube**. Floppy uses both saved connections.
+Watch Later sync is off by default. Once enabled, it runs on YouTube's 15-minute
+schedule. Use **Sync Watch Later now** to queue an immediate run.
+
+The sync goes from YouTube to TubeHaus. Floppy removes only entries it added and
+only after it has read the complete YouTube playlist. Entries already saved in
+TubeHaus stay where they are. If a synced entry is removed in TubeHaus, Floppy
+leaves it out while it remains in YouTube. Removing it from YouTube and adding
+it again lets it sync again. Floppy adds each batch in YouTube order and leaves
+the order of existing TubeHaus entries alone.
+
+Turning sync off leaves the TubeHaus playlist in place. Disconnecting either
+provider or switching to a different account clears the opt-in. Re-enable it
+after connecting both accounts again.
+
+YouTube's official Data API does not expose Watch Later. Floppy reads it with
+the same unofficial, signed-in website API used for YouTube history. A session
+can expire, YouTube can rate-limit it, and YouTube can change the response
+format. Floppy waits after failures and leaves TubeHaus untouched when the
+YouTube playlist cannot be read completely.
 
 ## What is synced
 
@@ -52,8 +77,15 @@ play's watched time and start time.
 
 - A jump further than the time passed allows (up to double speed), or further
   than 150 seconds, is a skip and counts for nothing.
-- A video first seen between two polls counts its position if that is at most
-  150 seconds.
+- A video first seen between two polls counts its position if it could have
+  played that far since the last poll.
+- TubeHaus's apps save a Short only when it ends, or when you mark it watched.
+  So a video of three minutes or less that first appears at its end gets a guess:
+  its length, but no more than the time since the last poll (about 70 seconds)
+  or since your previous save. Marking a Short watched can add that much.
+- A longer video you mark as watched is completed, with no watch time added.
+- A Short that isn't saved at all, because you moved on before it ended, is
+  missed.
 - History read on the first sync has no measured time, so Floppy estimates it
   from the position, as it does for other sources.
 - A play measured only in part shows the measured part. Watching while Floppy was

@@ -14,7 +14,7 @@ import { TrackerSyncView } from '../providers/TrackerSyncView';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ProviderSettingsFormView } from '../providers/ProviderSettingsFormView';
 import { ProviderSettingsView, accountSettingsModel, setupGuideProps } from '../providers/ProviderSettingsView';
-import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { GroupColumns, GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Button } from '../ui/Button';
 import { SetupGuide } from '../ui/SetupGuide';
 
@@ -75,7 +75,7 @@ function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, pl
       if ((form.fields || []).every(field => field.type === 'toggle')) setAttempt(count => count + 1);
     }
   }
-  return <View style={styles.stack}>
+  const card = <View style={styles.stack}>
     {/* The form keeps what is typed; new saved values from the server start it again. */}
     <ProviderSettingsFormView key={JSON.stringify([form.fields, form.submit, attempt])} instantSwitches form={form}
       title={plain ? undefined : form.title || (FORM_TITLES[formKey] && t(FORM_TITLES[formKey]))}
@@ -86,6 +86,7 @@ function FormCard({ formKey, form, copy, t, onSaveForm, preferences, palette, pl
     {question ? <ConfirmDialog visible title={form.title || form.submit} message={question.message} confirmLabel={form.submit}
       palette={palette} onConfirm={() => answer(true)} onCancel={() => answer(false)} /> : null}
   </View>;
+  return form.groupColumn ? <GroupColumns>{card}</GroupColumns> : card;
 }
 
 // Read-only facts an Activity tab leads with: a webhook's state, what was sent, titles that need a match.

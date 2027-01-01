@@ -43,6 +43,13 @@ BATCH_SIZE = 200
 MAX_STEP_SECONDS = 150
 # TubeHaus stamps whole seconds and its player saves about every ten.
 STEP_SLACK_SECONDS = 5
+SAVE_INTERVAL_SECONDS = 10
+# The longest a Short can be. A video this short can be watched to its end with
+# no save on the way, so its time is guessed rather than dropped.
+SHORT_MAX_SECONDS = 180
+# What "Mark as watched" saves as position and length when it knows no length.
+# A player never saves this: its first save is at 3 seconds.
+MARKED_WITHOUT_LENGTH = [1, 1]
 # TubeHaus ends a sitting after this long without a save, so older ones are final.
 SITTING_GAP_SECONDS = 30 * 60
 # How often a server that records sittings is read.
@@ -138,32 +145,77 @@ def _record(account, user, library, *, replace=False):
     if not replace:
         # A whole-library read is history, not new viewing, and is never sent.
         youtube_history_export.queue(
-            user, watched, gains, None if "plays" in library else known,
+            user,
+            watched,
+            {key: gain for key, gain in gains.items() if gain[0]},
+            None if "plays" in library else known,
         )
     warnings = f"{unreadable} history entries couldn't be read." if unreadable else ""
     return counts, warnings
 
 
 def _measure(account, watched, now):
-    """Return the seconds watched of each video since the last reading."""
-    polled_recently = bool(
-        account.last_sync_at
-        and (now - account.last_sync_at).total_seconds() <= MAX_STEP_SECONDS
+    """Return the seconds watched of each video since the last reading.
+
+    TubeHaus's apps save a Short only at its end, or when marked watched, and the
+    two look alike. A short video first seen there gets a guess: no more than its
+    length, the time since the reading before, or the time since the save before.
+
+    Zero seconds means the resume point moved without the video playing, as
+    after a skip or marking a longer video watched. A video with no entry
+    couldn't be judged.
+    """
+    since_read = (
+        (now - account.last_sync_at).total_seconds() if account.last_sync_at else None
     )
+    # How long anything saved since the last reading can have been playing. It
+    # uses only Floppy's clock, so TubeHaus's may differ.
+    window = (
+        int(since_read) + SAVE_INTERVAL_SECONDS
+        if since_read is not None and since_read <= MAX_STEP_SECONDS else 0
+    )
+    newest = max((at for _position, at in account.seen.values()), default=0)
+    last_save = newest
     gains = {}
+    # Oldest first, so each entry follows the save made before it.
     for watch in watched:
+        saved_at = int(watch["at"].timestamp())
         previous = account.seen.get(watch["id"])
+        seconds = None
         if previous:
             moved = watch["position"] - previous[0]
-            elapsed = int(watch["at"].timestamp()) - previous[1]
+            elapsed = saved_at - previous[1]
+            fresh = elapsed > 0
+            if window:
+                elapsed = min(elapsed, window)
             limit = min(2 * elapsed, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS
+            if elapsed > 0 and 0 < moved <= limit:
+                seconds = moved
+            elif window and fresh and moved > 0:
+                seconds = 0
         else:
-            # A video first seen between two polls was started between them.
             moved = watch["position"]
-            elapsed = 1 if polled_recently else 0
-            limit = MAX_STEP_SECONDS + STEP_SLACK_SECONDS
-        if elapsed > 0 and 0 < moved <= limit:
-            gains[watch["key"]] = (moved, watch["at"] - datetime.timedelta(seconds=moved))
+            # An older entry that only now turns up is history, not a new save.
+            fresh = saved_at >= newest
+            ended = watch["marked"] or 0 < watch["length"] <= moved
+            if window and fresh and ended:
+                if watch["length"] > SHORT_MAX_SECONDS:
+                    seconds = 0
+                else:
+                    since_save = saved_at - last_save if last_save else window
+                    seconds = max(
+                        min(watch["length"] or window, window, since_save), 0,
+                    )
+            elif window and 0 < moved <= min(2 * window, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS:
+                # A video first seen between two polls was started between them.
+                seconds = moved
+            elif window and fresh and moved > 0:
+                seconds = 0
+        if fresh:
+            last_save = max(last_save, saved_at)
+        if seconds is not None:
+            started = watch["at"] - datetime.timedelta(seconds=seconds)
+            gains[watch["key"]] = (seconds, started if seconds else None)
     return gains
 
 
@@ -215,6 +267,7 @@ def _sittings(account, records, watched, *, whole):
                 "title": str(record.get("title") or "")[:MAX_TEXT] or video_id,
                 "channel": str(record.get("author") or "")[:MAX_TEXT],
                 "live": False,
+                "marked": False,
             },
         )
         watch["at"] = max(watch["at"], at)
@@ -296,8 +349,11 @@ def _watched(library):
                 unreadable += 1
                 continue
             resume = library["pos"].get(video_id) or [0, 0]
-            position = _seconds(resume[0])
-            length = _seconds(entry.get("len")) or _seconds(resume[1])
+            marked = list(resume[:2]) == MARKED_WITHOUT_LENGTH and not entry.get("len")
+            position = 0 if marked else _seconds(resume[0])
+            length = 0 if marked else (
+                _seconds(entry.get("len")) or _seconds(resume[1])
+            )
         except (KeyError, TypeError, ValueError, OverflowError, OSError, IndexError):
             unreadable += 1
             continue
@@ -311,6 +367,7 @@ def _watched(library):
             "title": str(entry.get("title") or "")[:MAX_TEXT] or video_id,
             "channel": str(entry.get("author") or "")[:MAX_TEXT],
             "live": bool(entry.get("live")),
+            "marked": marked,
         })
     watched.sort(key=lambda watch: watch["at"])
     return watched, unreadable
@@ -356,7 +413,13 @@ def _store_watch(user, watch, play, gain):
     observed = started = None
     if gain:
         seconds, started = gain
-        before = 0 if watch.get("total_only") else (play and play.observed_seconds) or 0
+        before = 0
+        if play and not watch.get("total_only"):
+            before = play.observed_seconds or 0
+            # Nothing new played, so an earlier estimate must not grow with the
+            # resume point.
+            if play.observed_seconds is None and not seconds:
+                before = play.progress
         observed = before + seconds
     _play, created = video.upsert_play(
         watch["key"],
@@ -365,4 +428,8 @@ def _store_watch(user, watch, play, gain):
         observed_seconds=observed,
         observed_started_at=started,
     )
+    if watch["marked"] and video.status != Status.COMPLETED.value:
+        # With no length, the position can't say it was finished.
+        video.status = Status.COMPLETED.value
+        video.save(update_fields=["status"])
     return created

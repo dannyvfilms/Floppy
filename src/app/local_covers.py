@@ -225,7 +225,7 @@ def fetch_cover(url):
 
 def discard_if_unused(value):
     """Delete a local cover's file once nothing points at it any more."""
-    from app.models import Item, MetadataFieldOverride
+    from app.models import Item, MetadataFieldOverride, Tag
     from lists.models import CustomList
 
     if not is_local(value):
@@ -235,6 +235,7 @@ def discard_if_unused(value):
         Item.objects.filter(image=value).exists()
         or Item.objects.filter(manual_metadata__icontains=name).exists()
         or CustomList.objects.filter(cover_image=value).exists()
+        or Tag.objects.filter(cover_image=value).exists()
         or MetadataFieldOverride.objects.filter(value=value).exists()
     ):
         return

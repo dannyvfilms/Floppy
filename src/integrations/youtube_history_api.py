@@ -514,6 +514,30 @@ class YouTubeHistoryClient:
 
     def history_page(self, continuation=""):
         """Return the newest page, or the one a continuation token points at."""
+        return parse_history_page(self._browse("FEhistory", continuation))
+
+    def watch_later(self, account_key):
+        """Return the complete Watch Later list for the expected YouTube account."""
+        self._load_config()
+        if not account_key or self.account_key != account_key:
+            msg = "The saved session belongs to a different YouTube account."
+            raise YouTubeAccountChangedError(msg)
+        videos = {}
+        seen_tokens = set()
+        continuation = ""
+        for _ in range(100):
+            payload = self._browse("VLWL", continuation)
+            entries, continuation = _watch_later_page(payload, bool(continuation))
+            for video in entries:
+                videos.setdefault(video["id"], video)
+            if not continuation:
+                return videos
+            if continuation in seen_tokens:
+                break
+            seen_tokens.add(continuation)
+        raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+
+    def _browse(self, browse_id, continuation):
         config = self._load_config()
         now = datetime.datetime.now(ZoneInfo(self.time_zone))
         # The day headings follow this time zone and language.
@@ -532,7 +556,7 @@ class YouTubeHistoryClient:
         if continuation:
             body["continuation"] = continuation
         else:
-            body["browseId"] = "FEhistory"
+            body["browseId"] = browse_id
         headers = {
             "Authorization": authorization_header(
                 self.cookies(),
@@ -549,10 +573,10 @@ class YouTubeHistoryClient:
             headers["X-Goog-PageId"] = config["delegated"]
         response = self._send("POST", BROWSE_URL, headers=headers, json=body)
         try:
-            payload = response.json()
+            return response.json()
         except ValueError as error:
-            raise YouTubeFormatError(UNREADABLE) from error
-        return parse_history_page(payload)
+            message = WATCH_LATER_UNREADABLE if browse_id == "VLWL" else UNREADABLE
+            raise YouTubeFormatError(message) from error
 
 
 @dataclass
@@ -599,6 +623,79 @@ def parse_watch_tracking(html):
         playback_url=playback,
         watchtime_url=watchtime,
     )
+
+
+WATCH_LATER_UNREADABLE = "YouTube returned an incomplete or unreadable Watch Later playlist."
+
+
+class YouTubeAccountChangedError(MediaImportError):
+    """The cookies no longer identify the expected YouTube account."""
+
+
+def _watch_later_page(payload, continued):
+    """Recognize playlist rows only within the expected list or its continuation."""
+    if not isinstance(payload, dict) or payload.get("error") or payload.get("alerts"):
+        raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+    if any(
+        context.get("loggedOut") is True
+        for context in _find_all(payload.get("responseContext"), "mainAppWebResponseContext")
+        if isinstance(context, dict)
+    ):
+        raise YouTubeAuthError(SIGNED_OUT)
+    if continued:
+        items = [
+            action.get("continuationItems")
+            for key in ("onResponseReceivedActions", "onResponseReceivedEndpoints", "onResponseReceivedCommands")
+            for action in _find_all(payload.get(key), "appendContinuationItemsAction")
+            if isinstance(action, dict)
+        ]
+        legacy = payload.get("continuationContents")
+        if isinstance(legacy, dict) and isinstance(legacy.get("playlistVideoListContinuation"), dict):
+            renderer = legacy["playlistVideoListContinuation"]
+            if renderer.get("continuations"):
+                raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+            items.append(renderer.get("contents"))
+    else:
+        items = [
+            renderer.get("contents")
+            for renderer in _find_all(payload.get("contents"), "playlistVideoListRenderer")
+            if isinstance(renderer, dict)
+            and renderer.get("playlistId") == "WL"
+            and not renderer.get("continuations")
+        ]
+    if len(items) != 1 or not isinstance(items[0], list) or (continued and not items[0]):
+        raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+    videos = []
+    continuation = ""
+    for index, item in enumerate(items[0]):
+        if not isinstance(item, dict):
+            raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+        row = item.get("playlistVideoRenderer")
+        if isinstance(row, dict):
+            videos.append(_watch_later_video(row))
+        elif index == len(items[0]) - 1 and isinstance(item.get("continuationItemRenderer"), dict):
+            continuation = _find_first(item["continuationItemRenderer"], "token")
+            if not isinstance(continuation, str) or not continuation:
+                raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+        else:
+            raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+    return videos, continuation
+
+
+def _watch_later_video(row):
+    video_id = row.get("videoId")
+    if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise YouTubeFormatError(WATCH_LATER_UNREADABLE)
+    byline = row.get("shortBylineText") or {}
+    author = _find_first(byline, "browseId")
+    duration = str(row.get("lengthSeconds", ""))
+    return {
+        "id": video_id,
+        "title": _text(row.get("title")),
+        "author": _text(byline),
+        "authorId": author if isinstance(author, str) else "",
+        "len": int(duration) if re.fullmatch(r"[0-9]{1,9}", duration) else 0,
+    }
 
 
 def _text(value):

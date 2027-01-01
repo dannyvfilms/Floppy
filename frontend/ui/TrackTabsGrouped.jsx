@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+import { SelectField } from './SelectField';
+import { ALL_TYPES, startingType, tagLabel, tagsOfType, typeOptions, typeSummary } from './tagTypes';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupedListRow, GroupNote } from './GroupedRows';
@@ -27,10 +29,18 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const tags = tab.tags || [];
+  const [type, setType] = useState(null);
+  const touched = useRef(new Set());
+  if (type === null && tags.length) setType(startingType(tags, tab.itemType));
+  tags.forEach(tag => { if (tag.hasTag) touched.current.add(tag.id); });
+  const options = typeOptions(tags, tab.itemType);
+  const shown = tagsOfType(tags, type || ALL_TYPES, touched.current);
   return <View style={styles.stack}>
+    {options.length > 2 ? <SelectField label="Media type" labelHidden value={type || ALL_TYPES} options={options}
+      onChange={event => setType(event.target.value)} palette={palette} popover testID="tag-type-filter" /> : null}
     {tags.length ? <RowGroup variant="inset" title={labels.tags} palette={palette}>
-      {tags.map(tag => <View key={tag.id}>
-        <GroupedSwitchRow variant="inset" label={tag.name} value={tag.hasTag} disabled={tag.pending}
+      {shown.map(tag => <View key={tag.id}>
+        <GroupedSwitchRow variant="inset" label={tagLabel(tag)} detail={typeSummary(tag.mediaTypes) || undefined} value={tag.hasTag} disabled={tag.pending}
           onValueChange={() => onTagToggle?.(tag)} palette={palette} />
         {tag.error ? <Text accessibilityRole="alert" style={[styles.detail, { color: palette.danger }]}>{tag.error}</Text> : null}
       </View>)}

@@ -684,7 +684,7 @@ function LibraryPage({ params, navigate }) {
           labels={{ filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort', range: 'Range' }}
           busy={loading || loadingMore} onChange={changeFilter} />
         {!entitySubview ? <LibraryBulkActions rows={rows} selectedRows={selectedRows}
-          transport={transport} selecting={selectionMode}
+          transport={transport} selecting={selectionMode} itemType={mediaType}
           onToggleSelect={() => { setSelectionMode(value => !value); setSelectedRows([]); }}
           onClearSelection={() => setSelectedRows([])}
           onDone={() => { setReloadToken(value => value + 1); setSelectedRows([]); setSelectionMode(false); }} /> : null}

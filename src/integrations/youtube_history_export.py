@@ -14,7 +14,6 @@ import json
 import logging
 import time
 
-from django.db.models import Count
 from django.utils import timezone
 
 from app import cache_safety
@@ -165,7 +164,9 @@ def has_due(user_id):
 
 def send(user_id):
     """Deliver and confirm what is due, one run at a time per user."""
-    key = f"youtube_send_lock_{user_id}"
+    from integrations.imports.youtube_history import session_lock_key
+
+    key = session_lock_key(user_id)
     if not cache_safety.acquire_lock(
         key, timeout=LOCK_SECONDS, on_error=cache_safety.ON_ERROR_SKIP,
     ):
@@ -358,16 +359,3 @@ def is_echo(user, video_id, day):
         .exclude(day=day)
         .exists()
     )
-
-
-def summary(account):
-    """One short line per fact for the settings card."""
-    counts = dict(
-        account.exports.values_list("status").annotate(total=Count("pk")),
-    )
-    if not counts:
-        return ""
-    in_history = counts.get(Status.RECORDED, 0) + counts.get(Status.ALREADY_THERE, 0)
-    waiting = sum(counts.get(name, 0) for name in (Status.WAITING, Status.PENDING, Status.SENT))
-    problems = counts.get(Status.FAILED, 0) + counts.get(Status.UNCONFIRMED, 0)
-    return f"In history: {in_history}\nWaiting: {waiting}\nNot confirmed: {problems}"

@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from integrations import tasks, youtube_history_api, youtube_history_export
 from integrations.imports import helpers, youtube_history
-from integrations.models import YouTubeAccount
+from integrations.models import TubeHausWatchLaterSync, YouTubeAccount
 from integrations.view_helpers import (
     _integration_redirect,
     _queue_task_or_message,
@@ -54,6 +54,9 @@ def youtube_connect(request):
         cookies = renewed
 
     def _connect():
+        TubeHausWatchLaterSync.objects.filter(source__user=request.user).exclude(
+            account_key=client.account_key,
+        ).delete()
         YouTubeAccount.objects.update_or_create(
             user=request.user,
             # The sync's own bookkeeping stays, so reconnecting resumes it.
@@ -112,7 +115,7 @@ def youtube_send_history(request):
     if account is None:
         messages.error(request, "Connect a YouTube account first.")
         return _redirect(request)
-    enabled = request.POST.get("enabled") == "on"
+    enabled = "tubehaus" in request.POST.getlist("platforms")
     youtube_history_export.set_enabled(account, enabled)
     messages.success(
         request,

@@ -1,13 +1,14 @@
 """Import library adds the movies a server already had, and follows a new match."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from app.models import CollectionEntry, Item, MediaTypes, Sources
 from app.providers import services
@@ -21,6 +22,9 @@ from integrations.tasks._jellyfin_collection import store_jellyfin_media_info
 from integrations.webhooks.jellyfin import JellyfinWebhookProcessor
 
 LIST = "integrations.jellyfin_client.JellyfinClient.iter_library_items"
+# A DateCreated as Jellyfin sends it, and the date Floppy stores for it.
+ADDED = "2021-10-06T14:23:11.1234567Z"
+ADDED_AT = datetime(2021, 10, 6, 14, 23, 11, 123456, tzinfo=UTC)
 
 
 def movie(jellyfin_id="a1", tmdb="603", width=1920, **extra):
@@ -248,6 +252,98 @@ class JellyfinLibraryImportTests(LibraryImportCase):
             )
 
 
+class JellyfinLibraryDateTests(LibraryImportCase):
+    """A new copy is dated by when Jellyfin added the movie."""
+
+    def _dates(self):
+        copies = CollectionEntry.objects.filter(user=self.user).order_by("pk")
+        return [copy.collected_at for copy in copies]
+
+    def test_the_listing_is_asked_for_the_date(self):
+        with patch(LIST, return_value=iter([])) as listed:
+            _jellyfin_library.import_jellyfin_library(self.user.id, self.account.id)
+
+        self.assertIn("DateCreated", listed.call_args.kwargs["Fields"].split(","))
+
+    def test_every_version_gets_the_date_jellyfin_added_the_movie(self):
+        two_versions = movie(DateCreated=ADDED)
+        two_versions["MediaSources"] += movie("b2", width=3840)["MediaSources"]
+
+        self._import([two_versions])
+
+        self.assertEqual(self._dates(), [ADDED_AT, ADDED_AT])
+
+    def test_an_existing_copy_keeps_its_date(self):
+        bought = datetime(2019, 4, 2, tzinfo=UTC)
+        for media_type, expected in (
+            ("", [bought]),
+            ("Digital", [bought]),
+            ("Blu-ray", [bought, ADDED_AT]),
+        ):
+            with self.subTest(media_type=media_type):
+                CollectionEntry.objects.all().delete()
+                CollectionEntry.objects.create(
+                    user=self.user, item=self.item, media_type=media_type
+                )
+                CollectionEntry.objects.update(collected_at=bought)
+
+                self._import([movie(DateCreated=ADDED)])
+
+                self.assertEqual(self._dates(), expected)
+
+    def test_a_second_import_never_changes_a_date(self):
+        self._import([movie(DateCreated=ADDED)])
+
+        self._import([movie(DateCreated="2024-01-01T00:00:00.0000000Z")])
+
+        self.assertEqual(self._dates(), [ADDED_AT])
+
+    # Not UTC, so a date without a zone read as local time would show.
+    @override_settings(TIME_ZONE="America/Chicago")
+    def test_a_date_without_a_zone_is_utc(self):
+        self._import([movie(DateCreated=ADDED.removesuffix("Z"))])
+
+        self.assertEqual(self._dates(), [ADDED_AT])
+
+    def test_without_a_usable_date_a_copy_is_dated_now(self):
+        tomorrow = (timezone.now() + timedelta(days=1)).isoformat()
+        for extra in (
+            {},
+            {"DateCreated": None},
+            {"DateCreated": "2021-02-30T00:00:00.0000000Z"},
+            {"DateCreated": "0001-01-01T00:00:00.0000000Z"},
+            {"DateCreated": "1601-01-01T00:00:00.0000000Z"},
+            {"DateCreated": "1970-01-01T00:00:00.0000000Z"},
+            {"DateCreated": tomorrow},
+        ):
+            with self.subTest(extra):
+                CollectionEntry.objects.all().delete()
+                CollectionSourceState.objects.all().delete()
+                start = timezone.now()
+
+                self._import([movie(**extra)])
+
+                [collected_at] = self._dates()
+                self.assertTrue(start <= collected_at <= timezone.now())
+
+    def test_item_added_still_dates_a_copy_now(self):
+        # A single item always comes with its DateCreated.
+        start = timezone.now()
+        with patch(
+            "integrations.jellyfin_client.JellyfinClient.get_item",
+            return_value=movie(DateCreated=ADDED),
+        ):
+            store_jellyfin_media_info(
+                user_id=self.user.id,
+                account_id=self.account.id,
+                item_id=self.item.id,
+                jellyfin_item_id="a1",
+            )
+
+        [collected_at] = self._dates()
+        self.assertGreaterEqual(collected_at, start)
+
+
 class JellyfinNewMatchTests(LibraryImportCase):
     """A wrong match fixed in Jellyfin: the file keeps its id, not its title."""
 
@@ -290,7 +386,7 @@ class JellyfinNewMatchTests(LibraryImportCase):
         collected = datetime(2019, 4, 2, tzinfo=UTC)
         CollectionEntry.objects.update(collected_at=collected)
 
-        message = self._import([movie(tmdb="603")])
+        message = self._import([movie(tmdb="603", DateCreated=ADDED)])
 
         self.assertIn("1 new in your collection", message)
         self.assertEqual(self._state(self.other), ([], False, None))

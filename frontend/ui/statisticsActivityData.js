@@ -53,7 +53,7 @@ export function expandHeatmap(heatmap) {
   for (let at = 0; at + 1 < (heatmap.counts || []).length; at += 2) counts.set(heatmap.counts[at], heatmap.counts[at + 1]);
   const last = heatmap.lastDay || '';
   const weeks = Array.from({ length: heatmap.weekCount || 0 }, (_week, weekIndex) => ({
-    days: Array.from({ length: 7 }, (_day, dayIndex) => {
+    days: Array.from({ length: Math.min(7, (heatmap.dayCount ?? heatmap.weekCount * 7) - weekIndex * 7) }, (_day, dayIndex) => {
       const offset = weekIndex * 7 + dayIndex;
       const key = new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
       const future = !last || key > last;
@@ -62,7 +62,7 @@ export function expandHeatmap(heatmap) {
       return { key, count, level: level === -1 ? 4 : level, future };
     }),
   }));
-  const { firstDay, weekCount, lastDay, counts: _counts, ...labels } = heatmap;
+  const { firstDay, weekCount, dayCount, lastDay, counts: _counts, ...labels } = heatmap;
   const model = { ...labels, weeks };
   expandedHeatmaps.set(heatmap, model);
   return model;

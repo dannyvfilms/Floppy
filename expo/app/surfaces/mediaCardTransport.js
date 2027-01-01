@@ -1,3 +1,4 @@
+import { itemTypeKey } from '../../../frontend/ui/tagTypes.js';
 import { uses12HourClock } from '../data/userDate.js';
 import { libraryTrackingPath } from '../data/libraryTransportCore.js';
 import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
@@ -316,9 +317,12 @@ async function loadTagTab(identity) {
   ]);
   const appliedIds = new Set(resultList(applied).map(tag => String(tag.id)));
   return {
+    itemType: itemTypeKey(identity.mediaType, identity.libraryMediaType),
     tags: resultList(all).map(tag => ({
       id: String(tag.id),
       name: tag.name,
+      displayName: tag.display_name || '',
+      mediaTypes: tag.media_types || [],
       hasTag: appliedIds.has(String(tag.id)),
       pending: false,
       error: '',

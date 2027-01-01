@@ -685,11 +685,15 @@ def _compact_heatmap_weeks(weeks):
     A long history is mostly empty cells, and one copy per media type made the
     Statistics page megabytes larger than its busy days. The client rebuilds
     the weeks (frontend/ui/statisticsActivityData.js, expandHeatmap). Weeks
-    that are not seven-day columns in a row keep the full list.
+    that are not seven-day columns in a row keep the full list. Only the last
+    column may be short, as when the grid ends with a month or year.
     """
     days = [day for week in weeks for day in week["days"]]
     try:
-        contiguous = all(len(week["days"]) == _DAYS_IN_WEEK for week in weeks) and all(
+        contiguous = (
+            all(len(week["days"]) == _DAYS_IN_WEEK for week in weeks[:-1])
+            and all(0 < len(week["days"]) <= _DAYS_IN_WEEK for week in weeks[-1:])
+        ) and all(
             date.fromisoformat(after["key"]) - date.fromisoformat(before["key"])
             == timedelta(days=1)
             for before, after in pairwise(days)
@@ -703,6 +707,7 @@ def _compact_heatmap_weeks(weeks):
     return {
         "firstDay": days[0]["key"],
         "weekCount": len(weeks),
+        "dayCount": len(days),
         "lastDay": present[-1]["key"] if present else "",
         # Flat [day number from firstDay, count, ...] pairs.
         "counts": [

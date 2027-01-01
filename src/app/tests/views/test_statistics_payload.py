@@ -6,7 +6,7 @@ response (docs/architecture/statistics-payload.md).
 
 import json
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -39,7 +39,7 @@ def _expand(compact):
     weeks = []
     for week in range(compact["weekCount"]):
         days = []
-        for day in range(7):
+        for day in range(min(7, compact["dayCount"] - week * 7)):
             offset = week * 7 + day
             key = (first + timedelta(days=offset)).isoformat()
             future = not last or key > last
@@ -75,6 +75,13 @@ class CompactHeatmapTests(SimpleTestCase):
     def test_compact_form_only_lists_days_with_activity(self):
         weeks = self._weeks([0] * 13 + [4] + [0] * 7)
         self.assertEqual(_compact_heatmap_weeks(weeks)["counts"], [13, 4])
+
+    def test_a_grid_ending_mid_week_is_still_compact(self):
+        weeks = self._weeks([1] * 14)
+        del weeks[-1]["days"][4:]
+        compact = _compact_heatmap_weeks(weeks)
+        self.assertNotIn("weeks", compact)
+        self.assertEqual(_expand(compact), weeks)
 
     def test_weeks_that_are_not_consecutive_keep_every_day(self):
         weeks = self._weeks([1] * 14)
@@ -149,6 +156,13 @@ class StreakRankingsTests(SimpleTestCase):
 
 class StatisticsPayloadTests(TestCase):
     def setUp(self):
+        # Use a rolling range that can be rendered as full heatmap weeks.
+        self.enterContext(
+            patch(
+                "django.utils.timezone.now",
+                return_value=datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
+            )
+        )
         # Statistics are cached by user id and range, and ids repeat across tests.
         cache.clear()
         self.addCleanup(cache.clear)

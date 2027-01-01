@@ -161,6 +161,9 @@ jobs:
           npm run check:ui-architecture
 
       # C-ROW: the text is mostly built in Python, which the checks above cannot see.
+      - name: UI contract rules and their checks
+        run: npm run check:ui-contracts
+
       - name: New UI explanations fit one phone line
         run: python3 scripts/check_ui_copy.py
 

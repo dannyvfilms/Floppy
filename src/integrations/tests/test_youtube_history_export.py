@@ -3,6 +3,7 @@
 import datetime
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
@@ -15,6 +16,7 @@ from integrations.imports import youtube_history
 from integrations.models import YouTubeAccount, YouTubeHistoryExport
 from integrations.tests.test_youtube_history import FakeResponse, page, video
 from integrations.tests.test_youtube_history_probe import COOKIES, watch_page
+from users.provider_ui import import_activity
 
 VIDEO_ID = "abcdefghijk"
 Status = YouTubeHistoryExport.Status
@@ -97,6 +99,51 @@ class ExportTests(TestCase):
         self.watch(60)
         self.run_due()
         self.assertEqual(len(self.reports), 2)
+
+    def test_a_send_does_not_wait_behind_backfills(self):
+        routes = settings.CELERY_TASK_ROUTES
+        self.assertEqual(
+            routes["Send YouTube watch history"],
+            routes["Import from TubeHaus (Recurring)"],
+        )
+
+    def test_the_activity_history_has_one_row_for_what_was_sent(self):
+        def send_rows():
+            results = import_activity(self.user, sources={"youtube"})["results"]
+            return [row for row in results if row["id"] == "youtube-send"]
+
+        [row] = send_rows()
+        self.assertEqual((row["summary"], row["items"]), ("Nothing sent yet", []))
+
+        self.watch()
+
+        [row] = send_rows()
+        self.assertEqual(row["summary"], "1 waiting")
+        self.assertEqual([item["value"] for item in row["items"]], ["Waiting"])
+        # The tab polls until the send settles.
+        self.assertTrue(import_activity(self.user, sources={"youtube"})["active"])
+        YouTubeHistoryExport.objects.update(status=Status.RECORDED)
+        self.assertFalse(import_activity(self.user, sources={"youtube"})["active"])
+
+    def test_the_platform_picker_turns_sending_on_and_off(self):
+        self.client.force_login(self.user)
+        url = reverse("youtube_send_history")
+
+        def options():
+            response = self.client.get(
+                reverse("provider_detail", args=["youtube"]) + "?tab=sync",
+            )
+            [field] = response.context["provider_detail"]["forms"]["youtube_send"]["fields"]
+            return {option["value"]: option["disabled"] for option in field["options"]}
+
+        self.assertEqual(options(), {"tubehaus": True})
+        # Nothing checked posts no value at all, and turns sending off.
+        self.client.post(url, {})
+        self.account.refresh_from_db()
+        self.assertFalse(self.account.send_history)
+        self.client.post(url, {"platforms": ["tubehaus"]})
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.send_history)
 
     def test_never_listed_ends_unconfirmed_without_resending(self):
         """An accepted request is not repeated."""

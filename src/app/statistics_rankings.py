@@ -21,6 +21,7 @@ from app.models import (
     ItemTag,
     MediaTypes,
     Music,
+    Tag,
 )
 from app.statistics_day_builder import _country_name_from_code
 from app.statistics_goal_cards import (
@@ -108,9 +109,20 @@ def _load_rows(item_ids):
     return rows
 
 
-def _read_metadata(user, item_ids):
-    item_ids = list(item_ids)
-    items = statistics_title_facts.read_through("row", item_ids, _load_rows)
+def _read_track_tags(user, tracks):
+    """Return each listened track's tags, keyed by its library entry id."""
+    music_ids = [raw["id"] for raw in tracks if raw.get("id")]
+    item_by_music = {}
+    for batch in _batches(music_ids):
+        item_by_music.update(
+            Music.objects.filter(user=user, id__in=batch).values_list("id", "item_id"),
+        )
+    tags = _read_tags(user, list(set(item_by_music.values())))
+    return {music_id: tags.get(item_id, []) for music_id, item_id in item_by_music.items()}
+
+
+def _read_tags(user, item_ids):
+    """Return the viewer's tag names for each item."""
 
     def load_tags(missing):
         names = {item_id: [] for item_id in missing}
@@ -123,8 +135,13 @@ def _read_metadata(user, item_ids):
         return names
 
     kept = statistics_title_facts.read_through("tags", item_ids, load_tags, user.pk)
-    tags = defaultdict(list, {item_id: names for item_id, names in kept.items() if names})
-    return items, tags
+    return defaultdict(list, {item_id: names for item_id, names in kept.items() if names})
+
+
+def _read_metadata(user, item_ids):
+    item_ids = list(item_ids)
+    items = statistics_title_facts.read_through("row", item_ids, _load_rows)
+    return items, _read_tags(user, item_ids)
 
 
 def _item_memberships(item, kind, tags, studios, authors):
@@ -287,7 +304,7 @@ def _author_profile(author):
     }
 
 
-def _listening_rows(acc, album_years, artist_countries):
+def _listening_rows(acc, album_years, artist_countries, track_tags):
     for raw in acc.music_rollups["tracks"].values():
         if not (title := raw.get("title")):
             continue
@@ -306,6 +323,7 @@ def _listening_rows(acc, album_years, artist_countries):
             row,
             {
                 "genres": raw.get("genres", []),
+                "tags": track_tags.get(raw.get("id"), []),
                 "decades": [_decade(album_years[raw["album_id"]])]
                 if raw.get("album_id") in album_years
                 else [],
@@ -412,6 +430,8 @@ def _rated_interest_rows(rating_items, items, tags, studios, authors, platforms,
                     artist = album.get("artist__name")
                     memberships = _music_memberships(artist, album.get("artist__country"),
                         album.get("genres"), album.get("release_date"), album.get("title"))
+                    if item_id is not None:
+                        memberships["tags"] = tags.get(item_id, [])
                     title, image = album["title"], album["image"]
                     href = app_tags.music_album_url({"id": album["id"], "title": title,
                         "artist_id": album["artist_id"], "artist_name": artist or ""})
@@ -472,6 +492,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *,
     )
     album_years = _read_album_years(acc.music_rollups["tracks"].values())
     artist_countries = _read_artist_countries(acc.music_rollups["tracks"].values())
+    track_tags = _read_track_tags(user, acc.music_rollups["tracks"].values())
     reading_ids = [
         entry["item_id"]
         for kind in READING
@@ -485,7 +506,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *,
     studios = _read_studios(list(keys))
     for source in (
         _ordinary_rows(acc, items, tags, studios, authors),
-        _listening_rows(acc, album_years, artist_countries),
+        _listening_rows(acc, album_years, artist_countries, track_tags),
     ):
         for row, memberships in source:
             if not row["minutes"] and not row["count"]:
@@ -642,6 +663,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *,
             by_kind[kind].append({"kind": kind, "group": key, **group,
                 "rows": [row["key"] for row in leaders]})
         rating_interests[dimension] = dict(by_kind)
+    _present_tags(user, interests, rating_interests)
     available = set(user.get_enabled_media_types())
     rated = {
         kind: [
@@ -705,6 +727,27 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *,
         "available": list(user.get_enabled_media_types()),
         "interestModes": {key: gettext(label) for key, label in INTEREST_DIMENSIONS.items()},
     }
+
+
+def _present_tags(user, *interest_groups):
+    """Show each tag's display name and artwork in place of its raw name."""
+    if not any(groups.get("tags") for groups in interest_groups):
+        return
+    decorated = {
+        tag.name.strip().casefold(): tag
+        for tag in Tag.objects.filter(user=user).exclude(
+            display_name="", cover_image=""
+        )
+    }
+    for interests in interest_groups:
+        for rows in interests.get("tags", {}).values():
+            for group in rows:
+                tag = decorated.get(group["group"])
+                if tag is None:
+                    continue
+                group["title"] = tag.label
+                if tag.cover_image:
+                    group["cover"] = app_tags.image_url(tag.cover_image)
 
 
 def refresh_ranking_artwork(data):

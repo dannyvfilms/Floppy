@@ -420,6 +420,7 @@ def catalog():
     for slug in SEND_WATCHED:
         result[slug]["sync"] = True
     result["youtube"]["sync"] = True
+    result["tubehaus"]["sync"] = True
     result.setdefault(
         "tvmaze",
         {
@@ -621,6 +622,13 @@ def provider_state(provider, user):
             client_kind=slug, status="active", kill_switch=False
         ).exists()
         capabilities["sync"] = "Enabled" if enabled else "Not enabled"
+    if slug == "tubehaus" and provider.get("sync"):
+        watch_later = getattr(account, "watch_later_sync", None)
+        capabilities["sync"] = (
+            ("Enabled" if watch_later and watch_later.enabled else "Not enabled")
+            if account
+            else "Needs setup"
+        )
     if slug == "youtube" and provider.get("sync"):
         youtube = getattr(user, "youtube_account", None)
         capabilities["sync"] = (

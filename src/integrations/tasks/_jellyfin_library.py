@@ -3,9 +3,10 @@
 ``ItemAdded`` only reports what arrives after the webhook is set up. This reads
 everything the connected Jellyfin user can see and records each movie the same
 way: ownership, the link to its Jellyfin page, and one copy per version with its
-media info. A movie missing from the listing is never removed, so a failed or
-partial listing can't lose anything, and running it again is safe. A movie whose
-match was changed in Jellyfin leaves its former title.
+media info. Only the date differs: a new copy gets the one Jellyfin added the
+movie on, not today's. A movie missing from the listing is never removed, so a
+failed or partial listing can't lose anything, and running it again is safe. A
+movie whose match was changed in Jellyfin leaves its former title.
 
 A large library takes longer than one task may run, so a run stops after
 ``RUN_BUDGET_SECONDS`` and queues the rest.
@@ -30,6 +31,7 @@ from integrations.jellyfin_client import (
     JellyfinClientError,
 )
 from integrations.jellyfin_collection import (
+    added_to_jellyfin,
     apply_jellyfin_item,
     connection_key,
     sibling_keys,
@@ -113,7 +115,7 @@ def _run(task, user, account, start_index, counts):
         movies = client.iter_library_items(
             start_index=start_index,
             IncludeItemTypes="Movie",
-            Fields="ProviderIds,MediaSources",
+            Fields="ProviderIds,MediaSources,DateCreated",
             # A stable order, with new files at the end, so a continuation
             # neither skips nor repeats titles.
             SortBy="DateCreated,SortName",
@@ -180,6 +182,7 @@ def _import_movie(user, account, movie, counts):
                 jellyfin_item=movie,
                 placeholder_id=created_id,
                 siblings=sibling_keys(user, account),
+                collected_at=added_to_jellyfin(movie),
             )
         finally:
             cache.delete(lock_key)

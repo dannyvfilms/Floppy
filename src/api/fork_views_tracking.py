@@ -7,12 +7,21 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework import views as drf_views
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from app import favorites, fork_services_history, history_cache_reader
+from app import (
+    favorites,
+    fork_services_history,
+    history_cache_reader,
+    image_cache,
+    local_covers,
+    tag_presentation,
+)
 from app.fork_services_episode import drop_episode, resolve_or_create_season
 from app.fork_services_movie import resolve_or_create_movie
 from app.history_artwork import attach_list_art
@@ -51,9 +60,11 @@ from .fork_views_history import (
     history_day_for_api,
     history_entry_for_api,
 )
+from .fork_views_metadata import ItemCoverView
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
+    body_too_large_response,
     check_source_type,
     check_valid_type,
     get_media_status,
@@ -451,6 +462,10 @@ def _serialize_tag(tag, item_count=None):
     payload = {
         "id": tag.id,
         "name": tag.name,
+        "display_name": tag.display_name,
+        "image": image_cache.rewrite_image_url(tag.cover_image)
+        if tag.cover_image
+        else "",
         "created_at": tag.created_at,
     }
     if item_count is not None:
@@ -470,11 +485,13 @@ class TagsView(drf_views.APIView):
         # FORK: per-media-type counts, the same ones the web Tags page shows.
         counts_by_tag = tag_type_counts(request.user)
         person_counts = tag_person_counts(request.user)
+        media_types = tag_presentation.media_types_by_tag(request.user)
         results = []
         for tag in tags:
             people = person_counts.get(tag.id, 0)
             payload = _serialize_tag(tag, tag.item_count + people)
             payload["person_count"] = people
+            payload["media_types"] = media_types.get(tag.id, [])
             payload["type_breakdown"] = [
                 {"media_type": media_type, "count": count}
                 for media_type, count in counts_by_tag.get(tag.id, {}).items()
@@ -515,26 +532,36 @@ class TagDetailView(drf_views.APIView):
         return Tag.objects.filter(id=tag_id, user=request.user).first()
 
     def patch(self, request, tag_id):
-        """Rename the tag."""
+        """Rename the tag, or set the display name shown in its place."""
         tag = self._get_tag(request, tag_id)
         if tag is None:
             return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
-        name = " ".join((request.data.get("name") or "").split())
-        if not name:
-            return Response(
-                {"detail": "Tag name is required."},
-                status=HTTP.BAD_REQUEST,
-            )
-        if (
-            Tag.objects.filter(user=request.user, name__iexact=name)
-            .exclude(id=tag.id)
-            .exists()
-        ):
-            return Response(
-                {"detail": f'Tag "{name}" already exists.'},
-                status=HTTP.CONFLICT,
-            )
-        tag.name = name
+        if "name" in request.data or "display_name" not in request.data:
+            name = " ".join((request.data.get("name") or "").split())
+            if not name:
+                return Response(
+                    {"detail": "Tag name is required."},
+                    status=HTTP.BAD_REQUEST,
+                )
+            if (
+                Tag.objects.filter(user=request.user, name__iexact=name)
+                .exclude(id=tag.id)
+                .exists()
+            ):
+                return Response(
+                    {"detail": f'Tag "{name}" already exists.'},
+                    status=HTTP.CONFLICT,
+                )
+            tag.name = name
+        if "display_name" in request.data:
+            display_name = " ".join(str(request.data["display_name"] or "").split())
+            max_length = Tag._meta.get_field("display_name").max_length
+            if len(display_name) > max_length:
+                return Response(
+                    {"detail": f"Keep the display name under {max_length} characters."},
+                    status=HTTP.BAD_REQUEST,
+                )
+            tag.display_name = "" if display_name == tag.name else display_name
         tag.save()
         return Response(_serialize_tag(tag), status=HTTP.OK)
 
@@ -544,6 +571,66 @@ class TagDetailView(drf_views.APIView):
         if tag is None:
             return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
         tag.delete()
+        return Response(status=HTTP.NO_CONTENT)
+
+
+# /api/v1/tags/[tag_id]/cover/
+class TagCoverView(drf_views.APIView):
+    """A tag's artwork: its titles' covers (GET), set one (POST), remove it (DELETE).
+
+    POST takes the same bodies as an item's cover (``ItemCoverView``).
+    """
+
+    parser_classes = (MultiPartParser, FormParser, JSONParser)
+
+    def _get_tag(self, request, tag_id):
+        return Tag.objects.filter(id=tag_id, user=request.user).first()
+
+    @extend_schema(operation_id="listTagCoverCandidates", responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, tag_id):
+        """Return the current cover and the covers of the tagged titles."""
+        tag = self._get_tag(request, tag_id)
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        current = tag.cover_image
+        return Response({
+            "current": image_cache.rewrite_image_url(current) if current else "",
+            "custom": bool(current),
+            "candidates": [
+                {**row, "image": image_cache.rewrite_image_url(row["image"])}
+                for row in tag_presentation.cover_candidates(tag)
+            ],
+        })
+
+    @extend_schema(
+        operation_id="setTagCover",
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, tag_id):
+        """Store an uploaded file or a linked image as the tag's artwork."""
+        too_large = body_too_large_response(
+            request, local_covers.MAX_COVER_BYTES, "That image is larger than 10 MB.",
+        )
+        if too_large is not None:
+            return too_large
+        tag = self._get_tag(request, tag_id)
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        try:
+            value = ItemCoverView.stored_cover(request, local_covers)
+        except local_covers.CoverError as cover_error:
+            return Response({"detail": cover_error.message}, status=HTTP.BAD_REQUEST)
+        tag_presentation.set_cover(tag, value)
+        return Response({"id": tag.id, "image": value}, status=HTTP.OK)
+
+    @extend_schema(operation_id="removeTagCover", responses={204: None})
+    def delete(self, request, tag_id):
+        """Remove the tag's artwork."""
+        tag = self._get_tag(request, tag_id)
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        tag_presentation.set_cover(tag, "")
         return Response(status=HTTP.NO_CONTENT)
 
 

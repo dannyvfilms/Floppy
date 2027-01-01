@@ -1894,6 +1894,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/StatisticsSummary.jsx`
 - `frontend/ui/StremioConfigurator.jsx`
 - `frontend/ui/TagManagement.jsx`
+- `frontend/ui/tagTypes.js`
 - `frontend/ui/TextField.jsx`
 - `frontend/ui/TierBoard.jsx`
 - `frontend/ui/ToggleChip.jsx`
@@ -2259,6 +2260,15 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 
 - Streaming rows: `DetailWatchProviders` in `frontend/ui/DetailSecondary.jsx`, fed by `secondary.watch_providers` (API) and `web_sidebar_payload` (`src/app/detail_secondary_props.py`, `details` and `providers` cards).
 
+## TubeHaus Watch Later
+
+`src/users/provider_forms.py` supplies the destination Sync tab's saved switch and
+manual action. The form model's `groupColumn` uses `GroupColumns` in
+`ProviderDetailView` and keeps both controls in a single readable column.
+`ProviderDetailView` and `ProviderSettingsFormView` render the controls on web via `frontend/providers/mount.jsx` and on iOS and Android via
+`expo/app/screens/ProviderDetailScreen.jsx`. With no saved TubeHaus account, the shared Sync prompt opens the Connection
+tab. The Watch Later controls are React-owned. The provider page retains its existing shared view and host adapters.
+
 ## YouTube Sync tab
 
 `src/users/provider_forms.py` builds the switch and counts; `frontend/pages/ProviderDetailView.jsx` draws it on every platform.
@@ -2275,3 +2285,8 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 - Every About and static-cache row has a leading icon from `actionIcons` (seven shapes added there); specification and attribution items name theirs in `about_props`.
 - Attribution and Floppy licence rows use the official logos from `static/img` (`GroupedRow image`); rows with no logo file keep a line icon.
 - The Version row drops the `-g<hash>` part of a between-releases version, which the Commit row already shows, so it stays on one line.
+
+## Tag display name, artwork and media type filter
+
+Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
+- YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.

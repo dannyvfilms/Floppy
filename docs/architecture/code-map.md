@@ -101,7 +101,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
 | Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/covers.py` for a chosen list cover, `src/lists/editor.py` for what the web's settings, cover and preview windows receive, `src/lists/metadata_refresh.py` for Sync Metadata on a whole list, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
 | Text search that ignores accents and case | `src/app/text_search.py` (`fold_text`, and the `folded` lookup: `title__folded__contains=fold_text(query)`), `frontend/ui/foldText.mjs` for client filtering, `src/static/js/fold-text.js` for server-rendered pages | |
-| Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
+| Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/tag_presentation.py` (display name, artwork and the media types that use a tag), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
 | Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `src/users/provider_payload.py` for the page model the web page and the app share, `src/users/provider_forms.py` for each provider's options, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
 | Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
 | REST API | `src/api/` (endpoints in `src/api/fork_views_*.py`, routes in `src/api/fork_urls.py`); `src/api/fork_views_capabilities.py` builds `/api/v1/capabilities/` from the update validator, record models and import dispatch maps | `docs/architecture/api-scopes.md` |
@@ -155,7 +155,8 @@ Django apps live under `src/`. Paths below are repository-relative.
   `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
   and, after a removal, checks which of a title's other versions are gone.
   `src/integrations/tasks/_jellyfin_library.py` (Import library now) records
-  every movie already on the server through the same ownership and copy code.
+  every movie already on the server through the same ownership and copy code,
+  and dates new copies by when Jellyfin added the movie.
   It removes nothing that is missing from the listing, but a movie whose match
   was changed in Jellyfin leaves its former title.
   Stream values become the edit form's labels in `collection_av_labels`
@@ -172,6 +173,11 @@ Django apps live under `src/`. Paths below are repository-relative.
 - **TubeHaus history sync.** `src/integrations/tubehaus_api.py` (client) and
   `src/integrations/imports/tubehaus.py` (plays, keyed like YouTube history). See
   `docs/integrations/tubehaus.md`.
+- **TubeHaus Watch Later sync.** `src/integrations/tubehaus_watch_later.py`
+  owns opt-in, account identity and playlist reconciliation.
+  `src/integrations/youtube_history_api.py` validates the complete source playlist
+  and `src/integrations/tubehaus_api.py` reads and changes the destination list.
+  Scheduled runs share the YouTube history task and session lock.
 - **RomM game sync.** `src/integrations/imports/romm.py` (client, played games
   and play sessions, one game entry per session). See
   `docs/integrations/romm.md`.
