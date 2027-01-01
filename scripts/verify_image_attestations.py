@@ -11,7 +11,10 @@ present and nonempty."""
 import base64
 import json
 import os
+import socket
 import sys
+import time
+import urllib.error
 import urllib.request
 
 MANIFEST = ",".join(
@@ -20,6 +23,28 @@ MANIFEST = ",".join(
         "application/vnd.oci.image.manifest.v1+json",
     ]
 )
+
+
+ATTEMPTS = 5
+TIMEOUT_SECONDS = 60
+
+
+def open_json(req):
+    """Fetch JSON, retrying transient network failures (timeouts, resets).
+
+    ghcr.io occasionally drops connections from CI runners; one dropped token
+    request must not fail an otherwise verified release. Errors still raise
+    once the attempts run out, so a failure can never look clean.
+    """
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+                return json.load(resp)
+        except (urllib.error.URLError, socket.timeout, ConnectionError) as err:
+            if attempt == ATTEMPTS:
+                raise
+            print(f"attempt {attempt} failed ({err}); retrying", file=sys.stderr)
+            time.sleep(2 ** attempt)
 
 
 def verify(get_manifest, get_blob, digest):
@@ -65,14 +90,14 @@ def main(repo, digest):
     if os.environ.get("GHCR_TOKEN"):
         cred = f"{os.environ.get('GHCR_USER', 'x')}:{os.environ['GHCR_TOKEN']}"
         req.add_header("Authorization", "Basic " + base64.b64encode(cred.encode()).decode())
-    token = json.load(urllib.request.urlopen(req))["token"]
+    token = open_json(req)["token"]
 
     def get(kind, ref):
         r = urllib.request.Request(
             f"https://{host}/v2/{name}/{kind}/{ref}",
             headers={"Authorization": f"Bearer {token}", "Accept": MANIFEST},
         )
-        return json.load(urllib.request.urlopen(r))
+        return open_json(r)
 
     images = verify(lambda ref: get("manifests", ref), lambda ref: get("blobs", ref), digest)
     print(f"{repo}@{digest}: SBOM + provenance bind {sorted(images)}")
