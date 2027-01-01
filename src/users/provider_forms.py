@@ -222,7 +222,7 @@ def tubehaus_watch_later_forms(request, account):
         "name": "enabled", "type": "toggle", "label": _("Sync Watch Later from YouTube"),
         "value": enabled, "disabled": not ready and not enabled,
     }])
-    settings["title"] = _("Watch Later")
+    settings.update(title=_("Watch Later"), groupColumn=True)
     if not account or not account.is_connected:
         settings["note"] = _("Connect TubeHaus first.")
     elif not youtube or not youtube.is_connected:
@@ -245,6 +245,7 @@ def tubehaus_watch_later_forms(request, account):
         forms["tubehaus_watch_later_now"] = _form(
             request, "tubehaus-watch-later-now", "tubehaus_watch_later_now", [], submit="Sync Watch Later now",
         )
+        forms["tubehaus_watch_later_now"]["groupColumn"] = True
     return _on_sync_tab(forms)
 
 

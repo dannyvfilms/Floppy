@@ -2263,8 +2263,9 @@ Trakt export choices (#1892): `users.provider_ui._trakt_sources` `selectFields` 
 ## TubeHaus Watch Later
 
 `src/users/provider_forms.py` supplies the destination Sync tab's saved switch and
-manual action. `ProviderDetailView` and `ProviderSettingsFormView` render them on
-web via `frontend/providers/mount.jsx` and on iOS and Android via
+manual action. The form model's `groupColumn` uses `GroupColumns` in
+`ProviderDetailView` and keeps both controls in a single readable column.
+`ProviderDetailView` and `ProviderSettingsFormView` render the controls on web via `frontend/providers/mount.jsx` and on iOS and Android via
 `expo/app/screens/ProviderDetailScreen.jsx`. The Watch Later controls are
 React-owned. The provider page retains its existing shared view and host adapters.
 

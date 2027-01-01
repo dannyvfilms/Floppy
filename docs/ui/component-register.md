@@ -2384,7 +2384,8 @@ Year (and runtime) share the progress line under the title on phones, on web and
 ## TubeHaus Watch Later
 
 - TubeHaus Watch Later uses the React-owned `ProviderDetailView` and
-  `ProviderSettingsFormView` on the new Sync tab. Web mounts the shared view
+  `ProviderSettingsFormView` on the new Sync tab. `ProviderDetailView` wraps forms
+  that specify `groupColumn` in the existing `GroupColumns` layout. Web mounts the shared view
   through `frontend/providers/mount.jsx`. iOS and Android mount it through
   `expo/app/screens/ProviderDetailScreen.jsx`. The Watch Later controls have no
   legacy consumers. The rest of the provider page keeps its existing ownership.
