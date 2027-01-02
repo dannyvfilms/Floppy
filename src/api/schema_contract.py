@@ -274,6 +274,7 @@ _LIST_SCHEMA = {
         "is_smart": {"type": "boolean"},
         "tags": {"type": "array", "items": {"type": "string"}},
         "include_notes": {"type": "boolean"},
+        "can_edit": {"type": "boolean"},
         "completed_count": {"type": "integer"},
         "completion_percent": {"type": "integer", "nullable": True},
         "media_type_breakdown": {

@@ -1710,6 +1710,8 @@ paths:
                             type: string
                         include_notes:
                           type: boolean
+                        can_edit:
+                          type: boolean
                         completed_count:
                           type: integer
                         completion_percent:
@@ -1855,6 +1857,8 @@ paths:
                     items:
                       type: string
                   include_notes:
+                    type: boolean
+                  can_edit:
                     type: boolean
                   completed_count:
                     type: integer
@@ -2009,6 +2013,8 @@ paths:
                     items:
                       type: string
                   include_notes:
+                    type: boolean
+                  can_edit:
                     type: boolean
                   completed_count:
                     type: integer

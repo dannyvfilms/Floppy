@@ -156,6 +156,15 @@ export function mediaPath(identity) {
   return path;
 }
 
+/**
+ * Shows and seasons have a "Your Progress" card, and so does a grouped anime
+ * show (a TV row filed as anime). MAL anime is a flat row with no seasons.
+ */
+export function hasProgressCard(identity) {
+  if (identity?.mediaType === 'anime') return ['tmdb', 'tvdb'].includes(identity.source);
+  return identity?.mediaType === 'tv' || identity?.mediaType === 'season';
+}
+
 /** Path of the show/season rewatch state and actions, mirroring progress-card. */
 export function rewatchActionPath(identity) {
   const animeChild = identity?.libraryMediaType === 'anime'

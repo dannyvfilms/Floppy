@@ -12,6 +12,7 @@ import {
   detailRows,
   episodeActionPath,
   episodesFromPayload,
+  hasProgressCard,
   historyFromConsumptions,
   identityFromItem,
   identityKey,
@@ -279,6 +280,16 @@ test('rewatchActionPath mirrors the progress-card routes', () => {
     rewatchActionPath({ mediaType: 'season', libraryMediaType: 'anime', source: 'tmdb', mediaId: '7', seasonNumber: 2 }),
     '/api/v1/media/tv/tmdb/7/2/rewatch/?library_media_type=anime',
   );
+});
+
+test('a grouped anime show asks for the progress card, MAL anime does not', () => {
+  const show = { mediaType: 'anime', source: 'tmdb', mediaId: '46298' };
+  assert.equal(hasProgressCard(show), true);
+  assert.equal(hasProgressCard({ ...show, source: 'tvdb' }), true);
+  assert.equal(hasProgressCard({ ...show, source: 'mal' }), false);
+  assert.equal(hasProgressCard({ ...show, mediaType: 'movie' }), false);
+  assert.equal(mediaPath(show), '/api/v1/media/anime/tmdb/46298');
+  assert.equal(rewatchActionPath(show), '/api/v1/media/anime/tmdb/46298/rewatch/');
 });
 
 test('identityKey separates episodes of one show', () => {
