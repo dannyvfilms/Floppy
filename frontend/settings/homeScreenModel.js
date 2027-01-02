@@ -2,7 +2,7 @@
 // new-row defaults and the save payload. No React, so Node can test it.
 
 const FILTER_KEYS = ['progress', 'rating', 'collection', 'genre', 'year', 'release', 'source', 'language', 'country', 'platform', 'origin', 'format', 'author', 'provider'];
-const SUBVIEW_DEFAULTS = { music: 'tracks', podcast: 'shows' };
+const SUBVIEW_DEFAULTS = { music: 'tracks', podcast: 'shows', comic: 'comics' };
 const FAMILY_DEFAULTS = { tv: 'shows', music: 'tracks', podcast: 'episodes' };
 const ASCENDING = ['author', 'popularity', 'runtime', 'start_date', 'title', 'time_left', 'time_to_beat', 'episode_feed', 'upcoming'];
 
@@ -63,6 +63,7 @@ export function filterPills(section, row, copy) {
   }
   add('status', statusValues(row));
   if (section.media_type === 'music') add('subview', [row.filters?.subview || 'tracks']);
+  if (section.media_type === 'comic' && row.filters?.subview === 'issues') add('subview', ['issues']);
   FILTER_KEYS.forEach(key => {
     const value = row.filters?.[key];
     if (value && value !== 'all') add(key, [value]);

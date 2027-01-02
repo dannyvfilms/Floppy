@@ -2393,3 +2393,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+
+2027-01-01 (#2753): the Comics library opens on Issues when the viewer has issues but no series. Web takes the default in `media_list`; native `LibraryScreen` reads `defaultSubview` from `/api/v1/library/preferences/comic/` unless its link names a level. The shared `HomeScreenEditor` (web and native) gains the Comics/Issues "Media Type" field on Comics shelves through the server's field definitions and `homeScreenModel`. No new component and no change of appearance; React ownership is unchanged.

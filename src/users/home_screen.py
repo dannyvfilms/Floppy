@@ -34,7 +34,7 @@ from django.utils import timezone
 from django.utils.translation import gettext, ngettext
 
 from app.artwork_sizes import card_image_url
-from app.helpers import progress_activity
+from app.helpers import default_comic_subview, progress_activity
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor, SortSpec
 from app.library_query.adapters import (
     from_home_row_filters,
@@ -116,6 +116,15 @@ PODCAST_SUBVIEW_LABELS = {
     PODCAST_SUBVIEW_EPISODES: "Episodes",
 }
 
+# Comics: a row lists the tracked series or the single issues.
+COMIC_SUBVIEW_SERIES = "comics"
+COMIC_SUBVIEW_ISSUES = "issues"
+COMIC_SUBVIEW_VALUES = (COMIC_SUBVIEW_SERIES, COMIC_SUBVIEW_ISSUES)
+COMIC_SUBVIEW_LABELS = {
+    COMIC_SUBVIEW_SERIES: "Comics",
+    COMIC_SUBVIEW_ISSUES: "Issues",
+}
+
 # media type -> (choices in menu order, labels, default choice)
 SUBVIEWS_BY_MEDIA_TYPE = {
     MediaTypes.MUSIC.value: (
@@ -127,6 +136,11 @@ SUBVIEWS_BY_MEDIA_TYPE = {
         PODCAST_SUBVIEW_VALUES,
         PODCAST_SUBVIEW_LABELS,
         PODCAST_SUBVIEW_DEFAULT,
+    ),
+    MediaTypes.COMIC.value: (
+        COMIC_SUBVIEW_VALUES,
+        COMIC_SUBVIEW_LABELS,
+        COMIC_SUBVIEW_SERIES,
     ),
 }
 
@@ -331,6 +345,7 @@ SUPPORTED_FILTERS_BY_MEDIA_TYPE = {
         "tag",
     },
     MediaTypes.COMIC.value: {
+        "subview",
         "status",
         "rating",
         "collection",
@@ -3473,6 +3488,21 @@ def home_row_seed(row) -> int:
     return 0
 
 
+def _comic_row_shows_issues(user, row, normalized_filters) -> bool:
+    """Return True when a Comics shelf lists single issues.
+
+    Either the row asks for them, or there are no series to list: a sync can
+    record issues alone, and the series shelf would then stay empty (#2753).
+    """
+    if row.media_type != MediaTypes.COMIC.value:
+        return False
+    return (
+        _canonical_subview(normalized_filters.get("subview"), row.media_type)
+        == COMIC_SUBVIEW_ISSUES
+        or default_comic_subview(user) == COMIC_SUBVIEW_ISSUES
+    )
+
+
 def _library_row_executor(user, row, normalized_filters, *, seed: int):
     sort_key = HOME_ENGINE_SORT_KEYS.get(row.sort_by, row.sort_by)
     if row.sort_by == HomeSortChoices.UPCOMING and row.media_type == MediaTypes.SEASON.value:
@@ -3483,7 +3513,11 @@ def _library_row_executor(user, row, normalized_filters, *, seed: int):
         normalized_filters,
         tuple(_all_media_type_selection(user, row.filters))
         if mixed
-        else (row.media_type,),
+        else (
+            MediaTypes.COMIC_ISSUE.value
+            if _comic_row_shows_issues(user, row, normalized_filters)
+            else row.media_type,
+        ),
         sort_key=sort_key,
         direction=resolve_home_row_direction(row.sort_by, row.direction),
         seed=seed,
@@ -3799,6 +3833,12 @@ def home_row_destination_url(row: HomeScreenRow, user) -> str:
         query_pairs.append(("status", MediaStatusChoices.ALL.value))
     else:
         normalized = _normalized_filter_payload(row.filters or {}, row.media_type)
+        if row.media_type == MediaTypes.COMIC.value:
+            normalized["subview"] = (
+                COMIC_SUBVIEW_ISSUES
+                if _comic_row_shows_issues(user, row, normalized)
+                else COMIC_SUBVIEW_SERIES
+            )
         status_values = [value for value in (normalized.get("status") or []) if value]
         if status_values:
             query_pairs.extend(("status", value) for value in status_values)
