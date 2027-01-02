@@ -115,6 +115,11 @@ was restored from memory (`event.persisted`), or the navigation type is
 `back_forward` and nothing was transferred. It waits for `pageshow` so the
 restored scroll position survives the reload.
 
+The script is left off pages the browser never stores (`never_stored_path`,
+the same list the middleware reads). They have no saved copy that could be
+old, and a reload there would throw away text typed into a form: Settings
+keeps a form's state when the browser restores the page from memory.
+
 Do not add a per-page copy of this script.
 
 ## Logout

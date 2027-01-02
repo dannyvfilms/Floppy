@@ -116,6 +116,15 @@ _NO_STORE_PATHS = (
 )
 
 
+def never_stored_path(path: str) -> bool:
+    """Return whether the browser must keep no copy of the page at this path.
+
+    The one reading of ``_NO_STORE_PATHS``: the middleware uses it to choose
+    the cache rule, and ``_back_reload.html`` to leave these pages alone.
+    """
+    return path.startswith(_NO_STORE_PATHS)
+
+
 def page_etag(content: bytes, csrf_secret: str) -> str:
     """Return an ETag that is the same for two renders of an unchanged page.
 
@@ -221,7 +230,7 @@ class PageEtagMiddleware:
             or response.status_code != HTTPStatus.OK
             or response.streaming
             or helpers.is_htmx_fragment(request)
-            or request.path_info.startswith(_NO_STORE_PATHS)
+            or never_stored_path(request.path_info)
             # A 304 would replay the saved copy's HX-Trigger and similar headers.
             or any(name.lower().startswith("hx-") for name in response.headers)
         ):

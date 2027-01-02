@@ -439,6 +439,13 @@ class PageEtagMiddlewareTest(TestCase):
         self.assertEqual(response["Clear-Site-Data"], '"cache"')
         self.assertNotIn("Clear-Site-Data", self.client.get(reverse("account_login")))
 
+    def test_back_reload_is_left_off_pages_that_are_never_stored(self):
+        """A page with no saved copy is not reloaded on Back, so typed text survives."""
+        marker = b'nav.type === "back_forward"'
+
+        self.assertIn(marker, self.client.get(reverse("home")).content)
+        self.assertNotIn(marker, self.client.get(reverse("account")).content)
+
     def test_real_page_revalidates_end_to_end(self):
         """Through the real stack: same page twice is a 304, a change is not."""
         first = self.client.get(reverse("home"))
