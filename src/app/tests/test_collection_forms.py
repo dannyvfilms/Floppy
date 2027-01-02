@@ -82,3 +82,13 @@ class CollectionEntryFormTest(TestCase):
         self.assertTrue(
             CollectionEntry.objects.filter(user=self.user, item=self.item).exists()
         )
+
+    def test_purchase_price_accepts_a_decimal_comma(self):
+        """A European price like "9,99" is stored as 9.99 (#2717)."""
+        form = CollectionEntryForm(
+            {"item": self.item.id, "purchase_price": "9,99"},
+            user=self.user,
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(str(form.cleaned_data["purchase_price"]), "9.99")

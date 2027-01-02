@@ -130,7 +130,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
       {copy.qualityLabel || detail ? <Text style={[styles.copyDetail, { color: palette.textSecondary }]}>{copy.qualityLabel || detail}</Text> : null}
       {copy.customSummary ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>{copy.customSummary}</Text> : null}
       {copy.purchasePrice || copy.purchaseLocation ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>
-        {[copy.purchasePrice, copy.purchaseLocation].filter(Boolean).join(' · ')}
+        {[copy.purchasePriceLabel || copy.purchasePrice, copy.purchaseLocation].filter(Boolean).join(' · ')}
       </Text> : null}
       {copy.collectedAt ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>
         {labels.collected}: {copy.collectedAtLabel || copy.collectedAt}
@@ -169,7 +169,7 @@ const COPY_FIELD_ICONS = {
   audiocodec: actionIcons.audioLines,
   audiochannels: actionIcons.speaker,
   bitrate: actionIcons.gauge,
-  purchaseprice: actionIcons.dollar,
+  purchaseprice: actionIcons.tag,
   location: actionIcons.mapPin,
   purchaselocation: actionIcons.mapPin,
   collectedat: actionIcons.calendar,
@@ -210,7 +210,7 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
         </View>;
       }
       return <GroupedTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
-        required={field.required} error={errors[field.name]} placeholder={COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
+        required={field.required} error={errors[field.name]} placeholder={field.example || COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
         keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'}
         editable={canMutate} palette={palette}
         onChangeText={value => onChange?.(field.name, value)} />;

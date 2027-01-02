@@ -30,6 +30,7 @@ from app.models import (
 )
 from app.quick_dates import quick_progress_time
 from app.services.manual_access import openable_item
+from users.currency import normalize_price_input, viewer_price_format
 
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer
@@ -212,6 +213,7 @@ class CollectionView(drf_views.APIView):
         from app.collection_views import _COLLECTION_MEDIA_COLORS
 
         paginated["media_type_colors"] = dict(_COLLECTION_MEDIA_COLORS)
+        paginated["price_format"] = viewer_price_format(request.user, request)
         return Response(paginated, status=HTTP.OK)
 
     def post(self, request):
@@ -530,7 +532,7 @@ class MediaCollectionView(drf_views.APIView):
         if price not in (None, ""):
             try:
                 price = CollectionEntry._meta.get_field("purchase_price").clean(
-                    str(price), None,
+                    normalize_price_input(str(price)), None,
                 )
             except ValidationError:
                 return None, self._invalid("purchase_price")

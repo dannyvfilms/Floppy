@@ -2322,3 +2322,9 @@ Status: `Partial / coexisting`.
 
 - `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
 - Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.
+
+## Locale price format (#2717)
+
+- `expo/app/data/priceFormat.js` formats and reads prices for `collectionTransportCore.js`, `CollectionScreen.jsx` and `DetailFeatures.jsx`; `CollectionCopies.jsx` renders `purchasePriceLabel` and the field's `example`.
+- Web copy form: `collection_copy_form_props` (`app_tags.py`) supplies the value and example; `forms.PriceField` reads a decimal comma.
+- Web copy summary: `collection_entry_summary.html` through `user_price`.

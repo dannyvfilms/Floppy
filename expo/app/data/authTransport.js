@@ -12,9 +12,16 @@ import {
 import { setActiveAuthSession } from './authSession';
 import { clearSurfaceForSignOut, finishSurfaceSignOut } from './surfaceBridge';
 
+// A browser sends Accept-Language itself and Android's native fetch does not, so
+// name the device's language: the server writes prices for it (#2717).
+function withDeviceLanguage(options = {}) {
+  const language = Intl.DateTimeFormat().resolvedOptions().locale;
+  return { ...options, headers: { 'Accept-Language': language, ...options.headers } };
+}
+
 export const authTransport = createAuthTransport({
   storage: secureStorage,
-  fetchImpl: (...args) => fetch(...args),
+  fetchImpl: (url, options) => fetch(url, withDeviceLanguage(options)),
   onSessionChange: setActiveAuthSession,
 });
 

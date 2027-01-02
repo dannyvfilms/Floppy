@@ -448,6 +448,31 @@ class ForkCollectionEndpointTests(FloppyApiTestCase):
         self.assertIsNone(entry.bitrate)
         self.assertEqual(str(entry.purchase_price), "9.99")
 
+    def test_collection_price_follows_the_readers_language(self):
+        """A comma price is stored, and the list says how to write it (#2717)."""
+        item = self._movie_item()
+        entry = CollectionEntry.objects.create(user=self.user1, item=item)
+        self.user1.currency = "EUR"
+        self.user1.save(update_fields=["currency"])
+
+        response = self.client.patch(
+            f"/api/v1/collection/{entry.id}",
+            {"purchase_price": "9,99"},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        entry.refresh_from_db()
+        self.assertEqual(str(entry.purchase_price), "9.99")
+
+        listed = self.client.get(
+            "/api/v1/collection",
+            HTTP_ACCEPT_LANGUAGE="de-DE",
+            **self.auth_headers,
+        ).json()
+        self.assertEqual(listed["price_format"]["decimal"], ",")
+        self.assertTrue(listed["price_format"]["after"])
+
     def test_collection_add_requires_item(self):
         """POST without item_id is a 400."""
         response = self.client.post(
