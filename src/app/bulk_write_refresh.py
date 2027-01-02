@@ -457,6 +457,14 @@ BULK_WRITE_SITES = {
     ("app/services/episode_ordering.py", "_move_watches", EPISODE): None,
     ("app/services/episode_ordering.py", "revert_change", SEASON): None,
     ("app/services/episode_ordering.py", "revert_change", TV): None,
+    ("api/sync_batch.py", "_rate_episode", EPISODE): Refresh(
+        changes="The date an episode's rating was given, when a sync batch "
+        "sends its own, right after rate_episode stored the score.",
+        view_caches="Not needed: as set_episode_score.",
+        statistics="Not needed: Statistics does not read episode ratings' dates.",
+        history="Not needed: History does not show when a rating was given.",
+        watch_state="Not needed: a score is not watched state.",
+    ),
     ("app/services/episode_scores.py", "set_episode_score", UNKNOWN): Refresh(
         changes="The score on an episode's plays (web, API and media-server "
         "rating webhooks).",

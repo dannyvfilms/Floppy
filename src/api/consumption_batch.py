@@ -187,8 +187,13 @@ def _payload_matches(row, spec):
     return row.payload_digest == item_digest(spec)
 
 
-def run_batch(user, operation_id, specs):
-    """Process every unfinished item of an operation; return its rows' results."""
+def run_batch(user, operation_id, specs, apply=None):
+    """Process every unfinished item of an operation; return its rows' results.
+
+    ``apply(user, row, spec, claim_token)`` writes one item and finishes its
+    receipt in one transaction; the default creates a consumption.
+    """
+    apply = apply or _apply
     by_ref = {spec["client_ref"]: spec for spec in specs}
     rows = ConsumptionBatchItem.objects.filter(
         user=user,
@@ -214,7 +219,7 @@ def run_batch(user, operation_id, specs):
         row.refresh_from_db()
         try:
             run_retryable_db_operation(
-                lambda row=row, spec=spec, claim_token=claim_token: _apply(
+                lambda row=row, spec=spec, claim_token=claim_token: apply(
                     user, row, spec, claim_token
                 ),
                 mode="required",
