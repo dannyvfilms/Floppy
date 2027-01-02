@@ -1,10 +1,12 @@
 """The game YouTube tags on a video, read from its watch page."""
 
+import json
 from datetime import timedelta
 from importlib import import_module
 from unittest.mock import patch
 
 from django.apps import apps
+from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
@@ -198,6 +200,93 @@ class RefreshGameTagTests(TestCase):
     def test_bad_video_id_never_reaches_the_network(self):
         with self.assertRaises(youtube_game.WatchPageUnavailableError):
             youtube_game.fetch_watch_page("../etc/passwd")
+
+
+class WatchPageResponseTests(TestCase):
+    """Whole responses through the real fetch, with only the network faked."""
+
+    VIDEO_ID = "HQp_b8VHtgI"
+    OTHER_ID = "dQw4w9WgXcQ"
+
+    def setUp(self):
+        cache.clear()
+        self.item = Item.objects.create(
+            media_id=self.VIDEO_ID,
+            source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value,
+            title="A video",
+        )
+
+    def _refresh(self, data, details=None, broadcast=None):
+        html = f"<script>var ytInitialData = {json.dumps(data)};</script>"
+        if details is not None:
+            player = {"videoDetails": details}
+            if broadcast:
+                player["microformat"] = {
+                    "playerMicroformatRenderer": {"liveBroadcastDetails": broadcast},
+                }
+            html += f"<script>var ytInitialPlayerResponse = {json.dumps(player)};</script>"
+        with patch("app.services.youtube_game.requests.get") as get:
+            response = get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.raw.read.return_value = html.encode()
+            status = youtube_game.refresh_game_tag(self.item.pk)
+        return status, VideoGameTag.objects.get(item=self.item)
+
+    def _details(self, video_id=None, length="600"):
+        return {"videoId": video_id or self.VIDEO_ID, "lengthSeconds": length}
+
+    def test_player_for_another_video_records_no_game(self):
+        status, row = self._refresh(_page(MINECRAFT), self._details(self.OTHER_ID))
+        self.assertEqual((status, row.game_title), ("unavailable", ""))
+        self.assertIsNone(row.runtime_seconds)
+
+    def test_page_data_for_another_video_records_no_game(self):
+        data = _page(MINECRAFT)
+        data["currentVideoEndpoint"] = {"watchEndpoint": {"videoId": self.OTHER_ID}}
+        status, row = self._refresh(data)
+        self.assertEqual((status, row.game_title), ("unavailable", ""))
+
+    def test_another_videos_page_keeps_what_was_already_found(self):
+        self._refresh(_page(MINECRAFT), self._details())
+        status, row = self._refresh(
+            _page(("Terraria", "2011", "UCterraria")), self._details(self.OTHER_ID),
+        )
+        self.assertEqual(status, "found")
+        self.assertEqual((row.game_title, row.runtime_seconds), ("Minecraft", 600))
+
+    def test_missing_player_keeps_the_game_and_leaves_length_unknown(self):
+        status, row = self._refresh(_page(MINECRAFT))
+        self.assertEqual((status, row.game_title), ("found", "Minecraft"))
+        self.assertIsNone(row.runtime_seconds)
+
+    def test_conflicting_panels_are_both_kept(self):
+        data = _page(MINECRAFT)
+        data["engagementPanels"] += _page(("Terraria", "2011", "UCterraria"))[
+            "engagementPanels"
+        ]
+        _, row = self._refresh(data, self._details())
+        self.assertEqual(
+            [signal["title"] for signal in row.game_signals], ["Minecraft", "Terraria"],
+        )
+
+    def test_page_without_a_game_or_a_length_is_a_negative_for_both(self):
+        status, row = self._refresh({}, self._details(length=None))
+        self.assertEqual((status, row.runtime_seconds), ("not_found", 0))
+
+    def test_active_livestream_has_no_length_yet(self):
+        _, row = self._refresh(
+            _page(MINECRAFT), {**self._details(length="0"), "isLive": True},
+        )
+        self.assertEqual((row.content_format, row.runtime_seconds), ("live", 0))
+
+    def test_completed_livestream_is_an_archive_with_its_length(self):
+        _, row = self._refresh(
+            _page(MINECRAFT),
+            self._details(length="7200"),
+            broadcast={"endTimestamp": "2026-12-01T00:00:00+00:00"},
+        )
+        self.assertEqual((row.content_format, row.runtime_seconds), ("archive", 7200))
 
 
 class LookupDueTests(TestCase):

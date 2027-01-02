@@ -63,6 +63,7 @@ BAD_ID = "invalid video id"
 TOO_LARGE = "page too large"
 NO_DATA = "no ytInitialData"
 UNPARSEABLE = "unparseable ytInitialData"
+WRONG_VIDEO = "page is for another video"
 
 
 class WatchPageUnavailableError(Exception):
@@ -223,6 +224,9 @@ def fetch_watch_page(video_id):
         data, _end = json.JSONDecoder().raw_decode(html[start + len(MARKER) :])
     except ValueError as exc:
         raise WatchPageUnavailableError(UNPARSEABLE) from exc
+    if _names_another_video(html, data, video_id):
+        # Nothing on it, game panel included, is evidence about this video.
+        raise WatchPageUnavailableError(WRONG_VIDEO)
     player = _player_response(html, video_id)
     return (
         data,
@@ -232,17 +236,36 @@ def fetch_watch_page(video_id):
     )
 
 
-def _player_response(html, video_id):
+def _raw_player_response(html):
     start = html.find(PLAYER_MARKER)
     if start < 0:
         return {}
     try:
         player, _end = json.JSONDecoder().raw_decode(html[start + len(PLAYER_MARKER) :])
-        if (player.get("videoDetails") or {}).get("videoId") == video_id:
-            return player
-    except (AttributeError, ValueError):
-        pass
-    return {}
+    except ValueError:
+        return {}
+    return player if isinstance(player, dict) else {}
+
+
+def _player_video_id(player):
+    details = player.get("videoDetails")
+    return details.get("videoId") if isinstance(details, dict) else None
+
+
+def _names_another_video(html, data, video_id):
+    """Whether the page says it is about a different video. Silence is not a no."""
+    current = data.get("currentVideoEndpoint") if isinstance(data, dict) else None
+    watch = current.get("watchEndpoint") if isinstance(current, dict) else None
+    named = (
+        _player_video_id(_raw_player_response(html)),
+        watch.get("videoId") if isinstance(watch, dict) else None,
+    )
+    return any(found and found != video_id for found in named)
+
+
+def _player_response(html, video_id):
+    player = _raw_player_response(html)
+    return player if _player_video_id(player) == video_id else {}
 
 
 def _content_format(player):
