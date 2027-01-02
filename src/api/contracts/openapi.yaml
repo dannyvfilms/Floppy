@@ -8278,6 +8278,19 @@ paths:
       x-required-scope: any
 components:
   schemas:
+    BatchCapability:
+      type: object
+      description: The batch routes this server has, and their item cap.
+      properties:
+        max_items:
+          type: integer
+        routes:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - max_items
+      - routes
     CapabilitiesApi:
       type: object
       description: API contract revision and the reviewed operations it covers.
@@ -8346,6 +8359,8 @@ components:
           additionalProperties:
             type: string
           description: Scope identifier to the access it grants.
+        batch:
+          $ref: '#/components/schemas/BatchCapability'
         media_types:
           type: object
           additionalProperties:
@@ -8357,6 +8372,7 @@ components:
       - api
       - application
       - authentication
+      - batch
       - imports
       - media_types
       - scopes

@@ -288,6 +288,17 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/connections/device/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/connections/{binding_id}/direction/` | POST | NEVER |
 | `/api/v1/connections/{binding_id}/pause/` | POST | NEVER |
+| `/api/v1/plays/batch/` | POST | `watchlist:write` |
+| `/api/v1/plays/batch/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/plays/batch/remove/` | POST | `watchlist:write` |
+| `/api/v1/plays/batch/remove/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/collection/batch/` | POST | `watchlist:write` |
+| `/api/v1/collection/batch/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/ratings/batch/` | POST | `watchlist:write` |
+| `/api/v1/ratings/batch/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/lists/{list_id}/items/batch/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/items/batch/{operation_id}/` | GET | `lists:read` |
+| `/api/v1/plays/` | GET | `watchlist:read` |
 | `/api/v1/consumptions/batch/` | POST | `watchlist:write` |
 | `/api/v1/consumptions/batch/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/discover/` | GET | `catalog:read` |

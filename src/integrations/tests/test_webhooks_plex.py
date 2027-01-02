@@ -2094,6 +2094,526 @@ class PlexWebhookTests(TestCase):
             ).exists(),
         )
 
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch("app.providers.tmdb.search", return_value={"results": []})
+    @patch("app.providers.tmdb.find")
+    @patch("app.providers.tvdb.tv_with_seasons")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    def test_tv_episode_on_tvdb_tracked_show_keeps_tvdb_coordinates_after_tmdb_remap(
+        self,
+        mock_tmdb_tv_with_seasons,
+        mock_tvdb_tv_with_seasons,
+        mock_tmdb_find,
+        _mock_tmdb_search,
+    ):
+        """A TVDB-tracked show keeps TVDB S2E9 even when TMDB remaps it to S1E21 (#2791)."""
+        tvdb_item = Item.objects.create(
+            media_id="453694",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="A Wild Last Boss Appeared!",
+            image="",
+        )
+        TV.objects.create(
+            item=tvdb_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        ItemProviderLink.objects.create(
+            item=tvdb_item,
+            provider=Sources.TMDB.value,
+            provider_media_id="280042",
+            provider_media_type=MediaTypes.TV.value,
+        )
+
+        def fake_tmdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "280042",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+                "tvdb_id": "453694",
+                "related": {
+                    "seasons": [{"season_number": 1, "episode_count": 24}],
+                },
+            }
+            if 1 in season_numbers:
+                metadata["season/1"] = self._season_payload(24)
+            return metadata
+
+        def fake_tvdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "453694",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+            }
+            for num in season_numbers:
+                if num in (1, 2):
+                    metadata[f"season/{num}"] = {
+                        "image": "",
+                        "episodes": [
+                            {
+                                "episode_number": ep,
+                                "provider_episode_id": f"453694-{num}-{ep}",
+                                "name": f"S{num}E{ep}",
+                            }
+                            for ep in range(1, 13)
+                        ],
+                    }
+            return metadata
+
+        mock_tmdb_tv_with_seasons.side_effect = fake_tmdb_tv_with_seasons
+        mock_tvdb_tv_with_seasons.side_effect = fake_tvdb_tv_with_seasons
+        mock_tmdb_find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 280042, "season_number": 1, "episode_number": 21},
+            ],
+            "tv_results": [],
+        }
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "A Wild Last Boss Appeared!",
+                "title": "The Vampire Princess, Benetnasch Appeared!",
+                "index": 9,
+                "parentIndex": 2,
+                "Guid": [
+                    {"id": "tmdb://9990021"},
+                    {"id": "tvdb://4536940209"},
+                ],
+            },
+        }
+
+        episode_item = PlexWebhookProcessor()._handle_tv_episode(
+            "280042",
+            2,
+            9,
+            payload,
+            self.user,
+            library_media_type=MediaTypes.ANIME.value,
+        )
+
+        self.assertIsNotNone(episode_item)
+        self.assertEqual(episode_item.source, Sources.TVDB.value)
+        self.assertEqual(episode_item.media_id, "453694")
+        self.assertEqual(episode_item.season_number, 2)
+        self.assertEqual(episode_item.episode_number, 9)
+        mock_tvdb_tv_with_seasons.assert_called_once_with("453694", [2])
+        self.assertTrue(
+            Episode.objects.filter(
+                item__media_id="453694",
+                item__source=Sources.TVDB.value,
+                item__season_number=2,
+                item__episode_number=9,
+                related_season__user=self.user,
+            ).exists(),
+        )
+        self.assertFalse(
+            Episode.objects.filter(
+                item__season_number=1,
+                item__episode_number=21,
+                related_season__user=self.user,
+            ).exists(),
+        )
+
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch(
+        "integrations.webhooks.anime_mappings.fetch_mapping_data",
+        return_value={
+            "tvdb_show:453694:s2": {"tmdb_show:280042:s1": {"1-12": "13-24"}},
+        },
+    )
+    @patch("app.providers.tvdb.tv_with_seasons")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch.object(
+        PlexWebhookProcessor,
+        "_find_tv_media_id",
+        return_value=("280042", None, None),
+    )
+    def test_tv_episode_on_tvdb_tracked_show_keeps_tvdb_coordinates_after_anibridge_translation(
+        self,
+        _mock_find_tv_media_id,
+        mock_tmdb_tv_with_seasons,
+        mock_tvdb_tv_with_seasons,
+        _mock_mapping_data,
+    ):
+        """AniBridge TVDB->TMDB translation in _process_tv must not break TVDB-tracked shows."""
+        self.user.anime_enabled = True
+        self.user.save(update_fields=["anime_enabled"])
+
+        tvdb_item = Item.objects.create(
+            media_id="453694",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="A Wild Last Boss Appeared!",
+            image="",
+        )
+        TV.objects.create(
+            item=tvdb_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        ItemProviderLink.objects.create(
+            item=tvdb_item,
+            provider=Sources.TMDB.value,
+            provider_media_id="280042",
+            provider_media_type=MediaTypes.TV.value,
+        )
+
+        def fake_tmdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "280042",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+                "tvdb_id": "453694",
+                "related": {
+                    "seasons": [{"season_number": 1, "episode_count": 24}],
+                },
+            }
+            if 1 in season_numbers:
+                metadata["season/1"] = self._season_payload(24)
+            return metadata
+
+        def fake_tvdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "453694",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+            }
+            for num in season_numbers:
+                if num in (1, 2):
+                    metadata[f"season/{num}"] = {
+                        "image": "",
+                        "episodes": [
+                            {
+                                "episode_number": ep,
+                                "provider_episode_id": f"453694-{num}-{ep}",
+                                "name": f"S{num}E{ep}",
+                            }
+                            for ep in range(1, 13)
+                        ],
+                    }
+            return metadata
+
+        mock_tmdb_tv_with_seasons.side_effect = fake_tmdb_tv_with_seasons
+        mock_tvdb_tv_with_seasons.side_effect = fake_tvdb_tv_with_seasons
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "A Wild Last Boss Appeared!",
+                "title": "The Goddess' Pawn Appeared!",
+                "index": 10,
+                "parentIndex": 2,
+                "Guid": [
+                    {"id": "tmdb://9990022"},
+                    {"id": "tvdb://4536940210"},
+                ],
+            },
+        }
+
+        ids = {"tmdb_id": "9990022", "tvdb_id": "4536940210", "imdb_id": None}
+        episode_item = PlexWebhookProcessor()._process_tv(
+            payload,
+            self.user,
+            ids,
+            2,
+            10,
+        )
+
+        self.assertIsNotNone(episode_item)
+        self.assertEqual(episode_item.source, Sources.TVDB.value)
+        self.assertEqual(episode_item.media_id, "453694")
+        self.assertEqual(episode_item.season_number, 2)
+        self.assertEqual(episode_item.episode_number, 10)
+        mock_tvdb_tv_with_seasons.assert_called_once_with("453694", [2])
+        self.assertTrue(
+            Episode.objects.filter(
+                item__media_id="453694",
+                item__source=Sources.TVDB.value,
+                item__season_number=2,
+                item__episode_number=10,
+                related_season__user=self.user,
+            ).exists(),
+        )
+
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch("app.providers.tmdb.search", return_value={"results": []})
+    @patch("app.providers.tmdb.find")
+    @patch("app.providers.tvdb.tv_with_seasons")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    def test_tv_episode_genesis_on_tvdb_keeps_tvdb_coordinates_after_tmdb_remap(
+        self,
+        mock_tmdb_tv_with_seasons,
+        mock_tvdb_tv_with_seasons,
+        mock_tmdb_find,
+        _mock_tmdb_search,
+    ):
+        """TVDB genesis keeps pre-remap TVDB coordinates when TMDB merges seasons."""
+        self.user.tv_metadata_source_default = Sources.TVDB.value
+        self.user.save(update_fields=["tv_metadata_source_default"])
+
+        def fake_tmdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "280042",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+                "tvdb_id": "453694",
+                "related": {
+                    "seasons": [{"season_number": 1, "episode_count": 24}],
+                },
+            }
+            if 1 in season_numbers:
+                metadata["season/1"] = self._season_payload(24)
+            return metadata
+
+        def fake_tvdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "453694",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+            }
+            for num in season_numbers:
+                if num in (1, 2):
+                    metadata[f"season/{num}"] = {
+                        "image": "",
+                        "episodes": [
+                            {
+                                "episode_number": ep,
+                                "provider_episode_id": f"453694-{num}-{ep}",
+                                "name": f"S{num}E{ep}",
+                            }
+                            for ep in range(1, 13)
+                        ],
+                    }
+            return metadata
+
+        mock_tmdb_tv_with_seasons.side_effect = fake_tmdb_tv_with_seasons
+        mock_tvdb_tv_with_seasons.side_effect = fake_tvdb_tv_with_seasons
+        mock_tmdb_find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 280042, "season_number": 1, "episode_number": 21},
+            ],
+            "tv_results": [],
+        }
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "A Wild Last Boss Appeared!",
+                "title": "The Vampire Princess, Benetnasch Appeared!",
+                "index": 9,
+                "parentIndex": 2,
+                "Guid": [{"id": "tvdb://4536940209"}],
+            },
+        }
+
+        episode_item = PlexWebhookProcessor()._handle_tv_episode(
+            "280042",
+            2,
+            9,
+            payload,
+            self.user,
+        )
+
+        self.assertIsNotNone(episode_item)
+        self.assertEqual(episode_item.source, Sources.TVDB.value)
+        self.assertEqual(episode_item.media_id, "453694")
+        self.assertEqual(episode_item.season_number, 2)
+        self.assertEqual(episode_item.episode_number, 9)
+        mock_tvdb_tv_with_seasons.assert_called_once_with("453694", [2])
+
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch(
+        "integrations.webhooks.anime_mappings.fetch_mapping_data",
+        return_value={
+            "tvdb_show:453695:s1": {"tmdb_show:280043:s2": {"13-24": "1-12"}},
+        },
+    )
+    @patch("app.providers.tmdb.search", return_value={"results": []})
+    @patch("app.providers.tvdb.tv_with_seasons")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    def test_tv_episode_on_tvdb_tracked_show_uses_remapped_coordinates_when_tvdb_matches_remap(
+        self,
+        mock_tmdb_tv_with_seasons,
+        mock_tvdb_tv_with_seasons,
+        _mock_tmdb_search,
+        _mock_mapping_data,
+    ):
+        """When TVDB lacks the pre-remap episode but carries the remapped one, use the remap."""
+        self.user.anime_enabled = True
+        self.user.save(update_fields=["anime_enabled"])
+        tvdb_item = Item.objects.create(
+            media_id="453695",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Split Match Show",
+            image="",
+        )
+        TV.objects.create(
+            item=tvdb_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        ItemProviderLink.objects.create(
+            item=tvdb_item,
+            provider=Sources.TMDB.value,
+            provider_media_id="280043",
+            provider_media_type=MediaTypes.TV.value,
+        )
+
+        def fake_tmdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "280043",
+                "title": "Split Match Show",
+                "image": "",
+                "tvdb_id": "453695",
+                "related": {
+                    "seasons": [
+                        {"season_number": 1, "episode_count": 12},
+                        {"season_number": 2, "episode_count": 12},
+                    ],
+                },
+            }
+            for num in season_numbers:
+                if num in (1, 2):
+                    metadata[f"season/{num}"] = self._season_payload(12)
+            return metadata
+
+        def fake_tvdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "453695",
+                "title": "Split Match Show",
+                "image": "",
+            }
+            for num in season_numbers:
+                if num in (1, 2):
+                    metadata[f"season/{num}"] = {
+                        "image": "",
+                        "episodes": [
+                            {
+                                "episode_number": ep,
+                                "provider_episode_id": f"453695-{num}-{ep}",
+                                "name": f"S{num}E{ep}",
+                            }
+                            for ep in range(1, 13)
+                        ],
+                    }
+            return metadata
+
+        mock_tmdb_tv_with_seasons.side_effect = fake_tmdb_tv_with_seasons
+        mock_tvdb_tv_with_seasons.side_effect = fake_tvdb_tv_with_seasons
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "Split Match Show",
+                "title": "Episode 21",
+                "index": 21,
+                "parentIndex": 1,
+                "Guid": [{"id": "tvdb://4536950209"}],
+            },
+        }
+
+        episode_item = PlexWebhookProcessor()._handle_tv_episode(
+            "280043",
+            1,
+            21,
+            payload,
+            self.user,
+        )
+
+        self.assertIsNotNone(episode_item)
+        self.assertEqual(episode_item.source, Sources.TVDB.value)
+        self.assertEqual(episode_item.media_id, "453695")
+        self.assertEqual(episode_item.season_number, 2)
+        self.assertEqual(episode_item.episode_number, 9)
+
+    @override_settings(TVDB_API_KEY="")
+    @patch("app.providers.tmdb.search", return_value={"results": []})
+    @patch("app.providers.tmdb.find")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    def test_tv_episode_on_tvdb_tracked_show_keeps_tmdb_remap_when_tvdb_disabled(
+        self,
+        mock_tmdb_tv_with_seasons,
+        mock_tmdb_find,
+        _mock_tmdb_search,
+    ):
+        """Without TVDB configured, an existing TVDB item still falls back to TMDB's remapped episode."""
+        tvdb_item = Item.objects.create(
+            media_id="453694",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="A Wild Last Boss Appeared!",
+            image="",
+        )
+        TV.objects.create(
+            item=tvdb_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        ItemProviderLink.objects.create(
+            item=tvdb_item,
+            provider=Sources.TMDB.value,
+            provider_media_id="280042",
+            provider_media_type=MediaTypes.TV.value,
+        )
+
+        def fake_tmdb_tv_with_seasons(_media_id, season_numbers):
+            metadata = {
+                "media_id": "280042",
+                "title": "A Wild Last Boss Appeared!",
+                "image": "",
+                "tvdb_id": "453694",
+                "related": {
+                    "seasons": [{"season_number": 1, "episode_count": 24}],
+                },
+            }
+            if 1 in season_numbers:
+                metadata["season/1"] = self._season_payload(24)
+            return metadata
+
+        mock_tmdb_tv_with_seasons.side_effect = fake_tmdb_tv_with_seasons
+        mock_tmdb_find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 280042, "season_number": 1, "episode_number": 21},
+            ],
+            "tv_results": [],
+        }
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "A Wild Last Boss Appeared!",
+                "title": "The Vampire Princess, Benetnasch Appeared!",
+                "index": 9,
+                "parentIndex": 2,
+                "Guid": [{"id": "tvdb://4536940209"}],
+            },
+        }
+
+        episode_item = PlexWebhookProcessor()._handle_tv_episode(
+            "280042",
+            2,
+            9,
+            payload,
+            self.user,
+            library_media_type=MediaTypes.ANIME.value,
+        )
+
+        self.assertIsNotNone(episode_item)
+        self.assertEqual(episode_item.season_number, 1)
+        self.assertEqual(episode_item.episode_number, 21)
+
     @patch("app.providers.tmdb.search", return_value={"results": []})
     @patch("app.providers.tmdb.find")
     @patch("app.providers.tmdb.tv_with_seasons")

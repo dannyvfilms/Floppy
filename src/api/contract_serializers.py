@@ -844,6 +844,82 @@ class ConsumptionBatchDetailResponseSerializer(serializers.Serializer):
     results = ConsumptionBatchResultSerializer(many=True)
 
 
+class SyncBatchRequestSerializer(serializers.Serializer):
+    """A named batch of writes. Item fields depend on the route."""
+
+    operation_id = serializers.CharField(max_length=64)
+    items = serializers.ListField(
+        child=serializers.DictField(),
+        help_text="Each item needs a `client_ref` unique within the batch.",
+    )
+
+
+class SyncBatchResultSerializer(serializers.Serializer):
+    """What happened to one item."""
+
+    client_ref = serializers.CharField()
+    result = serializers.CharField(
+        help_text=(
+            "created, updated, removed, already_exists, skipped, not_found, "
+            "failed, pending, running or interrupted."
+        ),
+    )
+    reason = serializers.CharField(required=False)
+    retryable = serializers.BooleanField(required=False)
+    consumption_id = serializers.IntegerField(required=False)
+    record_type = serializers.CharField(required=False)
+    id = serializers.IntegerField(required=False)
+    remaining_plays = serializers.IntegerField(required=False)
+
+
+class SyncBatchResponseSerializer(serializers.Serializer):
+    """A queued operation, or its stored results."""
+
+    operation_id = serializers.CharField()
+    task_id = serializers.CharField(required=False)
+    counts = serializers.DictField(child=serializers.IntegerField(), required=False)
+    results = SyncBatchResultSerializer(many=True, required=False)
+
+
+class PlayRowSerializer(serializers.Serializer):
+    """One play of a movie or an episode."""
+
+    media_type = serializers.CharField(help_text="movie or episode.")
+    source = serializers.CharField()
+    media_id = serializers.CharField()
+    library_media_type = serializers.CharField(allow_blank=True)
+    season_number = serializers.IntegerField(allow_null=True)
+    episode_number = serializers.IntegerField(allow_null=True)
+    end_date = serializers.DateTimeField(allow_null=True)
+    consumption_id = serializers.IntegerField()
+    record_type = serializers.ChoiceField(choices=["movie_play", "movie", "episode"])
+    external_id = serializers.CharField(allow_null=True)
+
+
+class PlayTitleSerializer(serializers.Serializer):
+    """A title whose plays changed."""
+
+    media_type = serializers.CharField(help_text="movie or tv.")
+    source = serializers.CharField()
+    media_id = serializers.CharField()
+
+
+class PlayListResponseSerializer(serializers.Serializer):
+    """One page of plays."""
+
+    pagination = serializers.DictField()
+    results = PlayRowSerializer(many=True)
+    synced_at = serializers.DateTimeField()
+    titles = PlayTitleSerializer(many=True, required=False)
+
+
+class BatchCapabilitySerializer(serializers.Serializer):
+    """The batch routes this server has, and their item cap."""
+
+    max_items = serializers.IntegerField()
+    routes = serializers.DictField(child=serializers.CharField())
+
+
 class ImportServiceCapabilitySerializer(serializers.Serializer):
     """One import service, its transport and the modes it really executes."""
 
@@ -869,6 +945,7 @@ class CapabilitiesResponseSerializer(serializers.Serializer):
         child=serializers.CharField(),
         help_text="Scope identifier to the access it grants.",
     )
+    batch = BatchCapabilitySerializer()
     media_types = serializers.DictField(
         child=MediaTypeCapabilitySerializer(),
         help_text="Media type to its sources and writable fields.",

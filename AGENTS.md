@@ -603,6 +603,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/komga.md`: the Komga reading sync, library types, series progress and covers.
 - `docs/integrations/listenbrainz.md`: reading a listenbrainz.org account (polling, full-history export), and how it differs from the file import and the scrobble API.
+- `docs/integrations/batch-sync.md`: the batch routes a library-mirroring client uses for plays, collection, ratings and list items, and the all-plays list.
 - `docs/integrations/aiostreams.md`: the AIOStreams `watch_state` resource on the Stremio add-on, what a grant lets it push and read, and what each event does.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
 - `docs/integrations/romm.md`: the RomM sync — the token scopes it needs, what becomes a play, and the duplicate rules.
