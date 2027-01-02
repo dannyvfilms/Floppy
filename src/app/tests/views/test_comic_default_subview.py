@@ -53,6 +53,12 @@ class ComicDefaultSubviewTests(TestCase):
         self.assertEqual(response.context["current_subview"], "issues")
         self.assertContains(response, "Saga #1")
 
+    def test_web_menu_offers_both_levels(self):
+        """The filter menu can switch between comics and issues."""
+        response = self._list()
+        self.assertContains(response, '"subviews"')
+        self.assertContains(response, '"subview": "issues"')
+
     def test_chosen_series_view_is_kept(self):
         """Choosing Comics in the menu is not overridden."""
         response = self._list("?subview=comics")

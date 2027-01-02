@@ -2395,3 +2395,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
 
 2027-01-01 (#2753): the Comics library opens on Issues when the viewer has issues but no series. Web takes the default in `media_list`; native `LibraryScreen` reads `defaultSubview` from `/api/v1/library/preferences/comic/` unless its link names a level. The shared `HomeScreenEditor` (web and native) gains the Comics/Issues "Media Type" field on Comics shelves through the server's field definitions and `homeScreenModel`. No new component and no change of appearance; React ownership is unchanged.
+
+2027-01-01 (#2753): the web `FilterBar` filter menu has the library level row again ("Media type": Comics or Issues; Artists, Albums or Tracks for Music), which the React menu had dropped from the server fallback. `filter_bar.build_filter_bar_props` sends `options.subviews`; `mountFilterBar.jsx` opens `?subview=`. Native keeps its own `viewSections` row and passes no `subviews`. Browser verified at desktop and phone widths; iOS simulator verified the native Comics row and menu; Android unverified.
