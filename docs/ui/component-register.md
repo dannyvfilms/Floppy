@@ -1,5 +1,14 @@
 # UI component register
 
+## Plex playlist preview on the Import tab (SET-PROVIDERS)
+
+`PlaylistTagsPreview` (new, shared by web and the app) sits on the Plex Import
+tab. It lists a server's audio playlists and shows which songs match the
+person's music. It writes nothing. `TitleDisclosure` moved out of
+`ProviderSendView` so both flows use it; the Sync tab looks the same.
+Status: fully React-owned. Web checked in Chromium. iOS and Android are not
+verified.
+
 ## Empty Collection card on web
 
 With nothing collected, the web Collection card is now one grouped row (C-ROW)

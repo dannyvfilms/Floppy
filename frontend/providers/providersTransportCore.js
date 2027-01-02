@@ -122,6 +122,10 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     sendStep: (slug, step, values) => (values
       ? send('POST', slugPath(slug, `send/${step}/`), values)
       : request(slugPath(slug, `send/${step}/`))),
+    // Read-only: targets reads; playlists and preview post their values.
+    playlistTagsStep: (step, values) => (values
+      ? send('POST', `/api/v1/providers/plex/playlist-tags/${step}/`, values)
+      : request(`/api/v1/providers/plex/playlist-tags/${step}/`)),
     // The tracker view's request: values post, a query reads.
     trackerStep: (slug, step, { values, query } = {}) => (values
       ? send('POST', slugPath(slug, `send/${step}/`), values)
@@ -158,6 +162,7 @@ export function createLocalProvidersActions(reason) {
     pollLink: local,
     cancelLink: local,
     sendStep: local,
+    playlistTagsStep: local,
     trackerStep: local,
     saveCredentials: local,
     clearCredentials: local,

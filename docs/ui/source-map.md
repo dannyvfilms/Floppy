@@ -57,6 +57,15 @@ Update a file's owner here when adding, moving or removing it, and update its af
 contract. Shared includes are owned once; record consumers in the register. Add an ID
 only for an independently meaningful behavioral contract.
 
+## Plex playlist preview
+
+- `users/provider_ui.py` `playlist_tags()` -> `page.playlistTags` ->
+  `frontend/pages/ProviderDetailView.jsx` Import tab (web and Expo) ->
+  `frontend/providers/PlaylistTagsPreview.jsx`.
+- `frontend/providers/TitleDisclosure.jsx` (also used by `ProviderSendView`).
+- Steps: `integrations/plex_playlist_tags_views.py`; the app reaches them
+  through `/api/v1/providers/plex/playlist-tags/<step>/`.
+
 ## Consistency check
 
 Run from the repository root after any inventory, path or status change:
