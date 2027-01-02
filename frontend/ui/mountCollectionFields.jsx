@@ -93,7 +93,8 @@ function useHiddenValues(host, formId, groups, values) {
 function ValuesAdapter({ host, props }) {
   const [values, setValues] = useState(props.values || {});
   const groups = useMemo(
-    () => visibleGroups(props.groups || [], props.itemMediaType),
+    // Value inputs get groups the server already scoped to the media type.
+    () => (props.itemMediaType ? visibleGroups(props.groups || [], props.itemMediaType) : props.groups || []),
     [props.groups, props.itemMediaType],
   );
   useHiddenValues(host, props.formId, groups, values);
