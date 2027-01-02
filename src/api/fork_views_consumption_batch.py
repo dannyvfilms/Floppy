@@ -28,14 +28,14 @@ CLIENT_REF_MAX = 255
 ITEMS_MISMATCH_CODE = "operation_id_items_mismatch"
 
 
-def _validate(data):
+def _validate(data, limit=None):
     """Return ``(operation_id, execute, items, error_response)``."""
     if not isinstance(data, dict):
         return None, False, None, "Body must be a JSON object."
     items = data.get("items")
     if not isinstance(items, list) or not items:
         return None, False, None, "`items` must be a non-empty list."
-    limit = consumption_batch.max_items()
+    limit = limit or consumption_batch.max_items()
     if len(items) > limit:
         return None, False, None, f"At most {limit} items per request."
     execute = data.get("execute", False)
