@@ -553,6 +553,11 @@ def _scrobble_episode_address(data, user):
     series, here_season, here_episode, native_id = episode_matches.pop()
     if series_matches and series not in series_matches:
         raise fork_views_playback.AmbiguousEpisode
+    ordered = fork_views_playback.order_episode_address(
+        ids, season, episode, source, user, resolved_series=series
+    )
+    if ordered:
+        return ordered
     peer_series = None
     if (season, episode) != (here_season, here_episode) or source == "tvdb":
         if source == "tmdb" or not ids.get("tvdb"):

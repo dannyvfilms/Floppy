@@ -105,15 +105,21 @@ test('calendar transport keeps its local state without a session', async () => {
 
 test('media-card transport routes reads and writes through the session', async () => {
   const { calls, session } = authFixture(path => {
-    if (path === '/api/v1/lists/') return { results: [{ id: 1, name: 'Favorites' }] };
+    if (path === '/api/v1/lists/') return { results: [
+      { id: 1, name: 'Favorites', owner: { username: 'alex' } },
+      { id: 2, name: 'Team', owner: { username: 'kai' }, collaborators: [{ username: 'alex' }] },
+      { id: 3, name: 'View only', owner: { username: 'kai' }, collaborators: [] },
+      { id: 4, name: 'Smart', owner: { username: 'alex' }, is_smart: true },
+    ] };
     if (path === '/api/v1/media/movie/tmdb/42/lists/') return { results: [{ list_id: 1 }] };
     return null;
   });
+  session.user = { username: 'alex' };
   configureMediaCardTransport({ auth: session });
   try {
     assert.equal(hasMediaCardTransport(), true);
     const model = await loadLists({ mediaType: 'movie', source: 'tmdb', mediaId: '42', title: 'Dune' }, 'Dune');
-    assert.equal(model.lists.length, 1);
+    assert.deepEqual(model.lists.map(list => list.name), ['Favorites', 'Team']);
     assert.equal(model.lists[0].hasItem, true);
     assert.equal(calls[0].path, '/api/v1/lists/');
     assert.equal(calls[0].options.query.limit, 200);

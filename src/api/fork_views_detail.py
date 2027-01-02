@@ -1819,8 +1819,11 @@ class MediaProgressCardView(drf_views.APIView):
             "item__source": source,
         }
         if season_number is None:
+            if media_type == MediaTypes.ANIME.value:
+                # Grouped anime is a TV row filed in the Anime library.
+                lookup["item__library_media_type"] = MediaTypes.ANIME.value
             return TV.objects.select_related("item").filter(
-                item__media_type=media_type, **lookup,
+                item__media_type=MediaTypes.TV.value, **lookup,
             ).first()
         return Season.objects.select_related("item", "related_tv__item").filter(
             item__season_number=int(season_number), **lookup,

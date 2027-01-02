@@ -1,3 +1,4 @@
+import { useScreenFocused } from './screenFocus';
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SheetCard } from './SheetCard';
 import { Modal as NativeModal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -36,7 +37,9 @@ export function useRailModal() {
   return rail ? { ...rail, active } : null;
 }
 
-export function Modal({ visible = true, children, onRequestClose, onShow, ...props }) {
+export function Modal({ visible: wanted = true, children, onRequestClose, onShow, ...props }) {
+  // A modal draws outside its screen, so a screen kept under another one hides it.
+  const visible = useScreenFocused() && wanted;
   const rail = useContext(RailModalContext);
   const id = useId();
   const enabled = rail?.enabled;

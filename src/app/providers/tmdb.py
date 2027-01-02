@@ -449,6 +449,27 @@ def verified_tvdb_series_id(media_id):
     return None
 
 
+def verified_episode_tvdb_id(media_id, season_number, episode_number):
+    """Return (TMDB episode ID, TVDB episode ID) as TMDB assigns them, or None."""
+    series_id = episode_evidence.native_id(str(media_id))
+    if not series_id:
+        return None
+    response = services.api_request(
+        Sources.TMDB.value,
+        "GET",
+        f"{base_url}/tv/{series_id}/season/{int(season_number)}"
+        f"/episode/{int(episode_number)}/external_ids",
+        params=base_params(),
+    )
+    if not isinstance(response, dict):
+        return None
+    tmdb_episode = episode_evidence.native_id(response.get("id"))
+    tvdb_episode = episode_evidence.native_id(response.get("tvdb_id"))
+    if not tmdb_episode or not tvdb_episode:
+        return None
+    return tmdb_episode, tvdb_episode
+
+
 def _normalize_season_numbers(season_numbers):
     """Normalize season numbers from route and form inputs before TMDB lookups."""
     normalized_seasons = []

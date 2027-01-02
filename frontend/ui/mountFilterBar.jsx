@@ -77,6 +77,7 @@ function readFilters(host, props) {
     direction: data.direction || 'asc',
     view: data.layout || 'grid',
     groupBy: data.group_by || 'item',
+    subview: props.filters?.subview || '',
     groupStyle: data.group_style || 'lanes',
     ranges,
     fields,
@@ -233,6 +234,11 @@ function Adapter({ host, props }) {
     }
     const data = window.Alpine?.$data(host);
     if (!data) {
+      return;
+    }
+    // Another library level has its own sorts and filters, so it opens as a new page.
+    if (intent.type === 'subview') {
+      window.location.assign(`${window.location.pathname}?subview=${encodeURIComponent(intent.value)}`);
       return;
     }
     // A grouping change redraws the whole library, so it navigates instead of swapping in results.

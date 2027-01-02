@@ -1124,6 +1124,9 @@ class ListSerializer(serializers.Serializer):
             "is_smart": instance.is_smart,
             "tags": list(instance.tags or []),
             "include_notes": instance.include_notes,
+            # Whether the caller may add or remove titles. Clients cannot always
+            # work this out: a device sign-in stores no username.
+            "can_edit": instance.user_can_edit(active_user()),
         }
 
         completed_counts = (self.context or {}).get("completed_counts")

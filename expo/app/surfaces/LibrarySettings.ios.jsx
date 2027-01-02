@@ -1,3 +1,4 @@
+import { useScreenFocused } from '../../../frontend/ui/screenFocus';
 import React from 'react';
 import { Stack } from 'expo-router';
 import { useDevicePose } from '../data/useDevicePose';
@@ -10,6 +11,7 @@ import LibrarySettingsGear from './LibrarySettingsGear';
 export default function LibrarySettings({ items, palette }) {
   const pose = useDevicePose();
   const railEdge = useVerticalBarEdgeIOS();
+  const focused = useScreenFocused();
   if (!pose.hasHinge && !railEdge) return <LibrarySettingsGear items={items} palette={palette} />;
   // A divider or a heading starts a new inline section; iOS draws a separator between inline menus.
   const rows = [{ actions: [] }];
@@ -22,6 +24,8 @@ export default function LibrarySettings({ items, palette }) {
     isOn={item.selected} onPress={item.onSelect}>
     {item.label}
   </Stack.Toolbar.MenuAction>;
+  // The system toolbar is shared, so a hidden screen takes its items out.
+  if (!focused) return null;
   return <Stack.Toolbar placement="bottom">
     <Stack.Toolbar.Menu icon="gearshape" accessibilityLabel="View settings" tintColor={palette.text}>
       {rows.filter(row => row.actions.length).map((row, index) => <Stack.Toolbar.Menu key={row.title || index} inline
