@@ -163,7 +163,11 @@ function LibraryPage({ params, navigate }) {
     hasPreferences && params?.query && isExplicitResetQuery(new URLSearchParams(params.query)),
   );
   const waitsForPreferences = usesSavedPreferences || explicitReset;
-  const [prefs, setPrefs] = useState({ loaded: !waitsForPreferences, columns: [] });
+  // Which Comics level to open is the server's call unless the link names one:
+  // series, or issues when a sync recorded no series.
+  const linkedSubview = params?.subview || new URLSearchParams(params?.query).get('subview');
+  const waitsForSubview = hasPreferences && mediaType === 'comic' && !linkedSubview;
+  const [prefs, setPrefs] = useState({ loaded: !waitsForPreferences && !waitsForSubview, columns: [] });
   const savedPrefs = useRef(null);
   const [filterData, setFilterData] = useState(null);
   const [notice, setNotice] = useState('');
@@ -187,7 +191,7 @@ function LibraryPage({ params, navigate }) {
   // presentation must not overwrite the ordinary saved preferences (#2294).
   const [viewFromSavedView, setViewFromSavedView] = useState(false);
   const [tagOptions, setTagOptions] = useState([]);
-  const [subview, setSubview] = useState(params?.subview || defaultSubview(mediaType));
+  const [subview, setSubview] = useState(linkedSubview || defaultSubview(mediaType));
   const [groupBy, setGroupBy] = useState(params?.groupBy || 'item');
   const queryState = useMemo(() => ({
     mediaType: filters.mediaTypes?.length === 1 ? filters.mediaTypes[0]
@@ -275,10 +279,11 @@ function LibraryPage({ params, navigate }) {
         savedPrefs.current = { ...next, statuses: next.statuses.join(',') };
         setFilters(current => ({ ...current, ...next }));
       }
-      setPrefs({ loaded: true, columns: payload?.columns || [], canSeparateEntries: Boolean(payload?.canSeparateEntries) });
+      if (waitsForSubview && payload?.defaultSubview) setSubview(payload.defaultSubview);
+      setPrefs({ loaded: true, columns: payload?.columns || [], canSeparateEntries: Boolean(payload?.canSeparateEntries), defaultSubview: payload?.defaultSubview });
     }).catch(() => { if (active) setPrefs({ loaded: true, columns: [] }); });
     return () => { active = false; };
-  }, [transport, hasPreferences, usesSavedPreferences, explicitReset, waitsForPreferences, mediaType]);
+  }, [transport, hasPreferences, usesSavedPreferences, explicitReset, waitsForPreferences, waitsForSubview, mediaType]);
 
   // Changing layout, sort, direction or status stores it for the next visit,
   // as the web media list does with its URL parameters.
@@ -496,7 +501,7 @@ function LibraryPage({ params, navigate }) {
     idleLabel: choices.find(([value]) => value === clearValue)?.[1],
     options: choices.map(([value, text]) => ({ value, label: text })) });
   const viewSections = [
-    ...(SUBVIEWS[mediaType] ? [choiceSection('subview', 'Media type', SUBVIEWS[mediaType], defaultSubview(mediaType))] : []),
+    ...(SUBVIEWS[mediaType] ? [choiceSection('subview', 'Media type', SUBVIEWS[mediaType], prefs.defaultSubview || defaultSubview(mediaType))] : []),
     ...(mediaType === 'game' ? [choiceSection('groupBy', 'Group By', GROUP_BY_OPTIONS, 'item')] : []),
   ];
   const filterOptions = {

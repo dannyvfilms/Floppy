@@ -2293,6 +2293,8 @@ tab. The Watch Later controls are React-owned. The provider page retains its exi
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+- 2027-01-01 (#2753) Comics default level: `app.helpers.default_comic_subview` decides for `media_list`, the library preferences API (`expo/app/screens/LibraryScreen.jsx`) and Comics Home shelves (`users/home_screen.py`); `frontend/settings/homeScreenModel.js` defaults and labels the shelf's level.
+- 2027-01-01 (#2753) Library level menu: `src/app/filter_bar.py` → `frontend/ui/FilterBar.jsx` and `mountFilterBar.jsx` (web Comics and Music libraries).
 
 ## Add to list offers only editable lists
 
