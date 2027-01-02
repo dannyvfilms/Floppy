@@ -63,6 +63,25 @@ class ListSharingTest(TestCase):
         self.assertNotContains(response, "Add Item")
         self.assertNotContains(response, "Edit List")
 
+    def test_api_says_who_can_add_to_each_list(self):
+        """The apps' Add to list pickers drop lists the server marks read-only."""
+        for username, expected in (
+            ("owner", True),
+            ("collaborator", True),
+            ("viewer", False),
+        ):
+            user = get_user_model().objects.get(username=username)
+            response = self.client.get(
+                reverse("api_lists"),
+                headers={"Authorization": f"Bearer {user.token}"},
+            )
+            entry = next(
+                entry
+                for entry in response.json()["results"]
+                if entry["id"] == self.custom_list.id
+            )
+            self.assertIs(entry["can_edit"], expected, username)
+
     def test_viewer_cannot_change_list_membership(self):
         """A viewer posting to a write endpoint is rejected."""
         self.client.login(username="viewer", password="12345")

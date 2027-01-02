@@ -1,6 +1,6 @@
 import { itemTypeKey } from '../../../frontend/ui/tagTypes.js';
 import { uses12HourClock } from '../data/userDate.js';
-import { libraryTrackingPath } from '../data/libraryTransportCore.js';
+import { addableLists, libraryTrackingPath } from '../data/libraryTransportCore.js';
 import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
 import { detailEndpoint } from './detailIdentity.mjs';
@@ -550,7 +550,7 @@ export async function loadLists(identity, title) {
   return {
     itemId: identity.itemId || identity.mediaId,
     title: title || identity.title || '',
-    lists: resultList(all).map(list => ({
+    lists: addableLists(resultList(all), activeAuth()?.user?.username).map(list => ({
       id: String(list.id),
       name: list.name,
       hasItem: memberIds.has(String(list.id)),
@@ -571,13 +571,6 @@ export async function toggleList(identity, listId, hasItem) {
   return { hasItem: !hasItem };
 }
 
-function canEditList(list) {
-  const username = getActiveAuthSession()?.user?.username || '';
-  if (!username) return false;
-  return list.owner?.username === username
-    || (Array.isArray(list.collaborators) && list.collaborators.some(member => member.username === username));
-}
-
 // A person's lists use the same popup model as a media item's.
 export async function loadPersonLists(identity, name) {
   const base = `/api/v1/people/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.personId)}/lists/`;
@@ -589,9 +582,7 @@ export async function loadPersonLists(identity, name) {
   return {
     itemId: identity.personId,
     title: name || '',
-    lists: resultList(all)
-      // Only lists the viewer can edit: /api/v1/lists/ also returns lists they merely view.
-      .filter(list => !list.is_smart && canEditList(list))
+    lists: addableLists(resultList(all), activeAuth()?.user?.username)
       .map(list => ({ id: String(list.id), name: list.name, hasItem: memberIds.has(String(list.id)), tags: [] })),
     tags: [],
     selectedTag: '',

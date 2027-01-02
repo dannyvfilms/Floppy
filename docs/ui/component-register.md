@@ -2394,6 +2394,16 @@ Year (and runtime) share the progress line under the title on phones, on web and
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
 
+## Add to list offers only editable lists
+
+- `LibraryBulkActions` and the media-card list picker: data only, no presentation or ownership change. View-only and smart lists are no longer offered. Expo Web checked in Chromium; iOS and Android not run.
+
+## Progress card on grouped anime (#2774)
+
+- `ProgressCard` and `ProgressDialog` now also appear for a grouped anime show (a TMDB or TVDB show filed as anime). Consumers: the web detail page (`detail_progress_card_slot.html` from `detail_score_chips.html`, and its refresh after the Track dialog) and Expo `DetailFeatures.jsx` through `hasProgressCard`. Presentation and ownership status are unchanged. MAL anime has no card.
+- Grouped TMDB anime now gets the TV backdrop layout (`app/carousel.py` files its artwork as TV): desktop and phone web, and the Expo detail hero. Desktop shows the card inside that layout, as for TV.
+- Verified: desktop and phone web in Chromium; Expo web export at phone width. iOS and Android runtime unverified.
+
 ### NATIVE-RETAINED-STACK — native history keeps screens mounted
 
 - `ScreenFocusContext` and `useScreenFocused` (`frontend/ui/screenFocus.js`, React-owned; default focused, so browser pages are unchanged). Consumers: `usePoller` (hidden screens stop checking), `Modal` (`Modal.jsx`, `.native`, `.web`), `AdaptivePresentationSheet`, the iOS library and calendar toolbar menus, and the Detail and Music shell page type.

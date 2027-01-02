@@ -12,7 +12,7 @@ export function createLibraryTransport(options = {}) {
   }
   const auth = options.auth || getActiveAuthSession();
   if (auth && typeof auth.request === 'function') {
-    const actions = createRemoteLibraryActions(auth.request);
+    const actions = createRemoteLibraryActions(auth.request, () => auth.user?.username);
     // Rows print dates in the server zone and the user's format, as the web does.
     return {
       ...actions,
