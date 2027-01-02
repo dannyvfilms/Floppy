@@ -1344,6 +1344,7 @@ The video detail's Game row manages individual associations.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
 - Personal media associations (issue #1978): the web Track window uses `MetadataSection` with the shared `RelatedMediaRow` editor in `DetailSecondary.jsx`, also used by web and Expo detail pages. It searches known titles and people and retains the draft on failure. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Both use owner-scoped association data; they never change provider metadata or game attribution. Status: coexisting while the server fallback for the target list remains in use. Browser and native runtime evidence is recorded in the change review.
+- Season and episode sources (issue #1978 follow-up): the shared editor's requests now carry the season and episode numbers (`personalMediaRequest`), and the editor resets when they change. No layout or copy change. Web and Expo share this code; checked by unit tests only, not on an iOS or Android simulator.
 
 ### DETAIL-RELATED — Related-media sections and Steam DLC cards
 

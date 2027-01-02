@@ -21,9 +21,13 @@ export function personalMediaRequest(action, source, data = {}) {
     path: `/api/v1/associations/candidates/?target_type=${encodeURIComponent(data.type)}&q=${encodeURIComponent(data.query)}`,
   };
   const path = `/api/v1/associations/media/${encodeURIComponent(source.media_type)}/${encodeURIComponent(source.source)}/${encodeURIComponent(source.media_id)}/`;
-  if (action === 'remove') return { path: `${path}${encodeURIComponent(data.id)}/`, options: { method: 'DELETE' } };
+  // Seasons and episodes share their show's id; these numbers say which one.
+  const numbers = ['season_number', 'episode_number'].filter(key => source[key] != null)
+    .map(key => `${key}=${encodeURIComponent(source[key])}`).join('&');
+  const query = numbers ? `?${numbers}` : '';
+  if (action === 'remove') return { path: `${path}${encodeURIComponent(data.id)}/${query}`, options: { method: 'DELETE' } };
   const target = data.target_type === 'item' ? data.target_item : data.target_person;
-  return { path, options: { method: 'POST', body: {
+  return { path: `${path}${query}`, options: { method: 'POST', body: {
     target_type: data.target_type, target_source: target.source,
     target_media_id: target.media_id || target.source_person_id, target_media_type: target.media_type,
   } } };
