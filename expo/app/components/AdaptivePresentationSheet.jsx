@@ -1,3 +1,4 @@
+import { useScreenFocused } from '../../../frontend/ui/screenFocus';
 import React, { useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
@@ -51,6 +52,8 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   const nativeClose = Boolean(railEdge && title && onClose);
   const rail = nativeClose && Boolean(railItems?.length);
   const requestClose = onRequestClose || onClose;
+  // A sheet draws outside its screen, so a screen kept under another one hides it.
+  const focused = useScreenFocused();
   // Android only: iOS has no Back button. A save in progress ignores Back.
   const askOnBack = Platform.OS === 'android' && dismissGuarded && !busy && !primaryAction?.busy;
   // An editor toolbar (Cancel / primary) also holds the sheet open against swipes; `back` (C-SHEET-NAV)
@@ -86,7 +89,8 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   </View>;
   return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
     {...(askOnBack ? { askOnBack } : null)}
-    onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
+    onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}
+    {...(focused ? null : { isPresented: false })}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={[...railPrimary, ...railActions]} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
       {title ? androidEditor ? <View style={{ paddingTop: 8, paddingBottom: 12, paddingHorizontal: 24 }}>
