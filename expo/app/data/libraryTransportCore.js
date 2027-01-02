@@ -495,7 +495,20 @@ export function libraryTrackingPath(identity) {
   return `${base}history/${encodeURIComponent(identity.instanceId)}/?tracker_item_id=${encodeURIComponent(identity.trackerItemId)}${bucket}`;
 }
 
-export function createRemoteLibraryActions(request) {
+// Lists an "Add to list" picker may offer. /api/v1/lists/ also returns lists the
+// person can only view, and smart lists, which fill themselves from their rules.
+export function addableLists(lists, username) {
+  return (lists || []).filter(list => {
+    if (list.is_smart) return false;
+    if (typeof list.can_edit === 'boolean') return list.can_edit;
+    // Older servers do not say. With no username either, offer the list and let
+    // the server decide rather than leave the picker empty.
+    return !username || list.owner?.username === username
+      || (list.collaborators || []).some(member => member.username === username);
+  });
+}
+
+export function createRemoteLibraryActions(request, currentUsername = () => '') {
   return {
     mode: 'server',
     load(params = {}) {
@@ -571,8 +584,9 @@ export function createRemoteLibraryActions(request) {
         method: 'POST', json: { item_ids: itemIds, game_id: gameId },
       });
     },
-    loadLists() {
-      return request('/api/v1/lists/', { query: { limit: 200, offset: 0 } });
+    async loadLists() {
+      const payload = await request('/api/v1/lists/', { query: { limit: 200, offset: 0 } });
+      return { ...payload, results: addableLists(payload?.results, currentUsername()) };
     },
     loadTags() {
       return request('/api/v1/tags/');

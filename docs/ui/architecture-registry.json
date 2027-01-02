@@ -5564,6 +5564,27 @@
         }
       }
     },
+    "frontend/ui/screenFocus.js": {
+      "components": [
+        "ScreenFocusContext",
+        "useScreenFocused"
+      ],
+      "register": "NATIVE-RETAINED-STACK",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests and the Expo Web app in Chromium, 2027-01-02: the default is focused, so browser pages are unchanged."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "No simulator in the cloud session."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator in the cloud session."
+        }
+      }
+    },
     "frontend/ui/usePoller.js": {
       "components": [
         "usePoller"
