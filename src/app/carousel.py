@@ -22,8 +22,16 @@ logger = logging.getLogger(__name__)
 _TMDB_CAROUSEL_TYPES = (MediaTypes.MOVIE.value, MediaTypes.TV.value, MediaTypes.SEASON.value)
 
 
+def _artwork_type(media_type, source):
+    """Return the type artwork is filed under; TMDB anime is a grouped TV show."""
+    if media_type == MediaTypes.ANIME.value and source == Sources.TMDB.value:
+        return MediaTypes.TV.value
+    return media_type
+
+
 def carousel_supported(media_type, source):
     """Return whether the given media_type/source combination can have a carousel."""
+    media_type = _artwork_type(media_type, source)
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
         return True
     return bool(source == Sources.IGDB.value and media_type == MediaTypes.GAME.value)
@@ -36,6 +44,7 @@ def confirmed_empty(media_type, source, media_id, *, season_number=None) -> bool
     found empty on an earlier view can render the plain, non-carousel layout
     up front instead of paying for the lazy carousel round trip again.
     """
+    media_type = _artwork_type(media_type, source)
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
         data = tmdb.peek_carousel_media(media_type, media_id, season_number=season_number)
         if data is None:
@@ -119,6 +128,7 @@ def resolve_carousel_media(
     media_type, source, media_id, *, season_number=None, cached_only=False
 ) -> dict | None:
     """Resolve gallery artwork; cached_only never calls a provider."""
+    media_type = _artwork_type(media_type, source)
     try:
         return _resolve_carousel_media(
             media_type,

@@ -2293,6 +2293,10 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 - 2027-01-01 (#2753) Comics default level: `app.helpers.default_comic_subview` decides for `media_list`, the library preferences API (`expo/app/screens/LibraryScreen.jsx`) and Comics Home shelves (`users/home_screen.py`); `frontend/settings/homeScreenModel.js` defaults and labels the shelf's level.
 - 2027-01-01 (#2753) Library level menu: `src/app/filter_bar.py` → `frontend/ui/FilterBar.jsx` and `mountFilterBar.jsx` (web Comics and Music libraries).
 
+## Progress card on grouped anime (#2774)
+
+`detail_score_chips.html` and `save_views.py` render `detail_progress_card_slot.html` with the row's `tv` type on a grouped anime page. Expo asks for the card through `hasProgressCard` in `expo/app/data/detailTransportCore.js`. `GET /api/v1/media/anime/<source>/<id>/progress-card/` answers for grouped anime. `app/carousel.py` treats TMDB `anime` as `tv`, so the web carousel and the API gallery serve grouped anime pages.
+
 ## NATIVE-RETAINED-STACK
 
 Status: `Partial / coexisting`.
