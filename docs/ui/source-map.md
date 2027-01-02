@@ -959,7 +959,7 @@ Status: `Legacy`
 
 Native CollectionFieldManager consumes all server media and field choices; CollectionBrowser can opt into its existing media-type rows from the sort sheet. Both expose checked state, and the native manager opens as a separate modal while web expands it inline. Web editor and Collection browser remain server-owned. Browser custom-field sorting exercised on both, grouped-row and accessibility recheck pending; iOS and Android not verified.
 
-Collection page primary action (#2358): `frontend/ui/mountCollectionBrowser.jsx` (web adapter) requests `collection_modal` (`modalUrl` per item from `src/app/collection_views.py`, `entry_id` focuses that copy via `focus_entry_id` in `collection_entry_summary.html`, `embedded=1` drops the fragment's own title bar) and htmx-swaps it into an RN-primitive overlay shell with a secondary media-details link; `frontend/ui/MediaCard.web.jsx` routes its action overlay's card-wide click through `onOpen`; `frontend/ui/CollectionBrowser.jsx` passes card handlers to `renderCard` hosts; Expo `expo/app/screens/CollectionScreen.jsx` passes only `onOpenCopy` so grid/rows/table open `CollectionCopyDialog` (`frontend/ui/CollectionCopies.jsx`: `focusedCopyId` highlight, `onOpenDetails` secondary action, per-copy `customSummary`). Status: Partial/coexisting; web modal stays server-rendered. Browser before/after + edit/delete/Escape drive-throughs verified; iOS ran in Expo Go but the shared simulator's stored server address blocked reaching the feature, Android not verified (see component register).
+Collection page primary action (#2358): `frontend/ui/mountCollectionBrowser.jsx` (web adapter) requests `collection_modal` (`modalUrl` per item from `src/app/collection_views.py`, `entry_id` focuses that copy via `focus_entry_id` in `collection_entry_summary.html`, `embedded=1` drops the fragment's own title bar) and htmx-swaps it into an RN-primitive overlay shell with a secondary media-details link; `frontend/ui/MediaCard.web.jsx` routes its action overlay's card-wide click through `onOpen`; `frontend/ui/CollectionBrowser.jsx` passes card handlers to `renderCard` hosts; Expo `expo/app/screens/CollectionScreen.jsx` passes only `onOpenCopy` so grid/rows/table open `CollectionCopyDialog` (`frontend/ui/CollectionCopies.jsx`: `focusedCopyId` highlight, `onOpenDetails` secondary action, per-copy `customSummary`). Status: Partial/coexisting; since #2205 the web modal draws the shared dialog over its server fallback. Browser before/after + edit/delete/Escape drive-throughs verified; iOS ran in Expo Go but the shared simulator's stored server address blocked reaching the feature, Android not verified (see component register).
 
 - `src/templates/app/collection_list.html`
 - `src/templates/app/components/collection_entry_summary.html`
@@ -1787,6 +1787,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/CalendarLinks.jsx`
 - `frontend/ui/CollectionBrowser.jsx`
 - `frontend/ui/CollectionCopies.jsx`
+- `frontend/ui/VolumeCopies.jsx`
 - `frontend/ui/CollectionCustomFields.jsx`
 - `frontend/ui/ColumnMenu.jsx`
 - `frontend/ui/CopyBlock.jsx`
@@ -2310,10 +2311,10 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 
 ## Volume covers and wanted volumes (#2205)
 
-- `frontend/ui/CollectionCopies.jsx` (`CollectionCopyDialog`, `CollectionCopyList`) and
+- The dialog, `frontend/ui/CollectionCopies.jsx` (`CollectionCopyDialog`, `CollectionCopyList`) and
   `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `RowChevron`, `WantedCopyList`): Expo
   `DetailFeatures.jsx`, `CollectionScreen.jsx`, and `mountCollectionCopyFields.jsx` (web).
-- `frontend/ui/mountCollectionCopyFields.jsx` (`mountCollectionDialog`): `collection_modal.html`, through
+- Web mount, `frontend/ui/mountCollectionCopyFields.jsx` (`mountCollectionDialog`): `collection_modal.html`, through
   `data-collection-dialog-root` in `frontend/settings/index.js`. Props come from
   `_collection_dialog_props` in `src/app/collection_views.py`.
   `mountCollectionBrowser.jsx` hides its own title while the dialog is on a sub-page.
