@@ -1565,6 +1565,8 @@ def _normalized_filter_payload(filters: dict | None, media_type: str) -> dict:
         owner=None,
     )
     normalized.pop("media_types", None)
+    # Home rows filter by one genre; smart rules hold a list.
+    normalized["genre"] = next(iter(normalized.get("genre") or []), "")
     normalized["status"] = _normalize_status_list(
         raw_filters.get("status", normalized.get("status")),
         HOME_QUERY_DEFAULT_FILTERS["status"],

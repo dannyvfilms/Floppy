@@ -545,7 +545,7 @@ class FilterSemanticsTests(LibraryQueryTestCase):
         """JSON-array filters compile to SQL."""
         drama, _ = self.make_movie(1, genres=["Drama"])
         self.make_movie(2, genres=["Comedy"])
-        self.assertEqual(self.ids(filters=FilterValues(genre="drama")), {drama.pk})
+        self.assertEqual(self.ids(filters=FilterValues(genres=("drama",))), {drama.pk})
 
     def test_collected_platform_overrides_item_platforms(self):
         """A collected copy's platform wins over the provider's list, for every type."""
@@ -612,7 +612,7 @@ class FilterSemanticsTests(LibraryQueryTestCase):
         linked = CustomList.objects.create(owner=self.user, name="Linked")
         CustomListItem.objects.create(custom_list=linked, item=pinned)
         self.assertEqual(
-            self.ids(filters=FilterValues(genre="comedy"), union_list_ids=(linked.pk,)),
+            self.ids(filters=FilterValues(genres=("comedy",)), union_list_ids=(linked.pk,)),
             {item.pk, pinned.pk},
         )
 
@@ -702,7 +702,7 @@ class PageCostTests(LibraryQueryTestCase):
     def test_sql_path_query_count_does_not_scale(self):
         """Filtering, ordering, COUNT and LIMIT all run in the database."""
         query = _query(
-            filters=FilterValues(statuses=(Status.COMPLETED.value,), genre="drama"),
+            filters=FilterValues(statuses=(Status.COMPLETED.value,), genres=("drama",)),
             sort=SortSpec("score", "desc"),
         )
         self.library(12)
