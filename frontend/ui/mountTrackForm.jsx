@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { applyPreviewRefresh, readTags } from './mountTags';
 import { TagAssignmentDialog } from './TagManagement';
+import { PlayDeleteDialog } from './HistoryFeed.web';
 import { TrackDialog } from './TrackDialog';
 import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
@@ -242,6 +243,7 @@ function Adapter({ host, props }) {
   const [tabs, setTabs] = useState(() => props?.tabs || model.tabs || []);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [palette, setPalette] = useState(readPalette);
   const popupOpen = useLegacyPopupOpen(host);
   const pending = useRef(false);
@@ -386,6 +388,9 @@ function Adapter({ host, props }) {
 
   if (!popupOpen) return null;
 
+  if (deleting) return <PlayDeleteDialog entry={{ title: model.title, deleteUrl: model.playDeleteUrl }}
+    palette={palette} labels={labels} csrfToken={model.csrfToken}
+    onClose={() => setDeleting(false)} onDeleted={requestClose} />;
   return <TrackDialog
     onShareLink={shareLink}
     open
@@ -406,7 +411,7 @@ function Adapter({ host, props }) {
     onChange={change}
     onSearchPeople={together?.search}
     onSubmit={next => send(model.action, {}, next)}
-    onDelete={next => send(model.deleteAction, {}, next)}
+    onDelete={model.playDeleteUrl ? () => setDeleting(true) : next => send(model.deleteAction, {}, next)}
     onRewatch={(action, next) => send(model.repeatIdentity?.rewatchUrl, {}, next)}
     onSaveAsNew={next => send(model.action, { save_as_new_entry: '1' }, next)}
     onDiscoverToggle={toggleDiscover}
@@ -416,6 +421,9 @@ function Adapter({ host, props }) {
 }
 
 export function mountTrackForm(host, props) {
-  if (!window.htmx?.ajax) return () => {};
+  if (!window.htmx?.ajax) {
+    host.parentElement?.querySelector('[data-track-fallback]')?.removeAttribute('hidden');
+    return () => {};
+  }
   return mountRoot(host, <Adapter host={host} props={props} />);
 }

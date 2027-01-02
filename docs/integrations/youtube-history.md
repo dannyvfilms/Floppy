@@ -324,6 +324,11 @@ applies:
 - **The position already on the bar** when the video was first seen. After a
   sustained watch on an earlier day only the new part counts. A single early
   position the day before, such as an autoplay preview, takes nothing away.
+  For a history-only first observation in a short sync window, a position beyond
+  twice the window plus one percent of the runtime leaves watch time unknown.
+  The visit and position remain. Later movement or timed playback can establish
+  time without counting that unexplained opening. Delayed history reports can
+  therefore undercount a genuine watch.
 - **A livestream with no timing** counts as one swipe when it arrived in the same
   sync as mostly Shorts. YouTube lists a day's Shorts apart from its other
   videos, so list order cannot show that a stream came up between two of them.

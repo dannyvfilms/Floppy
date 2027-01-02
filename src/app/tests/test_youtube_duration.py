@@ -1,22 +1,22 @@
+import json
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
-from io import BytesIO
+from io import BytesIO, StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from app.history_cache import history_day_key
-from app.history_processor import (
-    attach_video_evidence,
-)
+from app.history_processor import attach_video_evidence, video_watches
 from app.models import (
     BackfillReconcileState,
     Item,
@@ -249,6 +249,61 @@ class YouTubeDurationTests(TestCase):
         self.observe(play, (0, 5), (15, 95))
         self.reconcile(play)
         self.assertEqual(self.duration(play), 180 + 900)
+
+    def test_unexplained_first_position_in_short_sync_window_is_unknown(self):
+        play = self.play("wan-show", 12098, progress=3750, history_day=self.start.date(),
+                         **self.sync_window(width=15))
+        play.window_start = self.start - timedelta(seconds=909)
+        play.save(update_fields=["window_start"])
+        self.observe(play, (0, 31))
+        for _ in range(2):
+            self.reconcile(play)
+            self.assertIsNone(self.duration(play))
+            self.assertIsNone(play.observed_seconds)
+            self.assertEqual(play.progress, 3750)
+            self.assertEqual(play.duration_evidence, ["unknown"])
+        self.observe(play, (1, 32), (2, 32))
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 120)
+        self.assertEqual(play.duration_evidence, ["position_change"])
+        self.observe(play, (17, 40))
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 1088)
+
+    def test_prior_day_position_is_subtracted_before_checking_the_window(self):
+        self.assertEqual(self.two_days((25, 50), (85,), runtime=3600), 1260)
+
+    def test_later_arriving_timed_neighbor_bounds_an_unknown_position(self):
+        play = self.play("wan-show", 12098, progress=3750, history_day=self.start.date(),
+                         **self.sync_window())
+        self.observe(play, (0, 31))
+        self.reconcile(play)
+        self.assertIsNone(self.duration(play))
+        play.observed_started_at = self.start
+        play.save(update_fields=["observed_started_at"])
+        following = self.play("following", 60, 120, takeout=True)
+        self.reconcile(play, following)
+        self.assertEqual(self.duration(play), 120)
+        self.assertEqual(play.duration_evidence, ["playback_interval"])
+
+    def test_duration_diagnostic_uses_the_same_position_evidence_as_reconciliation(self):
+        play = self.play("wan-diagnostic", 12098, progress=3750, history_day=self.start.date(),
+                         estimated_seconds=3750, duration_evidence=["resume_position"], **self.sync_window())
+        other = self.play("measured", 600, observed_seconds=600)
+        self.observe(play, (0, 31))
+        output = StringIO()
+        call_command("diagnose_youtube_durations", user_id=self.user.pk, play_id=[play.pk], stdout=output)
+        report = json.loads(output.getvalue())["plays"][0]
+        self.assertEqual(report["effective"], 3750)
+        self.assertEqual(report["proposed"], [None, ["unknown"]])
+        self.assertEqual(self.duration(play), 3750)  # Preview has no writes.
+        self.assertEqual(sum(self.duration(p) for p in (play, other)), 4350)
+        self.reconcile(play)
+        self.assertIsNone(self.duration(play))
+        watch = video_watches(VideoPlay.objects.filter(pk=play.pk), self.user)[0]
+        self.assertIsNone(watch["seconds"])
+        self.assertFalse(watch["estimate"])
+        self.assertEqual(sum(self.duration(p) or 0 for p in (play, other)), 600)
 
     def test_replay_that_jumps_to_the_live_edge_earns_nothing_for_the_jump(self):
         play = self.play("edge", 59566, kind="archive", progress=59566,

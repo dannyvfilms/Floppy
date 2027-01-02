@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button } from './Button';
 import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
@@ -18,12 +18,17 @@ const FALLBACK_PALETTE = themePalette([
  * a page that owns the state (the web's Alpine scope) always shows the current labels.
  */
 export function SettingsMenu({ label = 'View settings', items, palette, closeLabel = 'Close menu', testID,
-  icon = actionIcons.settings }) {
+  icon = actionIcons.settings, watchAnchor }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const trigger = useRef(null);
   const colors = { ...FALLBACK_PALETTE, ...palette };
   const rows = open ? (typeof items === 'function' ? items() : items) : [];
+
+  useEffect(() => {
+    if (open && watchAnchor) return watchAnchor(trigger.current, () => setOpen(false));
+    return undefined;
+  }, [open, watchAnchor]);
 
   function show() {
     if (trigger.current?.measureInWindow) {

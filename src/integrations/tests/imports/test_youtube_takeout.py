@@ -168,6 +168,20 @@ class YouTubeTakeoutImportTests(TestCase):
         """Import the records for the user."""
         return youtube_takeout.importer(as_file(records), self.user, "new")
 
+    def test_deleted_day_is_not_recreated_by_takeout(self):
+        """A deleted daily play also suppresses later records for that day."""
+        records = [
+            watch("vidAAAAAAAA", "2026-03-02T10:00:00Z"),
+            watch("vidAAAAAAAA", "2026-03-01T10:00:00Z"),
+        ]
+        self.run_import(records)
+        VideoPlay.objects.get(external_id="youtube:vidAAAAAAAA:2026-03-02").delete()
+        self.run_import([*records, watch("vidAAAAAAAA", "2026-03-02T12:00:00Z")])
+        self.assertEqual(
+            list(VideoPlay.objects.filter(video__user=self.user).values_list("external_id", flat=True)),
+            ["youtube:vidAAAAAAAA:2026-03-01"],
+        )
+
     def test_reports_reading_before_loading_history(self):
         def load(_file):
             progress = import_progress.get_progress("youtube-task")

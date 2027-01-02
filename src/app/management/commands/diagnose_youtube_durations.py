@@ -7,11 +7,13 @@ from datetime import date, datetime, time, timedelta
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
+from django.db.models import Prefetch
 from django.utils import timezone
 
-from app.models import StatisticsSnapshot
+from app.models import StatisticsSnapshot, YouTubePositionObservation
 from app.play_duration import tracked_video_play_seconds
 from app.services.youtube_duration import (
+    _attach_earlier_positions,
     _day,
     _events,
     _format,
@@ -82,7 +84,13 @@ class Command(BaseCommand):
         for day, requested in sorted(by_day.items()):
             lower = timezone.make_aware(datetime.combine(day - timedelta(days=1), time.min))
             upper = timezone.make_aware(datetime.combine(day + timedelta(days=2), time.min))
-            neighbors = list(_with_metadata(plays.filter(end_date__gte=lower, end_date__lt=upper)))
+            neighbors = list(_with_metadata(plays.filter(end_date__gte=lower, end_date__lt=upper))
+                             .prefetch_related(Prefetch(
+                                 "position_observations",
+                                 queryset=YouTubePositionObservation.objects.order_by("observed_at"),
+                                 to_attr="_position_samples",
+                             )))
+            _attach_earlier_positions(user_id, neighbors)
             interruptions = _interruptions(user_id, lower, upper)
             proposed = estimate_day([p for p in neighbors if _day(p) == day],
                                     neighbors, interruptions, profile)

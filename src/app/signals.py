@@ -2008,6 +2008,9 @@ def refresh_history_cache_on_video_play_change(sender, instance, **kwargs):
             reason="video_play_change",
             history_specs=_history_specs(keys),
             statistics_day_values=keys,
+            # A removed play must disappear from the next History response.
+            # Normal invalidation leaves the old day readable until a rebuild.
+            force_history_days=kwargs.get("signal") is post_delete,
         )
 
     transaction.on_commit(announce)
