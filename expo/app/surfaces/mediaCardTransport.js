@@ -24,9 +24,9 @@ let config = { ...DEFAULT_CONFIG };
 const STATUS_BY_CODE = { 0: 'Planning', 1: 'In progress', 2: 'Paused', 3: 'Completed', 4: 'Dropped' };
 const STATUS_OPTIONS = ['Planning', 'In progress', 'Paused', 'Completed', 'Dropped']
   .map(value => ({ value, label: value }));
-const PROGRESS_TYPES = new Set(['anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
-const SOURCE_TYPES = new Set(['movie', 'tv', 'season', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame']);
-const DATE_TYPES = new Set(['movie', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
+const PROGRESS_TYPES = new Set(['video', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
+const SOURCE_TYPES = new Set(['video', 'movie', 'tv', 'season', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame']);
+const DATE_TYPES = new Set(['video', 'movie', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
 const EPISODIC_TYPES = new Set(['tv', 'season', 'episode', 'anime']);
 
 export function configureMediaCardTransport(next = {}) {
@@ -193,7 +193,7 @@ function runtimeMinutes(value) {
 // games (IGDB has no playtime), and for books, manga, comics and board games without a known
 // count. Used as the field's cap, it failed every stored playtime with "Must be at most 1", so a
 // status change (Paused -> Dropped) could not be saved and typing a time replaced the total.
-const PLACEHOLDER_MAX_TYPES = new Set(['book', 'manga', 'comic', 'boardgame']);
+const PLACEHOLDER_MAX_TYPES = new Set(['video', 'book', 'manga', 'comic', 'boardgame']);
 export function progressMax(mediaType, detail) {
   if (mediaType === 'game') return null;
   const max = detail && detail.max_progress ? Number(detail.max_progress) : null;
@@ -221,9 +221,9 @@ function trackFields(identity, detail, consumption, withTime = false, scaleMax =
     // A game's progress is stored in minutes; `unit` lets the form show it as hrs and min.
     fields.push(field('progress', 'Progress', 'number', consumption?.progress ?? (mediaType === 'comicissue' ? 0 : ''), {
       min: 0,
-      unit: mediaType === 'game' ? 'minutes' : '',
+      unit: mediaType === 'game' ? 'minutes' : mediaType === 'video' ? 'seconds' : '',
       max: progressMax(mediaType, detail),
-      help: detail && detail.progress_unit ? String(detail.progress_unit) : '',
+      help: mediaType === 'video' ? 'seconds' : detail?.progress_unit || '',
     }));
   }
   // Manga also counts volumes, apart from chapters. Empty saves as null (not tracked), not 0.

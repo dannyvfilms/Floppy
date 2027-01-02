@@ -63,8 +63,16 @@ function Modal({ spec, onClose }) {
   const shell = shells[spec.modal];
   useEffect(() => {
     // The container exists once this renders; htmx fills it with the server form.
-    window.htmx?.ajax('GET', spec.url, { target: spec.target, swap: 'innerHTML', values: spec.vals });
     const node = host.current;
+    const failed = event => {
+      if (event.detail?.target?.id === spec.target.slice(1)) onClose(spec.target);
+    };
+    // Let the page's HTMX error notice show and leave the trigger available for retry.
+    document.addEventListener('htmx:responseError', failed);
+    document.addEventListener('htmx:sendError', failed);
+    window.htmx?.ajax('GET', spec.url, { target: spec.target, swap: 'innerHTML',
+      // Server markup must not paint the fallback before the tracking island mounts.
+      values: spec.modal === 'track' ? { ...spec.vals, react_track: '1' } : spec.vals });
     let timer;
     // Alpine hides the popup the moment its form submits. Keep the form in the
     // document until htmx has its response, or the response events (card
@@ -85,6 +93,8 @@ function Modal({ spec, onClose }) {
     window.addEventListener('keydown', key);
     return () => {
       clearTimeout(timer);
+      document.removeEventListener('htmx:responseError', failed);
+      document.removeEventListener('htmx:sendError', failed);
       node.removeEventListener('floppy-modal-closed', closed);
       window.removeEventListener('keydown', key);
       // React removes this host without htmx, so the React islands inside it (the

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SettingsMenu } from './SettingsMenu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ArtworkImage } from './ArtworkImage';
@@ -78,7 +79,7 @@ function RowArtwork({ entry, title, palette }) {
 }
 
 // `linkProps` makes the row a real link where the platform has one (web: `href`).
-export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking, linkProps }) {
+export function HistoryRow({ entry, actions, actionLabel, watchAnchor, palette, onOpen, onAction, dateLabel, width, ranking, linkProps }) {
   const { width: viewportWidth } = useWindowDimensions();
   if (ranking) return <RowBody testID={entry.testID} style={[styles.rankingRow, ranking.style]}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
@@ -112,7 +113,12 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
   const NativeCardMenu = getCardMenu();
   const menu = NativeCardMenu ? buildCardMenu({ title }, { actions }) : [];
 
-  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={width} linkProps={linkProps}
+  const items = actions?.items || [];
+  const hasMenu = items.length > 0 && Boolean(onAction);
+  // The native long-press host needs an explicit width even beside the menu.
+  const bodyWidth = width && hasMenu ? Math.max(0, width - 44) : width;
+  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={bodyWidth}
+    style={hasMenu ? styles.withMenu : null} linkProps={linkProps}
     accessibilityLabel={[title, video ? videoDetail : detail, video ? watchLabel : dateLabel].filter(Boolean).join(', ')}
     actions={actions?.items} onAction={onAction}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
@@ -123,7 +129,7 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         palette={palette} labels={{}} overlay /> : null}
     </View>
     {/* An explicit width too: inside the iOS menu host, long lines otherwise do not wrap. */}
-    <View style={[styles.text, width ? { width: Math.max(0, width - thumbnail - GAP) } : styles.flexText]}>
+    <View style={[styles.text, width ? { width: Math.max(0, bodyWidth - thumbnail - GAP) } : styles.flexText]}>
       <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{title}</Text>
       {video ? <>
         {videoDetail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{videoDetail}</Text> : null}
@@ -141,7 +147,9 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
   // The height is reserved too: the iOS menu host sizes itself a moment after it
   // mounts, and the rows below would otherwise jump.
   const reserved = Math.round((thumbnail * 9) / 16) + 2 * GAP + 1;
-  return <View style={width ? { width, minHeight: reserved, overflow: 'hidden' } : null}>
+  return <View style={[width ? { width, minHeight: reserved, overflow: 'hidden' } : null,
+    hasMenu && [styles.actionRow, { borderBottomColor: palette.border }]]}>
+    <View style={hasMenu ? styles.flexText : null}>
     {menu.length ? <NativeCardMenu actions={menu} palette={palette}
       onPressAction={event => {
         const id = event.nativeEvent.event;
@@ -149,6 +157,15 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
       }}>
       <MenuTarget render={row} />
     </NativeCardMenu> : row()}
+    </View>
+    {hasMenu ? <View style={styles.trigger}>
+      <SettingsMenu watchAnchor={watchAnchor} label={`${title} · ${actionLabel || 'Actions'}`} icon={actionIcons.ellipsis} palette={palette}
+        items={() => items.flatMap((action, index) => [
+          ...(index && action.key === 'delete' ? [{ separator: true }] : []),
+          { key: action.key, label: action.title, icon: action.icon, danger: action.key === 'delete',
+            onSelect: () => onAction(action) },
+        ])} />
+    </View> : null}
   </View>;
 }
 
@@ -177,6 +194,9 @@ function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions =
 
 const styles = StyleSheet.create({
   row: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: GAP, paddingVertical: 12, borderBottomWidth: 1 },
+  actionRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 },
+  withMenu: { borderBottomWidth: 0 },
+  trigger: { width: 44, alignItems: 'center' },
   rankingRow: { gap: 10 },
   rankingThumbnail: { aspectRatio: 5 / 3, alignItems: 'center', justifyContent: 'center' },
   rankingCopy: { flex: 1, minWidth: 0, gap: 1 },

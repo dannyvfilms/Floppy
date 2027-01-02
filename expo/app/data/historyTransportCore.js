@@ -189,6 +189,8 @@ function mapEntries(day, dayIndex) {
       historyId: entry.history_id ?? entry.instance_id ?? null,
       instanceId: entry.instance_id ?? null,
       recordType: entry.record_type,
+      trackerId: entry.tracker_id,
+      playDeleteUrl: mediaType === 'video' && !unlinked ? entry.play_delete_url : undefined,
       date,
       time,
       when: session.when,
@@ -239,8 +241,11 @@ function mapEntries(day, dayIndex) {
       canViewActivity: !unlinked,
       unlinked,
       editFields,
-      canEdit: Boolean(editFields) && entry.instance_id != null,
-      canDelete: (DELETABLE_TYPES.has(mediaType) || entry.record_type === 'anime_movie_play') && entry.instance_id != null,
+      canEdit: mediaType === 'video'
+        ? Boolean(!unlinked && entry.tracker_id && entry.play_delete_url && entry.item?.media_id && entry.item?.source)
+        : Boolean(editFields) && entry.instance_id != null,
+      canDelete: mediaType === 'video' ? Boolean(!unlinked && entry.instance_id && entry.play_delete_url)
+        : (DELETABLE_TYPES.has(mediaType) || entry.record_type === 'anime_movie_play') && entry.instance_id != null,
       sessions: [session],
     };
   });
@@ -358,7 +363,11 @@ export function createRemoteHistoryActions(request) {
       if (status) body.status = status;
       return request(entryPath(mediaType, instanceId, recordType), { method: 'PATCH', body });
     },
-    deleteEntry({ mediaType, instanceId, recordType }) {
+    deleteEntry({ mediaType, instanceId, recordType, playDeleteUrl }) {
+      if (mediaType === 'video') {
+        if (!playDeleteUrl) throw new Error('Missing video play.');
+        return request(playDeleteUrl, { method: 'DELETE' });
+      }
       return request(entryPath(mediaType, instanceId, recordType), { method: 'DELETE' });
     },
     saveView({ name, query }) {
