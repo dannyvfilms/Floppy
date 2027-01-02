@@ -2,6 +2,11 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import (
+    AddConstraintIfNotExists,
+    RemoveConstraintIfExists,
+)
+
 
 class Migration(migrations.Migration):
 
@@ -12,7 +17,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RemoveConstraint(
+        RemoveConstraintIfExists(
             model_name="user",
             name="statistics_activity_view_valid",
         ),
@@ -31,7 +36,7 @@ class Migration(migrations.Migration):
                 max_length=15,
             ),
         ),
-        migrations.AddConstraint(
+        AddConstraintIfNotExists(
             model_name="user",
             constraint=models.CheckConstraint(
                 condition=models.Q(
