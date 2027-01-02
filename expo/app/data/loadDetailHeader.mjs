@@ -1,6 +1,8 @@
 // Run independent reads together; one unavailable optional source must not
 // prevent the rest of the header from appearing.
-export async function loadDetailHeader(identity, loaders, noTracking, timeoutMs = 5000) {
+// `onPart` receives each answer as soon as it is usable: `scores`, `progress`,
+// and `actions` (tracking with its check-in choices, which belong together).
+export async function loadDetailHeader(identity, loaders, noTracking, timeoutMs = 5000, onPart) {
   const read = async (loader, fallback) => {
     let timer;
     try {
@@ -12,13 +14,14 @@ export async function loadDetailHeader(identity, loaders, noTracking, timeoutMs 
       clearTimeout(timer);
     }
   };
-  const [tracking, progress, scores, checkin] = await Promise.all([
-    read(loaders.tracking, { ...noTracking, unavailable: true }),
-    read(loaders.progress, null),
-    read(loaders.scores, { chips: [], graphs: {}, gameLengths: null }),
-    read(loaders.checkin, null),
-  ]);
-  return { tracking, progress, scores, checkin: tracking.tracked ? checkin?.actions || [] : [] };
+  const part = (name, pending) => pending.then(value => { onPart?.(name, value); return value; });
+  const tracking = read(loaders.tracking, { ...noTracking, unavailable: true });
+  const progress = part('progress', read(loaders.progress, null));
+  const scores = part('scores', read(loaders.scores, { chips: [], graphs: {}, gameLengths: null }));
+  const actions = part('actions', Promise.all([tracking, read(loaders.checkin, null)])
+    .then(([state, checkin]) => ({ tracking: state, checkin: state.tracked ? checkin?.actions || [] : [] })));
+  const [header, progressCard, scoreRows] = await Promise.all([actions, progress, scores]);
+  return { ...header, progress: progressCard, scores: scoreRows };
 }
 
 export function episodeTrackingForDetail(model, physicalTracker) {

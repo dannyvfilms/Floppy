@@ -235,6 +235,10 @@ onLoadCreditAge,
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.danger }]}>{error || copy.error}</Text>
       {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
+    {/* A title already known from the tapped card shows while the rest loads. */}
+    {loading && model.seeded && part !== 'sections' ? <DetailHeader model={model} labels={labels} palette={palette}
+      showArtwork={showArtwork} compact={Boolean(heroViewport) && width < 768} stacked={stackedHeader && width < 768}
+      viewportWidth={heroViewport?.width || width} /> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={palette.accent || '#6366f1'} />
       <Text style={[styles.loadingText, { color: palette.textMuted || '#a1a1aa' }]}>{copy.loading}</Text>

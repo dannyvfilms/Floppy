@@ -36,7 +36,7 @@ export default function AnimeSeasonRow({ navigate }) {
   if (!items.length) return null;
   const { year, season, label } = page.season;
   const openCard = model => {
-    if (!routeCardHref(model?.href, navigate)) navigate?.('Detail', { item: model });
+    if (!routeCardHref(model?.href, navigate, model)) navigate?.('Detail', { item: model });
   };
   return <MediaCardSlot items={items} cardWidth={cardWidth} onOpenDetail={openCard}
     onOpenLink={href => { if (!routeCardHref(href, navigate)) navigate?.('Detail', { href }); }}

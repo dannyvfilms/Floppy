@@ -97,7 +97,7 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
       }
       return;
     }
-    if (!navigate || !routeCardHref(card?.href, navigate)) onOpenDetail?.(card);
+    if (!navigate || !routeCardHref(card?.href, navigate, card)) onOpenDetail?.(card);
   }, [onOpenDetail, navigate, transport]);
 
   const renderCard = useCallback(item => {
@@ -111,7 +111,7 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
     } };
     return <MediaCardSlot items={[{ key: item.key || card.cardKey || card.href, model }]}
       cardWidth={itemWidth} gridGap={0} onOpenDetail={() => openCard(item)}
-      onOpenLink={href => { if (!navigate || !routeCardHref(href, navigate)) openCard(item); }} />;
+      onOpenLink={href => { if (!navigate || !routeCardHref(href, navigate, card)) openCard(item); }} />;
   }, [itemWidth, navigate, openCard]);
 
   // The reviewed Expo results use the shared shelf card, rather than a Library grid host.

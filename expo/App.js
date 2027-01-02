@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollVi
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
 import { openDrawerHref, settingsHref } from './app/data/drawerHref';
 import { restoreAuthSession } from './app/data/authTransport';
+import { loadDatePreferences } from './app/data/userDate';
 import { consumePlaybackLink } from './app/data/incomingLinks';
 import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
@@ -186,6 +187,9 @@ export default function App({ playbackSession }) {
     restoreAuthSession().catch(() => {}).finally(() => setRestoring(false));
     return unsubscribe;
   }, []);
+
+  // Read once at sign-in, so the first title page does not wait for them.
+  useEffect(() => { if (session?.request) loadDatePreferences(session.request); }, [session]);
 
   if (restoring) {
     return <SafeAreaView style={[styles.root, { backgroundColor: palette.background, paddingTop: statusBarInset, alignItems: 'center', justifyContent: 'center' }]}>

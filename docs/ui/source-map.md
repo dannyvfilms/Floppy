@@ -836,6 +836,11 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - 2026-11-23 Android accessibility roles: `role` instead of `accessibilityRole` for web-only ARIA roles in `frontend/ui/MediaTable.jsx`, `frontend/ui/SetupGuide.jsx`, `frontend/ui/controls/FeatureList.jsx`, `frontend/ui/AlphabetBar.jsx`, `frontend/ui/BulkActions.jsx`, `frontend/providers/ProviderPageView.jsx`, `frontend/pages/SettingsSidebarView.jsx`, `frontend/errors/ErrorRecovery.jsx`, `frontend/ui/mountCollectionBrowser.jsx`, `expo/app/surfaces/TableSlot.jsx`, `expo/app/surfaces/MediaCardSlot.jsx`; guard in `expo/app/styleSheetCompat.test.mjs`.
 - 2026-11-23 native Track sheet progress cap: `expo/app/surfaces/mediaCardTransport.js` (`progressMax`).
 
+Progressive title page (#2509): `expo/app/screens/DetailScreen.jsx` seeds the header from the tapped card
+(`expo/app/data/detailSeed.mjs`), `expo/app/data/loadDetailHeader.mjs` hands each header answer to
+`DetailFeatures.jsx` as it arrives, and `settleWithin.mjs` bounds the wait for optional artwork.
+Status: Partial / coexisting. Browser: Expo web verified. iOS: Not verified. Android: Not verified.
+
 ## CHILDREN
 
 Status: `Partial / coexisting` — browser rows remain server-owned; Expo renders the shared child composition.

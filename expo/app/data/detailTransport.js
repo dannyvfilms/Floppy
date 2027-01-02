@@ -20,6 +20,7 @@ import {
   rewatchActionPath,
   seasonEpisodesPath,
   trackingFromPayloads,
+  trackingUnknown,
 } from './detailTransportCore';
 
 function call(path, options) {
@@ -92,6 +93,7 @@ export async function loadDetailTracking(identity) {
     call(`${path}/state/`),
   ]);
   await datePreferences;
+  if (trackingUnknown(state)) throw state.reason;
   return trackingFromPayloads({ identity, metadata: settled(metadata), state: settled(state) });
 }
 

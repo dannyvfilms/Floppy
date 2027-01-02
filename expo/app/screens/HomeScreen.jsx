@@ -151,7 +151,7 @@ export default function HomeScreen({ navigate }) {
   );
 
   const openCard = useCallback(card => {
-    if (!routeCardHref(card?.href, navigate)) navigate?.('Detail', { item: card });
+    if (!routeCardHref(card?.href, navigate, card)) navigate?.('Detail', { item: card });
   }, [navigate]);
 
   const renderCard = useCallback((item, row, handlers) => {
@@ -164,7 +164,7 @@ export default function HomeScreen({ navigate }) {
     return <MediaCardSlot items={[{ key: item.key || card.cardKey || card.href, model: enriched }]}
       cardWidth={itemWidth} gridGap={0} onOpenDetail={() => openCard(card)}
       onRate={handlers?.rate ? (slotItem, score) => handlers.rate(score) : undefined}
-      onOpenLink={href => { if (!routeCardHref(href, navigate)) openCard(card); }} />;
+      onOpenLink={href => { if (!routeCardHref(href, navigate, card)) openCard(card); }} />;
   }, [itemWidth, model.readOnly, navigate, openCard]);
 
   // Restore the reviewed Expo composition: shared shelf cards own their sizing.
