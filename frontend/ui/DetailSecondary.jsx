@@ -76,7 +76,7 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
     {rows.length || !promoted || videoGame || relatedMedia ? <RowGroup title={title} palette={palette} variant={variant}>
       {videoGame ? <VideoGameRow key={videoGame.video.media_id} initial={videoGame} palette={palette}
         onSearch={onVideoGameSearch} onChange={onVideoGameChange} onOpenGame={onOpenGame || onOpenLink} /> : null}
-      {relatedMedia && onPersonalAction ? <RelatedMediaRow key={`${relatedMedia.source.source}:${relatedMedia.source.media_id}`}
+      {relatedMedia && onPersonalAction ? <RelatedMediaRow key={Object.values(relatedMedia.source).join(':')}
         initial={relatedMedia} palette={palette} onAction={onPersonalAction} /> : null}
       {rows.length ? rows.map(fact => fact.key === 'platforms' && (fact.values || []).length
         ? <PlatformsRow key={fact.key} names={fact.values.map(value => value.text)} collected={collectedPlatforms} counts={platformCounts} palette={palette} />
