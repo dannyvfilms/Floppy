@@ -24,6 +24,7 @@ import {
   mediaTypeColorsFromPayload,
 } from '../data/collectionTransport';
 import { managerGroupsFromPayload } from '../data/collectionTransportCore';
+import { normalizePriceInput } from '../data/priceFormat';
 import { formatUserDate } from '../data/userDate';
 import { palette } from '../theme';
 import { matchesText } from '../../../frontend/ui/foldText.mjs';
@@ -436,9 +437,10 @@ export default function CollectionScreen({ navigate, params }) {
 
   function validateCopy() {
     const errors = {};
-    if (formValues.purchasePrice !== '' && Number.isNaN(Number(formValues.purchasePrice))) {
+    const price = normalizePriceInput(formValues.purchasePrice);
+    if (formValues.purchasePrice !== '' && Number.isNaN(Number(price))) {
       errors.purchasePrice = 'Enter a number.';
-    } else if (formValues.purchasePrice !== '' && Number(formValues.purchasePrice) < 0) {
+    } else if (formValues.purchasePrice !== '' && Number(price) < 0) {
       errors.purchasePrice = 'Must be at least zero.';
     }
     if (formValues.bitrate !== '' && Number.isNaN(Number(formValues.bitrate))) {

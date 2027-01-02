@@ -180,7 +180,7 @@ export async function loadCollectionEntries(identity) {
     counts,
     // Present when this title takes a barcode; the value is the searched one.
     barcode: payload?.barcode || null,
-    context: { stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
+    context: { stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, priceFormat: payload?.price_format, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
     entries: resultList(payload).map(entry => ({
       id: String(entry.id),
       title: collectionCopySummary(entry) || 'Owned copy',

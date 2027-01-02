@@ -43,6 +43,7 @@ from app.models import (
 from app.models.music import visible_music_catalog
 from app.services import reviews as review_service
 from users import rating_scales
+from users.currency import normalize_price_input
 
 CHOICE_PAIR_LENGTH = 2
 
@@ -1547,6 +1548,14 @@ class AlbumTrackerForm(RatingScaleFormMixin, forms.ModelForm):
             self.fields["end_date"].widget.attrs.pop("required", None)
 
 
+class PriceField(forms.DecimalField):
+    """A price that may be typed with a decimal comma (#2717)."""
+
+    def to_python(self, value):
+        """Accept "9,99" as well as "9.99"."""
+        return super().to_python(normalize_price_input(value))
+
+
 class CollectionEntryForm(forms.ModelForm):
     """Form for adding/editing collection entries."""
 
@@ -1566,6 +1575,7 @@ class CollectionEntryForm(forms.ModelForm):
             "purchase_price",
             "purchase_location",
         ]
+        field_classes = {"purchase_price": PriceField}
         widgets = {
             "item": forms.HiddenInput(),
             "media_type": forms.TextInput(

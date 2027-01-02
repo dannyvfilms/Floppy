@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatPrice, priceInputValue } from '../data/priceFormat';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { ActivityTimeline } from '../../../frontend/ui/ActivityTimeline';
@@ -946,7 +947,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     mediaType: entry.media_type || '', resolution: entry.resolution || '', hdr: entry.hdr || '',
     is3d: !!entry.is_3d, audioCodec: entry.audio_codec || '', audioChannels: entry.audio_channels || '',
     bitrate: entry.bitrate == null ? '' : String(entry.bitrate),
-    purchasePrice: entry.purchase_price == null ? '' : String(entry.purchase_price),
+    purchasePrice: priceInputValue(entry.purchase_price, copy.context?.priceFormat),
+    purchasePriceLabel: formatPrice(entry.purchase_price, copy.context?.priceFormat),
     purchaseLocation: entry.purchase_location || '', collectedAt: (entry.collected_at || '').slice(0, 10),
   });
   const auditKind = copy.context?.auditKind;

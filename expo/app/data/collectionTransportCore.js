@@ -2,6 +2,8 @@
 // collection screen and its tests. All server access stays in the transport
 // adapter.
 
+import { formatPrice, normalizePriceInput, priceInputValue } from './priceFormat.js';
+
 export const COLLECTION_PAGE_SIZE = 100;
 const COLLECTION_PATH = '/api/v1/collection/';
 
@@ -145,7 +147,9 @@ export function mediaTypeColorsFromPayload(payload) {
 
 export function collectionEntriesFromPayload(payload) {
   const entries = Array.isArray(payload) ? payload : payload?.results || [];
-  return entries.filter(Boolean);
+  const priceFormat = payload?.price_format;
+  return entries.filter(Boolean)
+    .map(entry => (priceFormat ? { ...entry, price_format: priceFormat } : entry));
 }
 
 function dateValue(value) {
@@ -221,7 +225,7 @@ function apiValue(api, value) {
   }
   if (api === 'purchase_price') {
     if (value === '' || value == null) return null;
-    return String(value);
+    return String(normalizePriceInput(value));
   }
   if (api === 'is_3d') return Boolean(value);
   return value == null ? '' : String(value);
@@ -400,7 +404,8 @@ export function collectionItemsFromPayload(payload) {
         audioChannels: copy.audio_channels || '',
         bitrate: copy.bitrate == null ? '' : String(copy.bitrate),
         is3d: Boolean(copy.is_3d),
-        purchasePrice: copy.purchase_price == null ? '' : String(copy.purchase_price),
+        purchasePrice: priceInputValue(copy.purchase_price, copy.price_format),
+        purchasePriceLabel: formatPrice(copy.purchase_price, copy.price_format),
         purchaseLocation: copy.purchase_location || '',
         collectedAt: dateValue(copy.collected_at),
         customValues: copy.custom_field_values || {},

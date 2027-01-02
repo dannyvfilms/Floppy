@@ -709,8 +709,12 @@ def user_datetime_format(datetime_obj, user):
 @register.simple_tag(takes_context=True)
 def user_price(context, amount):
     """Format a collection price in the user's currency (#1100)."""
-    code = currency.resolve_currency(context.get("user"), context.get("request"))
-    return currency.format_price(amount, code)
+    user, request = context.get("user"), context.get("request")
+    return currency.format_price(
+        amount,
+        currency.resolve_currency(user, request),
+        currency.price_locale(user, request),
+    )
 
 
 @register.simple_tag

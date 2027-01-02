@@ -80,6 +80,7 @@ from integrations.plex_watchlist_push_views import (
 )
 from users import rating_scales
 from users.appearance import resolved_detail_layouts
+from users.currency import viewer_price_format
 from users.templatetags.ui_tags import _people_cast_props
 from users.templatetags.user_tags import detail_layout_family, user_date_format
 
@@ -1598,6 +1599,8 @@ def _collection_entries(request, tracked_type, **lookup):
                 "audio_codec", "audio_channels", "bitrate", "purchase_price",
                 "purchase_location", "collected_at")
     )
+    if payload["context_copies"]:
+        payload["price_format"] = viewer_price_format(request.user, request)
     from app.collection_views import (
         _build_collection_episode_audit_entries,
         _build_collection_season_audit_entries,

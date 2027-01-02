@@ -40,6 +40,7 @@ from app.models import Item, MediaTypes, Sources, Status
 from app.providers import tmdb
 from app.services import metadata_resolution
 from app.stats_music import COUNTRY_NAME_MAP
+from users import currency
 from users.media_type_chips import media_type_chip_preferences
 from users.models import ALL_SEARCH_TYPE, HISTORY_VIEW_TYPE, TimeFormatChoices
 from users.templatetags.user_tags import (
@@ -3639,8 +3640,8 @@ def detail_sidebar_props(context, kind, title=""):
     return web_sidebar_payload(context, kind, title)
 
 
-@register.simple_tag
-def collection_copy_form_props(form, collection_fields=None):
+@register.simple_tag(takes_context=True)
+def collection_copy_form_props(context, form, collection_fields=None):
     """Return plain descriptors for the shared collection copy editor."""
     names = list(collection_fields or [name for name in form.fields if name != "item"])
     fields = []
@@ -3671,6 +3672,11 @@ def collection_copy_form_props(form, collection_fields=None):
         if field_type == "datetime" and value:
             value = str(value).replace(" ", "T")[:16]
         values[name] = "" if value is None else value
+        if name == "purchase_price" and value is not None and not form.is_bound:
+            style = currency.viewer_price_format(
+                context.get("user"), context.get("request"),
+            )
+            values[name] = str(value).replace(".", style["decimal"])
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
         field_props = {

@@ -88,6 +88,50 @@ class CurrencyFormatTests(SimpleTestCase):
         self.assertEqual(currency.format_price(4.5, "EUR"), "€4.50")
 
 
+class LocalePriceTests(SimpleTestCase):
+    """Decimal comma and symbol side follow the reader's language (#2717)."""
+
+    def test_comma_languages(self):
+        cases = {
+            "de-DE": "9,99\xa0€",
+            "fr": "9,99\xa0€",
+            "nl-NL": "€\xa09,99",
+            "de-AT": "€\xa09,99",
+            "de-CH": "€9.99",
+            "es-MX": "€9.99",
+            "en-GB": "€9.99",
+            "": "€9.99",
+        }
+        for locale, expected in cases.items():
+            with self.subTest(locale=locale):
+                self.assertEqual(
+                    currency.format_price(Decimal("9.99"), "EUR", locale), expected
+                )
+
+    def test_chosen_interface_language_wins_over_the_browser(self):
+        def locale(ui_language, header):
+            user = type("U", (), {"ui_language": ui_language})()
+            return currency.price_locale(user, _request(header))
+
+        self.assertEqual(locale("auto", "de-DE,en;q=0.5"), "de-de")
+        self.assertEqual(locale("de", "en-US,de-AT;q=0.5"), "de-at")
+        self.assertEqual(locale("en", "de-DE"), "en")
+        self.assertEqual(locale("auto", "*"), "en")
+
+    def test_typed_decimal_comma(self):
+        cases = {
+            "9,99": "9.99",
+            " 9,9 ": "9.9",
+            "1.299,00": "1299.00",
+            "9.99": "9.99",
+            "1,000": "1,000",
+            "1,234.56": "1,234.56",
+        }
+        for typed, expected in cases.items():
+            with self.subTest(typed=typed):
+                self.assertEqual(currency.normalize_price_input(typed), expected)
+
+
 class UserPriceTagTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -105,6 +149,10 @@ class UserPriceTagTests(TestCase):
     def test_chosen_currency_wins(self):
         self.user.currency = "EUR"
         self.assertEqual(self._render(_request("en-US")), "€12.50")
+
+    def test_german_reader_gets_a_decimal_comma(self):
+        self.user.currency = "EUR"
+        self.assertEqual(self._render(_request("de-DE")), "12,50\xa0€")
 
     def test_renders_without_a_request(self):
         self.assertEqual(self._render(None), "$12.50")

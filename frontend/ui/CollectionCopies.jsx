@@ -130,7 +130,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
       {copy.qualityLabel || detail ? <Text style={[styles.copyDetail, { color: palette.textSecondary }]}>{copy.qualityLabel || detail}</Text> : null}
       {copy.customSummary ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>{copy.customSummary}</Text> : null}
       {copy.purchasePrice || copy.purchaseLocation ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>
-        {[copy.purchasePrice, copy.purchaseLocation].filter(Boolean).join(' · ')}
+        {[copy.purchasePriceLabel || copy.purchasePrice, copy.purchaseLocation].filter(Boolean).join(' · ')}
       </Text> : null}
       {copy.collectedAt ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>
         {labels.collected}: {copy.collectedAtLabel || copy.collectedAt}
@@ -169,7 +169,7 @@ const COPY_FIELD_ICONS = {
   audiocodec: actionIcons.audioLines,
   audiochannels: actionIcons.speaker,
   bitrate: actionIcons.gauge,
-  purchaseprice: actionIcons.dollar,
+  purchaseprice: actionIcons.tag,
   location: actionIcons.mapPin,
   purchaselocation: actionIcons.mapPin,
   collectedat: actionIcons.calendar,
