@@ -3,7 +3,8 @@ import { useWindowDimensions } from 'react-native';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
 import WindowedRail from './WindowedRail';
 import MediaCardSlot from './MediaCardSlot';
-import { SearchResults } from '../../../frontend/ui/SearchResults';
+// Named with its extension: a bare name picks the server page's .web.jsx adapter on web.
+import { SearchResults } from '../../../frontend/ui/SearchResults.jsx';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mergeSearchRowPage, onlineRowParams, searchRowParams } from '../../../frontend/ui/searchRows';
 import { personOptions, searchFilterParams, SEARCH_FILTER_TYPES, useSearchFilterBar } from '../../../frontend/ui/searchFilters';
