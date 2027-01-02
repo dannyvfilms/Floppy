@@ -778,6 +778,7 @@ class BaseWebhookProcessor:
         # missing-season remap never sees. Lookups keyed by TVDB keep the
         # payload's numbers; everything filed under the TMDB show uses these.
         tmdb_season, tmdb_episode = season_number, episode_number
+        translated = None
         if self._payload_numbering_is_tvdb():
             try:
                 translated = episode_remap.remap_via_anibridge(
@@ -804,6 +805,11 @@ class BaseWebhookProcessor:
                     tmdb_season,
                     tmdb_episode,
                 )
+        tvdb_coord_kwargs = (
+            {"tvdb_coordinates": (season_number, episode_number)}
+            if translated is not None
+            else {}
+        )
 
         prefers_grouped_anime = _metadata_resolution.prefers_grouped_anime(user)
 
@@ -844,6 +850,7 @@ class BaseWebhookProcessor:
                     user,
                     library_media_type=MediaTypes.ANIME.value,
                     grouped_anime_match=grouped_anime_match,
+                    **tvdb_coord_kwargs,
                 )
 
         if user.anime_enabled:
@@ -884,6 +891,7 @@ class BaseWebhookProcessor:
                     payload,
                     user,
                     library_media_type=existing_tv_item.library_media_type or None,
+                    **tvdb_coord_kwargs,
                 )
 
             link_sources = [
@@ -1045,6 +1053,7 @@ class BaseWebhookProcessor:
                         payload,
                         user,
                         library_media_type=MediaTypes.ANIME.value,
+                        **tvdb_coord_kwargs,
                     )
                 logger.warning(
                     "Dropping episode for TMDB %s S%sE%s: this show is tracked "
@@ -1082,6 +1091,7 @@ class BaseWebhookProcessor:
                         user,
                         library_media_type=MediaTypes.ANIME.value,
                         grouped_anime_match=grouped_anime_match,
+                        **tvdb_coord_kwargs,
                     )
 
             if anime_route_refused:
@@ -1116,6 +1126,7 @@ class BaseWebhookProcessor:
             payload,
             user,
             library_media_type=MediaTypes.TV.value if classified_not_anime else None,
+            **tvdb_coord_kwargs,
         )
 
     def _backfill_ids_from_mal(
@@ -2455,6 +2466,62 @@ class BaseWebhookProcessor:
             return None
         return show_metadata, season_metadata
 
+    def _resolve_tvdb_season_metadata(
+        self,
+        show_tvdb_id,
+        season_number,
+        episode_number,
+        original_season_number,
+        original_episode_number,
+    ):
+        """Return TVDB metadata and coordinates, or None when TVDB is unavailable.
+
+        When TMDB remapping changed the incoming coordinates (for example TVDB
+        S2E9 remapped to TMDB S1E21), try the pre-remap coordinates against
+        TVDB first so a TVDB-tracked show is not validated against TMDB's
+        season splitting (#2791). Fall back to the remapped coordinates only
+        when TVDB does not contain the pre-remap episode.
+        """
+        if not app.providers.tvdb.enabled():
+            return None
+
+        if (original_season_number, original_episode_number) == (
+            season_number,
+            episode_number,
+        ):
+            tvdb_metadata = self._tvdb_season_metadata(show_tvdb_id, season_number)
+            if tvdb_metadata is None:
+                return None
+            return (*tvdb_metadata, season_number, episode_number)
+
+        orig_tvdb = self._tvdb_season_metadata(show_tvdb_id, original_season_number)
+        if orig_tvdb is not None:
+            orig_season_meta = orig_tvdb[1]
+            if not isinstance(orig_season_meta.get("episodes"), list) or (
+                episode_remap.episode_in_season(
+                    int(original_episode_number),
+                    orig_season_meta,
+                )
+            ):
+                return (*orig_tvdb, original_season_number, original_episode_number)
+
+        remapped_tvdb = self._tvdb_season_metadata(show_tvdb_id, season_number)
+        if remapped_tvdb is not None:
+            remapped_season_meta = remapped_tvdb[1]
+            if (
+                orig_tvdb is None
+                or not isinstance(remapped_season_meta.get("episodes"), list)
+                or episode_remap.episode_in_season(
+                    int(episode_number),
+                    remapped_season_meta,
+                )
+            ):
+                return (*remapped_tvdb, season_number, episode_number)
+
+        if orig_tvdb is not None:
+            return (*orig_tvdb, original_season_number, original_episode_number)
+        return None
+
     def _status_change_reason(self):
         """Label recorded in history when this webhook changes a status."""
         source = (self.SOURCE_LABEL or "webhook").capitalize()
@@ -2489,11 +2556,13 @@ class BaseWebhookProcessor:
         *,
         library_media_type=None,
         grouped_anime_match=None,
+        tvdb_coordinates=None,
     ):
         """Handle playback of one episode, or of every episode in a merged file."""
         options = {
             "library_media_type": library_media_type,
             "grouped_anime_match": grouped_anime_match,
+            "tvdb_coordinates": tvdb_coordinates,
         }
         offsets = self._merged_episode_offsets(payload)
         if not offsets:
@@ -2515,12 +2584,22 @@ class BaseWebhookProcessor:
         self, media_id, season_number, episode_number, payload, user, **options
     ):
         """Handle the episodes that follow the first one in a merged file."""
+        tvdb_coordinates = options.get("tvdb_coordinates")
         for offset in self._merged_episode_offsets(payload):
             number = episode_number + offset
+            part_options = options
+            if tvdb_coordinates is not None:
+                part_options = {
+                    **options,
+                    "tvdb_coordinates": (
+                        tvdb_coordinates[0],
+                        tvdb_coordinates[1] + offset,
+                    ),
+                }
             try:
                 with self._merged_episode(payload) as part:
                     self._handle_single_episode(
-                        media_id, season_number, number, part, user, **options
+                        media_id, season_number, number, part, user, **part_options
                     )
             except InvalidEpisodeCoordinateError:
                 logger.warning(
@@ -2538,10 +2617,17 @@ class BaseWebhookProcessor:
         *,
         library_media_type,
         grouped_anime_match,
+        tvdb_coordinates=None,
     ):
         """Handle TV episode playback event."""
         from app.services import metadata_resolution
         from integrations.episode_orders import apply_targets, resolve_incoming
+
+        original_season_number, original_episode_number = (
+            tvdb_coordinates
+            if tvdb_coordinates is not None
+            else (season_number, episode_number)
+        )
 
         targets = resolve_incoming(
             user, media_id, Sources.TMDB.value, season_number, episode_number,
@@ -2746,45 +2832,61 @@ class BaseWebhookProcessor:
             media_id,
             preferred_library_media_type=library_media_type or None,
         )
+        item_source = Sources.TMDB.value
+        item_media_id = str(media_id)
+        item_tv_metadata = tv_metadata
+        item_season_metadata = season_metadata
+        tvdb_show_id = None
         if existing_tv_item:
             tv_item = existing_tv_item
-            # `tv_metadata`/`season_metadata` were fetched from TMDB above
-            # regardless of the existing item's own source. A TVDB-tracked
-            # show's season and episode items are keyed by TVDB ids, and
-            # `get_episode_item` checks the metadata's episode id against the
-            # TVDB episode evidence, so TMDB metadata here rejects every new
-            # episode (#2522). Use the show's own TVDB metadata when TVDB can
-            # supply it; otherwise keep the TMDB data, tagged as TMDB.
-            item_source = Sources.TMDB.value
-            item_media_id = media_id
-            item_tv_metadata = tv_metadata
-            item_season_metadata = season_metadata
             if tv_item.source == Sources.TVDB.value:
-                tvdb_metadata = self._tvdb_season_metadata(
-                    tv_item.media_id,
-                    season_number,
+                tvdb_show_id = tv_item.media_id
+        else:
+            show_tvdb_id = tv_metadata.get("tvdb_id")
+            if (
+                show_tvdb_id
+                and metadata_resolution.metadata_default_source(
+                    user,
+                    MediaTypes.TV.value,
                 )
-                if tvdb_metadata is not None:
-                    item_source = Sources.TVDB.value
-                    item_media_id = tv_item.media_id
-                    item_tv_metadata, item_season_metadata = tvdb_metadata
+                == Sources.TVDB.value
+            ):
+                tvdb_show_id = str(show_tvdb_id)
+
+        # `tv_metadata`/`season_metadata` were fetched (and possibly remapped)
+        # against TMDB above regardless of whether the target show is tracked
+        # from TVDB. A TVDB-tracked show's season and episode items are keyed
+        # by TVDB ids and TVDB's own season splitting (#2522, #2791), so use
+        # the show's TVDB metadata and pre-remap coordinates when TVDB can
+        # supply them; otherwise keep the TMDB data and coordinates.
+        if tvdb_show_id:
+            tvdb_resolved = self._resolve_tvdb_season_metadata(
+                tvdb_show_id,
+                season_number,
+                episode_number,
+                original_season_number,
+                original_episode_number,
+            )
+            if tvdb_resolved is not None:
+                item_source = Sources.TVDB.value
+                item_media_id = tvdb_show_id
+                (
+                    item_tv_metadata,
+                    item_season_metadata,
+                    season_number,
+                    episode_number,
+                ) = tvdb_resolved
+                used_local_only_fallback = False
+                season_metadata_authoritative = (
+                    isinstance(item_season_metadata, dict)
+                    and isinstance(item_season_metadata.get("episodes"), list)
+                )
+
+        if existing_tv_item:
             logger.info(
                 "Webhook using existing %s-tracked item for show: %s",
                 tv_item.source,
                 tv_item.title,
-            )
-        else:
-            (
-                item_source,
-                item_media_id,
-                item_tv_metadata,
-                item_season_metadata,
-            ) = self._resolve_tv_genesis_identity(
-                user,
-                media_id,
-                tv_metadata,
-                season_metadata,
-                season_number,
             )
 
         if season_metadata_authoritative:
