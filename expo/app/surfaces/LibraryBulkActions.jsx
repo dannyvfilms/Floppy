@@ -33,7 +33,7 @@ export default function LibraryBulkActions({ rows, selectedRows, transport, sele
   useEffect(() => {
     let active = true;
     transport.loadLists().then(payload => {
-      if (active) setLists((payload?.results || []).filter(list => !list.is_smart));
+      if (active) setLists(payload?.results || []);
     }).catch(() => { if (active) setLists([]); });
     transport.loadTags().then(payload => {
       if (active) setTags(payload?.results || []);

@@ -343,6 +343,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
   onReorderDrag,
   dragging = false,
   readOnly = false,
+  embedded = false,
   onRevealChange,
   revealed,
   renderActionIcon,
@@ -460,11 +461,11 @@ const MediaCardBody = React.memo(function MediaCardBody({
 
   return <View ref={cardRef} style={[styles.card, {
     width,
-    backgroundColor: colors.card,
+    backgroundColor: embedded ? 'transparent' : colors.card,
     // Border width is constant: widening it for the highlight would shrink
     // the content box (and the poster with it) by a frame on every move of
     // the highlight, which the web card avoids with an overlay ring.
-    borderColor: colors.border,
+    borderColor: embedded ? 'transparent' : colors.border,
     borderWidth: 1,
   }, style]}
     onPointerEnter={event => {

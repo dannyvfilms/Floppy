@@ -1844,7 +1844,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
-- `frontend/ui/RatingComparison.jsx`: the Compare question and result. Confidence is the shared `ProgressBar`.
+- `frontend/ui/RatingComparison.jsx`: the fully React-owned Compare question, answers, result and confidence readout. The question is centered across the two poster answers, the poster facts use the shared `MediaCard` subtitle, and the secondary buttons use the same measured widths. `ProgressBar` renders confidence in the web and Expo rating sessions.
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/pages/useRatingSettings.js` (the Ratings gear menu: Stars, Decimals and custom scales, web and native)
@@ -1852,7 +1852,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
 - `frontend/ui/ratingSessionModel.js`: scale conversion, drafts, number keys and paging for Rapid Rating, and the comparison rules: what to ask next, how confident the answers are, and the rating they point to.
-- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. Compare shows the editable rating between the two posters (on one line under the confidence bar on narrow screens), with the rated-around row below.
+- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. The fully React-owned Rate and Compare modes share a score and action section and a nearby ratings rail. At wide content widths, the active comparison's padded `GroupSurface` spans the poster and answer rows and holds both the score controls and the nearby ratings rail. The rail uses the shared `MediaCard.jsx` and `MediaCard.web.jsx` with embedded artwork presentation. Rate places its nearby ratings rail below the score group. On narrow panes, the controls follow the artwork in reading order. The web mount and Expo Ratings screen use the same composition; there are no legacy consumers.
+- `expo/app/screens/RatingsScreen.jsx`: the React-owned Expo entry point uses the native `Screen` for session spacing. The Duo's floating search has a smaller content inset to keep the session tabs close to it.
 - `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it. `shares` draws each side as a share of its own titles, for All finished.
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`
@@ -2291,3 +2292,20 @@ tab. The Watch Later controls are React-owned. The provider page retains its exi
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+- 2027-01-01 (#2753) Comics default level: `app.helpers.default_comic_subview` decides for `media_list`, the library preferences API (`expo/app/screens/LibraryScreen.jsx`) and Comics Home shelves (`users/home_screen.py`); `frontend/settings/homeScreenModel.js` defaults and labels the shelf's level.
+- 2027-01-01 (#2753) Library level menu: `src/app/filter_bar.py` → `frontend/ui/FilterBar.jsx` and `mountFilterBar.jsx` (web Comics and Music libraries).
+
+## Add to list offers only editable lists
+
+- `expo/app/data/libraryTransportCore.js` (`addableLists`) is the one rule for `expo/app/surfaces/mediaCardTransport.js` (title and person pickers, consumed by `MediaCardSlot.jsx` and `DetailFeatures.jsx`) and `LibraryBulkActions.jsx` (through `libraryTransport.js`). It follows `can_edit` from `GET /api/v1/lists/`. The server-rendered web pickers already filter on the server.
+
+## Progress card on grouped anime (#2774)
+
+`detail_score_chips.html` and `save_views.py` render `detail_progress_card_slot.html` with the row's `tv` type on a grouped anime page. Expo asks for the card through `hasProgressCard` in `expo/app/data/detailTransportCore.js`. `GET /api/v1/media/anime/<source>/<id>/progress-card/` answers for grouped anime. `app/carousel.py` treats TMDB `anime` as `tv`, so the web carousel and the API gallery serve grouped anime pages.
+
+## NATIVE-RETAINED-STACK
+
+Status: `Partial / coexisting`.
+
+- `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
+- Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.

@@ -1,3 +1,5 @@
+import { noteRequest } from './writeVersion.mjs';
+
 const STORAGE_KEY = 'floppy.auth.session.v1';
 const SESSION_VERSION = 1;
 // Every scope the app's screens call. A social account gets a token with these
@@ -513,6 +515,16 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function send(current, path, options = {}) {
+    // Counted before and after, so a read made while the write was in flight is not trusted.
+    noteRequest(options.method);
+    try {
+      return await dispatch(current, path, options);
+    } finally {
+      noteRequest(options.method);
+    }
+  }
+
+  async function dispatch(current, path, options = {}) {
     // Browser requests retain their existing same-origin behavior.
     if (browser) return sendRequest(current, path, options);
     const controller = new AbortController();
