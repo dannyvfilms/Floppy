@@ -2293,5 +2293,7 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 
 ## NATIVE-RETAINED-STACK
 
-- Focus flag: `frontend/ui/screenFocus.js`, read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
+Status: `Partial / coexisting`.
+
+- `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
 - Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.

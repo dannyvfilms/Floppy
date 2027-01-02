@@ -2401,4 +2401,6 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - On return, Home and Media Details refresh in place (`useScreenRevalidate`; `HomeShelves` `revalidateSignal` rereads loaded rows with their pages). Other screens are rebuilt only if something was saved meanwhile.
 - `ShellSlot` draws one tree for both Android search layouts, so opening a title does not remount the screens.
 - Not covered: the four raw `Modal` dialogs (Collection fields, List add/edit, Lists menu, Detail artwork) stay on top if a Now Playing link opens a title under them.
+- Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
+- Native readiness: `Ready`
 - Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
