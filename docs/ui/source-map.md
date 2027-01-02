@@ -2322,3 +2322,5 @@ Status: `Partial / coexisting`.
 
 - `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
 - Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.
+
+- Director follow action (2027-01-02, #2758): `frontend/pages/PeopleView.jsx`, `frontend/ui/mountPeople.jsx`, `expo/app/screens/PeopleScreen.jsx`, `expo/app/data/peopleTransportCore.js`; server state from `src/app/people_views.py` through `_person_hero_props`.

@@ -69,3 +69,14 @@ test('the local people transport rejects every load with the reason', async () =
   );
   await assert.rejects(() => transport.loadStudio({}), Error);
 });
+
+test('followDirector posts the TMDB person and returns the list', async () => {
+  const calls = [];
+  const actions = createRemotePeopleActions(async (path, options) => {
+    calls.push([path, options]);
+    return { listId: 7 };
+  });
+  assert.deepEqual(await actions.followDirector({ personId: '608' }), { listId: 7 });
+  assert.deepEqual(calls, [['/api/v1/people/tmdb/608/director-list/', { method: 'POST' }]]);
+  await assert.rejects(createLocalPeopleActions('demo').followDirector({ personId: '608' }), /demo/);
+});

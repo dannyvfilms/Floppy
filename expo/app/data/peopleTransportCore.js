@@ -89,6 +89,11 @@ export function createRemotePeopleActions(request) {
       return request(`/api/v1/studios/${encodeURIComponent(source)}/${encodeURIComponent(studioId)}/`)
         .then(data => expectObject(data, 'The profile'));
     },
+    // Creates (or finds) the viewer's daily-updating list of a director's films.
+    followDirector({ personId }) {
+      return request(`/api/v1/people/tmdb/${encodeURIComponent(personId)}/director-list/`, { method: 'POST' })
+        .then(data => expectObject(data, 'The list'));
+    },
     // The viewer's favorite and tags on one person (writes; each answer is the full state).
     tagActions({ source, personId }) {
       return createPersonTagActions(request, { source, personId });
@@ -112,6 +117,7 @@ export function createLocalPeopleActions(reason) {
     reason,
     loadPerson: local,
     loadStudio: local,
+    followDirector: local,
     tagActions: null,
     loadGameGroup: local,
   };

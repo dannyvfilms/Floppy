@@ -182,6 +182,11 @@ urlpatterns = [
         name="person_lists_modal",
     ),
     path(
+        "person_follow_director/<str:person_id>",
+        views_people.follow_director,
+        name="person_follow_director",
+    ),
+    path(
         "person_list_toggle",
         views_people.person_list_toggle,
         name="person_list_toggle",

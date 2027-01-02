@@ -291,6 +291,25 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     }
   }, [identity, listsSheet]);
 
+  const [followError, setFollowError] = useState('');
+  const followBusy = useRef(false);
+  const openFollowedList = useCallback(async follow => {
+    if (followBusy.current) return;
+    followBusy.current = true;
+    setFollowError('');
+    try {
+      const listId = follow.listId || (await transport.followDirector(identity)).listId;
+      navigate?.('ListDetail', { list: { id: listId } });
+      // Back from the list, the button reads "Film list".
+      setProfile(current => (current?.followDirector
+        ? { ...current, followDirector: { ...current.followDirector, listId } } : current));
+    } catch (cause) {
+      setFollowError(cause?.message || "Couldn't follow. Try again.");
+    } finally {
+      followBusy.current = false;
+    }
+  }, [transport, identity, navigate]);
+
   function personPage(data) {
     const labels = data.labels || {};
     return <PeopleView
@@ -323,6 +342,9 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
         : undefined}
       // Only a stored person can be saved on a list; the server sends the popup spec for those.
       onAddToLists={data.listsModal ? openLists : undefined}
+      followDirector={data.followDirector}
+      onFollowDirector={data.followDirector ? () => openFollowedList(data.followDirector) : undefined}
+      notice={followError}
       personTags={tagStore ? tagState : null}
       onToggleFavorite={tagStore ? favorited => tagStore.setFavorite(favorited) : undefined}
       onOpenTags={tagStore ? () => tagStore.open() : undefined}

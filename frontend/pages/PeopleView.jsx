@@ -34,6 +34,9 @@ export const peopleLabels = {
   watchedContent: 'Watched Content',
   readContent: 'Read Content',
   filmography: 'Filmography',
+  followDirector: 'Follow films',
+  openFollowedList: 'Film list',
+  followFailed: "Couldn't follow. Try again.",
   bibliography: 'Bibliography',
   cast: 'Cast',
   crew: 'Crew',
@@ -53,7 +56,8 @@ export const peopleLabels = {
 // beside name and facts), quick actions and synopsis the media page uses, fed
 // from the person. Favorite, Tags, Lists and History are the only actions.
 function PersonIntro({ person, labels, palette, variant, showBiography, canViewHistory, headingLevel,
-  personTags, onToggleFavorite, onOpenTags, onOpenTag, onAddToLists, onViewHistory, onOpenSource }) {
+  personTags, onToggleFavorite, onOpenTags, onOpenTag, onAddToLists, followDirector, onFollowDirector,
+  onViewHistory, onOpenSource }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const wide = useWindowDimensions().width >= 768;
@@ -62,6 +66,10 @@ function PersonIntro({ person, labels, palette, variant, showBiography, canViewH
     personTags && onToggleFavorite ? favoriteAction({ favorited, labels: copy, pending: Boolean(personTags?.busy), onToggle: onToggleFavorite }) : null,
     personTags && onOpenTags ? { key: 'tags', label: copy.tags, icon: 'tag', onPress: onOpenTags } : null,
     onAddToLists ? { key: 'lists', label: copy.addToLists, icon: 'listAdd', onPress: onAddToLists } : null,
+    // Directors only: a list of their films that updates itself.
+    followDirector && onFollowDirector
+      ? { key: 'follow', label: followDirector.listId ? copy.openFollowedList : copy.followDirector,
+        icon: 'bellRinging', onPress: onFollowDirector } : null,
     onViewHistory && canViewHistory
       ? { key: 'history', label: person.isAuthor ? copy.viewReads : copy.viewPlays, icon: 'history', onPress: onViewHistory }
       : null,
@@ -191,6 +199,8 @@ export function PeopleView({
   onOpenWebsite,
   onViewHistory,
   onAddToLists,
+  followDirector,
+  onFollowDirector,
   personTags,
   onToggleFavorite,
   onOpenTags,
@@ -240,6 +250,8 @@ export function PeopleView({
       onOpenTags={onOpenTags}
       onOpenTag={onOpenTag}
       onAddToLists={onAddToLists}
+      followDirector={followDirector}
+      onFollowDirector={onFollowDirector}
       onViewHistory={onViewHistory}
       onOpenSource={onOpenSource} />;
 

@@ -41,6 +41,7 @@ from app.providers import (
     tvdb,
 )
 from app.services import media_associations as association_service
+from lists import director_lists
 from users.models import MediaSortChoices
 
 logger = __import__("logging").getLogger(__name__)
@@ -194,6 +195,7 @@ def _people_person_contract(context):
         "labels": hero["labels"],
         "historyUrl": hero["historyUrl"],
         "listsModal": hero["listsModal"],
+        "followDirector": hero["followDirector"],
         "personTags": hero["personTags"],
         "canViewHistory": hero["canViewHistory"],
         "showBiography": hero["showBiography"],
@@ -295,6 +297,28 @@ def _talent_poll_attempt(request, source_config):
         return max(1, int(request.GET.get("attempt", "1")))
     except ValueError:
         return 1
+
+
+DIRECTOR_MOVIES_FILTER = "Director (movies)"
+
+
+def _follow_director_state(user, source, person_id, directed_movie_ids):
+    """Return the person page's "follow films" action, or None when it cannot apply."""
+    from django.urls import reverse
+
+    if (
+        source != Sources.TMDB.value
+        or not directed_movie_ids
+        or not user.is_authenticated
+        or user.is_demo
+    ):
+        return None
+    existing = director_lists.find_list(user, person_id)
+    return {
+        "url": reverse("person_follow_director", args=[person_id]),
+        "listId": existing.id if existing else None,
+        "listUrl": existing.get_absolute_url() if existing else "",
+    }
 
 
 @require_GET
@@ -480,6 +504,17 @@ def person_detail(request, source, person_id, name):
                     "sort_order": index,
                 },
             )
+
+    directed_movie_ids = {
+        entry["media_id"]
+        for entry in filmography
+        if director_lists.is_movie_director_credit(entry)
+    }
+    for entry in filmography:
+        entry["directed_movie"] = (
+            entry["media_type"] == MediaTypes.MOVIE.value
+            and entry["media_id"] in directed_movie_ids
+        )
 
     seen_media: dict[tuple, dict] = {}
     for entry in filmography:
@@ -774,6 +809,8 @@ def person_detail(request, source, person_id, name):
             )
         }
     )
+    if directed_movie_ids and source == Sources.TMDB.value:
+        all_departments.append(DIRECTOR_MOVIES_FILTER)
     all_filmography_years = sorted(
         {e["year"] for e in filmography if e.get("year")}, reverse=True
     )
@@ -811,7 +848,10 @@ def person_detail(request, source, person_id, name):
     def _apply_common_filters(entries):
         """Build the filters that apply to every filmography entry."""
         result = entries
-        if filter_department:
+        if filter_department == DIRECTOR_MOVIES_FILTER:
+            # The exact job on films, unlike the "Directing" department.
+            result = [e for e in result if e.get("directed_movie")]
+        elif filter_department:
             result = [
                 e
                 for e in result
@@ -1005,6 +1045,9 @@ def person_detail(request, source, person_id, name):
         "user": request.user,
         "person": person_data,
         "person_saved": person is not None,
+        "follow_director": _follow_director_state(
+            request.user, source, person_id_str, directed_movie_ids
+        ),
         "is_author": is_author,
         "watched_filmography": watched_page,
         "watched_total": watched_total,
