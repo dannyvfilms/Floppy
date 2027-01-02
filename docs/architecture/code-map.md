@@ -201,6 +201,7 @@ Django apps live under `src/`. Paths below are repository-relative.
   `fix_youtube_play_times` previews or applies it to older days.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
+  [YouTube video evidence](youtube-video-evidence.md) says what is stored.
   `src/app/services/video_game_associations.py` resolves stored evidence and
   writes viewer choices for the detail and bulk APIs, including reset and
   Media Story invalidation.
