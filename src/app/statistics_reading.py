@@ -9,6 +9,7 @@ unlogged always add up to the row's current progress.
 """
 
 from django.apps import apps
+from django.db.models import Q
 
 from app.statistics_streaks import BATCH_SIZE, is_completion_autofill, local_day
 
@@ -51,68 +52,61 @@ def _replay(changes, current_progress):
     return dated
 
 
-def reading_page_rows(user, media_type, row_ids):
+def reading_page_rows(user, media_type, start, end, overlapping):
     """Return ``{row_id: row}`` with each row's progress dated.
 
-    ``row["days"]`` maps a local date to the units logged that day, and
-    ``row["unlogged"]`` is the rest of the row's progress. Audiobooks are left
-    out: their progress is minutes.
+    Rows are the ones ``overlapping`` (a ``Q`` on the row's own dates) selects,
+    plus any with a change saved in ``[start, end)``. ``row["days"]`` maps a
+    local date to the units logged that day, and ``row["unlogged"]`` is the
+    rest of the row's progress. An audiobook's progress is minutes, so it has
+    no units in either.
     """
     model_name = PAGE_MODELS[media_type]
     model = apps.get_model("app", model_name)
     historical = apps.get_model("app", f"Historical{model_name}")
-    rows = {}
-    row_ids = sorted(row_ids)
-    for start in range(0, len(row_ids), BATCH_SIZE):
-        batch = row_ids[start : start + BATCH_SIZE]
-        found = {
-            row["id"]: row
-            for row in model.objects.filter(user=user, id__in=batch).values(
-                "id",
-                "item_id",
-                "status",
-                "score",
-                "progress",
-                "start_date",
-                "end_date",
-                "created_at",
-                "item__genres",
-                "item__format",
-            )
-            if not (media_type == "book" and row["item__format"] == "audiobook")
-        }
-        changes = {}
+    logged = historical.objects.filter(
+        history_date__gte=start, history_date__lt=end
+    ).values("id")
+    rows = {
+        row["id"]: row
+        for row in model.objects.filter(user=user)
+        .filter(overlapping | Q(id__in=logged))
+        .values(
+            "id",
+            "item_id",
+            "status",
+            "score",
+            "progress",
+            "reading_time",
+            "start_date",
+            "end_date",
+            "created_at",
+            "item__genres",
+            "item__format",
+        )
+    }
+    changes = {}
+    row_ids = sorted(rows)
+    for offset in range(0, len(row_ids), BATCH_SIZE):
         for change in (
-            historical.objects.filter(id__in=found)
+            historical.objects.filter(id__in=row_ids[offset : offset + BATCH_SIZE])
             .order_by("id", "history_date", "history_id")
             .values(
                 "id", "progress", "reading_time", "status", "history_date", "end_date"
             )
         ):
             changes.setdefault(change["id"], []).append(change)
-        for row_id, row in found.items():
-            progress = row["progress"] or 0
-            days = {}
-            for day, units in _replay(changes.get(row_id, ()), progress):
-                days[day] = days.get(day, 0) + units
-            row["days"] = days
-            row["unlogged"] = progress - sum(days.values())
-            rows[row_id] = row
+    for row_id, row in rows.items():
+        audiobook = media_type == "book" and row["item__format"] == "audiobook"
+        progress = 0 if audiobook else row["progress"] or 0
+        days = {}
+        for day, units in () if audiobook else _replay(
+            changes.get(row_id, ()), progress
+        ):
+            days[day] = days.get(day, 0) + units
+        row["days"] = days
+        row["unlogged"] = progress - sum(days.values())
     return rows
-
-
-def rows_logged_between(user, media_type, start, end):
-    """Return the ids of rows with a change saved in ``[start, end)``."""
-    model_name = PAGE_MODELS[media_type]
-    model = apps.get_model("app", model_name)
-    historical = apps.get_model("app", f"Historical{model_name}")
-    return set(
-        historical.objects.filter(
-            id__in=model.objects.filter(user=user).values("id"),
-            history_date__gte=start,
-            history_date__lt=end,
-        ).values_list("id", flat=True)
-    )
 
 
 def history_days(instance):

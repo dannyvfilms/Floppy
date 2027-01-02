@@ -31,10 +31,7 @@ from app.statistics_day_cache import (
     _get_history_version,
     _normalize_day_value,
 )
-from app.statistics_reading import (
-    reading_page_rows,
-    rows_logged_between,
-)
+from app.statistics_reading import PAGE_MODELS, reading_page_rows
 from app.statistics_streaks import progress_streak_days
 from app.statistics_talent import (
     _resolve_missing_credit_item_ids,
@@ -381,6 +378,20 @@ def _any_progress_rows(user):
     return query[:1].exists()
 
 
+def _reading_pages_for(user, day_list):
+    """Return ``{media_type: {row_id: row}}`` for the reading rows of a span."""
+    start, _ = _day_bounds(min(day_list))
+    _, end = _day_bounds(max(day_list))
+    active = set(getattr(user, "get_active_media_types", list)())
+    return {
+        media_type: reading_page_rows(
+            user, media_type, start, end, _overlap_day_filter(start, end)
+        )
+        for media_type in PAGE_MODELS
+        if not active or media_type in active
+    }
+
+
 class SpanPrefetches:
     """Prefetches for a list of days, one per run of nearby days, built on first use.
 
@@ -398,6 +409,13 @@ class SpanPrefetches:
             for day in run:
                 self._run_of[day] = index
         self._built = {}
+        self._reading_pages = None
+
+    def _span_reading_pages(self):
+        """Read the whole list's reading rows once, for all runs."""
+        if self._reading_pages is None:
+            self._reading_pages = _reading_pages_for(self.user, list(self._run_of))
+        return self._reading_pages
 
     def for_day(self, day):
         """Return the prefetch for ``day``'s run, or None for a day not in the list."""
@@ -405,11 +423,13 @@ class SpanPrefetches:
         if index is None:
             return None
         if index not in self._built:
-            self._built[index] = _build_prefetch_for_range(self.user, self._runs[index])
+            self._built[index] = _build_prefetch_for_range(
+                self.user, self._runs[index], span_reading=self._span_reading_pages
+            )
         return self._built[index]
 
 
-def _build_prefetch_for_range(user, day_list):
+def _build_prefetch_for_range(user, day_list, span_reading=None):
     """Bulk-fetch every media model once across `day_list`'s full span, bucketed by day.
 
     `build_stats_for_day` normally issues ~13 separate queries *per day* (one
@@ -618,40 +638,17 @@ def _build_prefetch_for_range(user, day_list):
             day_list_set,
         )
 
-    reading_prefetch = {}
-    for media_type in (
-        MediaTypes.MANGA.value,
-        MediaTypes.BOOK.value,
-        MediaTypes.COMIC.value,
-    ):
-        if media_type not in active_media_types:
-            continue
-        model = apps.get_model("app", media_type)
-        rows = list(
-            model.objects.filter(user=user)
-            .filter(_overlap_day_filter(range_start, range_end))
-            .values(
-                "id",
-                "item_id",
-                "end_date",
-                "start_date",
-                "created_at",
-                "status",
-                "score",
-                "progress",
-                "reading_time",
-                "item__genres",
-                "item__format",
-            )
-            .iterator(chunk_size=2000),
+    has_progress_rows = _any_progress_rows(user)
+    reading_pages = {}
+    if has_progress_rows:
+        reading_pages = (
+            span_reading() if span_reading else _reading_pages_for(user, day_list)
         )
-        reading_prefetch[media_type] = _bucket_overlap_rows(rows, day_list_set)
-        prefetch.setdefault("reading_pages", {})[media_type] = reading_page_rows(
-            user,
-            media_type,
-            rows_logged_between(user, media_type, range_start, range_end)
-            | {row["id"] for row in rows},
-        )
+    prefetch["reading_pages"] = reading_pages
+    reading_prefetch = {
+        media_type: _bucket_overlap_rows(rows.values(), day_list_set)
+        for media_type, rows in reading_pages.items()
+    }
     prefetch["reading"] = reading_prefetch
 
     if MediaTypes.BOOK.value in active_media_types:
@@ -683,7 +680,7 @@ def _build_prefetch_for_range(user, day_list):
         )
         if media_type in active_media_types
     ]
-    if progress_models and _any_progress_rows(user):
+    if progress_models and has_progress_rows:
         for media_type, model_name in progress_models:
             streak_progress[media_type] = progress_streak_days(
                 user,
@@ -2065,37 +2062,14 @@ def build_stats_for_day(
         if media_type not in active_media_types:
             continue
         if prefetch is not None:
+            page_rows = prefetch.get("reading_pages", {}).get(media_type, {})
             rows = prefetch.get("reading", {}).get(media_type, {}).get(day, [])
         else:
-            model = apps.get_model("app", media_type)
-            rows = (
-                model.objects.filter(user=user)
-                .filter(_overlap_day_filter(day_start, day_end))
-                .values(
-                    "id",
-                    "item_id",
-                    "end_date",
-                    "start_date",
-                    "created_at",
-                    "status",
-                    "score",
-                    "progress",
-                    "reading_time",
-                    "item__genres",
-                    "item__format",
-                )
-                .iterator(chunk_size=500)
-            )
-        rows = list(rows)
-        if prefetch is not None:
-            page_rows = (prefetch.get("reading_pages") or {}).get(media_type, {})
-        else:
             page_rows = reading_page_rows(
-                user,
-                media_type,
-                rows_logged_between(user, media_type, day_start, day_end)
-                | {row["id"] for row in rows},
+                user, media_type, day_start, day_end,
+                _overlap_day_filter(day_start, day_end),
             )
+            rows = _bucket_overlap_rows(page_rows.values(), {day}).get(day, [])
         for row in rows:
             activity_dt = (
                 row.get("end_date") or row.get("start_date") or row.get("created_at")
