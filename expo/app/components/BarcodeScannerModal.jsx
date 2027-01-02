@@ -120,7 +120,8 @@ export function BarcodeScannerModal({
       setError(labels.invalidManual);
       return;
     }
-    finish(isbn);
+    // Search and save what was typed: an ISBN-10 stays an ISBN-10.
+    finish(manual.replace(/[\s-]/g, '').toUpperCase());
   }
 
   const permissionDenied = Boolean(permission && !permission.granted && !permission.canAskAgain);

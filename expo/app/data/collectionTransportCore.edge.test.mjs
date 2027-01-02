@@ -144,16 +144,16 @@ test('the shared custom filter prefers the first select then the first checkbox'
   assert.equal(customFilterFromGroups(undefined), null);
 });
 
-test('addressed payloads keep only the A/V subset and timestamp plain dates', () => {
+test('addressed payloads keep the copy fields and timestamp plain dates', () => {
   assert.deepEqual(
     addressedEntryPayload({ format: 'DVD', resolution: '', purchasePrice: '9', collectedAt: '2026-01-02' }),
-    { media_type: 'DVD', collected_at: '2026-01-02T00:00:00' },
+    { media_type: 'DVD', purchase_price: '9', collected_at: '2026-01-02T00:00:00' },
   );
   assert.deepEqual(
     addressedEntryPayload({ format: 'DVD', collectedAt: '2026-01-02T08:00' }),
     { media_type: 'DVD', collected_at: '2026-01-02T08:00' },
   );
-  assert.deepEqual(addressedEntryPayload({ purchasePrice: '9' }), {});
+  assert.deepEqual(addressedEntryPayload({ purchasePrice: '' }), {});
 });
 
 test('collection items group copies per item and map missing artwork to null', () => {
