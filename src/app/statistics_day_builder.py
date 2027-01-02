@@ -31,6 +31,10 @@ from app.statistics_day_cache import (
     _get_history_version,
     _normalize_day_value,
 )
+from app.statistics_reading import (
+    reading_page_rows,
+    rows_logged_between,
+)
 from app.statistics_streaks import progress_streak_days
 from app.statistics_talent import (
     _resolve_missing_credit_item_ids,
@@ -642,6 +646,12 @@ def _build_prefetch_for_range(user, day_list):
             .iterator(chunk_size=2000),
         )
         reading_prefetch[media_type] = _bucket_overlap_rows(rows, day_list_set)
+        prefetch.setdefault("reading_pages", {})[media_type] = reading_page_rows(
+            user,
+            media_type,
+            rows_logged_between(user, media_type, range_start, range_end)
+            | {row["id"] for row in rows},
+        )
     prefetch["reading"] = reading_prefetch
 
     if MediaTypes.BOOK.value in active_media_types:
@@ -2076,6 +2086,16 @@ def build_stats_for_day(
                 )
                 .iterator(chunk_size=500)
             )
+        rows = list(rows)
+        if prefetch is not None:
+            page_rows = (prefetch.get("reading_pages") or {}).get(media_type, {})
+        else:
+            page_rows = reading_page_rows(
+                user,
+                media_type,
+                rows_logged_between(user, media_type, day_start, day_end)
+                | {row["id"] for row in rows},
+            )
         for row in rows:
             activity_dt = (
                 row.get("end_date") or row.get("start_date") or row.get("created_at")
@@ -2132,7 +2152,8 @@ def build_stats_for_day(
                     rollup = reading_genres[media_type][name]
                     rollup["minutes"] = rollup.get("minutes", 0) + reading_minutes
                     rollup["name"] = name
-            total_minutes = row.get("progress") or 0
+            page_row = page_rows.get(row.get("id"))
+            total_minutes = page_row["unlogged"] if page_row else 0
             if total_minutes <= 0:
                 continue
             genres = _coerce_genre_list(row.get("item__genres"))
@@ -2185,6 +2206,40 @@ def build_stats_for_day(
                             reading_genres[media_type][key]["titles"].add(
                                 row.get("item_id")
                             )
+
+        for row_id, page_row in page_rows.items():
+            units = page_row["days"].get(day, 0)
+            if units <= 0:
+                continue
+            item_id = page_row["item_id"]
+            _update_item_meta(
+                media_type,
+                item_id,
+                row_id,
+                page_row["status"],
+                page_row["score"],
+                page_row["end_date"]
+                or page_row["start_date"]
+                or page_row["created_at"],
+            )
+            daily_reading_units[media_type] += units
+            _update_top_played(
+                media_type,
+                item_id,
+                row_id,
+                minutes=units,
+                activity_dt=day_start,
+            )
+            genres = _coerce_genre_list(page_row["item__genres"])
+            if not genres and item_id:
+                missing_genres += 1
+                missing_genre_item_ids.add(item_id)
+            for genre in genres:
+                key = str(genre).title()
+                reading_genres[media_type][key]["units"] += units
+                reading_genres[media_type][key]["name"] = key
+                if item_id:
+                    reading_genres[media_type][key]["titles"].add(item_id)
 
     listening_minutes = 0
     if MediaTypes.BOOK.value in active_media_types:
