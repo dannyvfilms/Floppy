@@ -347,21 +347,25 @@ export default function ShellSlot({
   >
     {sidebar}
   </Shell></View>;
-  if (!overlaySearch) return <ShellBackContext.Provider value={androidBack}>{shell}{content}</ShellBackContext.Provider>;
   // Android also lets detail artwork continue under search; other pages keep the reviewed shell.
-  return <ShellBackContext.Provider value={androidBack}><View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
-    <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight, onScrollOffset }}>
-      {detailScrolled ? <ScrollEdgeBlur color={edgeColor} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: detailHeaderHeight + 14, zIndex: 20 }} /> : null}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
-        onLayout={event => setDetailHeaderHeight(event.nativeEvent.layout.height)}>
-          <FloatingSearchContext.Provider value>{shell}</FloatingSearchContext.Provider>
-        </View>
+  // One tree for both, so the retained screens in `content` are never remounted between them.
+  return <ShellBackContext.Provider value={androidBack}><View style={styles.shell}
+    onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
+    <ShellLayoutContext.Provider value={overlaySearch
+      ? { ...detailViewport, insets, headerHeight: detailHeaderHeight, onScrollOffset } : null}>
+      {overlaySearch && detailScrolled ? <ScrollEdgeBlur color={edgeColor} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: detailHeaderHeight + 14, zIndex: 20 }} /> : null}
+      <View style={overlaySearch ? styles.floatingHeader : null}
+        onLayout={overlaySearch ? event => setDetailHeaderHeight(event.nativeEvent.layout.height) : undefined}>
+        <FloatingSearchContext.Provider value={overlaySearch}>{shell}</FloatingSearchContext.Provider>
+      </View>
       {content}
     </ShellLayoutContext.Provider>
   </View></ShellBackContext.Provider>;
 }
 
 const styles = StyleSheet.create({
+  shell: { flex: 1 },
+  floatingHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 },
   navStatus: { fontSize: 13, lineHeight: 19 },
   navError: {
     borderWidth: 1,

@@ -6192,9 +6192,9 @@ paths:
   /api/v1/provider-preference/:
     get:
       operationId: api_v1_provider_preference_retrieve
-      description: Return the user's preferred metadata provider (tvdb or tmdb) for
-        a TV show, based on which provider the show is tracked under. Used by third-party
-        clients to select the coordinate_source.
+      description: 'Return the user''s preferred metadata provider (tvdb or tmdb)
+        for a TV show: the provider of its selected episode order, otherwise the provider
+        the show is tracked under. Used by third-party clients to select the coordinate_source.'
       parameters:
       - in: query
         name: tmdb

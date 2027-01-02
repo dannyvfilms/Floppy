@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import * as drawerHref from '../data/drawerHref.js';
 import { installFakeDom } from '../../../scripts/test-support/fakeDom.mjs';
 import * as context from './shellContext.js';
+import * as retainedStack from '../navigation/retainedStack.mjs';
 
 // Mount the real App and dispatch its registered Android listener. Substitute the
 // native hosts and leaf screens so the test only exercises navigation state.
@@ -18,6 +19,8 @@ async function mount(t, playbackSession) {
   const root = createRoot(installFakeDom().body);
   const app = {};
   const childrenOnly = ({ children }) => children;
+  // App keeps earlier screens mounted; `app.page` is the one in view.
+  const Focus = React.createContext(true);
   const BackHandler = {
     addEventListener(event, handler) {
       assert.equal(event, 'hardwareBackPress');
@@ -30,6 +33,8 @@ async function mount(t, playbackSession) {
     'react-native': { BackHandler, StyleSheet: { create: styles => styles }, SafeAreaView: childrenOnly, View: childrenOnly, ActivityIndicator: () => null },
     './app/data/drawerHref': drawerHref,
     './app/surfaces/shellContext': context,
+    './app/navigation/retainedStack.mjs': retainedStack,
+    './app/navigation/ScreenLayer': ({ focused, children }) => React.createElement(Focus.Provider, { value: focused }, children),
     './app/surfaces/ShellSlot': props => { app.shell = props; return props.children; },
     './app/surfaces/NativeRoot': childrenOnly,
     './app/data/authSession': { getActiveAuthSession: () => ({ serverUrl: 'https://example.test/floppy' }), subscribeAuthSession: () => {} },
@@ -42,7 +47,7 @@ async function mount(t, playbackSession) {
     '../frontend/ui/FilterBar': { SystemMenuContext: React.createContext(null) },
     './app/screens/HistoryScreen': props => {
       const instance = React.useRef({});
-      app.page = { ...props, name: 'HistoryScreen', instance: instance.current };
+      if (React.useContext(Focus)) app.page = { ...props, name: 'HistoryScreen', instance: instance.current };
       return null;
     },
     './app/theme': { palette: {} },
@@ -51,7 +56,7 @@ async function mount(t, playbackSession) {
   const { code } = transformSync(source, { loader: 'jsx', format: 'cjs' });
   const entry = {};
   compileFunction(code, ['module', 'require'])(entry, path => modules[path] ?? (props => {
-    if (path.includes('/screens/')) app.page = { name: path.split('/').pop(), ...props };
+    if (React.useContext(Focus) && path.includes('/screens/')) app.page = { name: path.split('/').pop(), ...props };
     return null;
   }));
   app.render = id => act(async () => root.render(React.createElement(entry.exports.default, { playbackSession: id })));
@@ -118,6 +123,8 @@ test('prefixed History views load their own query and restore the previous drawe
   assert.notEqual(app.page.instance, firstInstance);
   back();
   expectHistory(firstQuery);
+  // The screen underneath was kept, not rebuilt.
+  assert.equal(app.page.instance, firstInstance);
   back();
   expectHistory('');
   back();
