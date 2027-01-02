@@ -16,6 +16,8 @@ AI to name a game. A channel or a title alone is never game evidence.
 
 The tag backfill looks up 20 videos every 30 minutes. The runtime backfill
 chains batches of 40 until it runs out of work or YouTube asks it to pause.
+A one-off recheck of saved "not found" rows (migration 0277) uses the tag
+backfill's spare places, after videos never looked up.
 
 The watch page names a game in a "Game" row under "Video details" (older pages:
 a section with a Gaming icon). The row is matched by its English label, so the

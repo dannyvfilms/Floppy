@@ -3,6 +3,7 @@
 import json
 from datetime import timedelta
 from importlib import import_module
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
@@ -583,6 +584,54 @@ class LiveWatchPageTests(TestCase):
             youtube_game.extract_games(youtube_game.fetch_watch_page("dQw4w9WgXcQ")[0]),
             [],
         )
+
+
+class RecheckNotFoundMigrationTests(TestCase):
+    def _tag(self, media_id, status, checked_days_ago=1, **values):
+        item = Item.objects.create(
+            media_id=media_id,
+            source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value,
+            title=media_id,
+        )
+        checked = timezone.now() - timedelta(days=checked_days_ago)
+        VideoGameTag.objects.create(
+            item=item, status=status, checked_at=checked,
+            metadata_checked_at=checked, runtime_seconds=600, **values,
+        )
+        return item
+
+    def _queue(self):
+        migration = import_module("app.migrations.0277_recheck_youtube_games_not_found")
+        # The migration only asks the editor which database it is on.
+        migration.queue_recheck(apps, SimpleNamespace(connection=connection))
+
+    def test_only_negative_answers_are_looked_up_again_and_only_once(self):
+        negative = self._tag("aaaaaaaaaaa", "not_found", failures=5)
+        self._tag("bbbbbbbbbbb", "found", game_title="Minecraft")
+        self._queue()
+
+        with patch.object(
+            youtube_game, "fetch_watch_page",
+            return_value=(_page(MINECRAFT), 600, "regular"),
+        ) as fetch:
+            self.assertEqual(youtube_game.backfill_due_items(), 1)
+            self.assertEqual(youtube_game.backfill_due_items(), 0)
+
+        fetch.assert_called_once_with(negative.media_id)
+        row = VideoGameTag.objects.get(item=negative)
+        self.assertEqual((row.status, row.game_title), ("found", "Minecraft"))
+
+    def test_the_longest_unchecked_goes_first(self):
+        self._tag("aaaaaaaaaaa", "not_found", checked_days_ago=1)
+        older = self._tag("bbbbbbbbbbb", "not_found", checked_days_ago=30)
+        self._tag("ccccccccccc", "not_found", checked_days_ago=2)
+        self._queue()
+
+        with patch.object(youtube_game, "refresh_due_item", return_value=None) as refresh:
+            youtube_game.backfill_due_items(limit=1)
+
+        refresh.assert_called_once_with(older.pk)
 
 
 class WatchedForGameTests(TestCase):

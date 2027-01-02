@@ -663,8 +663,9 @@ def backfill_due_items(limit=20):
             base.filter(due).exclude(pk__in=ids).values_list("pk", flat=True)[: limit - len(ids)]
         )
     if len(ids) < limit:
-        # Videos looked up before category and keywords were read: ask once
-        # more, newest first, so Statistics gains them without a burst.
+        # Videos looked up before category and keywords were read, or queued
+        # for one more look: longest unchecked first, without a burst. A page
+        # that leaves the marker empty goes to the back, so it blocks nothing.
         ids += list(
             base.filter(
                 video_game_tag__metadata_checked_at__isnull=True,
@@ -672,7 +673,7 @@ def backfill_due_items(limit=20):
                 video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
             )
             .exclude(pk__in=ids)
-            .order_by("-pk")
+            .order_by("video_game_tag__checked_at", "-pk")
             .values_list("pk", flat=True)[: limit - len(ids)]
         )
     for index, pk in enumerate(ids):
