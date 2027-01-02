@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from app import cache_utils, credit_ages, favorites, people_views, search_filters
 from app.models import Person, PersonTag, Tag
 from app.providers import services
+from lists import director_lists
 from lists.models import CustomList, CustomListPerson
 
 from .contract_serializers import DetailErrorSerializer
@@ -170,6 +171,35 @@ class PersonListsView(drf_views.APIView):
             custom_list__in=CustomList.objects.get_user_lists(request.user),
         ).values_list("custom_list_id", flat=True)
         return Response({"results": [{"list_id": list_id} for list_id in list_ids]})
+
+
+# /api/v1/people/tmdb/[person_id]/director-list/
+class PersonDirectorListView(drf_views.APIView):
+    """Follow a director with a list of their films that updates daily."""
+
+    @extend_schema(
+        operation_id="followDirector",
+        request=None,
+        responses={200: dict, 404: DetailErrorSerializer, 502: DetailErrorSerializer},
+    )
+    def post(self, request, person_id):
+        """Create or reuse the viewer's list for this TMDB director."""
+        try:
+            with services.interactive_request_scope():
+                custom_list = director_lists.follow(request.user, person_id)
+        except services.ProviderAPIError as exc:
+            logger.warning("Director list provider failed: %s", exc)
+            return Response(
+                {"detail": f"{exc.provider_label} is currently unavailable."},
+                status=HTTP.BAD_GATEWAY,
+            )
+        if custom_list is None:
+            return Response(
+                {"detail": "No directed films found."}, status=HTTP.NOT_FOUND
+            )
+        return Response(
+            {"listId": custom_list.id, "url": custom_list.get_absolute_url()}
+        )
 
 
 # /api/v1/people/[source]/[person_id]/lists/[list_id]/

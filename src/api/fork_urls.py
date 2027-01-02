@@ -909,6 +909,11 @@ urlpatterns = [
         name="api_person_tag_detail",
     ),
     re_path(
+        r"^people/tmdb/(?P<person_id>[^/]+)/director-list/?$",
+        fork_views_people.PersonDirectorListView.as_view(),
+        name="api_person_director_list",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/lists/?$",
         fork_views_people.PersonListsView.as_view(),
         name="api_person_lists",

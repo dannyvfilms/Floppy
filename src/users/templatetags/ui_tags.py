@@ -1035,6 +1035,9 @@ def _people_labels():
         "watchedContent": str(_("Watched Content")),
         "readContent": str(_("Read Content")),
         "filmography": str(_("Filmography")),
+        "followDirector": str(_("Follow films")),
+        "openFollowedList": str(_("Film list")),
+        "followFailed": str(_("Couldn't follow. Try again.")),
         "bibliography": str(_("Bibliography")),
         "noFilmography": str(_("No filmography available.")),
         "noBibliography": str(_("No bibliography available.")),
@@ -1258,8 +1261,20 @@ def _person_hero_props(context):
         "showBiography": _people_section_visible(context, "person", "hero", "biography"),
         "labels": _people_labels(),
         "listsModal": person_lists_modal_spec(context),
+        "followDirector": _follow_director_props(context),
         "personTags": person_tags_props(context),
     }
+
+
+def _follow_director_props(context):
+    """Return the follow action plus the browser's CSRF token, or None."""
+    from django.middleware.csrf import get_token
+
+    state = context.get("follow_director")
+    request = context.get("request")
+    if not state or request is None:
+        return state
+    return {**state, "csrfToken": get_token(request)}
 
 
 def person_tags_props(context):

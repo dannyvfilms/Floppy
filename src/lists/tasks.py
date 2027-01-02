@@ -46,6 +46,22 @@ def sync_smart_list_task(list_id: int) -> None:
         raise
 
 
+@shared_task(name="Sync director lists")
+def sync_director_lists_task() -> None:
+    """Refresh every list that follows a director."""
+    from lists import director_lists
+    from lists.models import CustomList
+
+    for custom_list in CustomList.objects.filter(
+        source=director_lists.SOURCE
+    ).iterator():
+        try:
+            director_lists.sync(custom_list)
+        except Exception:
+            # One unreachable person must not stop the others; retried tomorrow.
+            logger.exception("Director list sync failed for list_id=%s", custom_list.id)
+
+
 @shared_task(name="Refresh List Metadata")
 def refresh_list_metadata_task(list_id, user_id, started_at, after_id=0):
     """Refresh one batch of a list's titles, then queue the next batch."""

@@ -1978,6 +1978,7 @@ CELERY_TASK_ROUTES = {
     },
     "Backfill item metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Refresh List Metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
+    "Sync director lists": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure genre backfill reconcile": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure watch provider backfill reconcile": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
@@ -2258,6 +2259,11 @@ CELERY_BEAT_SCHEDULE = {
         "options": {"expire_seconds": 60},
     },
     # Only profiles that turned incoming ratings on and ran a first import.
+    # Provider filmographies are cached for a day, so daily is the useful rate.
+    "sync_director_lists": {
+        "task": "Sync director lists",
+        "schedule": crontab(minute="23", hour="4"),
+    },
     "sync_incoming_ratings": {
         "task": "Schedule incoming rating sync",
         "schedule": crontab(minute="41", hour="*/6"),

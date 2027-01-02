@@ -2430,3 +2430,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
 - Native readiness: `Ready`
 - Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
+
+2027-01-02 (#2758): following a director. `PersonIntro` in `frontend/pages/PeopleView.jsx` gains one quick action ("Follow films", then "Film list"), shown only when TMDB credits the person as a movie director. Consumers: the web person hero (`mountPeople.jsx`) and Expo `PeopleScreen`. Both create the list (web `person_follow_director`, API `POST /api/v1/people/tmdb/{id}/director-list/`) and open the ordinary list page. The "Director (movies)" filter is a server-provided option of the existing department filter (web filter toolbar and `PeopleToolbar`), with no component change. Status: unchanged React ownership. Browser verification: see the PR. iOS and Android: unverified.

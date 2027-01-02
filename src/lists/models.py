@@ -189,6 +189,7 @@ class CustomList(models.Model):
         ("wetrakr", "WeTrakr"),
         ("letterboxd", "Letterboxd"),
         ("audiobookshelf", "Audiobookshelf"),
+        ("tmdb_director", "TMDB director"),
     ]
 
     VISIBILITY_CHOICES = [

@@ -99,6 +99,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_game_groups.CollectionView": {"GET": "catalog:read"},
     "api.fork_views_game_groups.CollectionGamesView": {"GET": "catalog:read"},
     "api.fork_views_people.PersonListsView": {"GET": "lists:read"},
+    "api.fork_views_people.PersonDirectorListView": {"POST": "lists:write"},
     # A person's favorite and tags are the viewer's tag membership, so they use
     # the same scopes as media tags (_R/_W below).
     "api.fork_views_people.PersonFavoriteView": {"GET": _R, "POST": _W},

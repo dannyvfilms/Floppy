@@ -16,6 +16,8 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
 from app.models import Person
+from app.providers import services
+from lists import director_lists
 from lists.models import CustomList, CustomListPerson
 
 
@@ -159,3 +161,21 @@ def person_list_toggle(request):
                 defaults={"added_by": request.user},
             )
     return JsonResponse({"success": True, "hasItem": not removed})
+
+
+@login_required
+@require_POST
+def follow_director(request, person_id):
+    """Create or reuse the list following this director's films."""
+    if request.user.is_demo:
+        return JsonResponse({"error": "Not available in the demo."}, status=403)
+    try:
+        with services.interactive_request_scope():
+            custom_list = director_lists.follow(request.user, person_id)
+    except services.ProviderAPIError:
+        return JsonResponse({"error": "TMDB is unavailable."}, status=502)
+    if custom_list is None:
+        return JsonResponse({"error": "No directed films found."}, status=404)
+    return JsonResponse(
+        {"listId": custom_list.id, "url": custom_list.get_absolute_url()}
+    )

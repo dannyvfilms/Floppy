@@ -266,6 +266,22 @@ function PersonIntroWithTags({ props, palette }) {
   useEffect(() => { store?.replaceFromServer(props.personTags); }, [store, props.personTags]);
   const tagState = usePersonTags(store || emptyStore);
   const tags = store ? tagState : null;
+  const follow = props.followDirector;
+  const [followError, setFollowError] = useState('');
+  const onFollowDirector = async () => {
+    if (follow.listUrl) {
+      window.location.assign(follow.listUrl);
+      return;
+    }
+    setFollowError('');
+    try {
+      const response = await fetch(follow.url, { method: 'POST', headers: { 'X-CSRFToken': follow.csrfToken } });
+      if (!response.ok) throw new Error(String(response.status));
+      window.location.assign((await response.json()).url);
+    } catch {
+      setFollowError(props.labels?.followFailed || "Couldn't follow. Try again.");
+    }
+  };
   return <>
     <PeopleView
     part="hero"
@@ -284,6 +300,9 @@ function PersonIntroWithTags({ props, palette }) {
     onAddToLists={props.listsModal
       ? () => window.dispatchEvent(new CustomEvent('floppy-open-modal', { detail: props.listsModal }))
       : undefined}
+    followDirector={follow}
+    onFollowDirector={follow ? onFollowDirector : undefined}
+    notice={followError || props.notice}
     personTags={tags}
     onToggleFavorite={store ? favorited => store.setFavorite(favorited) : undefined}
     onOpenTags={store ? () => store.open() : undefined}
