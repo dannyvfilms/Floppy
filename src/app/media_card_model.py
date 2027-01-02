@@ -1124,6 +1124,9 @@ def history_actions(entry, history_mode, user, request):
     if _safe(entry, "record_type") == "movie_play":
         track_vals["movie_play_id"] = track_vals["instance_id"]
         track_vals["instance_id"] = str(_safe(entry, "tracker_id"))
+    if _safe(entry, "record_type") == "video_play":
+        track_vals["video_play_id"] = track_vals["instance_id"]
+        track_vals["instance_id"] = str(_safe(entry, "tracker_id"))
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")

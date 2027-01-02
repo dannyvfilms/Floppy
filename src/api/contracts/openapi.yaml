@@ -1325,7 +1325,12 @@ paths:
                                 untyped movie IDs address trackers.
                             tracker_id:
                               type: integer
-                              description: Owning tracker of a concrete movie play.
+                              description: Owning tracker of a concrete movie or video
+                                play.
+                            play_delete_url:
+                              type: string
+                              description: Authenticated DELETE URL for a concrete
+                                video play.
           description: ''
       x-required-scope: watchlist:read
   /api/v1/history/entries/{media_type}/{instance_id}/:

@@ -12,6 +12,7 @@
 <div class="bg-[var(--color-surface-dim)] rounded-xl shadow-2xl overflow-hidden"
      data-track-modal-root
      data-track-fallback
+     {% if track_form_presentation and request.GET.react_track %}hidden{% endif %}
      x-data="{ activeTab: '{{ initial_active_tab|default:"general" }}' }">
   <div class="flex items-center justify-between px-5 py-3 sm:px-7 sm:py-4 bg-[var(--color-surface)] border-b border-[var(--color-border)]">
     <div>
@@ -252,7 +253,7 @@
                         hx-swap="none"
                         class="px-4 py-2 ui-corner transition duration-300 {% if general_existing_instance %}bg-red-700 text-white hover:bg-red-800 cursor-pointer{% else %}bg-gray-600 text-gray-300 cursor-not-allowed{% endif %}"
                         {% if not general_existing_instance %}disabled{% endif %}>{% translate "Delete" %}</button>
-              {% else %}
+              {% elif general_delete_formaction %}
                 <button type="submit"
                         formaction="{{ general_delete_formaction }}"
                         class="px-4 py-2 ui-corner transition duration-300 {% if general_existing_instance %}bg-red-700 text-white hover:bg-red-800 cursor-pointer{% else %}bg-gray-600 text-gray-300 cursor-not-allowed{% endif %}"

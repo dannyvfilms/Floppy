@@ -109,6 +109,11 @@ async function mountWithin(element) {
     } catch (error) {
       // Retain the server-rendered fallback and allow unrelated islands to mount.
       console.error('Settings component could not mount', error);
+    } finally {
+      // A failed chunk or missing props must leave a usable server form.
+      if (kind === 'trackForm' && !roots.has(host)) {
+        host.parentElement?.querySelector('[data-track-fallback]')?.removeAttribute('hidden');
+      }
     }
   }));
 }

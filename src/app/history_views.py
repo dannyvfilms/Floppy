@@ -56,6 +56,7 @@ from app.models import (
     MediaTypes,
     Movie,
     Podcast,
+    Video,
 )
 
 logger = logging.getLogger(__name__)
@@ -823,6 +824,7 @@ def _attach_session_notes(days):
         MediaTypes.MANGA.value: Manga,
         MediaTypes.ANIME.value: Anime,
         MediaTypes.PODCAST.value: Podcast,
+        MediaTypes.VIDEO.value: Video,
     }
     notes_by_media_type = {}
     for media_type, instance_ids in ids_by_media_type.items():
@@ -1298,6 +1300,9 @@ def _history_feed_labels():
     """Return the shared feed's labels without serializing template HTML."""
     return {
         "history": _("History"),
+        "deletePlay": _("Delete play"),
+        "deletePlayConfirm": _("Remove this play from History? Your video and other days stay tracked. Sync will skip this play."),
+        "deleteFailed": _("Could not delete this entry. Please try again."),
         "previousYear": _("Go back one year"),
         "previousMonth": _("Go to previous month"),
         "nextMonth": _("Go to next month"),
@@ -1693,6 +1698,11 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
     elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
         subtitle = ""
     date_line = _history_row_date_line(entry, media_type, history_mode, user)
+    delete_url = (
+        entry.get("play_delete_url")
+        if history_mode != "release" and not detached and entry.get("record_type") == "video_play"
+        else None
+    )
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1736,7 +1746,8 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         "runtimeMinutes": entry.get("runtime_minutes") or 0,
         "videoHistory": entry.get("video_history"),
         "canEdit": bool(track),
-        "canDelete": False,
+        "canDelete": bool(delete_url),
+        "deleteUrl": delete_url,
         "canViewActivity": history_mode != "release" and not detached,
         "listAction": next((action for action in actions.get("items", [])
                             if action.get("modal") == "lists"), None),

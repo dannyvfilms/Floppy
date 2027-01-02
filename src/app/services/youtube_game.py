@@ -63,6 +63,8 @@ BAD_ID = "invalid video id"
 TOO_LARGE = "page too large"
 NO_DATA = "no ytInitialData"
 UNPARSEABLE = "unparseable ytInitialData"
+WRONG_VIDEO = "page is for another video"
+SIGN_IN = "sign-in or bot check"
 
 
 class WatchPageUnavailableError(Exception):
@@ -94,32 +96,73 @@ def _walk(node, depth=0):
 
 
 def extract_games(initial_data):
-    """Return the games YouTube attached, from the current page layout.
+    """Return the games YouTube attached, from either watch page layout.
 
-    The section is recognised by its Gaming icon, not its "Games" heading, which
-    YouTube translates.
+    The current layout is a "Game" row under "Video details", with the release
+    year on a card above it. The row has no icon, so its English label is what
+    names it; the page is asked for in English. The older layout is a section
+    recognised by its Gaming icon.
     """
+    nodes = list(_walk(initial_data))
+    years = dict(filter(None, (_hero_card_year(node) for node in nodes)))
     games = []
-    for node in _walk(initial_data):
-        section = node.get("videoAttributesSectionViewModel")
-        if not isinstance(section, dict):
-            continue
-        button = (section.get("footerButton") or {}).get("buttonViewModel") or {}
-        if button.get("iconName") != "GAMING_LOGO":
-            continue
-        for entry in section.get("videoAttributeViewModels") or []:
-            attribute = (entry or {}).get("videoAttributeViewModel") or {}
-            title = (attribute.get("title") or "").strip()
-            endpoint = (attribute.get("onTap") or {}).get("innertubeCommand") or {}
-            game_id = (endpoint.get("browseEndpoint") or {}).get("browseId") or ""
-            signal = {
-                "title": title,
-                "game_id": game_id,
-                "year": str(attribute.get("subtitle") or ""),
-            }
-            if title and signal not in games:
+    for node in nodes:
+        for signal in (*_game_row(node, years), *_game_section(node)):
+            if signal["title"] and signal not in games:
                 games.append(signal)
     return games
+
+
+def _hero_card_year(node):
+    """Return ``(title, year)`` from the card that pictures a video's subject."""
+    body = node.get("heroCardBodyViewModel")
+    if not isinstance(body, dict):
+        return None
+    texts = [
+        ((part.get("text") or {}).get("content") or "").strip()
+        for child in _walk(body)
+        for row in child.get("metadataRows") or []
+        for part in row.get("metadataParts") or []
+    ]
+    match texts:
+        case [title, year, *_] if year.isdigit():
+            return title, year
+    return None
+
+
+def _game_row(node, years):
+    row = node.get("listItemViewModel")
+    if not isinstance(row, dict):
+        return []
+    if (row.get("title") or {}).get("content") != "Game":
+        return []
+    label = row.get("trailingLabel") or {}
+    title = (label.get("content") or "").strip()
+    for run in label.get("commandRuns") or []:
+        command = (run.get("onTap") or {}).get("innertubeCommand") or {}
+        game_id = (command.get("browseEndpoint") or {}).get("browseId") or ""
+        if game_id.startswith("UC"):
+            return [{"title": title, "game_id": game_id, "year": years.get(title, "")}]
+    return []
+
+
+def _game_section(node):
+    section = node.get("videoAttributesSectionViewModel")
+    if not isinstance(section, dict):
+        return []
+    button = (section.get("footerButton") or {}).get("buttonViewModel") or {}
+    if button.get("iconName") != "GAMING_LOGO":
+        return []
+    signals = []
+    for entry in section.get("videoAttributeViewModels") or []:
+        attribute = (entry or {}).get("videoAttributeViewModel") or {}
+        endpoint = (attribute.get("onTap") or {}).get("innertubeCommand") or {}
+        signals.append({
+            "title": (attribute.get("title") or "").strip(),
+            "game_id": (endpoint.get("browseEndpoint") or {}).get("browseId") or "",
+            "year": str(attribute.get("subtitle") or ""),
+        })
+    return signals
 
 
 def extract_reel_games(reel_data):
@@ -197,7 +240,7 @@ def fetch_watch_page(video_id):
     try:
         with requests.get(
             "https://www.youtube.com/watch",
-            params={"v": video_id},
+            params={"v": video_id, "hl": "en"},
             headers=HEADERS,
             timeout=TIMEOUT,
             stream=True,
@@ -223,6 +266,13 @@ def fetch_watch_page(video_id):
         data, _end = json.JSONDecoder().raw_decode(html[start + len(MARKER) :])
     except ValueError as exc:
         raise WatchPageUnavailableError(UNPARSEABLE) from exc
+    if _names_another_video(html, data, video_id):
+        # Nothing on it, game panel included, is evidence about this video.
+        raise WatchPageUnavailableError(WRONG_VIDEO)
+    if _asks_to_sign_in(html) and not extract_games(data):
+        # "Confirm you're not a bot" has real page data but says nothing about
+        # the video, so it is not a "no game" answer.
+        raise WatchPageUnavailableError(SIGN_IN)
     player = _player_response(html, video_id)
     return (
         data,
@@ -232,17 +282,46 @@ def fetch_watch_page(video_id):
     )
 
 
-def _player_response(html, video_id):
+def _raw_player_response(html):
     start = html.find(PLAYER_MARKER)
     if start < 0:
         return {}
     try:
         player, _end = json.JSONDecoder().raw_decode(html[start + len(PLAYER_MARKER) :])
-        if (player.get("videoDetails") or {}).get("videoId") == video_id:
-            return player
-    except (AttributeError, ValueError):
-        pass
-    return {}
+    except ValueError:
+        return {}
+    return player if isinstance(player, dict) else {}
+
+
+def _player_video_id(player):
+    details = player.get("videoDetails")
+    return details.get("videoId") if isinstance(details, dict) else None
+
+
+def _names_another_video(html, data, video_id):
+    """Whether the page says it is about a different video. Silence is not a no."""
+    current = data.get("currentVideoEndpoint") if isinstance(data, dict) else None
+    watch = current.get("watchEndpoint") if isinstance(current, dict) else None
+    named = (
+        _player_video_id(_raw_player_response(html)),
+        watch.get("videoId") if isinstance(watch, dict) else None,
+    )
+    return any(found and found != video_id for found in named)
+
+
+def _asks_to_sign_in(html):
+    player = _raw_player_response(html)
+    playability = player.get("playabilityStatus")
+    return (
+        isinstance(playability, dict)
+        and playability.get("status") == "LOGIN_REQUIRED"
+        and not player.get("videoDetails")
+    )
+
+
+def _player_response(html, video_id):
+    player = _raw_player_response(html)
+    return player if _player_video_id(player) == video_id else {}
 
 
 def _content_format(player):
@@ -584,8 +663,9 @@ def backfill_due_items(limit=20):
             base.filter(due).exclude(pk__in=ids).values_list("pk", flat=True)[: limit - len(ids)]
         )
     if len(ids) < limit:
-        # Videos looked up before category and keywords were read: ask once
-        # more, newest first, so Statistics gains them without a burst.
+        # Videos looked up before category and keywords were read, or queued
+        # for one more look: longest unchecked first, without a burst. A page
+        # that leaves the marker empty goes to the back, so it blocks nothing.
         ids += list(
             base.filter(
                 video_game_tag__metadata_checked_at__isnull=True,
@@ -593,7 +673,7 @@ def backfill_due_items(limit=20):
                 video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
             )
             .exclude(pk__in=ids)
-            .order_by("-pk")
+            .order_by("video_game_tag__checked_at", "-pk")
             .values_list("pk", flat=True)[: limit - len(ids)]
         )
     for index, pk in enumerate(ids):
