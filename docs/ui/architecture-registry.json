@@ -4907,15 +4907,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, a first tie that keeps asking, the confidence bar filling over seven answers, using the rating early, undo by question, result, Adjust."
+          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, a first tie that keeps asking, the confidence bar filling over seven answers, using the rating early, undo by question, result, Adjust. Chromium review of the updated Compare layout at 1440 and 390 wide with keyboard checks. Panel edges, poster widths, centered heading and metadata checked at 1440, 1024 and 390 wide."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on an iPhone 16 simulator: three answers by tapping posters, the result, Confirm saved to the server, and Undo."
+          "evidence": "Expo Go on an iPhone 16 simulator: three answers by tapping posters, the result, Confirm saved to the server, and Undo. Expo Go seeded review of Compare on iPhone 16 Pro and on the folded and unfolded Duo, with session actions visible at default text size. On the Duo the poster and answer widths match in both postures, and the rail is inside the wide score panel."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not run on Android."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with seeded data: inspected Compare before and after at phone width with subtitles and matched answer widths."
         }
       },
       "design": {
@@ -4989,15 +4989,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium desktop and phone width: plain 10 and 5 point scales, a three-part custom scale, keyboard rating, skip, undo, a failed save with retry, and leaving with browser Back."
+          "evidence": "Chromium desktop and phone width: plain 10 and 5 point scales, a three-part custom scale, keyboard rating, skip, undo, a failed save with retry, and leaving with browser Back. Chromium review of the updated Rate and Compare layout at 1440 and 390 wide with keyboard checks."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on an iPhone 16 simulator: plain and custom scale stars, Confirm and Undo saved to the server, and similar titles. The number wheel was not exercised on device."
+          "evidence": "Expo Go on an iPhone 16 simulator: plain and custom scale stars, Confirm and Undo saved to the server, and similar titles. The number wheel was not exercised on device. Expo Go seeded review of Rate and Compare on iPhone 16 Pro and on the folded and unfolded Duo, with session actions visible at default text size."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not run on Android."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with seeded data: inspected Rate and Compare before and after at phone width."
         }
       },
       "design": {
@@ -5532,6 +5532,27 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/screenFocus.js": {
+      "components": [
+        "ScreenFocusContext",
+        "useScreenFocused"
+      ],
+      "register": "NATIVE-RETAINED-STACK",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests and the Expo Web app in Chromium, 2027-01-02: the default is focused, so browser pages are unchanged."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "No simulator in the cloud session."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator in the cloud session."
         }
       }
     },

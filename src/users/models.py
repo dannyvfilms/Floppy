@@ -365,6 +365,7 @@ class StatisticsActivityViewChoices(models.TextChoices):
     RHYTHM = "rhythm", _("Activity Rhythm")
     HEATMAP = "heatmap", _("Activity Heat Map")
     MEDIA_TYPES = "media_types", _("Hours by Media Type")
+    READING = "reading", _("Reading Progress")
 
 
 class DurationFormatChoices(models.TextChoices):

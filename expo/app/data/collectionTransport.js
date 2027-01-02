@@ -20,6 +20,7 @@ export function createCollectionTransport(options = {}) {
 
 export {
   ADD_COPY_UNAVAILABLE,
+  BARCODE_FIELD,
   COLLECTION_PAGE_SIZE,
   collectionAddressFor,
   collectionEntriesFromPayload,

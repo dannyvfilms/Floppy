@@ -220,6 +220,10 @@ export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth
   </View>;
 }
 
+// The first page a row loads, and the most one request returns.
+const FIRST_PAGE = 14;
+const SERVER_ROW_LIMIT = 50;
+
 export function HomeShelves({
   groups = [],
   deferredGroups = [],
@@ -248,6 +252,9 @@ export function HomeShelves({
   // Bumped by the platform when an episode save may have advanced an Up Next card:
   // the rows showing a queued episode are read again.
   refreshSignal = 0,
+  // Bumped when a retained page is back in view: every loaded row is read again
+  // in place, keeping its loaded pages.
+  revalidateSignal = 0,
   // `watchRow(id, node, onChange)` is the platform's report of where a waiting
   // row sits: it calls `onChange('visible' | 'near' | 'far')` and returns a
   // function that stops watching. Web uses IntersectionObserver, native measures
@@ -522,6 +529,41 @@ export function HomeShelves({
     seenSignal.current = refreshSignal;
     refreshRowsRef.current();
   }, [refreshSignal]);
+  // Reads a row again for a page back in view. Unlike `reloadRow`, a row that
+  // emptied is dropped, and one that was empty is asked for again.
+  const revalidateRow = async (id, row) => {
+    const load = rateHandlersRef.current.onLoadRow;
+    const count = Number(row?.loadedCount) || 0;
+    // A shuffled row would reorder, and the server returns 50 items at most,
+    // so both keep what they show.
+    if (!load || row?.seed || count > SERVER_ROW_LIMIT) return;
+    let fresh;
+    try {
+      // At least a first page, so a short row can gain items.
+      fresh = count > FIRST_PAGE ? await load(id, count) : await load(id);
+    } catch (error) {
+      return;
+    }
+    const key = String(id);
+    if (fresh) {
+      applyRow(fresh);
+      setLoadedRows(current => (current[key] === null ? { ...current, [key]: fresh } : current));
+      return;
+    }
+    setRowPatches(current => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setLoadedRows(current => (current[key] ? { ...current, [key]: null } : current));
+  };
+  const seenRevalidation = useRef(revalidateSignal);
+  useEffect(() => {
+    if (seenRevalidation.current === revalidateSignal) return;
+    seenRevalidation.current = revalidateSignal;
+    allRows.map(effectiveRow).forEach(row => revalidateRow(rowKey(row), row));
+    deferredIds.filter(id => loadedRows[String(id)] === null).forEach(id => revalidateRow(id, null));
+  }, [revalidateSignal]);
   const rateWithRefresh = useCallback(async (score, item, row) => {
     try {
       await rateHandlersRef.current.onRate?.(score, item, row);

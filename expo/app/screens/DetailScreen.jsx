@@ -15,6 +15,8 @@ import { identityFromDetailItem } from '../surfaces/detailIdentity.mjs';
 import { applyViewerRating, createLatestGate, storedScore } from '../surfaces/detailActions.mjs';
 import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
+import { useScreenRevalidate } from '../navigation/ScreenLayer';
+import { useScreenFocused } from '../../../frontend/ui/screenFocus';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
 import StatisticsMenu from '../surfaces/StatisticsMenu';
@@ -156,6 +158,11 @@ export default function DetailScreen({ params, onBack, navigate }) {
       })
       .catch(cause => setError(cause?.message || 'The detail could not be loaded from the server.'));
   }, [item, params?.publicView]);
+  // Back to a retained page refreshes it in place; a page that never loaded tries again.
+  useScreenRevalidate(() => {
+    if (loadFailed) setAttempt(value => value + 1);
+    else if (!loading) refresh();
+  });
 
   // Shows an action's result before the server answers. Returns a token; a
   // revert applies only while no newer change or refresh has started.
@@ -355,10 +362,12 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   // The header search follows the page like the web header: a film page searches Movies.
   const pageType = features.enabled ? features.pageType : null;
+  const focused = useScreenFocused();
   useEffect(() => {
+    if (!focused) return undefined;
     setShellPageType(pageType);
     return () => setShellPageType(null);
-  }, [pageType]);
+  }, [pageType, focused]);
 
   const children = actionableModel?.children;
   const hasChildren = Boolean(children?.seasons?.length || children?.episodes?.length || children?.issues?.length);

@@ -1,6 +1,6 @@
 import { itemTypeKey } from '../../../frontend/ui/tagTypes.js';
 import { uses12HourClock } from '../data/userDate.js';
-import { libraryTrackingPath } from '../data/libraryTransportCore.js';
+import { addableLists, libraryTrackingPath } from '../data/libraryTransportCore.js';
 import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
 import { detailEndpoint } from './detailIdentity.mjs';
@@ -24,9 +24,9 @@ let config = { ...DEFAULT_CONFIG };
 const STATUS_BY_CODE = { 0: 'Planning', 1: 'In progress', 2: 'Paused', 3: 'Completed', 4: 'Dropped' };
 const STATUS_OPTIONS = ['Planning', 'In progress', 'Paused', 'Completed', 'Dropped']
   .map(value => ({ value, label: value }));
-const PROGRESS_TYPES = new Set(['anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
-const SOURCE_TYPES = new Set(['movie', 'tv', 'season', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame']);
-const DATE_TYPES = new Set(['movie', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
+const PROGRESS_TYPES = new Set(['video', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
+const SOURCE_TYPES = new Set(['video', 'movie', 'tv', 'season', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame']);
+const DATE_TYPES = new Set(['video', 'movie', 'anime', 'manga', 'book', 'comic', 'comicissue', 'game', 'boardgame', 'music']);
 const EPISODIC_TYPES = new Set(['tv', 'season', 'episode', 'anime']);
 
 export function configureMediaCardTransport(next = {}) {
@@ -193,7 +193,7 @@ function runtimeMinutes(value) {
 // games (IGDB has no playtime), and for books, manga, comics and board games without a known
 // count. Used as the field's cap, it failed every stored playtime with "Must be at most 1", so a
 // status change (Paused -> Dropped) could not be saved and typing a time replaced the total.
-const PLACEHOLDER_MAX_TYPES = new Set(['book', 'manga', 'comic', 'boardgame']);
+const PLACEHOLDER_MAX_TYPES = new Set(['video', 'book', 'manga', 'comic', 'boardgame']);
 export function progressMax(mediaType, detail) {
   if (mediaType === 'game') return null;
   const max = detail && detail.max_progress ? Number(detail.max_progress) : null;
@@ -221,9 +221,9 @@ function trackFields(identity, detail, consumption, withTime = false, scaleMax =
     // A game's progress is stored in minutes; `unit` lets the form show it as hrs and min.
     fields.push(field('progress', 'Progress', 'number', consumption?.progress ?? (mediaType === 'comicissue' ? 0 : ''), {
       min: 0,
-      unit: mediaType === 'game' ? 'minutes' : '',
+      unit: mediaType === 'game' ? 'minutes' : mediaType === 'video' ? 'seconds' : '',
       max: progressMax(mediaType, detail),
-      help: detail && detail.progress_unit ? String(detail.progress_unit) : '',
+      help: mediaType === 'video' ? 'seconds' : detail?.progress_unit || '',
     }));
   }
   // Manga also counts volumes, apart from chapters. Empty saves as null (not tracked), not 0.
@@ -550,7 +550,7 @@ export async function loadLists(identity, title) {
   return {
     itemId: identity.itemId || identity.mediaId,
     title: title || identity.title || '',
-    lists: resultList(all).map(list => ({
+    lists: addableLists(resultList(all), activeAuth()?.user?.username).map(list => ({
       id: String(list.id),
       name: list.name,
       hasItem: memberIds.has(String(list.id)),
@@ -571,13 +571,6 @@ export async function toggleList(identity, listId, hasItem) {
   return { hasItem: !hasItem };
 }
 
-function canEditList(list) {
-  const username = getActiveAuthSession()?.user?.username || '';
-  if (!username) return false;
-  return list.owner?.username === username
-    || (Array.isArray(list.collaborators) && list.collaborators.some(member => member.username === username));
-}
-
 // A person's lists use the same popup model as a media item's.
 export async function loadPersonLists(identity, name) {
   const base = `/api/v1/people/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.personId)}/lists/`;
@@ -589,9 +582,7 @@ export async function loadPersonLists(identity, name) {
   return {
     itemId: identity.personId,
     title: name || '',
-    lists: resultList(all)
-      // Only lists the viewer can edit: /api/v1/lists/ also returns lists they merely view.
-      .filter(list => !list.is_smart && canEditList(list))
+    lists: addableLists(resultList(all), activeAuth()?.user?.username)
       .map(list => ({ id: String(list.id), name: list.name, hasItem: memberIds.has(String(list.id)), tags: [] })),
     tags: [],
     selectedTag: '',

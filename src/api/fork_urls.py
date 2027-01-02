@@ -38,6 +38,7 @@ from . import (
     fork_views_settings,
     fork_views_statistics,
     fork_views_sync,
+    fork_views_sync_batch,
     fork_views_tracking,
     fork_views_users,
     fork_views_video,
@@ -48,6 +49,59 @@ from . import (
 # FORK: these share the `search/<media_type>/` shape of upstream's provider
 # search route, so urls.py mounts them ahead of it.
 priority_urlpatterns = [
+    # Batch writes and the play list for library-mirroring clients (#2785).
+    re_path(
+        r"^plays/batch/?$",
+        fork_views_sync_batch.PlayBatchView.as_view(),
+        name="api_plays_batch",
+    ),
+    re_path(
+        r"^plays/batch/(?P<operation_id>(?!remove/?$)[^/]+)/?$",
+        fork_views_sync_batch.PlayBatchResultView.as_view(),
+        name="api_plays_batch_result",
+    ),
+    re_path(
+        r"^plays/batch/remove/?$",
+        fork_views_sync_batch.PlayRemoveBatchView.as_view(),
+        name="api_plays_batch_remove",
+    ),
+    re_path(
+        r"^plays/batch/remove/(?P<operation_id>(?!remove/?$)[^/]+)/?$",
+        fork_views_sync_batch.PlayRemoveBatchResultView.as_view(),
+        name="api_plays_batch_remove_result",
+    ),
+    re_path(
+        r"^collection/batch/?$",
+        fork_views_sync_batch.CollectionBatchView.as_view(),
+        name="api_collection_batch",
+    ),
+    re_path(
+        r"^collection/batch/(?P<operation_id>(?!remove/?$)[^/]+)/?$",
+        fork_views_sync_batch.CollectionBatchResultView.as_view(),
+        name="api_collection_batch_result",
+    ),
+    re_path(
+        r"^ratings/batch/?$",
+        fork_views_sync_batch.RatingBatchView.as_view(),
+        name="api_ratings_batch",
+    ),
+    re_path(
+        r"^ratings/batch/(?P<operation_id>(?!remove/?$)[^/]+)/?$",
+        fork_views_sync_batch.RatingBatchResultView.as_view(),
+        name="api_ratings_batch_result",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/items/batch/?$",
+        fork_views_sync_batch.ListItemBatchView.as_view(),
+        name="api_list_items_batch",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/items/batch/(?P<operation_id>(?!remove/?$)[^/]+)/?$",
+        fork_views_sync_batch.ListItemBatchResultView.as_view(),
+        name="api_list_items_batch_result",
+    ),
+    re_path(r"^plays/?$", fork_views_sync_batch.PlaysView.as_view(), name="api_plays"),
+
     re_path(
         r"^search/sources/?$",
         fork_views_search.SearchSourcesView.as_view(),

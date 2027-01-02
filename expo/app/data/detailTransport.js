@@ -15,6 +15,7 @@ import {
   episodeActionPath,
   episodesFromPayload,
   issuesFromPayload,
+  hasProgressCard,
   mediaPath,
   rewatchActionPath,
   seasonEpisodesPath,
@@ -177,6 +178,8 @@ export async function loadCollectionEntries(identity) {
   }
   return {
     counts,
+    // Present when this title takes a barcode; the value is the searched one.
+    barcode: payload?.barcode || null,
     context: { stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
     entries: resultList(payload).map(entry => ({
       id: String(entry.id),
@@ -187,12 +190,9 @@ export async function loadCollectionEntries(identity) {
   };
 }
 
-/**
- * The "Your Progress" card and breakdown of a tracked season; null when not
- * tracked. The web show page renders no card (its tracker carries no total).
- */
+/** The "Your Progress" card and breakdown of a tracked show or season; null when not tracked. */
 export async function loadProgressCard(identity) {
-  if (identity.mediaType !== 'season' && identity.mediaType !== 'tv') return null;
+  if (!hasProgressCard(identity)) return null;
   try {
     return await call(`${mediaPath(identity)}/progress-card/`);
   } catch (error) {

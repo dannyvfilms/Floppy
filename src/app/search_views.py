@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils.translation import gettext, ngettext
 from django.views.decorators.http import require_GET
 
-from app import helpers, search_filters
+from app import helpers, scanned_barcode, search_filters
 from app.library_query import LibraryQueryExecutor
 from app.library_query.adapters import from_media_list_filters
 from app.library_query.filters import shows_with_collected_episodes
@@ -185,7 +185,8 @@ def _tagged_untracked_items(user, media_type, query, library_ids, narrow=None):
     )
 
 
-_BARCODE_RE = re.compile(r"\d{8,18}|\d{9}[\dX]")
+# Lengths of a barcode that carries a 2 or 5 digit supplement, and of its base.
+_BARCODE_BASE_LENGTH = {14: 12, 15: 13, 17: 12, 18: 13}
 
 
 def _barcode_owned_items(user, media_type, query):
@@ -194,9 +195,10 @@ def _barcode_owned_items(user, media_type, query):
     A scan reads the 12 or 13 digit code, while a CLZ export may carry a 2 or
     5 digit supplement after it, so a stored barcode matches on its start.
     """
-    code = re.sub(r"[\s-]", "", query).upper()
-    if not _BARCODE_RE.fullmatch(code):
+    code = scanned_barcode.barcode_digits(query)
+    if not code:
         return []
+    base = code[: _BARCODE_BASE_LENGTH.get(len(code), len(code))]
     field_ids = [
         str(field_id)
         for field_id in CollectionField.objects.filter(
@@ -215,7 +217,8 @@ def _barcode_owned_items(user, media_type, query):
     for item_id, values in entries:
         for field_id in field_ids:
             stored = re.sub(r"[\s-]", "", str((values or {}).get(field_id) or ""))
-            if stored.upper().startswith(code):
+            # A copy saved without the supplement is still the same product.
+            if stored.upper().startswith(code) or stored.upper() == base:
                 item_ids[item_id] = None
     return list(
         Item.objects.filter(id__in=item_ids)
@@ -629,6 +632,10 @@ def _search_context(request):
                 logger.debug("Local search failed: %s", exception_summary(exc))
         if request.user.is_authenticated and query:
             local_groups = _all_scope_barcode_groups(request, query, local_groups)
+            for group in local_groups:
+                # Music groups list artists and albums, which take no barcode.
+                if group["kind"] == "media":
+                    scanned_barcode.remember(request.user, query, group["results"])
             isbn_search = bool(services._normalize_isbn_candidate(query))
         return {
             "user": request.user,
@@ -695,6 +702,7 @@ def _search_context(request):
             {"item": item, "media": None, "matched_title": None} for item in owned
         ] + local_results
         local_results_total += len(owned)
+    scanned_barcode.remember(request.user, query, local_results)
 
     source_options = metadata_resolution.available_metadata_sources(
         media_type,
@@ -866,6 +874,7 @@ def _provider_result_sets(request, media_type, query, sources, page, filters=Non
         )
         for result in data["results"]:
             result["matched_title"] = _matched_title(result.get("item"), query, request.user)
+        scanned_barcode.remember(request.user, query, data["results"])
         sets.append(
             {
                 "source": source,

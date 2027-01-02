@@ -7,6 +7,7 @@ import {
   mediaCardModelFromRow,
   mediaRowsFromPayload,
   createRemoteLibraryActions,
+  addableLists,
 } from './libraryTransportCore.js';
 import { assertFields, recorded } from './recordedAnswers.mjs';
 
@@ -328,4 +329,22 @@ test('a game with several plays shows their total and edits its own entry', () =
   assert.match(JSON.stringify(mediaCardModelFromRow(row.media).lines), /1h 45min played/);
   assert.equal(row.sort.progress, 105);
   assert.equal(row.track.progressValue, '42');
+});
+
+test('bulk Add to list offers only lists the signed-in person can change', async () => {
+  const results = [
+    { id: 1, owner: { username: 'alex' } },
+    { id: 2, owner: { username: 'kai' }, collaborators: [{ username: 'alex' }] },
+    { id: 3, owner: { username: 'kai' }, collaborators: [] },
+    { id: 4, owner: { username: 'alex' }, is_smart: true },
+  ];
+  const actions = createRemoteLibraryActions(async () => ({ results }), () => 'alex');
+  assert.deepEqual((await actions.loadLists()).results.map(list => list.id), [1, 2]);
+});
+
+test('the server answer on who can edit wins, with or without a known username', async () => {
+  const results = [{ id: 1, can_edit: true }, { id: 2, can_edit: false, owner: { username: 'alex' } }];
+  assert.deepEqual(addableLists(results, '').map(list => list.id), [1]);
+  assert.deepEqual(addableLists(results, 'alex').map(list => list.id), [1]);
+  assert.deepEqual(addableLists([{ id: 3, owner: { username: 'kai' } }], '').map(list => list.id), [3]);
 });

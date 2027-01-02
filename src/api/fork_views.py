@@ -6,6 +6,7 @@ import logging
 import unicodedata
 from http import HTTPStatus as HTTP  # noqa: N814
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import prefetch_related_objects
 from django.utils import timezone
@@ -16,6 +17,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
+from app import scanned_barcode
 from app.collection_views import (
     _collection_browser_item,
     _decorate_collection_entries,
@@ -345,6 +347,19 @@ class CollectionEntryView(drf_views.APIView):
         return Response(status=HTTP.NO_CONTENT)
 
 
+_BARCODE_MAX_LENGTH = 100
+
+
+def _store_barcode(entry, barcode):
+    """Fill the copy's Barcode field, never replacing a saved one."""
+    field = scanned_barcode.ensure_field(entry.user, entry.item.media_type)
+    values = dict(entry.custom_field_values or {})
+    if not values.get(str(field.id)):
+        values[str(field.id)] = barcode
+        entry.custom_field_values = values
+        entry.save(update_fields=["custom_field_values", "updated_at"])
+
+
 # /api/v1/media/[media_type]/[source]/[media_id]/collection/
 # /api/v1/media/tv/[source]/[media_id]/[season_number]/episodes/[episode_number]/collection/
 class MediaCollectionView(drf_views.APIView):
@@ -504,6 +519,25 @@ class MediaCollectionView(drf_views.APIView):
                 return None, self._invalid("bitrate")
             fields["bitrate"] = bitrate
 
+        location = data.get("purchase_location") or ""
+        max_length = CollectionEntry._meta.get_field("purchase_location").max_length
+        if not isinstance(location, str) or len(location) > max_length:
+            return None, self._invalid("purchase_location")
+        if location:
+            fields["purchase_location"] = location
+
+        price = data.get("purchase_price")
+        if price not in (None, ""):
+            try:
+                price = CollectionEntry._meta.get_field("purchase_price").clean(
+                    str(price), None,
+                )
+            except ValidationError:
+                return None, self._invalid("purchase_price")
+            if price < 0:
+                return None, self._invalid("purchase_price")
+            fields["purchase_price"] = price
+
         collected_at = data.get("collected_at")
         if collected_at:
             try:
@@ -585,11 +619,14 @@ class MediaCollectionView(drf_views.APIView):
 
         Idempotent: an existing entry is returned, not duplicated. Optional
         body fields `media_type`, `resolution`, `hdr`, `is_3d`, `audio_codec`,
-        `audio_channels`, `bitrate` and `collected_at` are stored on the entry
+        `audio_channels`, `bitrate`, `purchase_price`, `purchase_location` and
+        `collected_at` are stored on the entry
         and replace the stored values on a repeat call, so a quality upgrade
         updates the same entry. Without an API-created copy, a copy added
         elsewhere is reused when its `media_type` is empty or matches the sent
         one (any copy when none is sent); otherwise a new copy is created.
+        `barcode` fills the copy's Barcode field only when it is empty, and
+        `new_copy: true` always creates another copy instead of reusing one.
         """
         season_number = int(season_number) if season_number is not None else None
         episode_number = int(episode_number) if episode_number is not None else None
@@ -610,6 +647,12 @@ class MediaCollectionView(drf_views.APIView):
         fields, error = self._entry_fields(request.data)
         if error:
             return error
+        barcode = request.data.get("barcode") or ""
+        if not isinstance(barcode, str) or len(barcode) > _BARCODE_MAX_LENGTH:
+            return self._invalid("barcode")
+        new_copy = request.data.get("new_copy", False)
+        if not isinstance(new_copy, bool):
+            return self._invalid("new_copy")
 
         item = self._find_item(
             request,
@@ -641,14 +684,18 @@ class MediaCollectionView(drf_views.APIView):
             if error:
                 return error
 
-        entry = self._api_entries(request.user, item).first()
-        if entry is None:
+        entry = None if new_copy else self._api_entries(request.user, item).first()
+        if entry is None and not new_copy:
             entry = self._reusable_entry(request.user, item, fields.get("media_type"))
             if entry is not None and entry.media_type:
                 # Same format: keep the copy's own spelling ("Blu-ray").
                 fields.pop("media_type", None)
         created = False
-        if entry is None:
+        if new_copy:
+            # A deliberate extra copy: a hand-added one, with no API source link.
+            entry = CollectionEntry.objects.create(user=request.user, item=item, **fields)
+            created = True
+        elif entry is None:
             entry, created = self._create_entry(request.user, item, fields)
         # create() ignores collected_at (auto_now_add), so a new entry still
         # differs there and this save stores it.
@@ -659,6 +706,9 @@ class MediaCollectionView(drf_views.APIView):
             for name in changed:
                 setattr(entry, name, fields[name])
             entry.save(update_fields=[*changed, "updated_at"])
+        if barcode.strip():
+            _store_barcode(entry, barcode.strip())
+        scanned_barcode.forget(request.user, item)
         status = HTTP.CREATED if created else HTTP.OK
 
         return Response(

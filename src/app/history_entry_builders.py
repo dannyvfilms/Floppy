@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.apps import apps
 from django.conf import settings
 from django.db import models
+from django.urls import NoReverseMatch, reverse
 from django.utils import formats
 from django.utils.translation import gettext, gettext_noop, ngettext
 
@@ -555,6 +556,20 @@ def _build_movie_entry(movie, bound_items=None):
     )
 
 
+def video_play_delete_url(play):
+    """Address one concrete play through the authenticated video endpoint."""
+    item = play.video.item
+    if not (item.source and item.media_id and play.external_id):
+        return ""
+    try:
+        return reverse("api_video_play_detail", kwargs={
+            "source": item.source, "media_id": item.media_id,
+            "external_id": play.external_id,
+        })
+    except NoReverseMatch:
+        return ""
+
+
 def _build_video_play_entry(play):
     """One history row per video play.
 
@@ -573,7 +588,7 @@ def _build_video_play_entry(play):
         video.item, watch_url=video.watch_url, tag_format=tag.content_format if tag else "",
     ) == "live"
     published_seconds = None if live else video.length_seconds or (tag.runtime_seconds if tag else None)
-    return {
+    entry = {
         "media_type": MediaTypes.VIDEO.value,
         "item": _serialize_item(video.item),
         "poster": video.item.image or settings.IMG_NONE,
@@ -602,9 +617,13 @@ def _build_video_play_entry(play):
             ),
         },
         "instance_id": play.id,
+        "tracker_id": video.pk,
+        "record_type": "video_play",
+        "play_delete_url": video_play_delete_url(play),
         "entry_key": f"video:{play.id}",
         "entry_source": "youtube",
     }
+    return _attach_entry_score(entry, video)
 
 
 # ── Music builders ────────────────────────────────────────────────────────────
