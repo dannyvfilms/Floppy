@@ -36,6 +36,8 @@ from app.models import (
     Sources,
     Status,
     Tag,
+    Video,
+    VideoPlay,
 )
 from app.providers import services
 from app.services.metadata_resolution import MetadataResolutionResult
@@ -140,6 +142,41 @@ class TrackModalViewTests(TestCase):
     def assert_release_shortcut_labels(self, response, count=2):
         """The release date picker should carry the release-date suggestion label."""
         self.assertIn("Release Date", response.content.decode())
+
+    def test_video_play_modal_uses_tracker_and_scoped_delete(self):
+        """A play ID can collide with another tracker without editing it."""
+        item = Item.objects.create(media_id="vid1", source="youtube", media_type="video", title="Video")
+        video = Video.objects.create(item=item, user=self.user, status=Status.COMPLETED.value, score=8, notes="Video note")
+        other_item = Item.objects.create(media_id="vid2", source="youtube", media_type="video", title="Other")
+        # Force the numeric play ID to name an unrelated tracker too.
+        other = Video.objects.create(pk=99999, item=other_item, user=self.user, status=Status.COMPLETED.value)
+        play = VideoPlay.objects.create(pk=other.pk, video=video, external_id="youtube:vid1:2026-10-02", end_date=datetime(2026, 10, 2, tzinfo=UTC))
+        url = reverse("track_modal", kwargs={"source": "youtube", "media_type": "video", "media_id": "vid1"})
+        response = self.client.get(url, {"instance_id": video.pk, "video_play_id": play.pk, "standard_modal": "1"})
+        self.assertEqual(response.status_code, 200)
+        model = response.context["track_form_presentation"]["model"]
+        self.assertEqual(model["hidden"]["instance_id"], str(video.pk))
+        self.assertEqual(model["deleteAction"], "")
+        self.assertEqual(model["playDeleteUrl"], reverse("api_video_play_detail", kwargs={"source": "youtube", "media_id": "vid1", "external_id": play.external_id}))
+        self.assertEqual(model["playDeleteLabel"], "Delete play")
+        from app.history_entry_builders import _build_video_play_entry
+        from app.history_views import _attach_session_notes, _history_feed_entry
+
+        entry = _build_video_play_entry(play)
+        _attach_session_notes([{"entries": [entry]}])
+        self.assertEqual(entry["score"], 8)
+        self.assertEqual(entry["notes"], "Video note")
+        row = _history_feed_entry(entry, "activity", self.user, response.wsgi_request)
+        self.assertEqual(entry["instance_id"], play.pk)
+        self.assertEqual(entry["tracker_id"], video.pk)
+        self.assertEqual(row["editVals"]["instance_id"], str(video.pk))
+        self.assertEqual(row["editVals"]["video_play_id"], str(play.pk))
+        self.assertTrue(row["canDelete"])
+        self.assertEqual(row["deleteUrl"], model["playDeleteUrl"])
+        self.assertFalse(_history_feed_entry(entry, "release", self.user, response.wsgi_request)["canDelete"])
+        for bad in ({"instance_id": play.pk, "video_play_id": play.pk},
+                    {"instance_id": video.pk, "video_play_id": "not-an-id"}):
+            self.assertEqual(self.client.get(url, {**bad, "standard_modal": "1"}).status_code, 404)
 
     def test_focus_notes_opens_and_focuses_the_notes_field(self):
         """focus=notes (the detail-page Notes button) opens the collapsed notes field."""

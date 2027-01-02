@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { createPortal } from 'react-dom';
 import { HistoryActivityDialog, HistoryFilterFab } from './HistoryFeed.jsx';
-import { HistoryFeed } from './HistoryFeed.web.jsx';
+import { HistoryFeed, PlayDeleteDialog } from './HistoryFeed.web.jsx';
 import { HistoryView } from '../pages/HistoryView';
 import { openModal } from './ModalHost';
 import { rootStyle } from './rootStyle.web';
@@ -152,6 +152,7 @@ function Adapter({ host, props }) {
   const [palette, setPalette] = useState(readPalette);
   const [model, setModel] = useState(() => props.model || { days: [] });
   const [activityEntry, setActivityEntry] = useState(null);
+  const [deletingEntry, setDeletingEntry] = useState(null);
   const [saveError, setSaveError] = useState('');
   const [optionsLoaded, setOptionsLoaded] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -334,14 +335,9 @@ function Adapter({ host, props }) {
   }
 
   function deleteEntry(entry) {
-    if (!entry.deleteUrl) return;
-    window.fetch(entry.deleteUrl, {
-      method: 'DELETE',
-      headers: { 'X-CSRFToken': props.csrfToken || '' },
-    }).then(response => {
-      if (!response.ok) throw new Error(`History delete failed: ${response.status}`);
-      window.dispatchEvent(new CustomEvent('history-refresh-start'));
-    }).catch(() => assign(entry.href || window.location.pathname));
+    if (!entry.canDelete || !entry.deleteUrl) return;
+    setActivityEntry(null);
+    setDeletingEntry(entry);
   }
 
   async function refreshFeed(target, updateUrl = false) {
@@ -480,6 +476,8 @@ function Adapter({ host, props }) {
     {createPortal(<HistoryFilterFab label={props.labels?.filters || 'Filter'} count={model.filters?.activeCount}
       style={{ position: 'fixed', right: 'max(24px, var(--safe-right, 0px))', zIndex: 40 }}
       palette={palette} onPress={() => { loadFilterOptions(); setFiltersOpen(true); }} />, document.body)}
+    <PlayDeleteDialog entry={deletingEntry} csrfToken={props.csrfToken} labels={props.labels} palette={palette}
+      onClose={() => setDeletingEntry(null)} onDeleted={() => setDeletingEntry(null)} />
     <HistoryActivityDialog
       entry={activityEntry}
       labels={props.labels}

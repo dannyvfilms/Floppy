@@ -73,7 +73,7 @@ def poll(user):
     """Read what was watched since the last reading."""
     account = _account(user)
     if account.sittings is None:
-        since = max((at for _position, at in account.seen.values()), default=0)
+        since = max((cursor[1] for cursor in account.seen.values()), default=0)
         library = _read(account, lambda client: client.recent(since))
     else:
         if (
@@ -116,27 +116,56 @@ def _record(account, user, library, *, replace=False):
         account = TubeHausAccount.objects.select_for_update().get(pk=account.pk)
         now = timezone.now()
         read = watched
+        read_keys = {watch["key"] for watch in read}
         known = set(account.seen)
         if "plays" in library:
+            _, position_rejections = _measure(account, watched, now)
             watched, gains, sittings, broken = _sittings(
                 account, library["plays"], watched, whole=replace,
             )
             unreadable += broken
+            rejected = position_rejections - gains.keys()
+            for watch in watched:
+                previous = account.seen.get(watch["id"])
+                if watch["key"] in gains:
+                    # A recorded sitting is stronger evidence than a mark sentinel.
+                    watch["marked"] = False
+                elif previous and previous[-1] is True and previous[0] == watch["position"]:
+                    rejected.add(watch["key"])
         else:
-            gains, sittings = _measure(account, watched, now), None
-        counts = _store(user, watched, gains)
+            gains, rejected = _measure(account, watched, now)
+            sittings = None
+        # A late position must not overwrite a newer cursor or recreate a
+        # previously rejected mark after the cursor has moved on.
+        for watch in watched:
+            previous = account.seen.get(watch["id"])
+            if previous and int(watch["at"].timestamp()) < previous[1] and "plays" not in library:
+                rejected.add(watch["key"])
+        accepted = [
+            watch for watch in watched
+            if watch["key"] not in rejected
+            and ("plays" not in library or watch["key"] in gains or watch["key"] in read_keys)
+        ]
+        counts = _store(user, accepted, gains)
         # Only a whole reading can tell that the server stopped recording them.
         account.sittings = sittings if replace or sittings else account.sittings
-        seen = {} if replace else account.seen
+        seen = (
+            {key: value for key, value in account.seen.items() if value[-1] is True}
+            if replace else dict(account.seen)
+        )
         for watch in read:
             previous = account.seen.get(watch["id"])
             stamp = int(watch["at"].timestamp())
             # A reading that arrives late must not wind a position back.
-            seen[watch["id"]] = (
-                previous
-                if previous and previous[1] > stamp
-                else [watch["position"], stamp]
-            )
+            if previous and previous[1] > stamp:
+                seen[watch["id"]] = previous
+            else:
+                # A third element marks a rejected position. Older two-element
+                # cursors remain valid and the flag survives full exports.
+                cursor = [watch["position"], stamp]
+                if watch["key"] in rejected:
+                    cursor.append(True)
+                seen[watch["id"]] = cursor
         account.seen = seen
         account.last_sync_at = now
         connection_health.record_success(
@@ -146,7 +175,7 @@ def _record(account, user, library, *, replace=False):
         # A whole-library read is history, not new viewing, and is never sent.
         youtube_history_export.queue(
             user,
-            watched,
+            accepted,
             {key: gain for key, gain in gains.items() if gain[0]},
             None if "plays" in library else known,
         )
@@ -174,18 +203,27 @@ def _measure(account, watched, now):
         int(since_read) + SAVE_INTERVAL_SECONDS
         if since_read is not None and since_read <= MAX_STEP_SECONDS else 0
     )
-    newest = max((at for _position, at in account.seen.values()), default=0)
+    newest = max((cursor[1] for cursor in account.seen.values()), default=0)
     last_save = newest
     gains = {}
+    rejected = set()
     # Oldest first, so each entry follows the save made before it.
     for watch in watched:
         saved_at = int(watch["at"].timestamp())
         previous = account.seen.get(watch["id"])
         seconds = None
+        if previous and previous[-1] is True and watch["position"] == previous[0]:
+            # Keep the rejected save in the cursor without turning it into a play.
+            rejected.add(watch["key"])
+            continue
         if previous:
             moved = watch["position"] - previous[0]
             elapsed = saved_at - previous[1]
             fresh = elapsed > 0
+            short_gap = 0 <= elapsed <= MAX_STEP_SECONDS
+            if previous[-1] is True and moved < 0:
+                # The player started over after a mark. Measure from zero.
+                moved = watch["position"]
             if window:
                 elapsed = min(elapsed, window)
             limit = min(2 * elapsed, MAX_STEP_SECONDS) + STEP_SLACK_SECONDS
@@ -193,6 +231,12 @@ def _measure(account, watched, now):
                 seconds = moved
             elif window and fresh and moved > 0:
                 seconds = 0
+            if (
+                moved > limit and ((window and fresh) or short_gap)
+                and 0 < watch["length"] <= watch["position"]
+                and watch["length"] > SHORT_MAX_SECONDS
+            ):
+                rejected.add(watch["key"])
         else:
             moved = watch["position"]
             # An older entry that only now turns up is history, not a new save.
@@ -200,7 +244,7 @@ def _measure(account, watched, now):
             ended = watch["marked"] or 0 < watch["length"] <= moved
             if window and fresh and ended:
                 if watch["length"] > SHORT_MAX_SECONDS:
-                    seconds = 0
+                    rejected.add(watch["key"])
                 else:
                     since_save = saved_at - last_save if last_save else window
                     seconds = max(
@@ -216,7 +260,7 @@ def _measure(account, watched, now):
         if seconds is not None:
             started = watch["at"] - datetime.timedelta(seconds=seconds)
             gains[watch["key"]] = (seconds, started if seconds else None)
-    return gains
+    return gains, rejected
 
 
 def _sittings(account, records, watched, *, whole):

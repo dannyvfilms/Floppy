@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -85,6 +86,8 @@ const DEFAULT_LABELS = {
   loading: 'Loading history...',
   edit: 'Edit',
   delete: 'Delete',
+  deletePlay: 'Delete play',
+  deletePlayConfirm: 'Remove this play from History? Your video and other days stay tracked. Sync will skip this play.',
   showMore: 'Show more',
   showLess: 'Show less',
   status: 'Status',
@@ -220,14 +223,16 @@ function cardModel(entry, copy, webActions) {
   const items = [];
   if (webActions) {
     // The web card's overlay: Edit tracking, Add to custom lists, View your
-    // activity history. Delete stays in the edit and activity dialogs.
+    // activity history. Video plays also offer a scoped delete.
     if (entry.canEdit) items.push({ key: 'edit', title: copy.editTracking, icon: actionIcons.edit, glyph: 'E', tone: 'indigo' });
     if (entry.item) items.push({ key: 'lists', title: copy.addToLists, icon: actionIcons.listAdd, glyph: 'L', tone: 'emerald' });
     if (entry.canViewActivity !== false) items.push({ key: 'activity', title: copy.viewYourActivity, icon: actionIcons.history, glyph: 'H', tone: 'amber' });
   } else {
     if (entry.canViewActivity !== false) items.push({ key: 'activity', title: copy.viewActivity, icon: actionIcons.history, glyph: 'H', tone: 'amber' });
     if (entry.canEdit) items.push({ key: 'edit', title: copy.edit, icon: actionIcons.edit, glyph: 'E', tone: 'indigo' });
-    if (entry.canDelete) items.push({ key: 'delete', title: copy.delete, icon: actionIcons.trash, glyph: 'D', tone: 'rose' });
+  }
+  if (entry.canDelete && (!webActions || entry.playDeleteUrl)) {
+    items.push({ key: 'delete', title: entry.playDeleteUrl ? copy.deletePlay : copy.delete, icon: actionIcons.trash, glyph: 'D', tone: 'rose' });
   }
   return {
     mediaType: entry.mediaType,
@@ -860,7 +865,7 @@ export function HistoryActivityDialog({
         </View>) : <Text style={[styles.dialogEmpty, { color: colors.textMuted }]}>{copy.noSessions}</Text>}
       </View>
       {entry.canEdit || entry.canDelete ? <View style={styles.dialogActions}>
-        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
+        {entry.canDelete ? <Button label={entry.deleteUrl || entry.playDeleteUrl ? copy.deletePlay : copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
         {entry.canEdit ? <Button label={copy.edit} size="sm" tone="surface" onPress={() => onEdit?.(entry)} /> : null}
         <View style={styles.dialogSpacer} />
         <Button label={copy.close} size="sm" onPress={onClose} />
@@ -917,22 +922,29 @@ export function HistoryEditDialog({ entry, use12Hour, labels, palette, onClose, 
 }
 
 export function HistoryDeleteDialog({ entry, labels, palette, onClose, onConfirm }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setError(''); }, [entry]);
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm(entry);
+    } catch {
+      setError(labels?.deleteFailed || 'Could not delete this entry. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   if (!entry) return null;
-  return <DialogShell title={copy.deleteHistory} closeLabel={copy.close} onClose={onClose} colors={colors}>
-    <View style={styles.dialogBody}>
-      <View style={styles.dialogItem}>
-        <Text style={[styles.dialogItemTitle, { color: colors.text }]}>{entry.title}</Text>
-        <Text style={[styles.dialogItemCopy, { color: colors.textMuted }]}>{copy.deleteConfirm}</Text>
-      </View>
-      <View style={styles.dialogActions}>
-        <Button label={copy.cancel} size="sm" tone="surface" onPress={onClose} />
-        <Button label={copy.delete} size="sm" tone="danger-solid"
-          onPress={() => onConfirm?.(entry)} />
-      </View>
-    </View>
-  </DialogShell>;
+  const play = entry.playDeleteUrl || entry.deleteUrl;
+  return <ConfirmDialog visible title={play ? copy.deletePlay : copy.deleteHistory}
+    message={`${entry.title}\n${play ? copy.deletePlayConfirm : copy.deleteConfirm}`}
+    cancelLabel={copy.cancel} confirmLabel={play ? copy.deletePlay : copy.delete}
+    palette={colors} busy={busy} error={error} onCancel={onClose} onConfirm={confirm} />;
 }
 
 function MonthButton({ label, icon, trailing = false, disabled, colors, onPress, accessibilityLabel }) {

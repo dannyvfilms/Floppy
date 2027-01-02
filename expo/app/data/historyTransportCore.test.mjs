@@ -202,3 +202,20 @@ test('recorded history answers carry every field a history day reads', () => {
 
   assert.deepEqual(historyDaysFromPayload(recorded('history-empty')), []);
 });
+
+test('video history edits the tracker and deletes only the addressed play', async () => {
+  const play = { instance_id: 102, tracker_id: 2, media_type: 'video', item: { source: 'youtube', media_id: 'abc' },
+    play_delete_url: '/api/v1/videos/youtube/abc/plays/youtube:abc:2027-01-01', title: 'Sample' };
+  const [day] = historyDaysFromPayload({ results: [{ date: '2027-01-01', entries: [play, { ...play, play_delete_url: null }] }] });
+  const [entry, old] = day.entries;
+  assert.equal(entry.canEdit, true);
+  assert.equal(entry.canDelete, true);
+  assert.equal(entry.instanceId, 102);
+  assert.equal(entry.trackerId, 2);
+  assert.equal(old.canDelete, false);
+  const calls = [];
+  const actions = createRemoteHistoryActions(async (path, options) => { calls.push([path, options]); });
+  await actions.deleteEntry(entry);
+  assert.deepEqual(calls, [[play.play_delete_url, { method: 'DELETE' }]]);
+  assert.throws(() => actions.deleteEntry(old), /Missing video play/);
+});

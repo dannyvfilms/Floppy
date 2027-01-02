@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
-import { HistoryRow } from '../../../frontend/ui/HistoryRow';
+import { HistoryFeed, HistoryDeleteDialog } from '../../../frontend/ui/HistoryFeed.native';
 import { PreviewFrame } from '../components/PreviewFrame';
 import { palette } from '../theme';
 
@@ -12,14 +12,24 @@ const rows = [
 ];
 
 export default function HistoryPreview() {
+  const [deleting, setDeleting] = useState(null);
+  const [entries, setEntries] = useState(() => rows.map(row => ({
+    key: row.image, mediaType: 'video', title: row.title, subtitle: row.channel, dateLine: 'Dec 19, 2026',
+    canDelete: true, playDeleteUrl: 'preview', canViewActivity: false,
+    image: { src: `https://i.ytimg.com/vi/${row.image}/hqdefault.jpg` },
+    videoHistory: { channel: row.channel, published_runtime_seconds: row.runtime,
+      watch_seconds: row.watch, is_estimate: !row.measured },
+  })));
   return <PreviewFrame active="history">
     <ScrollView style={{ flex: 1, backgroundColor: palette.background }} contentContainerStyle={{ padding: 16 }}>
       <Text style={{ color: palette.text, fontSize: 24, fontWeight: '600', marginBottom: 12 }}>History</Text>
-      {rows.map(row => <HistoryRow key={row.title} palette={palette} dateLabel="Dec 19, 2026"
-        entry={{ mediaType: 'video', title: row.title, subtitle: row.channel,
-          image: { src: `https://i.ytimg.com/vi/${row.image}/hqdefault.jpg` },
-          videoHistory: { channel: row.channel, published_runtime_seconds: row.runtime,
-            watch_seconds: row.watch, is_estimate: !row.measured } }} />)}
+      <HistoryFeed chrome={false} display="list" palette={palette} model={{ days: [{ key: 'preview', entries }] }}
+        onDeleteEntry={setDeleting} />
+      <HistoryDeleteDialog entry={deleting} palette={palette} onClose={() => setDeleting(null)}
+        onConfirm={entry => {
+          setEntries(current => current.filter(row => row.key !== entry.key));
+          setDeleting(null);
+        }} />
     </ScrollView>
   </PreviewFrame>;
 }
