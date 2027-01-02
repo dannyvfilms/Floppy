@@ -66,7 +66,7 @@ def filter_bar(parser, token):
     options = token_kwargs(bits[1:], parser)
     allowed = {
         "endpoint", "target", "form_id", "surface", "ranges",
-        "platform_multi", "media_types", "views", "saved_views", "state",
+        "platform_multi", "genre_single", "media_types", "views", "saved_views", "state",
         "reorder",
     }
     if set(options) - allowed or any("=" not in bit for bit in bits[1:]):
@@ -100,6 +100,7 @@ class FilterBarNode(template.Node):
             surface=str(resolved.get("surface", "library")),
             ranges=bool(resolved.get("ranges", False)),
             platform_multi=bool(resolved.get("platform_multi", False)),
+            genre_multi=not resolved.get("genre_single"),
             media_types=resolved.get("media_types"),
             views=resolved.get("views"),
             saved_views=resolved.get("saved_views"),

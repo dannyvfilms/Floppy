@@ -257,7 +257,7 @@ export function libraryQuery({
   if (direction) query.direction = direction;
   const simpleFilters = [
     'rating', 'rating_min', 'rating_max', 'collection', 'progress', 'genre',
-    'implied_genre', 'year', 'release', 'source', 'media_status', 'language',
+    'genre_mode', 'implied_genre', 'year', 'release', 'source', 'media_status', 'language',
     'country', 'platform', 'platform_mode', 'platforms', 'origin', 'format',
     'video_format',
     'author', 'provider', 'provider_region', 'pinned_providers', 'tags', 'tag_mode',
@@ -292,6 +292,7 @@ export function libraryQuery({
   Object.entries(modes).forEach(([key, value]) => {
     if (key === 'tags' && value) query.tag_mode = value;
     if ((key === 'platforms' || key === 'platform') && value) query.platform_mode = value;
+    if (key === 'genre' && value && query.genre) query.genre_mode = value;
     if (key === 'title' && query.title && value) query.title_mode = value;
   });
   return query;
@@ -442,7 +443,9 @@ export function libraryFilterSections(data) {
   }
   if (info.show_progress) sections.push(staticSection('progress'));
   sections.push(
-    optionSection('genre', 'Genre', info.genres),
+    optionSection('genre', 'Genre', info.genres, {
+      type: 'multi', clearValue: [], modes: FILTER_MODES, modeState: 'genre', modeValue: 'or',
+    }),
     optionSection('implied_genre', 'Implied Genre', info.implied_genres),
     optionSection('year', 'Date', info.years),
     staticSection('release'),

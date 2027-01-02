@@ -146,6 +146,8 @@
         status: this.statuses,
         tag: this.selectedTags,
         tag_mode: this.tagMode,
+        genre: this.selectedGenres,
+        genre_mode: this.genreMode,
         list: this.selectedLists,
         search: this.search,
         sort: this.sort,
@@ -297,7 +299,7 @@
     // one-for-one. Keys needing a rename or a shape change (media_types, status,
     // tag, list, search, sort_direction) are set explicitly in saveSmartRules().
     const SMART_RULE_KEYS = [
-      'rating', 'rating_min', 'rating_max', 'collection', 'genre', 'implied_genre',
+      'rating', 'rating_min', 'rating_max', 'collection', 'implied_genre',
       'year', 'release', 'release_date_from', 'release_date_to',
       'date_added_from', 'date_added_to', 'completed_date_from',
       'completed_date_to', 'completed_date_within', 'completed_date_within_unit',

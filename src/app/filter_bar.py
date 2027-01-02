@@ -129,7 +129,7 @@ def _section_options(platforms, *, multi):
     return _options(platforms)
 
 
-def _sections(context, filter_data, state, *, platform_multi, show_title):
+def _sections(context, filter_data, state, *, platform_multi, genre_multi, show_title):
     sections = []
     show = filter_data.get
     if show("lists"):
@@ -165,9 +165,20 @@ def _sections(context, filter_data, state, *, platform_multi, show_title):
             clear_value="all",
         ))
     if _has_any(filter_data, "genres"):
-        sections.append(_section(
-            "genre", _("Genre"), "genre", _options(filter_data["genres"]),
-        ))
+        if genre_multi:
+            sections.append(_section(
+                "genre", _("Genre"), "selectedGenres", _options(filter_data["genres"]),
+                kind="multi",
+                modes=[{"value": "or", "label": _("Any")},
+                       {"value": "and", "label": _("All")},
+                       {"value": "not", "label": _("Not")}],
+                mode_key="genreMode",
+                mode_value=state.get("genre_mode", "or"),
+            ))
+        else:
+            sections.append(_section(
+                "genre", _("Genre"), "genre", _options(filter_data["genres"]),
+            ))
     if _has_any(filter_data, "implied_genres"):
         sections.append(_section(
             "impliedGenre", _("Implied Genre"), "implied_genre",
@@ -317,7 +328,9 @@ def _field_state(state, sections):
     modes = {}
     for section in sections:
         if section["type"] == "multi":
-            fields[section["key"]] = _state_list(state, section["state"])
+            # The menu state names the genre list ``genre``, like the URL does.
+            name = "genre" if section["state"] == "selectedGenres" else section["state"]
+            fields[section["key"]] = _state_list(state, name)
         else:
             fields[section["key"]] = str(state.get(section["state"], "") or "")
         if section.get("modeState"):
@@ -327,6 +340,7 @@ def _field_state(state, sections):
 
 def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
                            ranges=False, platform_multi=False,
+                           genre_multi=True,
                            media_types=None, views=None, saved_views=None,
                            state=None, reorder=False):
     """Return the JSON props for the universal FilterBar."""
@@ -357,6 +371,7 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
 
     sections = _sections(
         context, filter_data, state, platform_multi=platform_multi,
+        genre_multi=genre_multi,
         show_title=surface == "library" and context.get("media_type") == "video",
     )
     fields, modes = _field_state(state, sections)

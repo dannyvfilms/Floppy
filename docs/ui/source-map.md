@@ -2322,3 +2322,7 @@ Status: `Partial / coexisting`.
 
 - `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
 - Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.
+
+## Several genres in one filter (#2770)
+
+- `src/app/genre_filter.py` is the one place that reads and matches a genre selection (`genre`, repeatable; `genre_mode`). `src/app/filter_bar.py`, `libraryFilterState.js`, `filter_form.html`, `libraryTransportCore.js`, `libraryFilterQuery.js`, `LibraryScreen.jsx` and `SmartRules.jsx` present it.

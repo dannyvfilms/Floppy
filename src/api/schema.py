@@ -285,7 +285,19 @@ MEDIA_LIST_FILTER_PARAMS = [
     ),
     OpenApiParameter(name="group_by", type=str, enum=["item", "series", "franchise"], location=OpenApiParameter.QUERY),
     OpenApiParameter(name="group", type=str, location=OpenApiParameter.QUERY, description="Games group key from the library groups response."),
-    OpenApiParameter(name="genre", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(
+        name="genre",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        many=True,
+        description="Repeat for multiple genres.",
+    ),
+    OpenApiParameter(
+        name="genre_mode",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        enum=["and", "or", "not"],
+    ),
     OpenApiParameter(
         name="implied_genre",
         type=str,

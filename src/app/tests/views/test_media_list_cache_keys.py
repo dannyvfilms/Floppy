@@ -26,7 +26,7 @@ from app.models import TV, Item, MediaTypes, Movie, Sources, Status
 MAIN = f"{cache_utils.MEDIA_LIST_CACHE_PREFIX}_"
 FILTERS = f"{cache_utils.MEDIA_LIST_FILTER_CACHE_PREFIX}_"
 TIME_LEFT = f"{cache_utils.TIME_LEFT_CACHE_PREFIX}_"
-DEFAULT_TOKEN = "ef3c7ee184ecf63fbe8128a3"
+DEFAULT_TOKEN = "205dde43cc1e0b1371be31a5"
 
 
 class _RecordingCache:

@@ -129,7 +129,7 @@ const BASE_FILTERS = mediaType => ({
     releaseDate: { from: '', to: '', within: '', unit: 'days' },
     completedDate: { from: '', to: '', within: '', unit: 'days' },
   },
-  fields: { genre: '', year: '', tags: [] },
+  fields: { genre: [], year: '', tags: [] },
   modes: { tags: 'or' },
   initial: '',
 });
@@ -348,7 +348,7 @@ function LibraryPage({ params, navigate }) {
     } else if (intent.type === 'clear') {
       setFilters(current => ({ ...current, statuses: [], sort: 'date_added', direction: 'desc',
         ranges: Object.fromEntries(Object.entries(current.ranges).map(([key, range]) => [key, { ...range, from: '', to: '', within: '' }])),
-        fields: { genre: '', year: '', selectedTags: [] }, modes: { tags: 'or' } }));
+        fields: { genre: [], year: '', selectedTags: [] }, modes: { tags: 'or' } }));
       setSearch('');
     } else if (intent.type === 'toggle') {
       setFilters(current => ({ ...current, [intent.key]: current[intent.key].includes(intent.value)
@@ -532,7 +532,8 @@ function LibraryPage({ params, navigate }) {
       ...viewSections,
       // Server-built sections replace the two the loaded rows could only approximate.
       ...(filterData ? libraryFilterSections(filterData) : [
-        { key: 'genre', label: 'Genre', state: 'genre', type: 'single', clearValue: '', searchable: true, options: dynamicGenres },
+        { key: 'genre', label: 'Genre', state: 'genre', type: 'multi', clearValue: [], searchable: true, modeValue: 'or',
+          modes: FILTER_MODES, modeState: 'genre', options: dynamicGenres },
         { key: 'year', label: 'Year', state: 'year', type: 'single', clearValue: '', searchable: true, options: dynamicYears },
       ]),
       { key: 'tags', label: 'Tags', type: 'multi', clearValue: [], searchable: true, modeValue: 'or',

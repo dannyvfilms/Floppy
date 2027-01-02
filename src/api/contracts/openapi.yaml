@@ -2228,7 +2228,18 @@ paths:
       - in: query
         name: genre
         schema:
+          type: array
+          items:
+            type: string
+        description: Repeat for multiple genres.
+      - in: query
+        name: genre_mode
+        schema:
           type: string
+          enum:
+          - and
+          - not
+          - or
       - in: query
         name: group
         schema:
@@ -2626,7 +2637,18 @@ paths:
       - in: query
         name: genre
         schema:
+          type: array
+          items:
+            type: string
+        description: Repeat for multiple genres.
+      - in: query
+        name: genre_mode
+        schema:
           type: string
+          enum:
+          - and
+          - not
+          - or
       - in: query
         name: group
         schema:

@@ -147,7 +147,8 @@
             </button>
           {% endif %}
 
-          {% if filter_data.genres %}
+          {# Several genres are picked in the shared FilterBar; this fallback keeps the one-genre pages. #}
+          {% if filter_data.genres and filter_genre_single %}
             <div class="border-t border-gray-700 my-1"></div>
             <button class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
                     @click="view = 'genre'; resetSearch()"
@@ -393,6 +394,7 @@
           {% endif %}
         </div>
 
+        {% if filter_genre_single %}
         <div x-show="view === 'genre'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
             <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
@@ -437,6 +439,7 @@
             </template>
           </div>
         </div>
+        {% endif %}
 
         <div x-show="view === 'impliedGenre'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">

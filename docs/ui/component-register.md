@@ -2430,3 +2430,10 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
 - Native readiness: `Ready`
 - Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
+
+## Several genres in one filter (#2770)
+
+- The Genre filter is now a multi-choice list with Any / All / Not, as Platform and Tags are. The shared `FilterBar` is unchanged; its section data changed (`app/filter_bar.py`, `libraryTransportCore.js`). Consumers: web library, list and smart-list toolbars, Expo `LibraryScreen`, and the shared `SmartRules` editor (Expo `ListDetailScreen`). `SmartRules` uses the same operator and choice chips as Tags.
+- The server fallback `filter_menu.html` now offers Genre only on one-genre pages (person pages). Library and list pages pick genres in `FilterBar`.
+- Unchanged: Home row filters, search and person pages still take one genre.
+- Web checked in Chromium. iOS and Android not run.

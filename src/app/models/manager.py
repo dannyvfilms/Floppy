@@ -33,6 +33,7 @@ from django.utils.dateparse import parse_datetime
 
 import events
 import users
+from app.genre_filter import genre_mode, genres_q
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
 from app.models.item import RATING_SORTS, Item, rating_expression, stored_bucket
@@ -539,13 +540,13 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             title_filter_q(filters.get("title"), filters.get("title_mode"), prefix="item__"),
         )
 
-        genre = str(filters.get("genre") or "").strip()
-        if genre:
-            queryset = _filter_queryset_by_item_json_array_ci(
-                queryset,
-                "genres",
-                _normalize_media_list_filter_value(genre),
-            )
+        queryset = queryset.filter(
+            genres_q(
+                filters.get("genre"),
+                genre_mode(filters.get("genre_mode")),
+                field="item__genres",
+            ),
+        )
         implied_genre = str(filters.get("implied_genre") or "").strip()
         if implied_genre and media_type == MediaTypes.MUSIC.value:
             queryset = _filter_queryset_by_item_json_array_ci(
