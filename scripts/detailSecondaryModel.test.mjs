@@ -130,3 +130,15 @@ test('a VNDB game has no Time to Beat row; its one estimate is a Details fact', 
   assert.equal(detailSecondaryModel({ identity: { media_type: 'game', source: 'vndb' } }).gameLengths, null);
   assert.ok(detailSecondaryModel({ identity: { media_type: 'game', source: 'igdb' } }).gameLengths);
 });
+
+test('related media requests name the season and episode they start from', async () => {
+  const { personalMediaRequest } = await import('../frontend/ui/detailSecondaryModel.js');
+  const source = { source: 'tmdb', media_id: '9', media_type: 'episode', season_number: 0, episode_number: 3 };
+  const data = { id: 4, target_type: 'person', target_person: { source: 'tmdb', source_person_id: '42' } };
+  const path = '/api/v1/associations/media/episode/tmdb/9/';
+  const query = '?season_number=0&episode_number=3';
+  assert.equal(personalMediaRequest('add', source, data).path, `${path}${query}`);
+  assert.equal(personalMediaRequest('remove', source, data).path, `${path}4/${query}`);
+  assert.equal(personalMediaRequest('add', { source: 'tmdb', media_id: '9', media_type: 'tv' }, data).path,
+    '/api/v1/associations/media/tv/tmdb/9/');
+});
