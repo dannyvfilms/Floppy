@@ -432,7 +432,8 @@ export function CollectionCopyDialog({
   // Dirty baseline for the editable copy form: the last saved (or newly
   // opened) values plus cascade scope. It resets when a different item or
   // copy is opened, so reverting to those values is clean again.
-  const baselineKey = `${item?.id ?? item?.title ?? ''}|${editingId ?? ''}`;
+  // A prefilled value arriving after opening is part of the baseline, not an edit.
+  const baselineKey = `${item?.id ?? item?.title ?? ''}|${editingId ?? ''}|${item?.prefill ?? ''}`;
   const baselineRef = useRef(null);
   const baselineFor = useRef(null);
   const snapshotOf = source => [

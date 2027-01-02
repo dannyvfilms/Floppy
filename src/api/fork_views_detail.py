@@ -17,7 +17,7 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api import fork_helpers
-from app import carousel, custom_metadata, favorites, image_cache
+from app import carousel, custom_metadata, favorites, image_cache, scanned_barcode
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -1573,6 +1573,12 @@ def _collection_entries(request, tracked_type, **lookup):
             serializer_class=CollectionEntrySerializer,
         ),
     }
+    # A show or season is collected per episode, so it has no single barcode.
+    if tracked_type not in (MediaTypes.TV.value, MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        code = scanned_barcode.recall(request.user, {"media_type": tracked_type, **lookup})
+        field = scanned_barcode.find_field(request.user, tracked_type)
+        if code or (field is not None and tracked_type in field.media_types):
+            payload["barcode"] = {"value": code}
     context_items = candidates
     if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value, MediaTypes.SEASON.value):
         if item:

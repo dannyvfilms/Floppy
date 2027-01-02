@@ -55,7 +55,8 @@ import {
 } from '../../../frontend/ui/DetailPage';
 import { DetailTrackingHistory } from '../../../frontend/ui/DetailSecondary';
 import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
-import { EditionPicker } from '../../../frontend/ui/ArtworkPicker';
+// Named with its extension: a bare name picks the server page's .web.jsx adapter on web.
+import { EditionPicker } from '../../../frontend/ui/ArtworkPicker.jsx';
 import { createListTransport } from '../data/listTransport';
 import { CoverDialog } from './CoverDialog';
 import { formatUserDate } from '../data/userDate';
@@ -71,6 +72,7 @@ import {
 } from '../data/detailTransportCore';
 import {
   collectionAddressFor,
+  BARCODE_FIELD,
   copyFieldsFor,
   copyValuesFromCopy,
   createCollectionTransport,
@@ -883,7 +885,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   function openCopyDialog(target = identity, itemTitle = title) {
     setCopy({ open: true, target, title: itemTitle, context: null, values: emptyCopyValues(copyFieldsFor(target.mediaType)), errors: {}, busy: false, gamePlatforms: [] });
     loadCollectionEntries(target).then(loaded => {
-      setCopy(current => current.open && current.target === target ? { ...current, context: loaded.context } : current);
+      setCopy(current => current.open && current.target === target ? { ...current, context: loaded.context, barcode: loaded.barcode,
+        values: loaded.barcode?.value && !current.editingId ? { ...current.values, barcode: loaded.barcode.value } : current.values } : current);
     }).catch(() => {
       setCopy(current => current.open && current.target === target ? { ...current, context: { error: true } } : current);
     });
@@ -1468,7 +1471,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         renderSelectPicker={renderSelectRowPicker}
       embedded
       visible={copy.open}
-      item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType } : null}
+      item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType, prefill: copy.barcode?.value } : null}
       context={copy.editingId ? undefined : copy.context}
       showExisting={collectionCopies.length > 0 && !copy.editingId}
       labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
@@ -1482,7 +1485,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onAcquireWanted={wanted => changeWanted(() => acquireWantedCopy(wanted.id))}
       onCoverWanted={wanted => changeCopyCover(`/api/v1/collection/wanted/${wanted.id}/cover/`)}
       onRemoveWanted={removeWanted}
-      fields={copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms).filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
+      fields={[...(copy.barcode && !copy.editingId ? [BARCODE_FIELD] : []), ...copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms)]
+        .filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))
+        // A whole show or season is saved per episode, which keeps no price or place (as on web).
+        .filter(field => !['tv', 'season'].includes(copy.target?.mediaType) || !['purchasePrice', 'purchaseLocation'].includes(field.name))}
       values={copy.values}
       errors={copy.errors}
       palette={palette}

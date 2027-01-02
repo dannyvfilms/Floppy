@@ -1,5 +1,14 @@
 # UI source ownership map
 
+Scanned barcode prefill: `src/app/scanned_barcode.py` remembers the searched code
+for the titles a search returned. The web add-copy form fills its custom-field
+input from `collection_views`; Expo `DetailFeatures` fills the `Barcode` row of
+`CollectionCopyDialog` from the title's collection entries response.
+
+Expo shared imports: `expo/app/surfaces/SearchResultsSlot.jsx` takes `SearchResults.jsx` and
+`DetailFeatures.jsx` takes `ArtworkPicker.jsx` by extension; a bare name resolves to the server
+page adapter on web. The add-copy price and place go to `PUT .../collection/` (`src/api/fork_views.py`).
+
 YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
 sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
 `frontend/ui/mountWatchEvidence.js`) in
@@ -1097,6 +1106,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
 - Related Media associations (issue #1978): `MetadataPanel.jsx` serves the web Track window; `DetailSecondary.jsx` serves the shared detail editor on web and Expo through `mountDetailSidebarCard.jsx` and `DetailScreen.jsx`. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Data comes from `src/app/services/media_associations.py`. The server fallback for the target list remains in `personal_media_section.html`. Status: coexisting; retire the fallback when web island coverage is complete. Browser and native runtime evidence is recorded in the change review.
+- Season and episode sources (issue #1978 follow-up): the shared editor's requests now carry the season and episode numbers (`personalMediaRequest`), and the editor resets when they change. No layout or copy change. Web and Expo share this code; checked by unit tests only, not on an iOS or Android simulator.
 - `src/templates/app/components/personal_media_section.html` (the viewer's Personal Media links, included from media secondary content and the person detail page)
 
 ## DETAIL-RELATED

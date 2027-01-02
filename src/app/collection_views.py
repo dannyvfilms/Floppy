@@ -22,7 +22,7 @@ from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from app import helpers
+from app import helpers, scanned_barcode
 from app.collection_fields import (
     CollectionFieldNotFoundError,
     CollectionFieldValidationError,
@@ -1089,6 +1089,8 @@ def collection_add(request):
     )
 
     if form.is_valid():
+        post_data = _with_new_barcode_field(request.user, item.media_type, post_data)
+        scanned_barcode.forget(request.user, item)
         if item.media_type in _SEASON_OR_SHOW_MEDIA_TYPES:
             return _collection_add_season_or_show_response(
                 request, item, form, post_data
@@ -1732,6 +1734,23 @@ def _custom_fields_fragment_context(request, item, *, manage_fields_open=False):
     existing_entry = helpers.get_item_collection_entries(request.user, item).first()
     visible_groups = _visible_custom_field_groups(request.user, item.media_type)
     schema = serialize_collection_field_schema(request.user)
+    groups = _collection_field_group_payload(visible_groups)
+    values = dict((existing_entry.custom_field_values if existing_entry else {}) or {})
+    form_groups = visible_groups
+    barcode = scanned_barcode.recall(request.user, item)
+    if barcode:
+        field = scanned_barcode.find_field(request.user, item.media_type)
+        if field is not None and item.media_type in field.media_types:
+            values[str(field.id)] = barcode
+        else:
+            # No Barcode field for this type yet: saving the copy creates it.
+            new_group = _new_barcode_group(item.media_type)
+            groups.append(new_group)
+            form_groups = [
+                *visible_groups,
+                {**new_group, "visible_fields": new_group["fields"]},
+            ]
+            values[scanned_barcode.NEW_FIELD_ID] = barcode
     field_types = [
         {"value": value, "label": label}
         for value, label in CollectionFieldType.choices
@@ -1741,10 +1760,8 @@ def _custom_fields_fragment_context(request, item, *, manage_fields_open=False):
     ]
     return {
         "item": item,
-        "custom_field_groups": visible_groups,
-        "entry_custom_field_values": existing_entry.custom_field_values
-        if existing_entry
-        else {},
+        "custom_field_groups": form_groups,
+        "entry_custom_field_values": values,
         "manage_fields_open": manage_fields_open,
         "custom_field_schema_json": json.dumps(schema),
         "field_type_choices_json": json.dumps(field_types),
@@ -1758,11 +1775,39 @@ def _custom_fields_fragment_context(request, item, *, manage_fields_open=False):
             "mediaTypes": media_types,
             "saveUrl": reverse("collection_fields_save"),
             "formId": "collection-add-form",
-            "groups": _collection_field_group_payload(visible_groups),
-            "values": existing_entry.custom_field_values if existing_entry else {},
+            "groups": groups,
+            "values": values,
             "manageOpen": manage_fields_open,
         },
     }
+
+
+def _new_barcode_group(media_type):
+    """Return the form group for a Barcode field that does not exist yet."""
+    return {
+        "id": "scanned-barcode",
+        "name": gettext("Identifiers"),
+        "fields": [
+            {
+                "id": scanned_barcode.NEW_FIELD_ID,
+                "label": gettext("Barcode"),
+                "field_type": CollectionFieldType.TEXT,
+                "options": [],
+                "media_types": [media_type],
+            },
+        ],
+    }
+
+
+def _with_new_barcode_field(user, media_type, post_data):
+    """Move a barcode typed without a field onto the user's Barcode field."""
+    value = str(post_data.get(scanned_barcode.NEW_FIELD_INPUT, "")).strip()
+    if not value:
+        return post_data
+    field = scanned_barcode.ensure_field(user, media_type)
+    post_data = post_data.copy()
+    post_data[_custom_field_input_name(field.id)] = value
+    return post_data
 
 
 def _visible_custom_field_groups(user, media_type):
