@@ -667,16 +667,16 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(comparison["tooltip"]["current_label"], "This Year")
         self.assertEqual(comparison["tooltip"]["comparison_label"], "Last Year")
 
+    # Pinned mid-year: on 2 January, year-to-date up to yesterday is labelled "Yesterday".
+    @patch(
+        "django.utils.timezone.now",
+        new=lambda: datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
+    )
     def test_statistics_view_keeps_year_label_for_stale_ytd_previous_period(self):
         """A just-stale year-to-date range should keep its semantic label."""
         cache.clear()
         self.client.login(**self.credentials)
         today = timezone.localdate()
-        if today.month == 1 and today.day == 1:
-            self.skipTest(
-                "No stale year-to-date window exists on the first day of the year."
-            )
-
         stale_end = today - timedelta(days=1)
         year_start = today.replace(month=1, day=1)
 
