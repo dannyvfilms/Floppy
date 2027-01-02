@@ -36,7 +36,6 @@ logger = logging.getLogger(__name__)
 MIN_EVIDENCE = 3  # distinct explicitly tagged episodes that must agree
 MIN_AGREEMENT = 0.8  # share of tagged episodes naming the winning game
 MIN_SERIES_CHARS = 4
-MAX_SERIES_VIDEOS = 500
 
 # "S9 E13", "Season 9", "Episode 13", "Ep. 13", "Part 12", "#12", "E13".
 EPISODE_MARKER = re.compile(
@@ -132,18 +131,23 @@ def infer_series(user_id, channel, key):
 
     Returns the number of inferred links created, changed or removed.
     """
-    videos = list(
-        Video.objects.filter(
-            user_id=user_id, channel=channel, item__source=Sources.YOUTUBE.value,
-        )
-        .select_related("item", "item__video_game_tag", "game_link__game_item")[
-            :MAX_SERIES_VIDEOS
-        ],
+    uploads = Video.objects.filter(
+        user_id=user_id, channel=channel, item__source=Sources.YOUTUBE.value,
     )
+    # Pick the series out by title first: a cap on the channel's videos would
+    # drop both evidence and conflicts on a large channel.
+    ids = [
+        pk for pk, title in uploads.values_list("pk", "item__title").iterator()
+        if series_key(title) == key
+    ]
     members = {}
-    for video in videos:
-        if series_key(video.item.title) != key:
-            continue
+    for video in (
+        video
+        for chunk in _chunks(ids)
+        for video in uploads.filter(pk__in=chunk).select_related(
+            "item", "item__video_game_tag", "game_link__game_item",
+        )
+    ):
         tag = getattr(video.item, "video_game_tag", None)
         link = getattr(video, "game_link", None)
         members[video.item_id] = (tag, link, video)

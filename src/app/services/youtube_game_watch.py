@@ -170,6 +170,27 @@ def request_game_backfill(user, game_item):
     return True
 
 
+def _retry_due(now):
+    return Q(
+        item__video_game_tag__failures__lt=youtube_game.MAX_FAILURES,
+        item__video_game_tag__checked_at__lte=now - youtube_game.UNAVAILABLE_BACKOFF,
+    )
+
+
+def _discovery_due(now):
+    """Videos never looked up, or worth asking about again."""
+    due = Q(item__video_game_tag__isnull=True) | (
+        _retry_due(now) & Q(item__video_game_tag__status=VideoGameTag.Status.UNAVAILABLE)
+    )
+    # Revisit older checks made before runtime collection once, even if the
+    # video was imported long ago. A current negative is left alone.
+    return due | Q(
+        item__video_game_tag__runtime_seconds__isnull=True,
+        item__video_game_tag__status=VideoGameTag.Status.NOT_FOUND,
+        item__video_game_tag__checked_at__lte=now - youtube_game.NOT_FOUND_RECHECK,
+    )
+
+
 def game_backfill_candidates(user_id, game, limit=GAME_BACKFILL_BATCH):
     """Select eligible watches for runtime fill or tag discovery."""
     now = timezone.now()
@@ -179,10 +200,7 @@ def game_backfill_candidates(user_id, game, limit=GAME_BACKFILL_BATCH):
     is_minecraft = game.source == Sources.IGDB.value and game.media_id in {"121", "135400", "204910"}
     term = "Minecraft" if is_minecraft else game.title
     videos = Video.objects.filter(user_id=user_id, item__source=Sources.YOUTUBE.value)
-    retry = Q(
-        item__video_game_tag__failures__lt=youtube_game.MAX_FAILURES,
-        item__video_game_tag__checked_at__lte=now - youtube_game.UNAVAILABLE_BACKOFF,
-    )
+    retry = _retry_due(now)
     fresh = Q(item__video_game_tag__isnull=True)
     missing_runtime = Q(item__video_game_tag__runtime_seconds__isnull=True)
     matched = Q(game_link__game_item=game) | Q(game_link__isnull=True, item_id__in=tags)
@@ -197,17 +215,44 @@ def game_backfill_candidates(user_id, game, limit=GAME_BACKFILL_BATCH):
     ).order_by("pk").values_list("item_id", flat=True)
     ids = list(timings[:limit])
     if len(ids) < limit and term:
-        discovery = fresh | (retry & Q(item__video_game_tag__status=VideoGameTag.Status.UNAVAILABLE))
-        # Revisit older checks made before runtime collection once, even if
-        # the video was imported long ago. A current negative is left alone.
-        discovery |= missing_runtime & Q(
-            item__video_game_tag__status=VideoGameTag.Status.NOT_FOUND,
-            item__video_game_tag__checked_at__lte=now - youtube_game.NOT_FOUND_RECHECK,
-        )
         ids.extend(videos.filter(
-            discovery, game_link__isnull=True, item__title__icontains=term,
+            _discovery_due(now), game_link__isnull=True, item__title__icontains=term,
         ).exclude(item_id__in=ids).order_by("pk").values_list("item_id", flat=True)[:limit - len(ids)])
+    if len(ids) < limit:
+        unchecked = videos.filter(_discovery_due(now), game_link__isnull=True)
+        ids.extend(_series_candidates(videos, game, tags, unchecked.exclude(
+            item_id__in=ids,
+        ), limit - len(ids)))
     return ids
+
+
+def _series_candidates(videos, game, tags, unchecked, limit):
+    """Find unchecked episodes of series this viewer already ties to the game.
+
+    A series title rarely names its game ("Hermitcraft 10: Episode 1"). This
+    only chooses what to look up; youtube_game_inference decides any link.
+    """
+    from app.services.youtube_game_inference import series_key
+
+    series = set()
+    for channel, title in videos.filter(
+        Q(game_link__game_item=game) | Q(game_link__isnull=True, item_id__in=tags),
+    ).values_list("channel", "item__title").iterator():
+        key = series_key(title)
+        if channel and key:
+            series.add((channel, key))
+    if not series:
+        return []
+    found = []
+    rows = unchecked.filter(
+        channel__in={channel for channel, _ in series},
+    ).order_by("pk").values_list("item_id", "channel", "item__title")
+    for item_id, channel, title in rows.iterator():
+        if (channel, series_key(title)) in series:
+            found.append(item_id)
+            if len(found) >= limit:
+                break
+    return found
 
 
 def watched_for_game(user, game_item):
