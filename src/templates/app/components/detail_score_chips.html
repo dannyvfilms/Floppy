@@ -20,6 +20,9 @@
        @scroll.passive="updateScroll(); $dispatch('detail-score-row-scroll')">
     {% if media_type == MediaTypes.TV.value or media_type == MediaTypes.SEASON.value %}
       {% include "app/components/detail_progress_card_slot.html" with media=media media_type=media_type current_instance=current_instance public_view=public_view only %}
+    {% elif media_type == MediaTypes.ANIME.value and current_instance.item.media_type == MediaTypes.TV.value %}
+      {# Grouped anime is a TV row, so it uses the show's card and routes. #}
+      {% include "app/components/detail_progress_card_slot.html" with media=media media_type=MediaTypes.TV.value current_instance=current_instance public_view=public_view only %}
     {% endif %}
     {% if media.score_count is not None %}
       {% with provider_link=detail_link_sections|detail_link_url:display_provider %}{% with link_url=score_link_url|default:provider_link %}
