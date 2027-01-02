@@ -2310,9 +2310,11 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 
 ## Volume covers and wanted volumes (#2205)
 
-- `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `CopyAction`, `WantedCopyList`): used by
+- `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `WantedCopyList`): used by
   `CollectionCopies.jsx` (Expo `DetailFeatures.jsx`, `CollectionScreen.jsx`) and
   `mountVolumeCopies.jsx` (web collection modal).
+- `CollectionCopyRow` (`CollectionCopies.jsx`, over `CardRow`): every owned copy in the
+  Expo copy list and in the web collection modal, including TV season and episode lists.
 - `frontend/ui/mountVolumeCopies.jsx`: `collection_modal.html` and
   `collection_entry_summary.html`.
 - Data: `/api/v1/collection/<id>/cover/`, `/api/v1/collection/wanted/<id>/...` and the

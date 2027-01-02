@@ -2408,12 +2408,16 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 ## Volume covers and wanted volumes (#2205)
 
-- OWNERSHIP, React-owned: `CopyThumb`, `CopyAction` and `WantedCopyList`
-  (`frontend/ui/VolumeCopies.jsx`). `CollectionCopyDialog` shows a copy's own cover,
-  a change-cover action and the wanted list on Expo Web, iOS and Android.
-- Web: the collection modal is still server-rendered. `mountVolumeCopies.jsx` mounts
-  the cover button on each copy row and the wanted list into it. The server rows retire
-  with the rest of the modal.
+- OWNERSHIP, React-owned: `CopyThumb` and `WantedCopyList` (`frontend/ui/VolumeCopies.jsx`)
+  and `CollectionCopyRow` (`frontend/ui/CollectionCopies.jsx`). Owned and wanted copies
+  are rows with a cover, a title and one overflow menu, on web, Expo Web, iOS and Android.
+  Pressing an owned row edits it. `CardRow` gained `accessory`, a second target beside the row.
+- `CollectionFieldValueInputs` draws custom values as grouped rows, and the copy editor
+  puts date fields under the group (C-ROW). Both apply to web and native.
+- Web: the collection modal is still server-rendered. `mountVolumeCopies.jsx` mounts the
+  shared row over each copy in the dialog (all media types, and TV season and episode
+  lists), pressing the hidden server buttons to edit and delete. That markup is the
+  fallback and retires with the rest of the modal.
 - The cover editor is the existing `CoverEditor` (`WebCoverDialog`, `CoverDialog`).
 - The native Collection screen changes covers; wanted volumes are listed on the
   title's copy dialog.

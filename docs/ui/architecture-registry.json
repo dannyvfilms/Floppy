@@ -5385,7 +5385,6 @@
     "frontend/ui/VolumeCopies.jsx": {
       "components": [
         "CopyThumb",
-        "CopyAction",
         "WantedCopyList"
       ],
       "register": "OWNERSHIP",

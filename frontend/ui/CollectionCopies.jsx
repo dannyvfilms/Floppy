@@ -12,7 +12,7 @@ import { CardRow } from './CardRow';
 import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
+import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, RowMenu, groupPalette, SWATCHES } from './GroupedRows';
 import { groupedVariant } from './groupedVariant';
 
 const DEFAULT_LABELS = {
@@ -104,26 +104,27 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
   </Pressable>;
 }
 
-function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, onCover, separator, expanded, onToggle, focused = false }) {
+// One owned copy: the row edits it, everything else is in its menu. Also the
+// web collection dialog's row, so both platforms present a copy the same way.
+export function CollectionCopyRow({ copy, labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, onCover, separator = false, flush = false, expanded = false, onToggle, focused = false }) {
+  const labels = mergeLabels(suppliedLabels);
+  const palette = groupPalette(suppliedPalette);
   const detail = qualityLine(copy);
+  const name = copy.label || labels.copyLabel;
+  const actions = canMutate ? [
+    onEdit && { label: labels.edit, onPress: () => onEdit(copy) },
+    onCover && copy.coverPath && { label: 'Change cover', onPress: () => onCover(copy) },
+    onRemove && { label: labels.remove, destructive: true, onPress: () => onRemove(copy) },
+  ].filter(Boolean) : [];
   return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
     focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
-    <CardRow first={!separator} leading={copy.cover ? <CopyThumb uri={copy.cover} label={`Cover of ${copy.label || labels.copyLabel}`} palette={palette} /> : null}
-      trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
-      {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
-      {canMutate && onCover && copy.coverPath ? <Pressable accessibilityRole="button" accessibilityLabel={`Change cover of ${copy.label || labels.copyLabel}`}
-        onPress={() => onCover(copy)} style={styles.iconButton}>
-        <Icon spec={actionIcons.image} color={palette.accent} size={16} />
-      </Pressable> : null}
-      {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
-        onPress={() => onEdit(copy)} style={styles.iconButton}>
-        <Icon spec={actionIcons.edit} color={palette.accent} size={16} style={[styles.iconText, { color: palette.accent }]}>{'✎'}</Icon>
-      </Pressable> : null}
-      {canMutate && onRemove ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.remove} ${copy.label || labels.copyLabel}`}
-        onPress={() => onRemove(copy)} style={styles.iconButton}>
-        <Icon spec={actionIcons.trash} color={palette.danger} size={16} style={[styles.iconText, { color: palette.danger }]}>{'⌫'}</Icon>
-      </Pressable> : null}
-    </View> : null}>
+    <CardRow first={!separator && !flush} flush={flush} leading={copy.cover ? <CopyThumb uri={copy.cover} label={`Cover of ${name}`} palette={palette} /> : null}
+      onPress={canMutate && onEdit ? () => onEdit(copy) : undefined} accessibilityRole="button"
+      accessibilityLabel={`${labels.edit} ${name}`}
+      accessory={actions.length || copy.episodes?.length ? <View style={styles.copyActions}>
+        {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
+        {actions.length ? <RowMenu actions={actions} label={`Actions for ${name}`} closeLabel={labels.cancel} palette={palette} /> : null}
+      </View> : null}>
       <View style={styles.copyTitleRow}>
         <Text style={[styles.copyTitle, { color: palette.text }]}>{copy.label || labels.copyLabel}</Text>
         {copy.completeness?.isPartial ? <Badge
@@ -153,7 +154,7 @@ export function CollectionCopySummary({ copies = [], labels: suppliedLabels, pal
   const palette = groupPalette(suppliedPalette);
   if (!copies.length) return <Text style={[styles.emptyCopy, { color: palette.textMuted }]}>{labels.noCopies}</Text>;
   return <GroupSurface palette={palette}>
-    {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
+    {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CollectionCopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
       separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} onCover={onCover}
       focused={focusedCopyId != null && String(copy.id) === String(focusedCopyId)}
       expanded={expandedIds.includes(copy.id)} onToggle={() => setExpandedIds(current => current.includes(copy.id) ? current.filter(id => id !== copy.id) : [...current, copy.id])} />)}
@@ -190,8 +191,10 @@ const fieldKey = value => String(value || '').replace(/_/g, '').toLowerCase();
 
 function MediumFields({ fields = [], values, errors, palette, canMutate, onChange, popover, variant, title, renderSelectPicker }) {
   const iconFor = field => COPY_FIELD_ICONS[fieldKey(field.label)] || COPY_FIELD_ICONS[fieldKey(field.name)] || actionIcons.page;
-  return <RowGroup title={title} palette={palette} variant={variant}>
-    {fields.map(field => {
+  const dates = fields.filter(field => field.type === 'datetime');
+  return <View style={styles.fieldStack}>
+  <RowGroup title={title} palette={palette} variant={variant}>
+    {fields.filter(field => field.type !== 'datetime').map(field => {
       if (field.type === 'select') {
         return <GroupedSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
@@ -206,22 +209,21 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
           palette={palette} variant={variant} disabled={!canMutate}
           onValueChange={value => onChange?.(field.name, value)} />;
       }
-      if (field.type === 'datetime') {
-        return <View key={field.name}>
-          <GroupedRow icon={iconFor(field)} label={field.label} palette={palette}>
-            <DateTimePicker value={values[field.name] ?? ''} trackTime
-              onChange={value => onChange?.(field.name, value)} palette={palette} />
-          </GroupedRow>
-          {errors[field.name] ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{errors[field.name]}</Text> : null}
-        </View>;
-      }
       return <GroupedTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
         required={field.required} error={errors[field.name]} placeholder={COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
         keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'}
         editable={canMutate} palette={palette}
         onChangeText={value => onChange?.(field.name, value)} />;
     })}
-  </RowGroup>;
+  </RowGroup>
+  {/* C-ROW: a date field is too wide for a row's value, so it sits under the group. */}
+  {dates.map(field => <View key={field.name} style={styles.wideField}>
+    <Text style={[styles.wideLabel, { color: palette.textSecondary }]}>{field.label}</Text>
+    <DateTimePicker value={values[field.name] ?? ''} trackTime
+      onChange={value => onChange?.(field.name, value)} palette={palette} />
+    {errors[field.name] ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{errors[field.name]}</Text> : null}
+  </View>)}
+  </View>;
 }
 
 export function CollectionCopyEditor({
@@ -538,6 +540,9 @@ export function CollectionCopyDialog({
 }
 
 const styles = StyleSheet.create({
+  fieldStack: { gap: 12 },
+  wideField: { gap: 6 },
+  wideLabel: { fontSize: textRoles.meta.fontSize },
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   contextDisclosure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

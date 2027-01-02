@@ -48,6 +48,7 @@ from app.services.wanted_copies import copy_labels
 from app.templatetags import app_tags
 from app.text_search import fold_text
 from integrations.models import CollectionSourceState
+from users import currency
 from users.home_screen import get_home_configurable_media_types
 from users.templatetags import user_tags
 
@@ -1920,17 +1921,83 @@ _VOLUME_MEDIA_TYPES = frozenset(
 )
 
 
-def _attach_cover_props(user, entries, csrf_token):
-    """Give each copy its number and what its cover control needs."""
-    labels = copy_labels(user, entries)
-    for entry in entries:
-        entry.copy_label = labels.get(entry.id, "")
-        entry.cover_props = {
-            "url": reverse("api_collection_entry_cover", args=[entry.id]),
-            "csrfToken": csrf_token,
-            "image": app_tags.image_url(entry.image or entry.item.image),
-            "label": entry.copy_label or gettext("this copy"),
-        }
+def _copy_row_details(entry):
+    """Return a copy's quality facts; ``entry`` is a model or a summary dict."""
+    read = entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name)
+    bitrate = read("bitrate")
+    return [
+        str(value)
+        for value in (
+            read("resolution"),
+            read("hdr"),
+            read("audio_codec"),
+            read("audio_channels"),
+            gettext("%s kbps") % bitrate if bitrate else "",
+            gettext("3D") if read("is_3d") else "",
+        )
+        if value
+    ]
+
+
+def _copy_row_props(request, key, entry, *, title="", sources=None, quality=""):
+    """Return what the dialog's shared copy row draws for one copy."""
+    read = entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name, "")
+    medium = app_tags.title_preserve_acronyms(read("media_type") or "")
+    details = [quality] if quality else _copy_row_details(entry)
+    if title and medium and not sources:
+        details = [medium, *details]
+    price = read("purchase_price")
+    return {
+        "csrfToken": get_token(request),
+        "copy": {
+            "id": key,
+            "label": title or medium or gettext("Collected"),
+            "qualityLabel": " · ".join(details),
+            "sourceLabels": sources or [],
+            "purchasePrice": currency.format_price(
+                price, currency.resolve_currency(request.user, request)
+            )
+            if price
+            else "",
+            "purchaseLocation": read("purchase_location") or "",
+        },
+    }
+
+
+def _attach_copy_rows(request, media_type, existing, episodes, seasons):
+    """Give every copy listed in the dialog its shared row."""
+    volumes = media_type in _VOLUME_MEDIA_TYPES
+    labels = copy_labels(request.user, existing) if volumes else {}
+    for entry in existing:
+        entry.row_props = _copy_row_props(
+            request, str(entry.id), entry, title=labels.get(entry.id, "")
+        )
+        if volumes:
+            entry.row_props["copy"]["cover"] = app_tags.image_url(
+                entry.image or entry.item.image
+            )
+            entry.row_props["copy"]["coverPath"] = reverse(
+                "api_collection_entry_cover", args=[entry.id]
+            )
+    for row in episodes:
+        entry = row["entry"]
+        entry.row_props = _copy_row_props(
+            request,
+            str(entry.id),
+            entry,
+            title=row["title"],
+            sources=row["source_labels"],
+            quality=row["quality_label"],
+        )
+    for row in seasons:
+        row["collection_entry"]["row_props"] = _copy_row_props(
+            request,
+            f"season-{row['season_item_id']}",
+            row["collection_entry"],
+            title=row["display_title"],
+            sources=row["source_labels"],
+            quality=row["quality_label"],
+        )
 
 
 def _attach_season_edit_forms(user, season_audit_entries):
@@ -2037,8 +2104,13 @@ def build_collection_modal_context(
     context_props = {"url": reverse(context_route, args=context_args)}
 
     csrf_token = get_token(request)
-    if item.media_type in _VOLUME_MEDIA_TYPES:
-        _attach_cover_props(request.user, visible_existing_entries, csrf_token)
+    _attach_copy_rows(
+        request,
+        item.media_type,
+        visible_existing_entries,
+        episode_audit_entries,
+        season_audit_entries,
+    )
 
     return {
         "wanted_props": {

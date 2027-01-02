@@ -1,25 +1,36 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { palette } from './mountCollectionCopyFields';
 import { WebCoverDialog } from './mountArtworkPicker';
-import { CopyAction, CopyThumb, WantedCopyList } from './VolumeCopies';
-import { actionIcons } from './actionIcons';
+import { WantedCopyList } from './VolumeCopies';
+import { CollectionCopyRow } from './CollectionCopies';
 import { createWebRequest } from './webRequest.web';
 import { FormError } from './MediaCardFormControls';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { View } from 'react-native';
 
 const COVER_LABELS = { title: 'Volume cover', remove: 'Use default cover' };
 
-function CoverButton({ url, csrfToken, image, label }) {
-  const [open, setOpen] = useState(false);
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <CopyThumb uri={image} label={`Cover of ${label}`} palette={palette} />
-    <CopyAction icon={actionIcons.image} color={palette.accent} label={`Change cover of ${label}`}
-      onPress={() => setOpen(true)} />
-    {open ? <WebCoverDialog url={url} csrfToken={csrfToken} labels={COVER_LABELS} palette={palette}
-      onSaved={() => window.location.reload()} onClose={() => setOpen(false)} /> : null}
-  </View>;
+// The server row stays behind the shared one: its buttons still edit (Alpine)
+// and delete (htmx), and it is what shows if this island never loads.
+function CopyRowAdapter({ host, props }) {
+  const [covering, setCovering] = useState(false);
+  const fallback = host.closest('[data-collection-entry-id]').querySelector('[data-copy-row-fallback]');
+  useLayoutEffect(() => {
+    fallback.hidden = true;
+    return () => { fallback.hidden = false; };
+  }, [fallback]);
+  // The server's two buttons: delete posts through htmx, the other opens the form.
+  const press = selector => {
+    const button = fallback.querySelector(selector);
+    return button ? () => button.click() : undefined;
+  };
+  const { copy } = props;
+  return <>
+    <CollectionCopyRow copy={copy} palette={palette} canMutate flush
+      onEdit={press('button:not([hx-post])')} onRemove={press('button[hx-post]')} onCover={() => setCovering(true)} />
+    {covering ? <WebCoverDialog url={copy.coverPath} csrfToken={props.csrfToken} labels={COVER_LABELS} palette={palette}
+      onSaved={() => window.location.reload()} onClose={() => setCovering(false)} /> : null}
+  </>;
 }
 
 function WantedAdapter({ props }) {
@@ -59,8 +70,8 @@ function WantedAdapter({ props }) {
   </>;
 }
 
-export function mountCopyCover(host, props) {
-  return mountRoot(host, <CoverButton {...props} />);
+export function mountCopyRow(host, props) {
+  return mountRoot(host, <CopyRowAdapter host={host} props={props} />);
 }
 
 export function mountWantedCopies(host, props) {
