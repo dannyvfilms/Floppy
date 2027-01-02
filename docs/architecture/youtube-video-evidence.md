@@ -17,6 +17,12 @@ AI to name a game. A channel or a title alone is never game evidence.
 The tag backfill looks up 20 videos every 30 minutes. The runtime backfill
 chains batches of 40 until it runs out of work or YouTube asks it to pause.
 
+The watch page names a game in a "Game" row under "Video details" (older pages:
+a section with a Gaming icon). The row is matched by its English label, so the
+page is requested in English. The name is YouTube's own and can be a spin-off
+or a different edition from what the video shows. YouTube can also change it,
+and gives one title more than one id.
+
 ## What is stored
 
 `VideoGameTag` holds one row per shared video, and `YouTubeApiMetadata` holds

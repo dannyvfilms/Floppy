@@ -47,6 +47,34 @@ def _page(*games, icon="GAMING_LOGO", heading="Games"):
     }
 
 
+def _details_page(title, year, game_id, *, label="Game"):
+    """The current layout, trimmed from a real page: a card and a details row."""
+    row = {
+        "listItemViewModel": {
+            "title": {"content": label},
+            "trailingLabel": {
+                "content": title,
+                "commandRuns": [
+                    {"onTap": {"innertubeCommand": {"browseEndpoint": {"browseId": game_id}}}},
+                ],
+            },
+        },
+    }
+    card = {
+        "heroCardBodyViewModel": {
+            "bodyContent": {
+                "contentMetadataViewModel": {
+                    "metadataRows": [
+                        {"metadataParts": [{"text": {"content": title}}]},
+                        {"metadataParts": [{"text": {"content": year}}]},
+                    ],
+                },
+            },
+        },
+    }
+    return {"engagementPanels": [{"items": [card, {"listViewModel": {"listItems": [row]}}]}]}
+
+
 MINECRAFT = ("Minecraft", "2009", "UCQvWX73GQygcwXOTSf_VDVg")
 
 
@@ -56,6 +84,27 @@ class ExtractGamesTests(TestCase):
             youtube_game.extract_games(_page(MINECRAFT)),
             [{"title": "Minecraft", "game_id": MINECRAFT[2], "year": "2009"}],
         )
+
+    def test_reads_the_video_details_game_row_with_the_cards_year(self):
+        games = youtube_game.extract_games(
+            _details_page("Minecraft: Story Mode", "2015", "UCcVuf_c5weRDX9OsRjaqcow"),
+        )
+        self.assertEqual(
+            games,
+            [{
+                "title": "Minecraft: Story Mode",
+                "game_id": "UCcVuf_c5weRDX9OsRjaqcow",
+                "year": "2015",
+            }],
+        )
+
+    def test_another_linked_details_row_is_not_a_game(self):
+        page = _details_page("Somewhere", "2015", "UCsomewhere", label="Location")
+        self.assertEqual(youtube_game.extract_games(page), [])
+
+    def test_a_game_row_among_related_videos_is_ignored(self):
+        page = {"secondaryResults": _details_page("Terraria", "2011", "UCterraria")}
+        self.assertEqual(youtube_game.extract_games(page), [])
 
     def test_translated_heading_still_matches(self):
         self.assertEqual(

@@ -96,32 +96,73 @@ def _walk(node, depth=0):
 
 
 def extract_games(initial_data):
-    """Return the games YouTube attached, from the current page layout.
+    """Return the games YouTube attached, from either watch page layout.
 
-    The section is recognised by its Gaming icon, not its "Games" heading, which
-    YouTube translates.
+    The current layout is a "Game" row under "Video details", with the release
+    year on a card above it. The row has no icon, so its English label is what
+    names it; the page is asked for in English. The older layout is a section
+    recognised by its Gaming icon.
     """
+    nodes = list(_walk(initial_data))
+    years = dict(filter(None, (_hero_card_year(node) for node in nodes)))
     games = []
-    for node in _walk(initial_data):
-        section = node.get("videoAttributesSectionViewModel")
-        if not isinstance(section, dict):
-            continue
-        button = (section.get("footerButton") or {}).get("buttonViewModel") or {}
-        if button.get("iconName") != "GAMING_LOGO":
-            continue
-        for entry in section.get("videoAttributeViewModels") or []:
-            attribute = (entry or {}).get("videoAttributeViewModel") or {}
-            title = (attribute.get("title") or "").strip()
-            endpoint = (attribute.get("onTap") or {}).get("innertubeCommand") or {}
-            game_id = (endpoint.get("browseEndpoint") or {}).get("browseId") or ""
-            signal = {
-                "title": title,
-                "game_id": game_id,
-                "year": str(attribute.get("subtitle") or ""),
-            }
-            if title and signal not in games:
+    for node in nodes:
+        for signal in (*_game_row(node, years), *_game_section(node)):
+            if signal["title"] and signal not in games:
                 games.append(signal)
     return games
+
+
+def _hero_card_year(node):
+    """Return ``(title, year)`` from the card that pictures a video's subject."""
+    body = node.get("heroCardBodyViewModel")
+    if not isinstance(body, dict):
+        return None
+    texts = [
+        ((part.get("text") or {}).get("content") or "").strip()
+        for child in _walk(body)
+        for row in child.get("metadataRows") or []
+        for part in row.get("metadataParts") or []
+    ]
+    match texts:
+        case [title, year, *_] if year.isdigit():
+            return title, year
+    return None
+
+
+def _game_row(node, years):
+    row = node.get("listItemViewModel")
+    if not isinstance(row, dict):
+        return []
+    if (row.get("title") or {}).get("content") != "Game":
+        return []
+    label = row.get("trailingLabel") or {}
+    title = (label.get("content") or "").strip()
+    for run in label.get("commandRuns") or []:
+        command = (run.get("onTap") or {}).get("innertubeCommand") or {}
+        game_id = (command.get("browseEndpoint") or {}).get("browseId") or ""
+        if game_id.startswith("UC"):
+            return [{"title": title, "game_id": game_id, "year": years.get(title, "")}]
+    return []
+
+
+def _game_section(node):
+    section = node.get("videoAttributesSectionViewModel")
+    if not isinstance(section, dict):
+        return []
+    button = (section.get("footerButton") or {}).get("buttonViewModel") or {}
+    if button.get("iconName") != "GAMING_LOGO":
+        return []
+    signals = []
+    for entry in section.get("videoAttributeViewModels") or []:
+        attribute = (entry or {}).get("videoAttributeViewModel") or {}
+        endpoint = (attribute.get("onTap") or {}).get("innertubeCommand") or {}
+        signals.append({
+            "title": (attribute.get("title") or "").strip(),
+            "game_id": (endpoint.get("browseEndpoint") or {}).get("browseId") or "",
+            "year": str(attribute.get("subtitle") or ""),
+        })
+    return signals
 
 
 def extract_reel_games(reel_data):
@@ -199,7 +240,7 @@ def fetch_watch_page(video_id):
     try:
         with requests.get(
             "https://www.youtube.com/watch",
-            params={"v": video_id},
+            params={"v": video_id, "hl": "en"},
             headers=HEADERS,
             timeout=TIMEOUT,
             stream=True,
