@@ -2,7 +2,7 @@
 // web and Expo, over the server's own chart values.
 
 export const TREND_OPTIONS = { month: 'Most Active Month', weekday: 'Most Active Day', time: 'Most Active Time' };
-export const VIEW_OPTIONS = { rhythm: 'Activity Rhythm', heatmap: 'Activity Heat Map', media_types: 'Hours by Media Type' };
+export const VIEW_OPTIONS = { rhythm: 'Activity Rhythm', heatmap: 'Activity Heat Map', media_types: 'Hours by Media Type', reading: 'Reading Progress' };
 export const TREND_SERIES = { month: 'hoursByMonth', weekday: 'hoursByWeekday', time: 'hoursByTimeOfDay' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -143,6 +143,17 @@ const parseDay = key => {
 };
 const isoDay = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 export const shortDate = (key, options = { month: 'short', day: 'numeric' }) => parseDay(key).toLocaleDateString('en-US', options);
+
+// Pages, chapters and issues read, one daily chart per unit so that unlike
+// units are never added together.
+export function readingCharts(daily, selectedTypes = []) {
+  const datasets = (daily?.reading || []).filter(dataset =>
+    !selectedTypes.length || selectedTypes.includes(dataset.media_type));
+  return [...new Set(datasets.map(dataset => dataset.unit))].map(unit => ({
+    unit,
+    daily: { labels: daily.labels, datasets: datasets.filter(dataset => dataset.unit === unit) },
+  }));
+}
 
 // Hours per media type, grouped so a long range stays readable: days up to 45,
 // then weeks, months or years, whichever first fits in 36 bars.

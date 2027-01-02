@@ -14,6 +14,8 @@ Active-day figures are rows in the Habits group, not a second line under the
 headline (C-HEADING).
 `StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
 yearly counts, Rating Distribution and Activity Trends.
+It also owns the Activity Overview's Reading Progress view, which draws the
+`reading` series of `daily_hours_by_media_type` with the daily hours bars.
 `expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
 out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
 `StatisticsSummary.jsx` owns the sheet state; the PWA summary island and

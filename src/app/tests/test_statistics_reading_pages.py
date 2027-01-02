@@ -8,6 +8,7 @@ from django.utils import timezone
 from app.models import Book, Comic, Item, Manga, MediaTypes, Sources, Status
 from app.statistics_cache import get_statistics_data
 from app.statistics_day_builder import build_stats_for_day
+from app.statistics_scope import scope_statistics_data
 
 
 class ReadingPageDatingTests(TestCase):
@@ -131,3 +132,22 @@ class ReadingPageDatingTests(TestCase):
 
         self.assertEqual(self._pages(1, "comic"), 2)
         self.assertEqual(self._pages(1, "manga"), 5)
+
+    def test_daily_reading_series_keeps_units_apart(self):
+        book = self._row(progress=0)
+        comic = self._row(Comic, MediaTypes.COMIC.value, progress=0)
+        self._save(book, 1, progress=40)
+        self._save(comic, 1, progress=3)
+
+        data = get_statistics_data(self.user, self._at(3), self.now)
+        chart = data["daily_hours_by_media_type"]
+        day = chart["labels"].index(timezone.localdate(self._at(1)).isoformat())
+        series = {row["media_type"]: row for row in chart["reading"]}
+
+        self.assertEqual((series["book"]["unit"], series["book"]["data"][day]), ("page", 40))
+        self.assertEqual((series["comic"]["unit"], series["comic"]["data"][day]), ("issue", 3))
+        scoped = scope_statistics_data(data, "comic")
+        self.assertEqual(
+            [row["media_type"] for row in scoped["daily_hours_by_media_type"]["reading"]],
+            ["comic"],
+        )

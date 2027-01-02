@@ -6,7 +6,7 @@ import { ToolbarMenu } from './StatisticsToolbar';
 import { CARD_GAP } from './StatisticsMediaStory';
 import {
   TREND_OPTIONS, TREND_SERIES, VIEW_OPTIONS, bucketDailyHours, heatmapModel, hourName, hoursText,
-  heatmapColumns, heatmapMonthCount, heatmapUnit, intensity, plural,
+  heatmapColumns, heatmapMonthCount, heatmapUnit, intensity, plural, readingCharts,
   rhythmPeak, selectActivityCharts, shortDate, spacedCaptions, trendModel,
 } from './statisticsActivityData';
 
@@ -234,7 +234,9 @@ function HeatmapChart({ chart, width, unit, palette }) {
 
 const BAR_HEIGHT = 190;
 
-function MediaHoursChart({ daily, selectedTypes, palette }) {
+// Stacked bars over the range. `format` names an amount: hours by default,
+// pages, chapters or issues for reading.
+function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, testID = 'stats-activity-hours-bar' }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(null);
   useEffect(() => setActive(null), [daily, selectedTypes]);
@@ -244,18 +246,18 @@ function MediaHoursChart({ daily, selectedTypes, palette }) {
   const picked = model.buckets[active];
   const sentence = picked
     ? `${picked.name}: ${picked.total > 0 ? model.series.map((item, index) => picked.values[index] > 0
-      ? `${item.label} ${hoursText(picked.values[index])}` : '').filter(Boolean).join(', ') : 'nothing logged'}.`
-    : `${leading.label} leads with ${hoursText(leading.total)}.`;
+      ? `${item.label} ${format(picked.values[index])}` : '').filter(Boolean).join(', ') : 'nothing logged'}.`
+    : `${leading.label} leads with ${format(leading.total)}.`;
   const slot = width / model.buckets.length;
   const every = slot > 0 ? Math.max(1, Math.ceil(52 / slot)) : 1;
   const unit = { day: 'Each bar is a day.', week: 'Each bar is a week.', month: 'Each bar is a month.', year: 'Each bar is a year.' }[model.unit];
   return <View style={styles.body}>
-    <Insight headline={hoursText(model.total)} sentence={sentence} color={tintFor(palette, ['link', '#3546a3'])} palette={palette} />
+    <Insight headline={format(model.total)} sentence={sentence} color={tintFor(palette, ['link', '#3546a3'])} palette={palette} />
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      <Text style={[styles.axis, { color: palette.textMuted }]}>{unit} Tallest: {hoursText(model.peak)}.</Text>
+      <Text style={[styles.axis, { color: palette.textMuted }]}>{unit} Tallest: {format(model.peak)}.</Text>
       <View style={[styles.hoursBars, { height: BAR_HEIGHT, borderColor: palette.border }]}>
-        {model.buckets.map((bucket, index) => <Pressable key={bucket.key} testID="stats-activity-hours-bar"
-          accessibilityRole="button" accessibilityLabel={`${bucket.name}, ${hoursText(bucket.total)}`}
+        {model.buckets.map((bucket, index) => <Pressable key={bucket.key} testID={testID}
+          accessibilityRole="button" accessibilityLabel={`${bucket.name}, ${format(bucket.total)}`}
           onPress={() => setActive(current => (current === index ? null : index))}
           onHoverIn={() => setActive(index)} onHoverOut={() => setActive(null)}
           style={[styles.hoursSlot, { height: BAR_HEIGHT, paddingHorizontal: slot > 14 ? 2 : 0.5 }]}>
@@ -277,10 +279,19 @@ function MediaHoursChart({ daily, selectedTypes, palette }) {
       {model.series.map(item => <View key={item.key} style={styles.legendItem}>
         <View style={[styles.dot, { backgroundColor: item.color }]} />
         <Text style={[styles.legendText, { color: palette.textSecondary }]}>{item.label}</Text>
-        <Text style={[styles.legendText, { color: palette.textMuted }]}>{hoursText(item.total)}</Text>
+        <Text style={[styles.legendText, { color: palette.textMuted }]}>{format(item.total)}</Text>
       </View>)}
     </View>
   </View>;
+}
+
+// One chart per unit: pages, chapters and issues do not add up.
+function ReadingCharts({ daily, selectedTypes, palette }) {
+  const charts = readingCharts(daily, selectedTypes);
+  if (!charts.length) return <Empty palette={palette} text="No reading logged in this period." />;
+  return charts.map(chart => <MediaHoursChart key={chart.unit} testID="stats-activity-reading-bar"
+    daily={chart.daily} selectedTypes={selectedTypes} palette={palette}
+    format={value => plural(value, chart.unit)} />);
 }
 
 // The third-width column has no room beside its title for "Most Active Month";
@@ -290,6 +301,7 @@ const TREND_SHORT = { month: 'Month', weekday: 'Day', time: 'Time' };
 const VIEW_COPY = {
   rhythm: 'Plays by weekday and hour.',
   media_types: 'Hours split by media type.',
+  reading: 'Pages, chapters and issues read.',
 };
 
 export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu = ToolbarMenu, onPreference }) {
@@ -299,11 +311,11 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
   const [view, setView] = useState(activity?.selected?.view || 'heatmap');
   useEffect(() => { if (activity?.selected?.trend) setTrend(activity.selected.trend); }, [activity?.selected?.trend]);
   useEffect(() => { if (activity?.selected?.view) setView(activity.selected.view); }, [activity?.selected?.view]);
-  // The daily hours behind "Hours by Media Type" are read when that view is
-  // shown; Expo sends them with the model and has no loader.
+  // The daily series behind "Hours by Media Type" and "Reading Progress" are
+  // read when one of those views is shown; Expo sends them with the model and has no loader.
   const requestDaily = activity?.requestDailyHours;
   useEffect(() => {
-    if (view === 'media_types' && activity?.dailyDeferred) requestDaily?.();
+    if ((view === 'media_types' || view === 'reading') && activity?.dailyDeferred) requestDaily?.();
   }, [view, activity?.dailyDeferred, requestDaily]);
   if (!activity) return null;
 
@@ -341,7 +353,9 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
               ? <HeatmapChart chart={charts.heatmap} width={overviewWidth} unit={unit} palette={palette} />
               : activity.dailyDeferred && !Object.keys(activity.dailyHours || {}).length
                 ? <Text style={{ color: palette.textMuted }}>Loading…</Text>
-                : <MediaHoursChart daily={activity.dailyHours} selectedTypes={selectedTypes} palette={palette} />}
+                : view === 'reading'
+                  ? <ReadingCharts daily={activity.dailyHours} selectedTypes={selectedTypes} palette={palette} />
+                  : <MediaHoursChart daily={activity.dailyHours} selectedTypes={selectedTypes} palette={palette} />}
         </View>
       </View>
     </View>

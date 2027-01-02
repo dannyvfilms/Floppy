@@ -2393,3 +2393,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+- Reading Progress view (2027-01-02, issue 1845). `StatisticsActivity` (existing React-owned shared component; web island and Expo `StatisticsView`, no legacy consumers) adds a fourth Activity Overview choice, Reading Progress, in the existing `ToolbarMenu`. It reuses the Hours by Media Type bars (`MediaHoursChart` now takes a number format) and `bucketDailyHours`; `readingCharts` in `statisticsActivityData.js` draws one chart per unit so pages, chapters and issues are never added together. The series is `daily_hours_by_media_type.reading`, deferred with the daily hours on web. Same change on web, iOS and Android. Verification: Web: Runtime (Chromium). iOS and Android: see the pull request; no simulator in the cloud session that made it.
+
