@@ -424,6 +424,19 @@ def clear_row_cache(user_id: int, media_type: str) -> int:
     return int(deleted_rows)
 
 
+def reset_for_language_change(user_id: int) -> None:
+    """Drop every movie and TV row built with the previous Discover Languages.
+
+    The cached page would otherwise be served once more, stale, showing titles
+    the user just filtered out.
+    """
+    for media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value, ALL_MEDIA_KEY):
+        bump_activity_version(user_id, media_type)
+        clear_row_cache(user_id, media_type)
+        for show_more in (False, True):
+            _cache_delete(_tab_cache_key(user_id, media_type, show_more=show_more))
+
+
 def mark_active(
     user_id: int,
     media_type: str,

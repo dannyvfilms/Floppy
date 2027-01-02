@@ -21,6 +21,8 @@ class CandidateItem:
     activity_at: str | None = None
     genres: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    # ISO 639-1 codes the provider reports; empty when unknown.
+    languages: list[str] = field(default_factory=list)
     people: list[str] = field(default_factory=list)
     keywords: list[str] = field(default_factory=list)
     studios: list[str] = field(default_factory=list)
@@ -59,6 +61,7 @@ class CandidateItem:
             "activity_at": self.activity_at,
             "genres": list(self.genres),
             "tags": list(self.tags),
+            "languages": list(self.languages),
             "people": list(self.people),
             "keywords": list(self.keywords),
             "studios": list(self.studios),
@@ -95,6 +98,7 @@ class CandidateItem:
             activity_at=payload.get("activity_at"),
             genres=list(payload.get("genres") or []),
             tags=list(payload.get("tags") or []),
+            languages=list(payload.get("languages") or []),
             people=list(payload.get("people") or []),
             keywords=list(payload.get("keywords") or []),
             studios=list(payload.get("studios") or []),

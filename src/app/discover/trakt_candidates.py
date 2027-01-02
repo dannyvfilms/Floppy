@@ -13,6 +13,7 @@ from app.discover.filters import (
     get_feedback_keys_by_media_type,
     get_tracked_keys_by_media_type,
 )
+from app.discover.language import apply_language_preference
 from app.discover.scoring import score_candidates
 from app.discover.service_helpers import (
     MAX_ITEMS_PER_ROW,
@@ -108,7 +109,13 @@ def _trakt_ranked_candidates(
             seen_identities.add(identity)
             candidates.append(candidate)
 
-        filtered_candidates = exclude_tracked_items(candidates, blocked_identities)
+        # Pull further when a language filter leaves the row short.
+        filtered_candidates = apply_language_preference(
+            user,
+            media_type,
+            row_key,
+            exclude_tracked_items(candidates, blocked_identities),
+        )
         if len(filtered_candidates) >= MAX_ITEMS_PER_ROW and first_success_pull is None:
             first_success_pull = len(candidates)
 
@@ -127,9 +134,6 @@ def _trakt_ranked_candidates(
             break
 
         page += 1
-
-    if not filtered_candidates:
-        filtered_candidates = exclude_tracked_items(candidates, blocked_identities)
 
     if len(filtered_candidates) >= MAX_ITEMS_PER_ROW:
         next_pull_target = first_success_pull or len(candidates)

@@ -5385,6 +5385,28 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/discoverLanguages.mjs": {
+      "components": [
+        "discoverLanguageCopy",
+        "discoverLanguageModes",
+        "orderLanguageOptions"
+      ],
+      "register": "SET-PREFERENCES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 2027-01-02 and scripts/discoverLanguages.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not run: no simulator in the cloud session."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run: no emulator in the cloud session."
+        }
+      }
+    },
     "frontend/ui/controls/inlineTrigger.js": {
       "components": [
         "inlineTrigger"
@@ -9524,6 +9546,10 @@
     }
   },
   "web_adapters": {
+    "frontend/settings/mountDiscoverLanguages.jsx": {
+      "register": "SET-PREFERENCES",
+      "purpose": "Mount the two Discover language fields into the server-rendered Preferences cards and write each choice to its hidden form input. Web-only: native renders the fields through PreferencesForm."
+    },
     "frontend/ui/menuPalette.web.js": {
       "register": "TOKENS",
       "purpose": "Reads the theme's CSS variables into the palette the shared header dropdown takes. Web-only: native palettes are JavaScript tokens."

@@ -475,6 +475,14 @@ class QuickSeasonUpdateChoices(models.TextChoices):
     BOTH = "both", _("Both")
 
 
+class DiscoverLanguageModeChoices(models.TextChoices):
+    """How Discover treats movie and TV suggestions in other languages."""
+
+    ALL = "all", _("All languages")
+    PREFER = "prefer", _("Prefer selected")
+    ONLY = "only", _("Only selected")
+
+
 class TitleDisplayPreferenceChoices(models.TextChoices):
     """Choices for how item titles are displayed across the app."""
 
@@ -952,6 +960,17 @@ class User(AbstractUser):
             "Preferred language for TV/movie metadata and cover art. "
             "Falls back to the server default when unset."
         ),
+    )
+    discover_language_mode = models.CharField(
+        max_length=10,
+        default=DiscoverLanguageModeChoices.ALL,
+        choices=DiscoverLanguageModeChoices.choices,
+        help_text="How Discover treats movie and TV suggestions by language",
+    )
+    discover_languages = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="ISO 639-1 codes selected for Discover suggestions",
     )
     metadata_field_preferences = models.JSONField(default=dict, blank=True)
     tv_metadata_source_default = models.CharField(
@@ -1583,6 +1602,12 @@ class User(AbstractUser):
             models.CheckConstraint(
                 name="home_sort_valid",
                 condition=models.Q(home_sort__in=HomeSortChoices.values),
+            ),
+            models.CheckConstraint(
+                name="discover_language_mode_valid",
+                condition=models.Q(
+                    discover_language_mode__in=DiscoverLanguageModeChoices.values
+                ),
             ),
             models.CheckConstraint(
                 name="tv_layout_valid",

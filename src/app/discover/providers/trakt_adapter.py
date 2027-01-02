@@ -7,6 +7,7 @@ import logging
 from django.conf import settings
 
 from app.discover import cache_repo
+from app.discover.language import normalize_language_codes
 from app.discover.schemas import CandidateItem
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
@@ -20,6 +21,13 @@ WATCHED_WEEKLY_TTL = 60 * 60
 POPULAR_TTL = 60 * 60 * 24
 ANTICIPATED_TTL = 60 * 60
 ISO_DATE_LENGTH = 10
+
+
+def _trakt_languages(entry: dict) -> list[str]:
+    """Spoken languages plus the original one, as Trakt reports them."""
+    return normalize_language_codes(
+        [*(entry.get("languages") or []), entry.get("language")],
+    )
 
 
 class TraktDiscoverAdapter:
@@ -116,6 +124,7 @@ class TraktDiscoverAdapter:
 
             candidates.append(
                 CandidateItem(
+                    languages=_trakt_languages(movie),
                     media_type=MediaTypes.MOVIE.value,
                     source=Sources.TMDB.value,
                     media_id=str(tmdb_id),
@@ -181,6 +190,7 @@ class TraktDiscoverAdapter:
 
             candidates.append(
                 CandidateItem(
+                    languages=_trakt_languages(movie),
                     media_type=MediaTypes.MOVIE.value,
                     source=Sources.TMDB.value,
                     media_id=str(tmdb_id),
@@ -252,6 +262,7 @@ class TraktDiscoverAdapter:
 
             candidates.append(
                 CandidateItem(
+                    languages=_trakt_languages(movie),
                     media_type=MediaTypes.MOVIE.value,
                     source=Sources.TMDB.value,
                     media_id=str(tmdb_id),
@@ -339,6 +350,7 @@ class TraktDiscoverAdapter:
             genres.append("anime")
 
         return CandidateItem(
+            languages=_trakt_languages(show),
             media_type=media_type,
             source=Sources.TMDB.value,
             media_id=str(tmdb_id),

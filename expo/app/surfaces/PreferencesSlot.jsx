@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SettingsPreferencesView } from '../../../frontend/pages/SettingsPreferencesView';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
+import { discoverLanguageCopy, discoverLanguageModes, orderLanguageOptions } from '../../../frontend/ui/discoverLanguages.mjs';
 import { preferencesMeta, preferencesToForm } from '../data/settingsTransport';
 import { applyThemeSetting } from '../themeSync';
 import { getThemeSetting } from '../themeState';
@@ -115,6 +116,16 @@ const baseSections = [
       {
         name: 'metadata_language', label: 'Metadata Language', help: 'Metadata language.', type: 'select',
         options: [],
+      },
+      {
+        name: 'discover_language_mode', label: discoverLanguageCopy.mode.label, help: discoverLanguageCopy.mode.help,
+        type: 'select', options: discoverLanguageModes,
+      },
+      {
+        name: 'discover_languages', label: discoverLanguageCopy.languages.label,
+        help: discoverLanguageCopy.languages.help, placeholder: discoverLanguageCopy.languages.placeholder,
+        type: 'select', multiple: true, searchable: true, searchPlaceholder: discoverLanguageCopy.languages.search,
+        emptyLabel: discoverLanguageCopy.languages.empty, options: [],
       },
       {
         name: 'ui_language', label: 'UI Language', help: 'Interface display language.', type: 'select',
@@ -242,6 +253,10 @@ function buildSections(meta, lists, current) {
       if (field.name === 'theme') return { ...field, options: themeOptions };
       if (field.name === 'watch_provider_region') return { ...field, placeholder: 'Disabled', options: pairsToOptions(lists.watch_provider_region) };
       if (field.name === 'metadata_language') return { ...field, options: pairsToOptions(lists.metadata_language) };
+      if (field.name === 'discover_languages') {
+        const options = pairsToOptions(lists.discover_languages);
+        return { ...field, options: orderLanguageOptions(options, [Intl.DateTimeFormat().resolvedOptions().locale]) };
+      }
       if (field.name === 'ui_language') return { ...field, options: matchServerChoices(uiLanguages, choices.ui_language) };
       if (field.name === 'auto_pause_rules') {
         const libraries = ['all', ...meta.autoPauseLibraries];

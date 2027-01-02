@@ -629,6 +629,33 @@
         </div>
       </div>
 
+      {# Discover Languages #}
+      <div class="p-3 bg-[var(--color-surface-strong)] rounded-md mt-4">
+        <div class="flex flex-col items-start gap-1 mb-2">
+          <span class="text-[var(--color-text-secondary)] text-sm font-medium flex items-center gap-2">
+            {% include "app/icons/globe.svg" with classes="w-4 h-4" %}
+            {% translate "Discover Languages" %}
+          </span>
+          <span class="text-[var(--color-text-muted)] text-xs">{% translate "Which suggestions Discover shows." %}</span>
+        </div>
+        <input type="hidden" name="discover_language_mode" value="{{ user.discover_language_mode }}">
+        <div data-discover-languages-root data-props-id="discover-mode-props"></div>
+        {{ discover_mode_props|json_script:"discover-mode-props" }}
+      </div>
+
+      <div class="p-3 bg-[var(--color-surface-strong)] rounded-md mt-4">
+        <div class="flex flex-col items-start gap-1 mb-2">
+          <span class="text-[var(--color-text-secondary)] text-sm font-medium flex items-center gap-2">
+            {% include "app/icons/globe.svg" with classes="w-4 h-4" %}
+            {% translate "Suggestion Languages" %}
+          </span>
+          <span class="text-[var(--color-text-muted)] text-xs">{% translate "Used when preferring or filtering." %}</span>
+        </div>
+        <input type="hidden" name="discover_languages" value="{{ user.discover_languages|join:',' }}">
+        <div data-discover-languages-root data-props-id="discover-languages-props"></div>
+        {{ discover_languages_props|json_script:"discover-languages-props" }}
+      </div>
+
       {# UI Language #}
       <div class="p-3 bg-[var(--color-surface-strong)] rounded-md mt-4">
         <div class="flex flex-col items-start gap-1 mb-2">

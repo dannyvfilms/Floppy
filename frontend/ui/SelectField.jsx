@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { Title } from './Title';
 import { Modal } from './Modal';
 import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './DropdownMenu';
-import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
+import { dropdownRowLayout, filterDropdownOptions, pinDropdownOptions, searchDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { themePalette } from './themePalette';
@@ -31,6 +31,8 @@ const defaultLabels = {
  * Shared preference dropdown. The caller owns the value and receives the same
  * `{ target: { name, value } }` change shape as the legacy browser control.
  */
+const SEARCHABLE_DIALOG_WIDTH = 320;
+
 export function SelectField({
   label,
   labelHidden = false,
@@ -68,11 +70,15 @@ export function SelectField({
   emptyLabel = 'No results',
   // Drawn in the icon slot of a row that has no `icon` while a peer row has one (identity-logo selectors).
   fallbackIcon,
+  // A long list: a search field over the choices (`searchPlaceholder`, `emptyLabel`). In a multi-select the
+  // choices made before it opened lead the list; ticking one does not move rows while it stays open.
+  searchable = false,
 }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const [level, setLevel] = useState('root');
   const [query, setQuery] = useState('');
+  const [pinned, setPinned] = useState([]);
   const trigger = useRef(null);
   const colors = useMemo(() => ({ ...defaultPalette, ...palette }), [palette]);
   const customChoices = useMemo(() => (customOptions || []).map(option =>
@@ -87,6 +93,8 @@ export function SelectField({
 
   // Every way of closing ends here, so a reopened picker starts at its first level with an empty search.
   useEffect(() => { if (!open) { setLevel('root'); setQuery(''); } }, [open]);
+  // The order is fixed at opening, so ticking a row never moves it under the finger.
+  useEffect(() => { if (open) setPinned(selectedValues); }, [open]);
 
   function choose(option) {
     if (option.disabled) return;
@@ -121,8 +129,17 @@ export function SelectField({
   // current choice is always visible and checked in the level that opened.
   const expanded = hasCustom && value && !options.some(option => option.value === value)
     ? customChoices.find(option => option.value === value) : null;
-  const choices = [...(expanded ? [expanded] : []), ...options].map(option =>
+  const listed = searchable ? searchDropdownOptions(pinDropdownOptions(options, pinned), query) : options;
+  const choices = [...(expanded ? [expanded] : []), ...listed].map(option =>
     row(option, multiple ? selectedValues.includes(option.value) : option.value === value));
+  const search = searchable ? <>
+    <DropdownField accessibilityLabel={searchPlaceholder} placeholder={searchPlaceholder}
+      value={query} onChangeText={setQuery} palette={colors}
+      // The web text field keeps Escape to itself, so the menu's own key handler never hears it from here.
+      onKeyPress={event => { if (event.nativeEvent.key === 'Escape') setOpen(false); }} />
+    {listed.length ? null
+      : <Text accessibilityRole="text" style={[styles.empty, { color: colors.textMuted }]}>{emptyLabel}</Text>}
+  </> : null;
 
   return <View style={styles.field} testID={testID}>
     {!labelHidden && <Text nativeID={labelId} style={[styles.label, { color: colors.textMuted }, colors.preferenceCards && { fontSize: 14, lineHeight: 19 }, labelStyle]}>{label}</Text>}
@@ -158,10 +175,12 @@ export function SelectField({
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
-    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} align={menuAlign} closeLabel={defaultLabels.close}
+    {popover || hasCustom || searchable ? <DropdownMenu open={open} anchor={anchor} align={menuAlign} closeLabel={defaultLabels.close}
       // Unanchored, the menu is a dialog: give it the same surface as the other fields' dialogs.
       palette={popover ? colors : { ...colors, surfaceStrong: colors.surface }}
       estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}
+      // The dialog form of a searchable list is wider, so its title and search field fit on one line.
+      preferredWidth={searchable && !popover ? SEARCHABLE_DIALOG_WIDTH : undefined}
       // Always passed so one Escape does one thing: without it, the key's release also closes the dialog behind
       // the menu, or the menu that the same press had just stepped back.
       onRequestClose={() => (hasCustom && level === 'custom' ? setLevel('root') : setOpen(false))}>
@@ -171,7 +190,10 @@ export function SelectField({
         <Button tone="ghost" label={defaultLabels.closeAction}
           accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
       </View>}
-      {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}
+      {hasCustom && level === 'custom' ? customLevel : <>
+        {search}
+        <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>
+      </>}
     </DropdownMenu> : <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={styles.overlay}>
         <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={() => setOpen(false)} style={styles.backdrop} />

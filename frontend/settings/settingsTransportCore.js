@@ -35,6 +35,8 @@ const PREFERENCE_FIELDS = [
   'show_recommendations',
   'watch_provider_region',
   'metadata_language',
+  'discover_language_mode',
+  'discover_languages',
   'auto_pause_rules',
 ];
 

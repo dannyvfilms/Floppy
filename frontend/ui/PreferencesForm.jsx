@@ -210,6 +210,10 @@ export function PreferencesForm({
       help={field.help}
       options={field.options || []}
       placeholder={field.placeholder}
+      multiple={field.multiple}
+      searchable={field.searchable}
+      searchPlaceholder={field.searchPlaceholder}
+      emptyLabel={field.emptyLabel}
       value={values[field.name]}
       disabled={fieldDisabled}
       error={errors[field.name]}
