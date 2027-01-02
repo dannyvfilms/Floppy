@@ -318,9 +318,7 @@ def lists(request):
 
     # Boosted navigation still sends HX-Request but needs the full page
     if helpers.is_htmx_fragment(request):
-        # No cache headers here: PageEtagMiddleware marks every HTMX fragment
-        # `no-store`, so the browser never keeps this grid.
-        return render(
+        response = render(
             request,
             "lists/components/list_grid.html",
             {
@@ -330,6 +328,11 @@ def lists(request):
                 "list_url_template": _build_list_url_template(request),
             },
         )
+        # No Cache-Control here: PageEtagMiddleware marks every HTMX fragment
+        # `no-store`. Vary stays: this address answers with a fragment or the
+        # full page depending on these headers, and the full page is now stored.
+        response["Vary"] = "Cookie, HX-Request, HX-Boosted"
+        return response
 
     # Trakt refuses non-HTTPS redirect URIs, so this instance may only be able to
     # connect through the device code flow, which registers the OOB value (#681).

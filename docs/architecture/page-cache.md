@@ -32,11 +32,13 @@ the page that would have been sent.
 
 Two rules, each with one owner. Both exist because full pages are now stored.
 
-**A fragment view sets no cache headers.** The middleware marks every HTMX
+**A fragment view sets no `Cache-Control`.** The middleware marks every HTMX
 fragment `no-store`. It also skips any response that already has a
 `Cache-Control`, so a view that sets its own leaves the shared rule without
 saying so, and a later change to the rule does not reach it. The Lists grid
 did this, with a value that differed from the middleware's; it was removed.
+Its `Vary` header stays, because that address answers with a fragment or the
+full page depending on the request headers.
 
 **A page does not set `getCacheBusterParam`.** A fragment and its full page
 often share an address (sorting the Lists grid asks for `/lists`). Now that the
@@ -79,7 +81,7 @@ it.
   account token.
 - **Keep one-time instructions out of full pages.** A response with an `HX-*`
   header is never stored, because a 304 would replay the saved copy's header.
-- **Set no cache headers on a fragment, and no `getCacheBusterParam` on a
+- **Set no `Cache-Control` on a fragment, and no `getCacheBusterParam` on a
   page.** The middleware and the shells own these; see "Fragments" for why.
 - **Opt out with its own `Cache-Control`** if it has another reason never to be
   stored. Avoid `@never_cache` on a full page without one: it only removes the
