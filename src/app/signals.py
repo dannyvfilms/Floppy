@@ -3,6 +3,7 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime, timedelta
+from functools import partial
 
 from celery import states
 from celery.signals import before_task_publish, task_failure, task_success
@@ -73,6 +74,7 @@ from app.models import (
     VideoGameLink,
     VideoGameTag,
     VideoPlay,
+    WantedCopy,
 )
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
@@ -2531,3 +2533,13 @@ def record_manual_title_creator(sender, instance, created, **kwargs):
     item = instance._state.fields_cache.get("item")
     if item is not None:
         record_creators([item])
+
+
+@receiver(post_delete, sender=CollectionEntry)
+@receiver(post_delete, sender=WantedCopy)
+def discard_copy_cover(sender, instance, using, **kwargs):
+    """Drop a deleted copy's own cover file once nothing else shows it."""
+    if instance.image:
+        transaction.on_commit(
+            partial(local_covers.discard_if_unused, instance.image), using=using
+        )

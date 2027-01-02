@@ -60,6 +60,7 @@ from app.services import (
     backloggd_scores,
     metadata_fields,
     metadata_resolution,
+    wanted_copies,
     youtube_game_watch,
 )
 from app.services.metadata_fallback import (
@@ -1557,14 +1558,17 @@ def _collection_entries(request, tracked_type, **lookup):
         Item.objects.filter(media_type=tracked_type, **lookup), tracked_type, library_media_type=library,
     )
     item = candidates.first()
-    entries = (
+    entries = list(
         CollectionEntry.objects.filter(user=request.user, item__in=items_with_linked_peers(candidates, request.user))
         .select_related("item")
         .order_by("-collected_at", "-id")
     )
+    labels = wanted_copies.copy_labels(request.user, entries)
+    for entry in entries:
+        entry.copy_label = labels.get(entry.id, "")
     payload = {
         "results": serialize_data(
-            list(entries),
+            entries,
             many=True,
             serializer_class=CollectionEntrySerializer,
         ),
@@ -1584,14 +1588,23 @@ def _collection_entries(request, tracked_type, **lookup):
                 library_media_type=MediaTypes.ANIME.value if library == MediaTypes.ANIME.value else None,
             )
         context_items = series.filter(media_type__in={tracked_type, "season", "episode"}, **lookup)
+    payload["wanted"] = wanted_copies.serialize_wanted(
+        request.user,
+        wanted_copies.pending(
+            request.user,
+            item__in=items_with_linked_peers(candidates, request.user),
+        ),
+    )
     payload["context_copies"] = list(
         CollectionEntry.objects.filter(user=request.user, item__in=items_with_linked_peers(context_items, request.user))
         .order_by("item_id", "id")
         .values("id", "item_id", "item__title", "item__media_type", "item__season_number",
                 "item__episode_number", "resolution", "media_type", "hdr", "is_3d",
                 "audio_codec", "audio_channels", "bitrate", "purchase_price",
-                "purchase_location", "collected_at")
+                "purchase_location", "collected_at", "image")
     )
+    for row in payload["context_copies"]:
+        row["label"] = labels.get(row["id"], "")
     from app.collection_views import (
         _build_collection_episode_audit_entries,
         _build_collection_season_audit_entries,

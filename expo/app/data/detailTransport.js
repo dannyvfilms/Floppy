@@ -153,6 +153,28 @@ export function saveEntryNotes(identity, consumptionId, notes, review) {
   });
 }
 
+// One copy's cover; `path` is its /api/v1/collection/.../cover/ address.
+export async function loadCopyCover(path) {
+  const payload = await call(path);
+  return { current: payload?.current || '', custom: Boolean(payload?.custom), candidates: payload?.candidates || [] };
+}
+
+export function saveCopyCover(path, { base64, url }) {
+  return call(path, { method: 'POST', body: base64 ? { cover_base64: base64 } : { cover_url: url } });
+}
+
+export function removeCopyCover(path) {
+  return call(path, { method: 'DELETE' });
+}
+
+export function acquireWantedCopy(id) {
+  return call(`/api/v1/collection/wanted/${encodeURIComponent(id)}/acquire/`, { method: 'POST', body: {} });
+}
+
+export function removeWantedCopy(id) {
+  return call(`/api/v1/collection/wanted/${encodeURIComponent(id)}/`, { method: 'DELETE' });
+}
+
 export function syncMetadata(identity) {
   return call(`${mediaPath(identity)}/sync/`, { method: 'POST', body: {} });
 }
@@ -177,7 +199,7 @@ export async function loadCollectionEntries(identity) {
   }
   return {
     counts,
-    context: { stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
+    context: { wanted: payload?.wanted || [], stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
     entries: resultList(payload).map(entry => ({
       id: String(entry.id),
       title: collectionCopySummary(entry) || 'Owned copy',

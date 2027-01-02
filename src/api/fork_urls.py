@@ -41,6 +41,7 @@ from . import (
     fork_views_tracking,
     fork_views_users,
     fork_views_video,
+    fork_views_wanted,
     fork_views_watch_together,
     fork_views_watched_state,
 )
@@ -507,6 +508,26 @@ urlpatterns = [
         r"^collection/seasons/(?P<season_id>\d+)/?$",
         fork_views_detail.CollectionSeasonAuditView.as_view(),
         name="api_collection_season_audit",
+    ),
+    re_path(
+        r"^collection/(?P<entry_id>\d+)/cover/?$",
+        fork_views_wanted.CollectionEntryCoverView.as_view(),
+        name="api_collection_entry_cover",
+    ),
+    re_path(
+        r"^collection/wanted/(?P<wanted_id>\d+)/?$",
+        fork_views_wanted.WantedCopyView.as_view(),
+        name="api_wanted_copy",
+    ),
+    re_path(
+        r"^collection/wanted/(?P<wanted_id>\d+)/cover/?$",
+        fork_views_wanted.WantedCopyCoverView.as_view(),
+        name="api_wanted_copy_cover",
+    ),
+    re_path(
+        r"^collection/wanted/(?P<wanted_id>\d+)/acquire/?$",
+        fork_views_wanted.WantedCopyAcquireView.as_view(),
+        name="api_wanted_copy_acquire",
     ),
     re_path(
         r"^collection/(?P<entry_id>\d+)/?$",

@@ -5381,6 +5381,35 @@
           "evidence": "Not yet captured."
         }
       }
+    },
+    "frontend/ui/VolumeCopies.jsx": {
+      "components": [
+        "CopyThumb",
+        "CopyAction",
+        "WantedCopyList"
+      ],
+      "register": "OWNERSHIP",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Collection grid and copy dialog inspected in Chromium at desktop and phone width (#2205)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not yet inspected."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not yet inspected."
+        }
+      },
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group"
+        ],
+        "reuse": "RowGroup holds the wanted rows, drawn with CardRow like the copy rows beside them"
+      }
     }
   },
   "legacy": {},
@@ -10056,6 +10085,18 @@
     "frontend/settings/webSettingsPages.web.jsx": {
       "register": "SET-DATA",
       "purpose": "Load About, Access, Exports, RSS, connected applications and library maintenance from /api/v1 over the Django session and draw them with the same controllers the Expo app uses. About adds links, downloads, the install prompt and static-cache status."
+    },
+    "frontend/ui/mountVolumeCopies.jsx": {
+      "register": "OWNERSHIP",
+      "purpose": "Browser mount, inside the server-rendered collection modal, for one copy's cover button (shared cover editor) and the wanted-volume list backed by the collection API.",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "confirmation",
+          "feedback"
+        ],
+        "reuse": "ConfirmDialog guards removal, FormError reports a failed request, WebCoverDialog edits covers"
+      }
     }
   }
 }

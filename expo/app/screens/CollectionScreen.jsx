@@ -1,10 +1,12 @@
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
 import { renderViewMenu } from '../surfaces/ListMenu';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { CoverDialog } from '../surfaces/CoverDialog';
+import { loadCopyCover, removeCopyCover, saveCopyCover } from '../data/detailTransport';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { CollectionFieldManager, CollectionFieldValueInputs } from '../../../frontend/ui/CollectionCustomFields';
@@ -252,6 +254,9 @@ export default function CollectionScreen({ navigate, params }) {
   const [customValues, setCustomValues] = useState({});
   const [initialCustomValues, setInitialCustomValues] = useState({});
   const [manager, setManager] = useState(null);
+  const [coverFor, setCoverFor] = useState(null);
+  const loadOneCopyCover = useCallback(() => loadCopyCover(coverFor?.path), [coverFor?.path]);
+  const storeOneCopyCover = useCallback(cover => saveCopyCover(coverFor?.path, cover), [coverFor?.path]);
 
   useEffect(() => {
     if (signedOut) {
@@ -560,6 +565,7 @@ export default function CollectionScreen({ navigate, params }) {
         onSave={saveCopy}
         onEdit={copy => openCopy(selectedItem, copy)}
         onRemove={removeCopy}
+        onCover={copy => { setCoverFor({ path: copy.coverPath, item: selectedItem }); closeCopy(); }}
         focusedCopyId={editingId || selectedItem?.id}
         onOpenDetails={() => {
           const item = selectedItem;
@@ -574,6 +580,11 @@ export default function CollectionScreen({ navigate, params }) {
           onChange={(key, value) => setCustomValues(current => ({ ...current, [key]: value }))} /> : null}
         {editingId && !signedOut ? <Button label="Manage custom fields" tone="surface" onPress={openManager} /> : null}
       </CollectionCopyDialog>
+      <CoverDialog open={!!coverFor} load={loadOneCopyCover} save={storeOneCopyCover}
+        remove={() => removeCopyCover(coverFor.path)} palette={palette}
+        labels={{ title: 'Volume cover', remove: 'Use default cover' }}
+        onSaved={() => { setCoverFor(null); setReloadToken(token => token + 1); }}
+        onClose={() => { const { item } = coverFor; setCoverFor(null); openCopy(item); }} />
       {manager ? <Modal transparent visible animationType="fade" onRequestClose={() => setManager(null)}>
         <View style={managerStyles.overlay}>
           <ScrollView style={[managerStyles.sheet, { backgroundColor: palette.surface }]} contentContainerStyle={managerStyles.body}>

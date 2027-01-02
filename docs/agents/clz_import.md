@@ -146,13 +146,17 @@ still finds the same copy. Versions before issue #809 did hash the item in;
 `_find_link` recognises those links by recomputing the old id and re-keys
 them on first sight.
 
-Wishlist rows have no source identity, so an Overwrite run never deletes
-one. A same-titled manual entry of the type an older version would have
+Wishlist rows never delete anything on an Overwrite run. A same-titled manual entry of the type an older version would have
 detected is reported in the import result for the user to remove.
 
 Wishlist rows (`Collection Status`: `On Wish List`, `On Order`) go to a
 dedicated **CLZ Wishlist** list. No copy is created and no reading progress is
-inferred, and with no copy their column values are not stored. The
+inferred. Each row also becomes its own **wanted copy** (`WantedCopy`, keyed by
+the source record), so two wanted volumes of one series stay apart and keep
+their volume, edition, format and cover. A later import of the same record as
+owned turns the wanted copy into the owned one, or links it to a copy already
+added in Floppy. A wanted copy the user removed comes back if the export still
+lists it. The
 import window can additionally track them with a status the user picks, and
 tag them; a status is only set when the user has no entry for the item yet.
 
@@ -214,3 +218,6 @@ an export written by this version still loads in an older one.
 - In CSV/TXT, CLZ's custom fields are ordinary columns matched by name.
 - Covers: each record's cover link is copied into Floppy's data folder as a local
   cover (see `docs/architecture/local-covers.md`). A failed download keeps the link.
+- Copy covers: a manga copy keeps its own cover; other types only when it differs
+  from the item's. Overwrite fills an empty copy cover and never replaces one, so
+  libraries imported earlier gain copy covers on an Overwrite run.

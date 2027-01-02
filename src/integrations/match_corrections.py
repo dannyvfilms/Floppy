@@ -25,6 +25,7 @@ from app.models import (
     ProgressChange,
     Season,
     Sources,
+    WantedCopy,
     WatchState,
     WatchStateChange,
 )
@@ -485,6 +486,7 @@ def _move_relations(user, source_item, destination_item):
     CollectionEntry.objects.filter(user=user, item=source_item).update(
         item=destination_item
     )
+    WantedCopy.objects.filter(user=user, item=source_item).update(item=destination_item)
     _move_unique_state(
         PlaybackProgress,
         user,

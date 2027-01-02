@@ -2290,3 +2290,13 @@ tab. The Watch Later controls are React-owned. The provider page retains its exi
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+
+## Volume covers and wanted volumes (#2205)
+
+- `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `CopyAction`, `WantedCopyList`): used by
+  `CollectionCopies.jsx` (Expo `DetailFeatures.jsx`, `CollectionScreen.jsx`) and
+  `mountVolumeCopies.jsx` (web collection modal).
+- `frontend/ui/mountVolumeCopies.jsx`: `collection_modal.html` and
+  `collection_entry_summary.html`.
+- Data: `/api/v1/collection/<id>/cover/`, `/api/v1/collection/wanted/<id>/...` and the
+  `wanted` list on the collection entries endpoints.

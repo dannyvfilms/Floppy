@@ -108,6 +108,9 @@ class CollectionEntry(models.Model):
         help_text="When the Plex rating key was last updated",
     )
 
+    # This copy's own cover (a volume's jacket). Blank shows the item's artwork.
+    image = models.CharField(max_length=500, blank=True, default="")
+
     class Meta:
         """Model and field configuration."""
 
@@ -121,6 +124,52 @@ class CollectionEntry(models.Model):
     def __str__(self):
         """Return a readable label for this record."""
         return f"{self.user.username} - {self.item.title}"
+
+
+class WantedCopy(models.Model):
+    """A volume or edition the user wants but does not own.
+
+    Kept apart from ``CollectionEntry`` so no "what do I own" query can count
+    it. Buying it creates the entry and points ``acquired_entry`` at it, which
+    keeps a later re-import from wishing for it again.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    item = models.ForeignKey(Item, on_delete=models.CASCADE)
+    media_type = models.CharField(
+        max_length=20, blank=True, default="", help_text="Physical format."
+    )
+    image = models.CharField(max_length=500, blank=True, default="")
+    custom_field_values = models.JSONField(default=dict, blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+    # The import record this came from; blank when added by hand.
+    source = models.CharField(max_length=32, blank=True, default="")
+    source_record_id = models.CharField(max_length=200, blank=True, default="")
+    occurrence = models.PositiveIntegerField(default=0)
+    acquired_entry = models.ForeignKey(
+        CollectionEntry,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="acquired_wishes",
+    )
+
+    class Meta:
+        """Model and field configuration."""
+
+        ordering = ["added_at", "id"]
+        indexes = [models.Index(fields=["user", "item"])]
+        constraints = [
+            UniqueConstraint(
+                fields=["user", "source", "source_record_id", "occurrence"],
+                condition=~models.Q(source=""),
+                name="%(app_label)s_wantedcopy_unique_source_record",
+            ),
+        ]
+
+    def __str__(self):
+        """Return a readable label for this record."""
+        return f"{self.user.username} wants {self.item.title}"
 
 
 class CollectionFieldGroup(models.Model):

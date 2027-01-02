@@ -543,7 +543,8 @@ def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
     item = ctx["item"]
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
-    image = _image(item, ctx.get("user"), ctx.get("image_override"))
+    # A copy's own jacket beats every cover for the item.
+    image = ctx.get("copy_cover") or _image(item, ctx.get("user"), ctx.get("image_override"))
     show = ctx.get("podcast_show")
     if ctx.get("use_podcast_show") and show and show.image:
         image = show.image

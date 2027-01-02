@@ -81,10 +81,18 @@ one. Anyone who may edit the list may change its cover. The API is
   clients show covers without a session. The name is a content hash, so it cannot be
   guessed, and only names Floppy made are served (anything else is a 404).
 
+## Copy covers
+
+`CollectionEntry.image` (one owned volume) and `WantedCopy.image` (one wanted
+volume) hold the same kind of path or link. Empty means the item's cover is
+shown. Changing a copy's cover never changes the item's. The API is
+`collection/<id>/cover/` and `collection/wanted/<id>/cover/`.
+
 ## Cleaning up
 
-When an item's cover changes, the old file is deleted if no item, list or personal cover still points at it
-(`local_covers.discard_if_unused`). Deleting an item does not remove its file.
+When an item's cover changes, the old file is deleted if no item, list, copy or personal cover still points at it
+(`local_covers.discard_if_unused`). Deleting an item does not remove its file;
+deleting an owned or wanted copy does, when nothing else uses it.
 
 ## Manual items
 

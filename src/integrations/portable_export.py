@@ -31,6 +31,7 @@ from app.models import (
     PodcastShowTracker,
     Sources,
     VideoPlay,
+    WantedCopy,
     WatchState,
 )
 from lists.models import CustomList
@@ -134,6 +135,20 @@ COLLECTION_COLUMNS = (
     "purchase_location",
     "collected_at",
     "custom_fields",
+    "cover",
+)
+
+WANTED_COLUMNS = (
+    "wanted_id",
+    "record_id",
+    "source",
+    "source_id",
+    "media_type",
+    "title",
+    "collection_format",
+    "custom_fields",
+    "cover",
+    "added_at",
 )
 
 COLUMN_NOTES = {    "record_id": "Join key, `<media_type>:<row>`, stable within this export.",
@@ -163,6 +178,7 @@ COLUMN_NOTES = {    "record_id": "Join key, `<media_type>:<row>`, stable within 
     "bitrate": "Audio bitrate in kbps.",
     "purchase_price": "Purchase price in the viewer's configured currency.",
     "custom_fields": "JSON object keyed by `Group / Label`.",
+    "cover": "This copy's own cover link or /covers/ path; blank follows the title.",
     "visibility": "public, unlisted or private.",
     "smart_filters": "JSON object of saved smart-list filters.",
 }
@@ -186,6 +202,7 @@ plays.csv       One row per distinct consumption record (movie plays, podcast
 lists.csv       Custom list definitions owned by the viewer.
 list_items.csv  List membership and order.
 collection.csv  Owned copies, including physical and purchase details.
+wanted.csv      Volumes and editions wanted but not owned.
 
 Conventions
 -----------
@@ -647,6 +664,37 @@ def _collection_rows(user, record_ids):
                 entry.purchase_location,
                 _iso(entry.collected_at),
                 _json_cell(custom),
+                entry.image,
+            ),
+        )
+
+
+def _wanted_rows(user, record_ids):
+    """Yield the volumes the user wants but does not own."""
+    labels = _collection_field_labels(user)
+    queryset = (
+        WantedCopy.objects.filter(user=user, acquired_entry__isnull=True)
+        .select_related("item")
+        .order_by("added_at", "pk")
+    )
+    for copy in queryset.iterator(chunk_size=500):
+        item = copy.item
+        custom = {
+            labels.get(int(raw_id), str(raw_id)): value
+            for raw_id, value in (copy.custom_field_values or {}).items()
+        }
+        yield _row(
+            (
+                copy.pk,
+                record_ids.get(item.pk, ""),
+                item.source,
+                item.media_id,
+                item.media_type,
+                item.title,
+                copy.media_type,
+                _json_cell(custom),
+                copy.image,
+                _iso(copy.added_at),
             ),
         )
 
@@ -672,6 +720,7 @@ def _readme(generated):
         ("lists.csv", LIST_COLUMNS),
         ("list_items.csv", LIST_ITEM_COLUMNS),
         ("collection.csv", COLLECTION_COLUMNS),
+        ("wanted.csv", WANTED_COLUMNS),
     ):
         columns.append(label)
         for column in notes:
@@ -724,6 +773,12 @@ def export_archive(user):
                 "collection.csv",
                 COLLECTION_COLUMNS,
                 _collection_rows(user, record_ids),
+            )
+            _write_member(
+                archive,
+                "wanted.csv",
+                WANTED_COLUMNS,
+                _wanted_rows(user, record_ids),
             )
             archive.writestr("README.txt", _readme(now))
 

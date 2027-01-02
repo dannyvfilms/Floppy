@@ -79,6 +79,13 @@
       </div>
     {% endif %}
 
+    {% if wanted_props %}
+      {% with item_id=item.id|stringformat:"s" %}{% with wanted_id="collection-wanted-"|add:item_id %}
+        {{ wanted_props|json_script:wanted_id }}
+        <div data-wanted-copies-root data-props-id="{{ wanted_id }}"></div>
+      {% endwith %}{% endwith %}
+    {% endif %}
+
     <form id="collection-add-form" method="post" action="{% url 'collection_add' %}?next={{ return_url }}">
       {% csrf_token %}
       <input type="hidden" name="item_id" value="{{ item.id }}">

@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 import app
-from app import config, favorites
+from app import config, favorites, local_covers
 from app import forms as app_forms
 from app.collection_field_import import (
     ImportColumn,
@@ -42,6 +42,7 @@ from app.models import (
     Sources,
     Status,
     Tag,
+    WantedCopy,
 )
 from app.models.item import stored_bucket
 from app.providers import services
@@ -65,7 +66,13 @@ _MEDIA_IMPORT_TYPES = (
     "music_album",
 )
 _LIST_PHASES = ("list", "list_item")
-_ARCHIVE_PHASES = (*_LIST_PHASES, "collection_schema", "collection", "episode_evidence")
+_ARCHIVE_PHASES = (
+    *_LIST_PHASES,
+    "collection_schema",
+    "collection",
+    "wanted_copy",
+    "episode_evidence",
+)
 _RECEIPT_PHASES = ("manual_play", "source_playback_event")
 _NEW_CATALOG_ITEM = object()
 _TYPED_VIDEO_KINDS = {
@@ -88,6 +95,15 @@ def _row_phases(row):
     if row_type in _ARCHIVE_PHASES or row_type in _RECEIPT_PHASES:
         return (row_type,)
     return ("unknown",)
+
+
+def _restorable_cover(value):
+    """Keep a cover this installation can show: a web link or a stored file."""
+    value = (value or "").strip()
+    if local_covers.is_local(value):
+        name = value.removeprefix(local_covers.COVER_URL_PREFIX)
+        return value if local_covers.path_for(name) else ""
+    return value[:500] if value.startswith(("https://", "http://")) else ""
 
 
 def _parse_bool(value):
@@ -772,7 +788,7 @@ class YamtrackImporter:
     def _process_row(self, row):
         """Process a single row from the CSV file."""
         row_type = (row.get("row_type") or "").strip().lower()
-        if row_type in ("", "media", "list_item", "collection"):
+        if row_type in ("", "media", "list_item", "collection", "wanted_copy"):
             row["source"] = self._normalize_source(row)
             if not self.is_valid_source(row):
                 return
@@ -816,6 +832,9 @@ class YamtrackImporter:
             return
         if row_type == "collection":
             self._process_collection_row(row)
+            return
+        if row_type == "wanted_copy":
+            self._process_wanted_copy_row(row)
             return
 
         self.warnings.append(f"Skipping unknown row type: {row_type}")
@@ -1739,6 +1758,7 @@ class YamtrackImporter:
             entry_fields["purchase_price"] = None
 
         custom_values = self._collection_custom_values(row, item.media_type)
+        entry_fields["image"] = _restorable_cover(row.get("collection_cover"))
 
         existing = CollectionEntry.objects.filter(user=self.user, item=item)
         if self.mode == "overwrite":
@@ -1772,6 +1792,36 @@ class YamtrackImporter:
             )
 
         self.collection_count += 1
+
+    def _process_wanted_copy_row(self, row):
+        """Restore a wanted volume without adding it to the collection."""
+        media_type = (row.get("media_type") or "").strip().lower()
+        if not media_type or not media_types.selected(media_type):
+            return
+        row["media_type"] = media_type
+        item = self._restore_row_item(
+            row,
+            media_type,
+            (row.get("library_media_type") or "").strip().lower(),
+            int(row["season_number"]) if row.get("season_number") else None,
+            int(row["episode_number"]) if row.get("episode_number") else None,
+        )
+        if item is None:
+            return
+        fields = {
+            "media_type": (row.get("collection_format") or "").strip()[:20],
+            "image": _restorable_cover(row.get("collection_cover")),
+            "custom_field_values": self._collection_custom_values(row, item.media_type),
+        }
+        existing = WantedCopy.objects.filter(
+            user=self.user, item=item, acquired_entry__isnull=True
+        )
+        if any(
+            all(getattr(copy, name) == value for name, value in fields.items())
+            for copy in existing
+        ):
+            return
+        WantedCopy.objects.create(user=self.user, item=item, **fields)
 
     def _discard_unresolvable_media_id(self, row, media_type):
         """Clear a provider media_id that cannot match its provider's format.

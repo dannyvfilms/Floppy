@@ -1,4 +1,5 @@
 import { Modal } from './Modal';
+import { CopyThumb, WantedCopyList } from './VolumeCopies';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Badge } from './Badge';
@@ -103,12 +104,17 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
   </Pressable>;
 }
 
-function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle, focused = false }) {
+function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, onCover, separator, expanded, onToggle, focused = false }) {
   const detail = qualityLine(copy);
   return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
     focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
-    <CardRow first={!separator} trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
+    <CardRow first={!separator} leading={copy.cover ? <CopyThumb uri={copy.cover} label={`Cover of ${copy.label || labels.copyLabel}`} palette={palette} /> : null}
+      trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
       {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
+      {canMutate && onCover && copy.coverPath ? <Pressable accessibilityRole="button" accessibilityLabel={`Change cover of ${copy.label || labels.copyLabel}`}
+        onPress={() => onCover(copy)} style={styles.iconButton}>
+        <Icon spec={actionIcons.image} color={palette.accent} size={16} />
+      </Pressable> : null}
       {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
         onPress={() => onEdit(copy)} style={styles.iconButton}>
         <Icon spec={actionIcons.edit} color={palette.accent} size={16} style={[styles.iconText, { color: palette.accent }]}>{'✎'}</Icon>
@@ -140,7 +146,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
   </View>;
 }
 
-export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit, focusedCopyId = null }) {
+export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, onCover, initialLimit, focusedCopyId = null }) {
   const [showAll, setShowAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState([]);
   const labels = mergeLabels(suppliedLabels);
@@ -148,7 +154,7 @@ export function CollectionCopySummary({ copies = [], labels: suppliedLabels, pal
   if (!copies.length) return <Text style={[styles.emptyCopy, { color: palette.textMuted }]}>{labels.noCopies}</Text>;
   return <GroupSurface palette={palette}>
     {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
-      separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove}
+      separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} onCover={onCover}
       focused={focusedCopyId != null && String(copy.id) === String(focusedCopyId)}
       expanded={expandedIds.includes(copy.id)} onToggle={() => setExpandedIds(current => current.includes(copy.id) ? current.filter(id => id !== copy.id) : [...current, copy.id])} />)}
     {initialLimit && copies.length > initialLimit ? <CollectionShowMore expanded={showAll}
@@ -408,6 +414,11 @@ export function CollectionCopyDialog({
   onSave,
   onEdit,
   onRemove,
+  onCover,
+  wanted,
+  onAcquireWanted,
+  onCoverWanted,
+  onRemoveWanted,
   onOpenDetails,
   focusedCopyId = null,
   renderSelectPicker,
@@ -471,9 +482,13 @@ export function CollectionCopyDialog({
 
           {showExisting ? <GroupSection title={labels.existing} palette={palette}>
             <CollectionCopySummary copies={copies} labels={labels} palette={palette}
-              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit}
+              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} onCover={onCover} initialLimit={copyLimit}
               focusedCopyId={focusedCopyId} />
           </GroupSection> : null}
+
+          {!editingId ? <WantedCopyList wanted={wanted} palette={palette}
+            onAcquire={canMutate ? onAcquireWanted : undefined} onCover={canMutate ? onCoverWanted : undefined}
+            onRemove={canMutate ? onRemoveWanted : undefined} /> : null}
 
           <CollectionCopyEditor fields={fields} values={values} errors={errors}
             labels={labels} palette={palette} canMutate={canMutate} onChange={onChange} popover={embedded} renderSelectPicker={renderSelectPicker}

@@ -2393,3 +2393,18 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+
+## Volume covers and wanted volumes (#2205)
+
+- OWNERSHIP, React-owned: `CopyThumb`, `CopyAction` and `WantedCopyList`
+  (`frontend/ui/VolumeCopies.jsx`). `CollectionCopyDialog` shows a copy's own cover,
+  a change-cover action and the wanted list on Expo Web, iOS and Android.
+- Web: the collection modal is still server-rendered. `mountVolumeCopies.jsx` mounts
+  the cover button on each copy row and the wanted list into it. The server rows retire
+  with the rest of the modal.
+- The cover editor is the existing `CoverEditor` (`WebCoverDialog`, `CoverDialog`).
+- The native Collection screen changes covers; wanted volumes are listed on the
+  title's copy dialog.
+- Verification: web in Chromium. iOS and Android unverified (no simulator in the session).
+- Web copy forms: the custom-value inputs now mount `CollectionFieldValueInputs`
+  (they mounted the field manager, which showed no fields). Web only; verified in Chromium.

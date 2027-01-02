@@ -12,6 +12,7 @@ from django.db import connection
 from django.db.models import Count, JSONField, Q
 from django.db.models.expressions import RawSQL
 from django.http import HttpResponseBadRequest, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -43,6 +44,7 @@ from app.models import (
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.manual_access import openable_item
+from app.services.wanted_copies import copy_labels
 from app.templatetags import app_tags
 from app.text_search import fold_text
 from integrations.models import CollectionSourceState
@@ -320,26 +322,6 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
 
 # Custom fields that number a copy within its item. A manga series is one item
 # whose copies are told apart only by volume, so a card needs to say which.
-_COPY_NUMBER_LABELS = {"volume": "Vol. %s", "issue": "#%s", "issue nr": "#%s"}
-
-
-def _copy_labels(user, entries):
-    """Return ``{entry id: "Vol. 3"}`` for entries whose copy carries a number."""
-    numbering = {
-        str(field.id): _COPY_NUMBER_LABELS[field.label.strip().casefold()]
-        for field in CollectionField.objects.filter(group__user=user)
-        if field.label.strip().casefold() in _COPY_NUMBER_LABELS
-    }
-    labels = {}
-    for entry in entries:
-        for field_id, pattern in numbering.items():
-            value = (entry.custom_field_values or {}).get(field_id)
-            if value in (None, ""):
-                continue
-            number = f"{value:g}" if isinstance(value, float) else str(value)
-            labels[entry.id] = pattern % number
-            break
-    return labels
 
 
 def _decorate_collection_entries(user, entries):
@@ -360,10 +342,10 @@ def _decorate_collection_entries(user, entries):
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, [entry.item for entry in entries])
-    copy_labels = _copy_labels(user, entries)
+    labels = copy_labels(user, entries)
     for entry in entries:
         entry.media = media_by_item_id.get(entry.item_id)
-        entry.copy_label = copy_labels.get(entry.id, "")
+        entry.copy_label = labels.get(entry.id, "")
     badge_entries = [
         entry
         for entry in entries
@@ -406,6 +388,7 @@ def _collection_browser_item(entry, user):
         "card_media_type": item.media_type,
         "collection_completeness": getattr(entry, "completeness", None),
         "subtitle_override": getattr(entry, "copy_label", ""),
+        "copy_cover": entry.image,
     }
     ctx.update(_card_render_context(ctx))
     card = card_model(ctx)
@@ -1881,6 +1864,30 @@ def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform
         entry.edit_update_url = reverse("collection_update", args=[entry.id])
 
 
+# Types collected as physical volumes, where each copy may have its own jacket.
+_VOLUME_MEDIA_TYPES = frozenset(
+    {
+        MediaTypes.MANGA.value,
+        MediaTypes.BOOK.value,
+        MediaTypes.COMIC.value,
+        MediaTypes.COMIC_ISSUE.value,
+    }
+)
+
+
+def _attach_cover_props(user, entries, csrf_token):
+    """Give each copy its number and what its cover control needs."""
+    labels = copy_labels(user, entries)
+    for entry in entries:
+        entry.copy_label = labels.get(entry.id, "")
+        entry.cover_props = {
+            "url": reverse("api_collection_entry_cover", args=[entry.id]),
+            "csrfToken": csrf_token,
+            "image": app_tags.image_url(entry.image or entry.item.image),
+            "label": entry.copy_label or gettext("this copy"),
+        }
+
+
 def _attach_season_edit_forms(user, season_audit_entries):
     """Give each season summary row a form that edits all its episode entries."""
     for row in season_audit_entries:
@@ -1984,7 +1991,15 @@ def build_collection_modal_context(
             context_route = "api_media_episode_collection_entries"
     context_props = {"url": reverse(context_route, args=context_args)}
 
+    csrf_token = get_token(request)
+    if item.media_type in _VOLUME_MEDIA_TYPES:
+        _attach_cover_props(request.user, visible_existing_entries, csrf_token)
+
     return {
+        "wanted_props": {
+            "url": context_props["url"],
+            "csrfToken": csrf_token,
+        } if item.media_type in _VOLUME_MEDIA_TYPES else None,
         "collection_context_props": context_props,
         "item": item,
         "entry": existing_entry,

@@ -385,3 +385,16 @@ test('the field manager round-trips the schema, keeping empty groups', async () 
   assert.equal(fieldSchemaBody([{ name: ' New ', fields: [{ label: 'x', fieldType: 'text', mediaTypes: ['book'], optionsText: 'z' }] }])
     .groups[0].fields[0].options.length, 0);
 });
+
+test('volume copies keep their own label and jacket; other media gain none', () => {
+  const manga = { ...ENTRY(1).item, media_type: 'manga' };
+  const [volume] = collectionItemsFromPayload({
+    results: [ENTRY(7, { item: manga, label: 'Vol. 3', image: '/covers/vol3.png' })],
+  });
+  assert.equal(volume.copies[0].label, 'Vol. 3');
+  assert.equal(volume.copies[0].cover, '/covers/vol3.png');
+  assert.match(volume.copies[0].coverPath, /\/collection\/7\/cover\/$/);
+
+  const [movie] = collectionItemsFromPayload({ results: [ENTRY(8, { image: '/covers/x.png' })] });
+  assert.equal(movie.copies[0].coverPath, undefined);
+});
