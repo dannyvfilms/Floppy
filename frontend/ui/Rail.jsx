@@ -42,6 +42,9 @@ export function Rail({
   renderItem,
   title,
   titleDetail,
+  // An icon spec before the title and what it stands for (a Home row's media type).
+  icon,
+  iconLabel,
   summary,
   summaryInline,
   direction = 'desc',
@@ -61,6 +64,8 @@ export function Rail({
   initialScrollIndex = 0,
   viewAll,
   onSort,
+  // The row itself is on its way: a spinner stands where the sort arrow will be.
+  loading = false,
   sortLabel,
   onTitlePress,
   // Short help beside the title, for example what selecting the title does.
@@ -83,6 +88,7 @@ export function Rail({
   accessibilityLabel,
   palette: paletteOverrides,
   scrollRef,
+  titleRef,
   testID,
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
@@ -113,7 +119,7 @@ export function Rail({
         ? loadedCount < total
         : Boolean(onLoadMore);
 
-  const label = accessibilityLabel || (titleDetail ? `${title} • ${titleDetail}` : title);
+  const label = accessibilityLabel || [iconLabel, title, titleDetail].filter(Boolean).join(' • ');
 
   useEffect(() => {
     loadGuard.current = false;
@@ -206,7 +212,11 @@ export function Rail({
   // Tapping the title collapses the row; there is no separate button. A title that is a
   // link keeps its link, so that row does not collapse.
   const titleToggles = collapsible && !onTitlePress;
+  const sortText = summaryInline ? <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text> : null;
   const titleContent = <>
+    {icon ? <View role="img" aria-label={iconLabel} style={styles.titleIcon}>
+      <Icon spec={icon} size={compact ? 16 : 18} color={palette.textMuted} />
+    </View> : null}
     <RailTitle compact={compact} plain={titleToggles} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
       <Text aria-hidden style={[styles.bullet, compact && styles.titleCompact, { color: palette.text }]}>•</Text>
@@ -220,7 +230,7 @@ export function Rail({
     {(title || summaryInline || viewAll || collapsible || headerAccessory) ? <View style={[styles.headingRow, !summary && styles.headingCentered]}>
       <View style={styles.headingText}>
         <View style={styles.titleRow} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
-          {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
+          {onTitlePress ? <Pressable ref={titleRef} accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
             : titleToggles ? <View role="heading" aria-level={3} onLayout={onGroupLayout} style={groupStyle}>
               <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={!isCollapsed}
@@ -229,19 +239,23 @@ export function Rail({
                 {isCollapsed ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
               </Pressable>
             </View>
-            : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
+            : <View ref={titleRef} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
           {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
             palette={{ textSecondary: palette.textMuted }} /> : null}
-          {summaryInline ? (onSort
+          {loading ? <View style={styles.sortButton}
+            onLayout={event => { if (!collapseSort) setSortFullWidth(event.nativeEvent.layout.width); }}>
+            {collapseSort ? null : sortText}
+            <Spinner size={14} color={palette.loading} />
+          </View> : summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}
               onPress={onSort} hitSlop={sortHitSlop}
               style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}
               onLayout={event => { if (!collapseSort && !sorting) setSortFullWidth(event.nativeEvent.layout.width); }}>
-              {collapseSort ? null : <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text>}
+              {collapseSort ? null : sortText}
               <Text aria-hidden style={[styles.sortIcon, { color: palette.textMuted }]}>{direction === 'asc' ? '▲' : '▼'}</Text>
               {sorting ? <Spinner size={14} color={palette.loading} /> : null}
             </Pressable>
-            : <Text numberOfLines={1} style={[styles.summaryInline, { color: palette.textMuted }]}>{summaryInline}</Text>) : null}
+            : sortText) : null}
           {viewAll ? <Pressable accessibilityRole="link" accessibilityLabel={viewAll.accessibilityLabel || viewAll.label}
             onPress={viewAll.onPress} style={styles.sortButton}>
             <Text style={[styles.summaryInline, { color: palette.link || palette.accent }]}>{viewAll.label}</Text>
@@ -298,10 +312,10 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, minWidth: 0 },
   titleLink: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, flexShrink: 0, minWidth: 0 },
   titleCompact: { fontSize: 16, lineHeight: 21.6 },
-  bullet: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 0 },
-  detail: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 1, minWidth: 0 },
+  bullet: { fontSize: 18, fontWeight: '600', lineHeight: 24, flexShrink: 0 },
+  detail: { fontSize: 18, fontWeight: '600', lineHeight: 24, flexShrink: 1, minWidth: 0 },
   summary: { fontSize: 13, lineHeight: 18 },
-  summaryInline: { fontSize: 14, fontWeight: '500', lineHeight: 14 },
+  summaryInline: { fontSize: 14, fontWeight: '500', lineHeight: 20 },
   sortButton: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginLeft: 6, flexShrink: 0 },
   sortIcon: { fontSize: 16, lineHeight: 16 },
   sorting: { opacity: 0.45 },
@@ -312,6 +326,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { alignSelf: 'center' },
+  titleIcon: { alignSelf: 'center', flexShrink: 0 },
   scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },

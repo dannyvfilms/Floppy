@@ -12,6 +12,7 @@ export function RailTitle({ children, color, compact = false, plain = false, sty
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 0.2, minWidth: 0 },
+  // One-line text is cut at its line box, so the line leaves room for the tails of g, p and y.
+  title: { fontSize: 18, fontWeight: '600', lineHeight: 24, flexShrink: 0.2, minWidth: 0 },
   compact: { fontSize: 16, lineHeight: 21.6 },
 });

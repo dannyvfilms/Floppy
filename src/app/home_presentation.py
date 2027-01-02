@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from app import local_covers
 from app.card_surfaces import card_context
+from app.icon_specs import icon_spec
 from app.media_card_model import progress_changer_model
 from users.models import QuickSeasonUpdateChoices
 
@@ -125,6 +126,7 @@ def groups_presentation(groups, user, request=None):
             "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
+            "icon": icon_spec(group["icon_svg"]),
             "rows": [
                 row_presentation(row, user, request) for row in group.get("rows", [])
             ],
@@ -133,14 +135,45 @@ def groups_presentation(groups, user, request=None):
     ]
 
 
+def deferred_groups_source(groups, user):
+    """Describe manifest groups whose rows load later.
+
+    Titles and sorts come from each row's settings, so a waiting row can show
+    its heading before its shelf is built.
+    """
+    from users.home_screen import home_row_header_title_parts, home_row_inline_summary
+
+    def heading(row):
+        title_main, title_detail = home_row_header_title_parts(row, user)
+        return {
+            "titleMain": title_main,
+            "titleDetail": title_detail,
+            "summaryInline": home_row_inline_summary(row, user),
+        }
+
+    return [
+        {
+            "key": group.get("key"),
+            "media_type": group["media_type"],
+            "label": group["label"],
+            "icon_svg": group["icon_svg"],
+            "row_ids": [row.id for row in group["rows"]],
+            "row_titles": {str(row.id): heading(row) for row in group["rows"]},
+        }
+        for group in groups
+    ]
+
+
 def deferred_groups_presentation(deferred_groups):
-    """Return deferred group headers and their row ids."""
+    """Return deferred group headers with their row ids and row headings."""
     return [
         {
             "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
+            "icon": icon_spec(group["icon_svg"]),
             "rowIds": [str(row_id) for row_id in group.get("row_ids", [])],
+            "rowTitles": group["row_titles"],
         }
         for group in deferred_groups
     ]
@@ -167,6 +200,8 @@ def home_labels():
             _("Add or enable rows from the Home Screen settings page to populate this view."),
         ),
         "openSettings": str(_("Configure Home Screen")),
+        "settingsHint": str(_("Want different rows?")),
+        "newTab": str(_("(opens in a new tab)")),
     }
 
 
@@ -187,15 +222,7 @@ def home_screen_payload(user, request=None, items_limit=14, deferred=True):
             manifest,
             items_limit,
         )
-        deferred_source = [
-            {
-                "key": group.get("key"),
-                "media_type": group["media_type"],
-                "label": group["label"],
-                "row_ids": [row.id for row in group["rows"]],
-            }
-            for group in manifest[defer_from:]
-        ]
+        deferred_source = deferred_groups_source(manifest[defer_from:], user)
         groups = [manifest[inline_index]] if inline_index is not None else []
 
     home_groups = (

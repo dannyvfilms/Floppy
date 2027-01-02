@@ -22,7 +22,8 @@ function clamp(percent) {
   return Math.max(0, Math.min(100, Number(percent) || 0));
 }
 
-function ProgressGlow({ offset, width, palette }) {
+/** An opacity that breathes between 1 and `low`, or stays at 1 when motion is reduced. */
+export function usePulse(low, duration) {
   const opacity = useRef(new Animated.Value(1)).current;
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
@@ -39,13 +40,16 @@ function ProgressGlow({ offset, width, palette }) {
       opacity.setValue(1);
       return undefined;
     }
-    const animation = Animated.loop(Animated.sequence([
-      Animated.timing(opacity, { toValue: 0.65, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true, isInteraction: false }),
-      Animated.timing(opacity, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true, isInteraction: false }),
-    ]));
+    const fade = toValue => Animated.timing(opacity, { toValue, duration, easing: Easing.inOut(Easing.ease), useNativeDriver: true, isInteraction: false });
+    const animation = Animated.loop(Animated.sequence([fade(low), fade(1)]));
     animation.start();
     return () => animation.stop();
-  }, [opacity, reducedMotion]);
+  }, [opacity, reducedMotion, low, duration]);
+  return opacity;
+}
+
+function ProgressGlow({ offset, width, palette }) {
+  const opacity = usePulse(0.65, 1200);
   return <Animated.View pointerEvents="none" style={[styles.glow, {
     left: `${clamp(offset)}%`,
     width: `${clamp(width)}%`,

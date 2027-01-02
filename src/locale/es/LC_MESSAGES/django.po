@@ -2256,6 +2256,10 @@ msgstr ""
 msgid "Configure Home Screen"
 msgstr "Abrir configuración de Inicio"
 
+#: app/home_presentation.py:203
+msgid "Want different rows?"
+msgstr "¿Quieres otras filas?"
+
 #: app/local_covers.py:98
 msgid "Use a JPEG, PNG or WebP image."
 msgstr "Utiliza una imagen JPEG, PNG o WebP."

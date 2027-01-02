@@ -177,6 +177,7 @@ from app.home_artwork import (
 )
 from app.home_presentation import (
     deferred_groups_presentation,
+    deferred_groups_source,
     groups_presentation,
     home_labels,
 )
@@ -530,16 +531,7 @@ def home(request):
             else []
         )
 
-        deferred_groups = [
-            {
-                "key": group.get("key"),
-                "media_type": group["media_type"],
-                "label": group["label"],
-                "icon_svg": group["icon_svg"],
-                "row_ids": [row.id for row in group["rows"]],
-            }
-            for group in deferred_source
-        ]
+        deferred_groups = deferred_groups_source(deferred_source, request.user)
 
         if request.headers.get("HX-Request") and load_row_id:
             target_row = next(

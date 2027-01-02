@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MediaCard } from './MediaCard.jsx';
+import { actionIcons } from './actionIcons';
+import { Icon } from './Icon';
+import { usePulse } from './ProgressBar.jsx';
 import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
 import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
@@ -38,6 +41,8 @@ const DEFAULT_LABELS = {
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
   openSettings: 'Configure Home Screen',
+  settingsHint: 'Want different rows?',
+  newTab: '(opens in a new tab)',
 };
 
 function mergePalette(palette) {
@@ -121,6 +126,8 @@ const RailRow = React.memo(function RailRow({
   onSortRow,
   onLoadMore,
   RailComponent = Rail,
+  icon,
+  iconLabel,
 }) {
   const items = row.items || [];
   const hasMore = !rowLoaded(row);
@@ -137,6 +144,8 @@ const RailRow = React.memo(function RailRow({
   return <RailComponent
     title={row.titleMain || row.title}
     titleDetail={row.titleDetail}
+    icon={icon}
+    iconLabel={iconLabel}
     summaryInline={row.summaryInline}
     direction={row.direction}
     total={row.total}
@@ -153,7 +162,6 @@ const RailRow = React.memo(function RailRow({
     onLoadMore={onLoadMore ? () => onLoadMore(row) : undefined}
     loadingLabel={labels.loadingMore}
     emptyLabel={labels.rowEmpty || 'Nothing here yet.'}
-    accessibilityLabel={row.titleDetail ? `${row.titleMain || row.title} • ${row.titleDetail}` : (row.titleMain || row.title)}
     scrollLeftLabel={labels.scrollLeft}
     scrollRightLabel={labels.scrollRight}
     palette={palette}
@@ -205,18 +213,32 @@ export function rowHeightKey(mediaType, itemWidth) {
   return `${mediaType || ''}:${Math.round(itemWidth)}`;
 }
 
-// Also the loading state of other shelf pages (Discover).
-export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
+const SKELETON_CARDS = [0, 1, 2, 3];
+
+// Also the loading state of other shelf pages (Discover). With a title it is the
+// loaded row's own rail around blank cards, so the heading does not move when
+// the row arrives.
+export function ShelfSkeleton({
+  title, titleDetail, icon, iconLabel, summaryInline, labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height,
+  RailComponent = Rail,
+}) {
   const palette = mergePalette(suppliedPalette);
+  const opacity = usePulse(0.5, 1000);
+  const blankCard = index => <Animated.View key={index}
+    style={[styles.skeletonCard, { backgroundColor: palette.surface, width: itemWidth, opacity }]} />;
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
-    accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
-    <View style={styles.skeletonHeader}>
-      <View style={[styles.skeletonTitle, { backgroundColor: palette.surfaceStrong }]} />
-    </View>
-    <View style={styles.skeletonCards}>
-      {[0, 1, 2, 3].map(index => <View key={index}
-        style={[styles.skeletonCard, { backgroundColor: palette.surface, width: itemWidth }]} />)}
-    </View>
+    // A progressbar hides its children, which would silence the heading.
+    accessibilityRole={title ? undefined : 'progressbar'} accessibilityState={title ? { busy: true } : undefined}
+    accessibilityLabel={title ? undefined : labels.loadingRow || 'Loading row'}>
+    {title ? <RailComponent title={title} titleDetail={titleDetail} icon={icon} iconLabel={iconLabel} palette={palette}
+      summaryInline={summaryInline} loading
+      itemWidth={itemWidth} items={SKELETON_CARDS} renderItem={blankCard} hasMore={false}
+      scrollLeftLabel={labels.scrollLeft} scrollRightLabel={labels.scrollRight} /> : <>
+      <View style={styles.skeletonHeader}>
+        <View style={[styles.skeletonTitle, { backgroundColor: palette.surfaceStrong }]} />
+      </View>
+      <View style={styles.skeletonCards}>{SKELETON_CARDS.map(blankCard)}</View>
+    </>}
   </View>;
 }
 
@@ -267,6 +289,8 @@ export function HomeShelves({
   progressHeight = 0,
   onRefreshCovers,
   onOpenSettings,
+  // Web only: opens the settings link in a new tab, which apps do not have.
+  settingsLinkProps,
   testID,
 }) {
   // Stable merged objects, so a row arriving does not hand every shelf a new
@@ -649,10 +673,16 @@ export function HomeShelves({
     firstDelayMs: firstPoll.current ? refreshDelayMs : refreshIntervalMs,
   });
 
-  function renderBuiltRows(rows, mediaType) {
+  // A media type header carries the icon, so its rows do not repeat it.
+  const railIcon = group => ({
+    icon: showMediaTypeHeaders ? undefined : group.icon,
+    iconLabel: group.icon ? group.label : undefined,
+  });
+
+  function renderBuiltRows(rows, group) {
     return (rows || []).map(row => <View key={rowKey(row)}
-      onLayout={event => noteRowHeight(mediaType || row.mediaType, event.nativeEvent.layout.height)}>
-      <RailRow row={effectiveRow(row)}
+      onLayout={event => noteRowHeight(group.mediaType || row.mediaType, event.nativeEvent.layout.height)}>
+      <RailRow row={effectiveRow(row)} {...railIcon(group)}
       labels={labels} palette={palette} readOnly={readOnly} itemWidth={itemWidth}
       loadingMore={!!loadingMore[rowKey(row)]}
       sorting={!!sorting[rowKey(row)]}
@@ -669,7 +699,7 @@ export function HomeShelves({
     const key = String(id);
     if (Object.prototype.hasOwnProperty.call(loadedRows, key)) {
       const row = loadedRows[key];
-      return row ? renderBuiltRows([row], group.mediaType)[0] : null;
+      return row ? renderBuiltRows([row], group)[0] : null;
     }
     if (rowErrors[key]) {
       return <View key={`error-${key}`} style={[styles.error, { borderColor: palette.border }]}>
@@ -684,7 +714,9 @@ export function HomeShelves({
         </Pressable>
       </View>;
     }
-    return <ShelfSkeleton key={`pending-${key}`} group={group} rowId={id} labels={labels}
+    const heading = group.rowTitles?.[key];
+    return <ShelfSkeleton key={`pending-${key}`} title={heading?.titleMain} titleDetail={heading?.titleDetail}
+      {...railIcon(group)} summaryInline={heading?.summaryInline} RailComponent={railComponent} labels={labels}
       palette={palette} itemWidth={itemWidth} rowRef={lazy ? rowRefFor(key) : undefined}
       height={placeholderHeight(group.mediaType)} />;
   }
@@ -692,6 +724,7 @@ export function HomeShelves({
   function sectionHeader(group) {
     if (!showMediaTypeHeaders) return null;
     return <View style={[styles.groupHeader, { borderColor: palette.border }]}>
+      {group.icon ? <Icon spec={group.icon} size={24} color={palette.textMuted} /> : null}
       <Text role="heading" aria-level={2} style={[styles.groupTitle, { color: palette.text }]}>
         {group.label}
       </Text>
@@ -718,7 +751,7 @@ export function HomeShelves({
   return <View style={[styles.stack, { gap: sectionGap }]} testID={testID}>
     {groups.map(group => <View key={group.key || group.mediaType} style={styles.group}>
       {sectionHeader(group)}
-      {renderBuiltRows(group.rows, group.mediaType)}
+      {renderBuiltRows(group.rows, group)}
     </View>)}
     {deferredGroups.map(group => {
       const ids = group.rowIds || [];
@@ -735,13 +768,22 @@ export function HomeShelves({
     })}
     {pollRows.length ? <Text accessibilityLiveRegion="polite"
       style={[styles.polling, { color: palette.textMuted }]}>{labels.artworkRefreshing}</Text> : null}
+    {onOpenSettings && !readOnly ? <View style={styles.settingsHint}>
+      <Text style={[styles.settingsHintText, { color: palette.textMuted }]}>{labels.settingsHint}</Text>
+      <Pressable accessibilityRole="link" hitSlop={10} {...(settingsLinkProps || { onPress: onOpenSettings })}
+        accessibilityLabel={settingsLinkProps ? `${labels.openSettings} ${labels.newTab}` : labels.openSettings}
+        style={({ pressed }) => [styles.settingsLink, { opacity: pressed ? 0.7 : 1 }]}>
+        <Text style={[styles.settingsHintText, styles.settingsLinkText, { color: palette.textMuted }]}>{labels.openSettings}</Text>
+        <Icon spec={settingsLinkProps ? actionIcons.externalLink : actionIcons.chevronRight} size={14} color={palette.textMuted} />
+      </Pressable>
+    </View> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
   stack: { gap: 24 },
   group: { gap: 12 },
-  groupHeader: { borderBottomWidth: 1, paddingBottom: 10 },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, paddingBottom: 10 },
   groupTitle: { fontSize: 24, fontWeight: '600', lineHeight: 30 },
   skeleton: { gap: RAIL_HEADER_GAP, overflow: 'hidden' },
   skeletonHeader: { height: RAIL_HEADER_HEIGHT, justifyContent: 'center' },
@@ -759,5 +801,11 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 19, fontWeight: '600', textAlign: 'center' },
   emptyHint: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
   settingsButton: { borderRadius: 6, paddingHorizontal: 16, paddingVertical: 9, marginTop: 6 },
+  // Quieter than muted text; any lower drops under 4.5:1 contrast in the light theme.
+  settingsHint: { opacity: 0.82, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
+  settingsHintText: { fontSize: 13, lineHeight: 20 },
+  // 20 of text, 8 of padding and 20 of hitSlop reach the 48 touch target.
+  settingsLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
+  settingsLinkText: { textDecorationLine: 'underline' },
   settingsButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });

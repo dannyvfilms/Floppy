@@ -45,6 +45,7 @@ export function HomeView({
   onSortRow,
   onRefreshCovers,
   onOpenSettings,
+  settingsLinkProps,
 }) {
   const copy = { ...defaultLabels, ...(labels || {}) };
   return <View style={styles.root}>
@@ -85,7 +86,8 @@ export function HomeView({
       onLoadMore={onLoadMore}
       onSortRow={onSortRow}
       onRefreshCovers={onRefreshCovers}
-      onOpenSettings={onOpenSettings} />}
+      onOpenSettings={onOpenSettings}
+      settingsLinkProps={settingsLinkProps} />}
   </View>;
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Rail as SharedRail } from './Rail.jsx';
 
 const interactiveSelector = "button, input, select, textarea, [role='button'], [role='checkbox']";
@@ -233,5 +233,9 @@ export function Rail(props) {
   const scrollRef = useRef(null);
   useRailWebBehavior(scrollRef);
   useArtworkWarmup(scrollRef, props.items?.length || 0);
-  return <SharedRail {...props} showArrows={props.showArrows !== false && !touch} scrollRef={scrollRef} />;
+  // Hovering a title that has an icon spells the icon out: "TV Shows • In Progress".
+  // Web only: phones and tablets have no hover.
+  const hover = props.iconLabel ? [props.iconLabel, props.title, props.titleDetail].filter(Boolean).join(' • ') : '';
+  const titleRef = useCallback(node => { if (node && hover) node.setAttribute('title', hover); }, [hover]);
+  return <SharedRail {...props} titleRef={titleRef} showArrows={props.showArrows !== false && !touch} scrollRef={scrollRef} />;
 }
