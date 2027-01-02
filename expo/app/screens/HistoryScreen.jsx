@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, useWindowDimensions } from 'react-native';
+import { TrackAction } from '../surfaces/MediaCardSlot';
+import { TrackPresentation } from '../surfaces/TrackPresentation';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import {
   HistoryActivityDialog,
@@ -152,6 +154,27 @@ function countFilters(filters) {
   return Number(Boolean(filters.from)) + Number(Boolean(filters.to)) + Number(Boolean(filters.mediaTypes?.length))
     + Number(Boolean(filters.genres?.length || filters.impliedGenres?.length || filters.genreAny?.length))
     + Number(filters.mode !== 'activity');
+}
+
+function VideoHistoryEditor({ entry, onClose, onSaved, onDelete }) {
+  const pending = useRef(false);
+  const close = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [tabs, setTabs] = useState([]);
+  const [tab, setTab] = useState('general');
+  const action = useMemo(() => ({
+    playDeleteUrl: entry.playDeleteUrl,
+    media: { mediaType: 'video', mediaId: entry.item.media_id, source: entry.item.source,
+      instanceId: entry.trackerId, title: entry.title },
+  }), [entry]);
+  return <TrackPresentation open title="Tracking" busy={busy} dirty={dirty} tabs={tabs}
+    activeTab={tab} onTabChange={setTab} onClose={() => (close.current || onClose)()}>
+    {({ railTabs }) => <TrackAction action={action} busy={busy} onBusyChange={setBusy} requestPending={pending}
+      closeRef={close} onDirtyChange={setDirty} onClose={onClose} onSaved={onSaved}
+      railTabs={railTabs} activeTab={tab} onTabChange={setTab} onTabs={setTabs}
+      onDeletePlay={() => onDelete(entry)} />}
+  </TrackPresentation>;
 }
 
 export default function HistoryScreen({ navigate, onBack, params, transport: injectedTransport }) {
@@ -476,14 +499,14 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   }
 
   async function deleteEntry(entry) {
-    setDeletingEntry(null);
     if (!server || entry.instanceId == null) return;
     try {
-      await transport.deleteEntry({ mediaType: entry.mediaType, instanceId: entry.instanceId, recordType: entry.recordType });
+      await transport.deleteEntry({ mediaType: entry.mediaType, instanceId: entry.instanceId,
+        recordType: entry.recordType, playDeleteUrl: entry.playDeleteUrl });
     } catch (error) {
-      setTransportError(error?.message || 'The server rejected the history change.');
-      return;
+      if (error?.status !== 404) throw error;
     }
+    setDeletingEntry(null);
     beginRefresh();
   }
 
@@ -661,13 +684,15 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         onClose={() => setActivityEntry(null)}
         onEdit={requestEdit}
         onDelete={requestDelete} />
-      <HistoryEditDialog
+      {editingEntry?.mediaType === 'video' ? <VideoHistoryEditor entry={editingEntry}
+        onClose={() => setEditingEntry(null)} onSaved={() => { setEditingEntry(null); beginRefresh(); }}
+        onDelete={requestDelete} /> : <HistoryEditDialog
         entry={editingEntry} use12Hour={display.use12Hour}
         labels={labels}
         palette={historyPalette}
         onClose={() => setEditingEntry(null)}
         onSave={saveEntry}
-        onDelete={requestDelete} />
+        onDelete={requestDelete} />}
       <HistoryDeleteDialog
         entry={deletingEntry}
         labels={labels}

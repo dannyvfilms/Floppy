@@ -105,15 +105,21 @@ test('calendar transport keeps its local state without a session', async () => {
 
 test('media-card transport routes reads and writes through the session', async () => {
   const { calls, session } = authFixture(path => {
-    if (path === '/api/v1/lists/') return { results: [{ id: 1, name: 'Favorites' }] };
+    if (path === '/api/v1/lists/') return { results: [
+      { id: 1, name: 'Favorites', owner: { username: 'alex' } },
+      { id: 2, name: 'Team', owner: { username: 'kai' }, collaborators: [{ username: 'alex' }] },
+      { id: 3, name: 'View only', owner: { username: 'kai' }, collaborators: [] },
+      { id: 4, name: 'Smart', owner: { username: 'alex' }, is_smart: true },
+    ] };
     if (path === '/api/v1/media/movie/tmdb/42/lists/') return { results: [{ list_id: 1 }] };
     return null;
   });
+  session.user = { username: 'alex' };
   configureMediaCardTransport({ auth: session });
   try {
     assert.equal(hasMediaCardTransport(), true);
     const model = await loadLists({ mediaType: 'movie', source: 'tmdb', mediaId: '42', title: 'Dune' }, 'Dune');
-    assert.equal(model.lists.length, 1);
+    assert.deepEqual(model.lists.map(list => list.name), ['Favorites', 'Team']);
     assert.equal(model.lists[0].hasItem, true);
     assert.equal(calls[0].path, '/api/v1/lists/');
     assert.equal(calls[0].options.query.limit, 200);
@@ -1101,4 +1107,26 @@ test('a score can be typed in tenths with a decimal comma or point', () => {
   const fields = { fields: [{ name: 'score', type: 'number', min: 0, max: 10 }] };
   assert.deepEqual(validateTrackValues(fields, { score: scoreInputToStored('7,5', 10) }), {});
   assert.ok(validateTrackValues(fields, { score: scoreInputToStored('11', 10) }).score);
+});
+
+test('video history loads and saves tracker fields in seconds under the tracker ID', async () => {
+  const identity = { mediaType: 'video', source: 'youtube', mediaId: 'example', instanceId: 17 };
+  const path = '/api/v1/media/video/youtube/example/history/17/';
+  const { calls, session } = authFixture(url => {
+    if (url.endsWith('/state/')) return { tracked: true };
+    if (url === path) return { consumption_id: 17, progress: 770, status: 'Completed', entry_source: 'tubehaus' };
+    return { title: 'Example', max_progress: 1 };
+  });
+  configureMediaCardTransport({ auth: session });
+  try {
+    const { model } = await loadTrack(identity);
+    const fields = Object.fromEntries(model.fields.map(field => [field.name, field]));
+    assert.equal(fields.progress.unit, 'seconds');
+    assert.equal(fields.progress.max, null);
+    assert.ok(fields.start_date && fields.end_date && fields.entry_source);
+    await saveTrack(identity, model, initialTrackValues(model), true);
+    const saved = calls.find(call => call.options.method === 'PATCH');
+    assert.equal(saved.path, path);
+    assert.equal(saved.options.body.progress, 770);
+  } finally { resetMediaCardTransport(); }
 });

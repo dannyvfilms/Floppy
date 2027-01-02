@@ -555,13 +555,15 @@ def media_save(request):
                 )
 
             def _progress_card_fragment():
-                if media_type not in (MediaTypes.TV.value, MediaTypes.SEASON.value):
+                # The row's own type: a grouped anime page is a TV row (#2774).
+                card_type = media.item.media_type
+                if card_type not in (MediaTypes.TV.value, MediaTypes.SEASON.value):
                     return None
                 return render_to_string(
                     "app/components/detail_progress_card_slot.html",
                     {
                         "media": media.item,
-                        "media_type": media_type,
+                        "media_type": card_type,
                         "current_instance": media,
                         "progress_card_slot_oob": True,
                     },

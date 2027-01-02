@@ -1554,6 +1554,9 @@ def _metadata_to_search_result(metadata):
 def _normalize_isbn_candidate(value):
     """Return a normalized ISBN-10/13 when the input passes checksum validation."""
     cleaned = _ISBN_CLEAN_RE.sub("", str(value or "")).upper()
+    # A scanned ISBN may carry a 2 or 5 digit price supplement; look up the ISBN.
+    if len(cleaned) in (15, 18) and cleaned.startswith(("978", "979")):
+        cleaned = cleaned[:ISBN_13_LENGTH]
     if len(cleaned) == ISBN_10_LENGTH and re.fullmatch(r"\d{9}[\dX]", cleaned):
         total = 0
         for index, char in enumerate(cleaned):

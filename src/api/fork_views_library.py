@@ -26,6 +26,7 @@ from app.collection_views import (
     uncollected_items,
 )
 from app.filter_bar import title_filter_modes
+from app.helpers import default_comic_subview
 from app.library_query import LibraryQueryExecutor
 from app.library_query.adapters import from_media_list_filters
 from app.media_list_filters import (
@@ -697,6 +698,8 @@ class LibraryPreferencesView(drf_views.APIView):
                 if media_type == MediaTypes.GAME.value else []
             ),
         }
+        if media_type == MediaTypes.COMIC.value:
+            payload["defaultSubview"] = default_comic_subview(user)
         payload.update(_library_column_config(user, media_type, sort or "score"))
         return Response(payload)
 

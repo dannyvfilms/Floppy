@@ -401,8 +401,8 @@ export function TrackForm({
     labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
       ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
     disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
-  const deleteButton = model?.deleteAction && onDelete
-    ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
+  const deleteButton = (model?.playDeleteUrl || model?.deleteAction) && onDelete
+    ? <Button label={model.playDeleteLabel || labels.delete} tone={model.playDeleteUrl ? "ghost-danger" : "danger-solid"} disabled={busy}
       onPress={() => onDelete(values)} /> : null;
   const renderSecondary = action => <View key={action.key} style={styles.secondary}>
     <Button label={action.label} tone={action.tone || 'surface'} disabled={busy || action.disabled} onPress={() => runSecondary(action)} />
@@ -426,7 +426,7 @@ export function TrackForm({
     ...secondaryActions.map(action => <GroupedRow key={action.key} label={action.label}
       tone={action.key === 'save-as-new' ? 'accent' : undefined} palette={palette}
       onPress={busy || action.disabled ? undefined : () => runSecondary(action)} />),
-    ...(model?.deleteAction && onDelete ? [<GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
+    ...((model?.playDeleteUrl || model?.deleteAction) && onDelete ? [<GroupedRow key="delete" label={model.playDeleteLabel || labels.delete} tone="danger" palette={palette}
       onPress={busy ? undefined : () => onDelete(values)} />] : []),
   ] : [];
   const entryActions = entryRows.length ? <RowGroup variant="inset" palette={palette}>{entryRows}</RowGroup> : null;

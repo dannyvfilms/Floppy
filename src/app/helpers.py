@@ -1533,3 +1533,24 @@ def progress_activity(media):
     ):
         return None
     return getattr(media, "progressed_at", None)
+
+
+def default_comic_subview(user):
+    """Return which Comics level to open when the viewer has not chosen one.
+
+    Comic syncs (BookOrbit, Komga, Mylar3, Kapowarr) can record issues without
+    their series, which would leave the default series view empty (#2753).
+    """
+
+    def has(media_type):
+        model = apps.get_model("app", media_type)
+        return (
+            model.objects.filter(user=user).exists()
+            or apps.get_model("app", "CollectionEntry")
+            .objects.filter(user=user, item__media_type=media_type)
+            .exists()
+        )
+
+    if not has(MediaTypes.COMIC.value) and has(MediaTypes.COMIC_ISSUE.value):
+        return "issues"
+    return "comics"

@@ -10,14 +10,13 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.urls import reverse
-from django.utils.text import slugify
 
 from app.models import Sources
 from app.models.credits import Person
 from app.models.item import Item
 from app.models.media_association import TARGET_ITEM_TYPES, MediaAssociation
 from app.models.video import Video
+from app.templatetags.app_tags import media_url
 
 
 class AssociationError(ValidationError):
@@ -123,14 +122,28 @@ def _visible_items(user):
         for media_type in TARGET_ITEM_TYPES:
             model = apps.get_model("app", media_type)
             visible |= Q(pk__in=model.objects.filter(user=user).values("item_id"))
+        # Seasons and episodes are sources only; their owner must still find them.
+        for media_type, owner in (("season", "user"), ("episode", "related_season__user")):
+            model = apps.get_model("app", media_type)
+            visible |= Q(pk__in=model.objects.filter(**{owner: user}).values("item_id"))
     return Item.objects.filter(visible)
 
 
-def find_item(source, media_id, media_type=None, user=None):
-    """Return a known catalogue title by stable identity, or None."""
+def find_item(source, media_id, media_type=None, user=None, season_number=None, episode_number=None):
+    """Return a known catalogue title by stable identity, or None.
+
+    A show's seasons and episodes share its source and id, so they are only
+    resolved when the numbers that tell them apart are given.
+    """
     rows = _visible_items(user).filter(source=source, media_id=str(media_id))
     if media_type:
         rows = rows.filter(media_type=media_type)
+    if media_type in ("season", "episode"):
+        if season_number is None or (media_type == "episode" and episode_number is None):
+            return None
+        rows = rows.filter(season_number=season_number)
+        if media_type == "episode":
+            rows = rows.filter(episode_number=episode_number)
     return rows.first()
 
 
@@ -139,11 +152,19 @@ def find_person(source, source_person_id):
     return Person.objects.filter(source=source, source_person_id=str(source_person_id)).first()
 
 
-def _item_payload(item):
+def _item_identity(item):
+    numbers = {"season_number": item.season_number, "episode_number": item.episode_number}
     return {
         "source": item.source,
         "media_id": item.media_id,
         "media_type": item.media_type,
+        **{key: value for key, value in numbers.items() if value is not None},
+    }
+
+
+def _item_payload(item):
+    return {
+        **_item_identity(item),
         "title": item.title,
         "image": item.image or "",
     } if item else None
@@ -179,8 +200,7 @@ def source_media_payload(association, video=None):
             "association_id": association.pk,
             "watch_url": getattr(video, "watch_url", "") or "",
             "channel": getattr(video, "channel", "") or "",
-            "href": reverse("media_details", kwargs={"source": item.source, "media_type": item.media_type,
-                "media_id": item.media_id, "title": slugify(item.title)}),
+            "href": media_url(item),
         }
     )
     return payload
@@ -243,7 +263,7 @@ def related_media_detail(user, item):
     """Return editable associations only for the viewer's tracked source."""
     if not user or getattr(user, "is_demo", False) or not user_tracks_item(user, item):
         return None
-    return {"source": {"source": item.source, "media_id": item.media_id, "media_type": item.media_type},
+    return {"source": _item_identity(item),
             "rows": [association_payload(row) for row in associations_for_source(user, item)]}
 
 

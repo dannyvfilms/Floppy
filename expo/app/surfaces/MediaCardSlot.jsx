@@ -235,7 +235,7 @@ function ListsAction({ action, onClose }) {
 }
 
 // The host's sheet owns the section so its rail buttons and this form agree.
-function TrackAction({ action, busy, onBusyChange, requestPending, onClose, closeRef, onDirtyChange, onSaved, railTabs = false, activeTab, onTabChange, onTabs }) {
+export function TrackAction({ action, onDeletePlay, busy, onBusyChange, requestPending, onClose, closeRef, onDirtyChange, onSaved, railTabs = false, activeTab, onTabChange, onTabs }) {
   const transportReady = hasMediaCardTransport();
   const identity = action?.media || null;
   const [model, setModel] = useState(null);
@@ -390,7 +390,8 @@ function TrackAction({ action, busy, onBusyChange, requestPending, onClose, clos
     railTabs={railTabs}
     activeTab={activeTab}
     onTabChange={onTabChange}
-    model={model}
+    model={onDeletePlay && model ? { ...model, deleteAction: '', playDeleteUrl: action.playDeleteUrl,
+      playDeleteLabel: 'Delete play' } : model}
     values={values}
     errors={errors}
     status={status}
@@ -406,7 +407,7 @@ function TrackAction({ action, busy, onBusyChange, requestPending, onClose, clos
     onChange={change}
     onRetry={() => setAttempt(current => current + 1)}
     onRetryTabs={retryTabs}
-    onDelete={tracked ? remove : undefined}
+    onDelete={onDeletePlay || (tracked ? remove : undefined)}
     onClose={onClose}
     closeRef={closeRef}
     onDirtyChange={onDirtyChange}

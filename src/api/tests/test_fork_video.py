@@ -585,6 +585,42 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
         self.assertEqual(video.end_date.date().isoformat(), "2026-10-02")
         self.assertEqual(video.status, Status.IN_PROGRESS.value)
 
+    def test_deletion_is_scoped_and_marks_the_day_removed(self):
+        """Repeated deletion preserves tracker data and another user's play."""
+        from app.models.video import DeletedYouTubePlay
+
+        self._post("2026-10-02")
+        self._post("2026-10-04")
+        video = Video.objects.get(user=self.user1, item__media_id="vid1")
+        video.notes = "Keep this note"
+        video.score = 8
+        video.save(update_fields=["notes", "score"])
+        other = Video.objects.create(item=video.item, user=self.user2, status=Status.COMPLETED.value)
+        VideoPlay.objects.create(video=other, external_id="youtube:vid1:2026-10-04", end_date=video.end_date)
+        self.assertEqual(self._delete("youtube:vid1:2026-10-04").status_code, 204)
+        self.assertEqual(self._delete("youtube:vid1:2026-10-04").status_code, 404)
+        video.refresh_from_db()
+        self.assertEqual(video.notes, "Keep this note")
+        self.assertEqual(video.score, 8)
+        self.assertEqual(video.status, Status.IN_PROGRESS.value)
+        self.assertEqual(video.plays.count(), 1)
+        self.assertTrue(other.plays.filter(external_id="youtube:vid1:2026-10-04").exists())
+        self.assertTrue(DeletedYouTubePlay.objects.filter(user=self.user1, external_id="youtube:vid1:2026-10-04").exists())
+        self.assertFalse(DeletedYouTubePlay.objects.filter(user=self.user2).exists())
+
+    def test_session_delete_requires_csrf(self):
+        """Browser sessions cannot delete a play without a CSRF token."""
+        from rest_framework.test import APIClient
+
+        self._post("2026-10-02")
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.user1)
+        url = reverse("api_video_play_detail", kwargs={
+            "source": "youtube", "media_id": "vid1", "external_id": "youtube:vid1:2026-10-02",
+        })
+        self.assertEqual(client.delete(url).status_code, 403)
+        self.assertEqual(VideoPlay.objects.count(), 1)
+
     def test_deleting_the_last_play_keeps_the_video(self):
         """The video stays completed, with no date or credited game watch time."""
         self._post("2026-10-02", progress=900)
@@ -608,7 +644,17 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
         """History no longer shows the deleted play."""
         self._post("2026-10-02")
         day = history_cache.history_day_key(VideoPlay.objects.get().end_date)
-        self._delete("youtube:vid1:2026-10-02")
+        # A previously rendered day must not remain visible after deletion.
+        for style in ("sessions", "repeats"):
+            self.assertIsNotNone(history_cache.get_cached_history_day(self.user1, day, style))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self._delete("youtube:vid1:2026-10-02").status_code, 204)
+        for style in ("sessions", "repeats"):
+            refreshed = history_cache.get_cached_history_day(self.user1, day, style)
+            self.assertFalse(refreshed and refreshed["entries"])
+            days, _meta = history_cache.get_month_history(self.user1, 2026, 10, style)
+            self.assertFalse([entry for value in days for entry in value["entries"]
+                              if entry.get("record_type") == "video_play"])
         self.assertIsNone(build_history_day(self.user1, day))
 
     def test_a_play_with_slashes_in_its_external_id_can_be_deleted(self):

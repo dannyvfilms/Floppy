@@ -35,3 +35,5 @@ export const Easing = { linear: x => x, inOut: f => f, ease: x => x, out: f => f
 Animated.loop = () => ({ start() {}, stop() {} });
 Animated.sequence = () => ({ start() {}, stop() {} });
 Animated.Value.prototype.interpolate = function () { return this; };
+
+export const Alert = { alert() {} };

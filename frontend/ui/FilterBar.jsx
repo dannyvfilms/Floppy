@@ -296,6 +296,8 @@ export function FilterBar({
   const groupChoices = options.groupBy || [];
   const showGroup = groupChoices.length > 1;
   const groupBy = filters.groupBy || 'item';
+  // The library's level (comics or issues); picking one reloads the page.
+  const subviews = options.subviews || [];
 
   function emit(intent) {
     if (isDisabled) {
@@ -773,6 +775,11 @@ export function FilterBar({
             palette={menuPalette} onPress={() => toggleMulti('mediaTypes', option.value)} />)}
         </> : null}
         {menu?.key === 'filters' && !panel ? <>
+          {subviews.length ? <>
+            <DropdownItem label={copy.mediaType} chevron palette={menuPalette} detail={optionLabel(subviews, filters.subview)}
+              onPress={() => setMenu(current => ({ ...current, panel: 'subview' }))} />
+            <DropdownSeparator palette={menuPalette} />
+          </> : null}
           {showGroup ? <>
             <DropdownItem label={copy.group} chevron palette={menuPalette} detail={optionLabel(groupChoices, groupBy)}
               onPress={() => setMenu(current => ({ ...current, panel: 'groupBy' }))} />
@@ -805,6 +812,13 @@ export function FilterBar({
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
+        </> : null}
+        {menu?.key === 'filters' && panel === 'subview' ? <>
+          <DropdownBackItem label={copy.mediaType} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          {subviews.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+            label={option.label} checked={filters.subview === option.value} palette={menuPalette}
+            onPress={() => { emit({ type: 'subview', value: option.value }); setMenu(null); }} />)}
         </> : null}
         {menu?.key === 'filters' && panel === 'groupBy' ? <>
           <DropdownBackItem label={copy.group} palette={menuPalette} onPress={goBack} />

@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SearchResultCard } from './SearchResultCard';
 import { Button } from './Button';
-import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { HistoryRow } from './HistoryRow';
-import { Icon } from './Icon';
+import { createWebRequest } from './webRequest.web';
 import { openModal } from './ModalHost';
 import { actionIcons } from './actionIcons';
 import { ROW_LOOKAHEAD_SCREENS } from './homeRowLoading.js';
@@ -138,28 +137,29 @@ function DayOverflow({ day, labels, onLoadMore }) {
   </div>;
 }
 
-function ListEntry({ entry, palette, labels, onOpenEntry, onEditEntry, onAddToList, onOpenActivity }) {
-  const [open, setOpen] = useState(false);
-  const actions = [
-    entry.canEdit && { label: labels?.editTracking || 'Edit tracking', onPress: onEditEntry },
-    entry.listAction && { label: labels?.addToLists || 'Add to custom lists', onPress: onAddToList },
-    entry.canViewActivity && { label: labels?.viewYourActivity || 'View your activity history', onPress: onOpenActivity },
+// Only scrolls that move the row invalidate its anchor. Scrolling the menu is safe.
+function watchAnchor(trigger, close) {
+  const moved = event => {
+    if (event.target === document || event.target.contains?.(trigger)) close();
+  };
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', moved, true);
+  return () => {
+    window.removeEventListener('resize', close);
+    window.removeEventListener('scroll', moved, true);
+  };
+}
+
+function ListEntry({ entry, palette, labels, onOpenEntry, onEditEntry, onAddToList, onOpenActivity, onDeleteEntry }) {
+  const items = [
+    entry.canEdit && { key: 'edit', title: labels?.editTracking || 'Edit tracking', icon: actionIcons.edit, run: onEditEntry },
+    entry.listAction && { key: 'lists', title: labels?.addToLists || 'Add to custom lists', icon: actionIcons.listAdd, run: onAddToList },
+    entry.canViewActivity && { key: 'activity', title: labels?.viewYourActivity || 'View your activity history', icon: actionIcons.history, run: onOpenActivity },
+    entry.canDelete && entry.deleteUrl && { key: 'delete', title: labels?.deletePlay || 'Delete play', icon: actionIcons.trash, run: onDeleteEntry },
   ].filter(Boolean);
-  return <div className="flex items-center gap-2">
-    <div className="min-w-0 flex-1">
-      <HistoryRow entry={{ ...entry, title: entry.listTitle || entry.title }} dateLabel={entry.dateLine}
-        palette={palette} onOpen={onOpenEntry} />
-    </div>
-    {actions.length ? <button type="button" className="p-2 rounded-md"
-      aria-label={`${entry.title} · ${labels?.entryActions || 'Actions'}`} aria-haspopup="menu" aria-expanded={open}
-      onClick={() => setOpen(true)}>
-      <Icon spec={actionIcons.ellipsis} color={palette.textMuted} size={20} />
-    </button> : null}
-    {open ? <DropdownMenu open closeLabel={labels?.close || 'Close'} palette={palette} onClose={() => setOpen(false)}>
-      {actions.map(action => <DropdownItem key={action.label} label={action.label} palette={palette}
-        onPress={() => { setOpen(false); action.onPress?.(entry); }} />)}
-    </DropdownMenu> : null}
-  </div>;
+  return <HistoryRow entry={{ ...entry, title: entry.listTitle || entry.title }} dateLabel={entry.dateLine}
+    palette={palette} onOpen={onOpenEntry} actions={{ items }} watchAnchor={watchAnchor} actionLabel={labels?.entryActions}
+    onAction={action => action.run?.(entry)} />;
 }
 
 function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetryDay, onOpenActivity, ...rowProps }) {
@@ -200,6 +200,19 @@ function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetry
         {day.hasMore ? <DayOverflow {...{ day, labels, onLoadMore }} /> : null}
       </>}
   </div>;
+}
+
+export function PlayDeleteDialog({ entry, csrfToken, labels, palette, onClose, onDeleted }) {
+  async function remove() {
+    try {
+      await createWebRequest({ csrfToken })(entry.deleteUrl, { method: 'DELETE' });
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+    onDeleted();
+    window.dispatchEvent(new CustomEvent('history-feed-refresh'));
+  }
+  return <HistoryDeleteDialog entry={entry} labels={labels} palette={palette} onClose={onClose} onConfirm={remove} />;
 }
 
 export function HistoryFeed(props) {

@@ -3,11 +3,14 @@
 from django.urls import reverse
 
 from app.models import (
+    TV,
+    Episode,
     Item,
     ItemPersonCredit,
     MediaAssociation,
     MediaTypes,
     Person,
+    Season,
     Video,
     VideoGameLink,
 )
@@ -269,3 +272,98 @@ class MediaAssociationWebTests(FloppyApiTestCase):
             "app/components/personal_media_section.html", {"personal_media": []}
         )
         self.assertNotIn("Interview Clip", empty)
+
+
+class SeasonAndEpisodeSourceTests(FloppyApiTestCase):
+    """Seasons and episodes of one show share its id (issue #1978)."""
+
+    def setUp(self):
+        super().setUp()
+        self.actor = Person.objects.create(source="tmdb", source_person_id="42", name="Ada Actor")
+        base = {"media_id": "999001", "source": "tmdb", "image": "x", "title": "Show"}
+        # bulk_create skips the provider lookups that saving a tracker triggers.
+        tv = TV(user=self.user1, item=Item.objects.create(media_type="tv", **base), status="In progress")
+        TV.objects.bulk_create([tv])
+        self.items = {}
+        for number in (1, 2):
+            item = Item.objects.create(media_type="season", season_number=number, **base)
+            season = Season(user=self.user1, item=item, related_tv=tv, status="In progress")
+            Season.objects.bulk_create([season])
+            self.items["season", number] = item
+            for episode in (1, 2):
+                item = Item.objects.create(
+                    media_type="episode", season_number=number, episode_number=episode, **base
+                )
+                Episode.objects.bulk_create([Episode(item=item, related_season=season)])
+                self.items["episode", number, episode] = item
+
+    def _url(self, media_type, **kwargs):
+        name = "api_media_association_detail" if "association_id" in kwargs else "api_media_associations"
+        return reverse(name, kwargs={
+            "media_type": media_type, "source": "tmdb", "media_id": "999001", **kwargs,
+        })
+
+    def _link(self, media_type, query):
+        return self.client.post(
+            self._url(media_type) + query,
+            {"target_type": "person", "person_source": "tmdb", "person_id": "42"},
+            format="json",
+            **self.auth_headers,
+        )
+
+    def test_link_list_and_remove_act_on_the_named_season_and_episode(self):
+        for media_type, query, key in (
+            ("season", "?season_number=2", ("season", 2)),
+            ("episode", "?season_number=2&episode_number=2", ("episode", 2, 2)),
+        ):
+            with self.subTest(media_type=media_type):
+                created = self._link(media_type, query)
+                self.assertEqual(created.status_code, 201, created.data)
+                row = MediaAssociation.objects.get(pk=created.data["id"])
+                self.assertEqual(row.source_item, self.items[key])
+                listed = self.client.get(self._url(media_type) + query, **self.auth_headers)
+                self.assertEqual([r["id"] for r in listed.data["results"]], [row.pk])
+                other = self.client.get(
+                    self._url(media_type) + query.replace("season_number=2", "season_number=1"),
+                    **self.auth_headers,
+                )
+                self.assertEqual(other.data["results"], [])
+                removed = self.client.delete(
+                    self._url(media_type, association_id=row.pk) + query, **self.auth_headers
+                )
+                self.assertEqual(removed.status_code, 204)
+
+    def test_missing_numbers_are_refused_instead_of_guessed(self):
+        for media_type, query in (("season", ""), ("episode", "?season_number=2")):
+            with self.subTest(media_type=media_type):
+                self.assertEqual(self._link(media_type, query).status_code, 404)
+        self.assertFalse(MediaAssociation.objects.exists())
+
+    def test_payloads_name_the_season_and_episode_and_link_to_its_page(self):
+        for key, suffix in ((("season", 2), "/season/2"), (("episode", 2, 1), "/season/2/episode/1")):
+            with self.subTest(key=key):
+                item = self.items[key]
+                row = service.add_association(self.user1, item, "person", target_person=self.actor)
+                source = service.related_media_detail(self.user1, item)["source"]
+                self.assertEqual(source["season_number"], 2)
+                self.assertEqual(source.get("episode_number"), item.episode_number)
+                self.assertTrue(service.source_media_payload(row)["href"].endswith(suffix))
+
+    def test_owner_can_link_a_self_made_season_and_episode(self):
+        for media_type, query, key in (
+            ("season", "?season_number=2", ("season", 2)),
+            ("episode", "?season_number=2&episode_number=1", ("episode", 2, 1)),
+        ):
+            with self.subTest(media_type=media_type):
+                item = self.items[key]
+                Item.objects.filter(pk=item.pk).update(source="manual")
+                url = reverse("api_media_associations", kwargs={
+                    "media_type": media_type, "source": "manual", "media_id": "999001",
+                })
+                created = self.client.post(
+                    url + query,
+                    {"target_type": "person", "person_source": "tmdb", "person_id": "42"},
+                    format="json",
+                    **self.auth_headers,
+                )
+                self.assertEqual(created.status_code, 201, created.data)

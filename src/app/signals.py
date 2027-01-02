@@ -78,6 +78,7 @@ from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from app.services.episode_scores import episode_scores_changed
 from app.services.manual_access import record_creators
+from app.statistics_reading import history_days
 from integrations.import_scope import stamp_import_run
 from lists.models import CustomList, CustomListItem
 
@@ -1466,6 +1467,7 @@ def capture_statistics_previous_dates(sender, instance, **kwargs):
     )
     previous = previous_row[:2] if previous_row else None
     if previous_row and sender in (Manga, Book, Comic, Anime):
+        instance._statistics_previous_end = previous_row[1]
         instance._statistics_previous_progress = previous_row[2]
         if sender in (Manga, Book, Comic):
             instance._statistics_previous_reading_time = previous_row[3]
@@ -1535,10 +1537,22 @@ def _statistics_progress_history_days(instance):
         previous_reading_time is not None
         and reading_time != previous_reading_time
     )
-    if not changed:
+    finish_moved = (
+        "_statistics_previous_end" in instance.__dict__
+        and instance.__dict__.pop("_statistics_previous_end") != instance.end_date
+    )
+    if not changed and not finish_moved:
         return []
-    day_key = history_cache.history_day_key(timezone.now())
-    return [day_key] if day_key else []
+    days = {history_cache.history_day_key(timezone.now())}
+    # A lowered page number or a moved finish date changes what earlier days
+    # are credited with, not only today.
+    if isinstance(instance, (Book, Comic, Manga)) and (
+        finish_moved or (progress or 0) < (previous_progress or 0)
+    ):
+        days.update(
+            history_cache.history_day_key(day) for day in history_days(instance)
+        )
+    return sorted(day for day in days if day)
 
 
 def _captured_history_day_keys(instance):
@@ -2008,6 +2022,9 @@ def refresh_history_cache_on_video_play_change(sender, instance, **kwargs):
             reason="video_play_change",
             history_specs=_history_specs(keys),
             statistics_day_values=keys,
+            # A removed play must disappear from the next History response.
+            # Normal invalidation leaves the old day readable until a rebuild.
+            force_history_days=kwargs.get("signal") is post_delete,
         )
 
     transaction.on_commit(announce)
