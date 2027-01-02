@@ -233,6 +233,25 @@ def _smart_list_detail_response(
         active_rules["media_types"],
         filtered_media_types,
     )
+    if can_edit and request.GET.get("bulk_ids") == "1":
+        # "Select all matching" wants every page's ids under the same rules.
+        return JsonResponse(
+            {
+                "item_ids": paginate_list_items(
+                    custom_list=custom_list,
+                    media_user=media_user,
+                    candidates=matched_items,
+                    initial=request.GET.get("initial"),
+                    title_user=request.user,
+                    media_types=filtered_media_types,
+                    filters=FilterValues(status_match=STATUS_MATCH_ANY),
+                    sort_by=sort_by,
+                    direction=direction,
+                    page=1,
+                    ids_only=True,
+                ),
+            },
+        )
     items_page, filtered_items_count = paginate_list_items(
         custom_list=custom_list,
         media_user=media_user,
@@ -376,6 +395,10 @@ def _smart_list_detail_response(
                 list_url=reverse("bulk_list_add"),
                 collection_url=reverse("bulk_collection_quick_add"),
                 tag_url=reverse("tag_bulk_toggle"),
+                select_all_url=reverse(
+                    "list_detail", args=[custom_list.public_reference]
+                )
+                + "?bulk_ids=1",
             )
             if can_edit
             else {}

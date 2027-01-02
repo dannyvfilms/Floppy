@@ -301,15 +301,31 @@ def list_detail(request, list_reference):
         filter_values_from_media_list_filters(parsed_filters),
         status_match=STATUS_MATCH_ANY,
     )
+    list_page_args = {
+        "custom_list": custom_list,
+        "media_user": media_user,
+        "candidates": items.values("pk"),
+        "initial": request.GET.get("initial"),
+        "title_user": request.user,
+        "media_types": filtered_media_types,
+        "filters": list_filters,
+    }
+    if can_edit and request.GET.get("bulk_ids") == "1":
+        # "Select all matching" wants every page's ids under the same filters.
+        return JsonResponse(
+            {
+                "item_ids": paginate_list_items(
+                    **list_page_args,
+                    sort_by=params["sort_by"],
+                    direction=params["direction"],
+                    page=1,
+                    ids_only=True,
+                ),
+            },
+        )
     items_page, filtered_items_count = paginate_list_items(
-        custom_list=custom_list,
-        media_user=media_user,
-        candidates=items.values("pk"),
-        initial=request.GET.get("initial"),
-        title_user=request.user,
+        **list_page_args,
         include_alphabet=not helpers.is_htmx_fragment(request),
-        media_types=filtered_media_types,
-        filters=list_filters,
         # The Tiers view lists every tier on one board, in tier order.
         sort_by=ListDetailSortChoices.TIER if is_tiers else params["sort_by"],
         direction="asc" if is_tiers else params["direction"],
@@ -405,6 +421,10 @@ def list_detail(request, list_reference):
                 tag_url=reverse("tag_bulk_toggle"),
                 remove_url=reverse("bulk_list_remove"),
                 list_id=custom_list.id,
+                select_all_url=reverse(
+                    "list_detail", args=[custom_list.public_reference]
+                )
+                + "?bulk_ids=1",
             )
             if can_edit
             else {}

@@ -2430,3 +2430,11 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
 - Native readiness: `Ready`
 - Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
+
+## Select all matching on list pages (#2672)
+
+- Components: `ListBulkBar` and `ListResults` (`frontend/ui/ListResults.jsx`) take an optional `onSelectAll`; `BulkActionBar` is unchanged and now gets a select-all URL on list pages (`mountBulkToolbar.jsx` also reads the smart-list filter form).
+- Consumers: web manual and smart list pages; native `ListDetailScreen` (list, grid, table and tier views). Library pages already had the button.
+- Native selects from the loaded rows, so the button is hidden until every page has arrived. Web asks the server (`?bulk_ids=1`), because a web list page holds 16 rows at a time.
+- Status: `Partial / coexisting` (unchanged).
+- Verification: web, Chromium against the running app; app screen, Expo Web preview with fixture rows; iOS and Android unverified (no simulator in the session).

@@ -33,7 +33,8 @@ function Toolbar({ config }) {
     setSelecting(true);
     try {
       const params = new URLSearchParams();
-      const form = document.getElementById('filter-form');
+      // Smart list pages keep their filters in their own form.
+      const form = document.getElementById('filter-form') || document.getElementById('smart-filter-form');
       if (form) {
         new FormData(form).forEach((value, key) => {
           if (typeof value === 'string') params.append(key, value);

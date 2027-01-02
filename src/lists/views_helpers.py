@@ -822,6 +822,7 @@ def paginate_list_items(
     initial="",
     title_user=None,
     include_alphabet=False,
+    ids_only=False,
 ):
     """Order and paginate a list's items with the library-query engine.
 
@@ -830,7 +831,8 @@ def paginate_list_items(
     status, rating, progress - are read for ``media_user``. Only the requested
     page is loaded and decorated. ``media_types`` is the candidates' distinct
     media types when the caller already read them, which saves re-evaluating
-    ``candidates``. Returns ``(items_page, filtered_count)``.
+    ``candidates``. Returns ``(items_page, filtered_count)``, or with
+    ``ids_only`` the ids of every match on every page, for select all.
     """
     from app.library_query import LibraryQuery, LibraryQueryExecutor, SortSpec
     from app.library_query.alphabet import (
@@ -864,6 +866,8 @@ def paginate_list_items(
             initial_condition(initial, title_user or media_user)
         ).values("pk"))
     executor = LibraryQueryExecutor(media_user, query)
+    if ids_only:
+        return executor.bulk_item_ids()
     total = executor.count()
     items_page = Paginator(range(total), page_size).get_page(page)
     offset = (items_page.number - 1) * page_size

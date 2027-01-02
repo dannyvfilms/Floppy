@@ -24,6 +24,7 @@ const defaultLabels = {
   selectItems: 'Select Items',
   cancelSelect: 'Cancel Select',
   clear: 'Clear',
+  selectAll: 'Select all matching',
   selected: 'selected',
   noSelection: 'Pick items to use these actions.',
   updateStatus: 'Update Status',
@@ -292,6 +293,7 @@ export function ListBulkBar({
   lists = [],
   tags = [],
   onClear,
+  onSelectAll,
   onAction,
   onRemove,
 }) {
@@ -322,7 +324,10 @@ export function ListBulkBar({
       <Text style={[styles.bulkCount, { color: colors.text }]}>
         <Text style={{ fontWeight: '700' }}>{count}</Text> {copy.selected}
       </Text>
-      <Button label={copy.clear} tone="surface" onPress={onClear} />
+      <View style={styles.bulkActions}>
+        {onSelectAll ? <Button label={copy.selectAll} tone="surface" onPress={onSelectAll} /> : null}
+        <Button label={copy.clear} tone="surface" onPress={onClear} />
+      </View>
     </View>
     {count === 0 ? <Text style={[styles.bulkHint, { color: colors.textMuted }]}>
       {copy.noSelection}
@@ -406,6 +411,7 @@ export function ListResults({
   onToggleItem,
   onToggleSelectMode,
   onClearSelection,
+  onSelectAll,
   onBulkAction,
   bulkStatuses = [],
   bulkLists = [],
@@ -455,6 +461,7 @@ export function ListResults({
       lists={bulkLists}
       tags={bulkTags}
       onClear={onClearSelection}
+      onSelectAll={onSelectAll}
       onAction={onBulkAction}
       onRemove={onRemoveItems ? () => onRemoveItems(selectedIds) : undefined} /> : null}
     {bulkMessage ? <Text style={[styles.bulkMessage, { color: colors.textMuted }]}>
