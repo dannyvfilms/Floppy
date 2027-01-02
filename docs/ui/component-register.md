@@ -2397,5 +2397,5 @@ Year (and runtime) share the progress line under the title on phones, on web and
 ## Progress card on grouped anime (#2774)
 
 - `ProgressCard` and `ProgressDialog` now also appear for a grouped anime show (a TMDB or TVDB show filed as anime). Consumers: the web detail page (`detail_progress_card_slot.html` from `detail_score_chips.html`, and its refresh after the Track dialog) and Expo `DetailFeatures.jsx` through `hasProgressCard`. Presentation and ownership status are unchanged. MAL anime has no card.
-- Web desktop keeps the existing rule: the card shows only in the backdrop layout, which the anime route gets only with a selected backdrop.
-- Verified: phone web in Chromium; Expo web export at phone width. iOS and Android runtime unverified.
+- Grouped TMDB anime now gets the TV backdrop layout (`app/carousel.py` files its artwork as TV): desktop and phone web, and the Expo detail hero. Desktop shows the card inside that layout, as for TV.
+- Verified: desktop and phone web in Chromium; Expo web export at phone width. iOS and Android runtime unverified.

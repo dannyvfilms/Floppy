@@ -144,3 +144,51 @@ class GroupedAnimeProgressCardTests(TestCase):
         response = self.client.get("/api/v1/media/anime/mal/1/progress-card/")
 
         self.assertEqual(response.status_code, 404)
+
+
+GALLERY = {
+    "video": None,
+    "photos": [],
+    "logos": [],
+    "backdrop_path": "/backdrop.jpg",
+}
+
+
+class GroupedAnimeBackdropTests(TestCase):
+    """Grouped anime gets the TV backdrop layout, which desktop needs for the card."""
+
+    def setUp(self):
+        """Sign in and answer artwork lookups without TMDB."""
+        patcher = patch("app.providers.tmdb.carousel_media", return_value=GALLERY)
+        self.lookup = patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = patch(
+            "app.providers.services.get_media_metadata", side_effect=catalogue
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        get_user_model().objects.create_user(username="test", password="12345")
+        self.client.login(username="test", password="12345")
+        self.page = reverse(
+            "media_details", args=["tmdb", "anime", MEDIA_ID, "hunter-x-hunter"]
+        )
+
+    def test_page_has_the_backdrop_layout(self):
+        """The anime page reserves the carousel, as a TV page does."""
+        response = self.client.get(self.page, follow=True)
+
+        self.assertContains(response, 'id="detail-carousel-wrap"')
+
+    def test_artwork_is_looked_up_as_the_tv_show(self):
+        """TMDB knows the show as TV, not as anime."""
+        response = self.client.get(self.page, {"fragment": "carousel"}, follow=True)
+
+        self.assertContains(response, "data-detail-backdrop-root")
+        self.assertEqual(self.lookup.call_args.args, (MediaTypes.TV.value, MEDIA_ID))
+
+    def test_phone_app_gallery_answers(self):
+        """The app's artwork endpoint serves the same gallery."""
+        response = self.client.get(f"/api/v1/media/anime/tmdb/{MEDIA_ID}/detail/gallery/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["gallery"]["hero"]["url"])
