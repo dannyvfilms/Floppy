@@ -10,7 +10,7 @@ from app.migration_operations import AddFieldIfNotExists, CreateModelIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0276_tag_display_name_cover_image"),
+        ("app", "0277_recheck_youtube_games_not_found"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
