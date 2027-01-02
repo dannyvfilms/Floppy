@@ -429,8 +429,10 @@ export function createRemoteCollectionActions(request) {
     loadFields() {
       return request(`${COLLECTION_PATH}fields/`);
     },
-    saveFields(groups) {
-      return request(`${COLLECTION_PATH}fields/`, { method: 'PUT', body: fieldSchemaBody(groups) });
+    saveFields(groups, baseline) {
+      // Only fields present when the editor loaded can be intentional deletions.
+      const known_field_ids = baseline.flatMap(group => group.fields.map(field => field.id)).filter(id => id != null);
+      return request(`${COLLECTION_PATH}fields/`, { method: 'PUT', body: { ...fieldSchemaBody(groups), known_field_ids } });
     },
     updateCopy({ entryId, values, initial, customValues, initialCustomValues }) {
       const body = entryPayload(values, initial);
