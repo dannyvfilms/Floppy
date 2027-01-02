@@ -51,4 +51,5 @@ urlpatterns = [
         name="person_detail",
     ),
     path("image-cache/<str:token>", _not_served, name="image_cache"),
+    path("local-archive/<str:token>", _not_served, name="local_archive"),
 ]
