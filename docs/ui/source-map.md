@@ -132,6 +132,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/Icon.jsx`, `src/app/icon_specs.py` (shared icon shapes for React; used by the sidebar and the card hover buttons)
 - `src/app/card_events.py` (the floppyCardUpdate event sent by `media_save` and the score views so React cards refresh their status chip and rating)
 - `src/templates/base_public.html`
+- `src/templates/_back_reload.html`
 - 2026-11-26 Android back gesture: `expo/App.js` (`BackHandler` walks the in-app history).
 
 - `expo/app/components/NativeStatusBar.jsx`, `expo/app/themeColor.js`, `expo/app/theme.js`, `expo/app/systemColor.ios.js`, `expo/app/systemColor.js` (iOS system semantic colors; other hosts retain the existing proof palette)

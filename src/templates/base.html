@@ -13,6 +13,7 @@
   <head>
     {# Required meta tags #}
     <meta charset="UTF-8">
+    {% include "_back_reload.html" %}
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="keywords" content="Floppy, Media Tracker">
@@ -72,6 +73,10 @@
             return;
           }
 
+          // The one place this is set for signed-in pages (base_public.html
+          // has the other): every HTMX GET gets `org.htmx.cache-buster=true`,
+          // so the browser never answers a fragment from a full page it
+          // saved under the same address. Do not repeat it per page.
           htmx.config.getCacheBusterParam = true;
 
           // Boosted navigation: never serve history entries from the local

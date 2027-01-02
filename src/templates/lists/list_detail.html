@@ -529,19 +529,6 @@
 {% block js %}
   <script src="{% static 'js/listTiers.js' %}{% get_static_file_mtime 'js/listTiers.js' %}"></script>
 
-  <script>
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) {
-        window.location.reload();
-      }
-    });
-  </script>
-  <script>
-    if (window.htmx) {
-      htmx.config.getCacheBusterParam = true;
-    }
-  </script>
-
   {% include "app/components/table_column_config_scripts.html" %}
 
   <script>

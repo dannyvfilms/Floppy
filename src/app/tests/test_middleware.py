@@ -9,6 +9,7 @@ from django.contrib.sessions.exceptions import SessionInterrupted
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import OperationalError
 from django.http import HttpResponse
+from django.middleware.csrf import _mask_cipher_secret
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
@@ -16,8 +17,9 @@ from app.db_retry import is_contention_error
 from app.middleware import (
     AutoLoginMiddleware,
     DatabaseRetryMiddleware,
-    NoStoreHtmlMiddleware,
+    PageEtagMiddleware,
     SessionInterruptedMiddleware,
+    page_etag,
 )
 
 UserModel = get_user_model()
@@ -274,8 +276,8 @@ class SessionDurabilityTest(TestCase):
         self.assertEqual(self.client.get("/").status_code, 200)
 
 
-class NoStoreHtmlMiddlewareTest(TestCase):
-    """HTML must not be heuristically cacheable by iOS Safari (#442)."""
+class PageEtagMiddlewareTest(TestCase):
+    """Full pages are kept by the browser but revalidated; the rest is not kept."""
 
     def setUp(self):
         """Create a logged-in client and a bare request factory."""
@@ -287,15 +289,120 @@ class NoStoreHtmlMiddlewareTest(TestCase):
         self.client = Client()
         self.client.force_login(self.user)
 
-    def _apply(self, response, path="/"):
-        middleware = NoStoreHtmlMiddleware(lambda _request: response)
-        return middleware(self.factory.get(path))
+    def _apply(self, response, path="/", **headers):
+        middleware = PageEtagMiddleware(lambda _request: response)
+        return middleware(self.factory.get(path, headers=headers))
 
-    def test_html_response_is_marked_no_store(self):
-        """A rendered page tells the browser never to reuse the markup."""
+    def test_full_page_is_kept_but_revalidated(self):
+        """A rendered page may be saved, and must be checked before reuse."""
         response = self._apply(HttpResponse("<html></html>"))
 
-        self.assertEqual(response["Cache-Control"], "no-store, must-revalidate")
+        self.assertEqual(response["Cache-Control"], "private, no-cache")
+        self.assertTrue(response.has_header("ETag"))
+
+    def test_unchanged_page_answers_304(self):
+        """The browser's own ETag gets a bodiless not-modified reply."""
+        etag = self._apply(HttpResponse("<html>a</html>"))["ETag"]
+
+        same = self._apply(HttpResponse("<html>a</html>"), if_none_match=etag)
+        changed = self._apply(HttpResponse("<html>b</html>"), if_none_match=etag)
+
+        self.assertEqual(same.status_code, 304)
+        self.assertEqual(same.content, b"")
+        self.assertEqual(same["Cache-Control"], "private, no-cache")
+        self.assertEqual(changed.status_code, 200)
+
+    def test_etag_ignores_random_props_ids_only(self):
+        """Per-render mount IDs do not count; a title's own ID still does."""
+        page = (
+            b'<script id="media-card-%(uid)s">{"t": "#track-movie-%(title)s-%(uid)s"}'
+            b'</script><div data-props-id="media-card-%(uid)s"></div>'
+            b'<script id="bar-%(long)s"></script><div data-props-id="bar-%(long)s">'
+        )
+        first = {b"uid": b"0a1b2c3d", b"title": b"12345678", b"long": b"a" * 32}
+        rerender = {b"uid": b"9f8e7d6c", b"title": b"12345678", b"long": b"b" * 32}
+        other_title = {**rerender, b"title": b"87654321"}
+
+        self.assertEqual(page_etag(page % first, ""), page_etag(page % rerender, ""))
+        self.assertNotEqual(
+            page_etag(page % first, ""),
+            page_etag(page % other_title, ""),
+        )
+
+    def test_etag_ignores_a_data_only_cards_named_ending(self):
+        """Home's shelves carry cards as JSON; their random ending is named."""
+        page = b'{"target": "#track-tv-7-%(uid)s", "cardUid": "%(uid)s", "t": "%(title)s"}'
+        first = {b"uid": b"0a1b2c3d", b"title": b"A"}
+
+        self.assertEqual(
+            page_etag(page % first, ""),
+            page_etag(page % {**first, b"uid": b"9f8e7d6c"}, ""),
+        )
+        self.assertNotEqual(
+            page_etag(page % first, ""),
+            page_etag(page % {**first, b"title": b"B"}, ""),
+        )
+
+    def test_etag_ignores_only_this_cookies_csrf_tokens(self):
+        """A re-masked token is noise; another secret or value is a change."""
+        secret, other = "a" * 32, "b" * 32
+        page = b'<input name="csrfmiddlewaretoken" value="%s"><i>%s</i>'
+
+        def render(token_secret, text=b"x"):
+            return page % (_mask_cipher_secret(token_secret).encode(), text)
+
+        self.assertEqual(
+            page_etag(render(secret), secret),
+            page_etag(render(secret), secret),
+        )
+        self.assertNotEqual(
+            page_etag(render(secret), secret),
+            page_etag(render(secret, b"y"), secret),
+        )
+        self.assertNotEqual(
+            page_etag(render(other), secret),
+            page_etag(render(other), secret),
+        )
+        self.assertNotEqual(
+            page_etag(render(secret), secret),
+            page_etag(render(other), other),
+        )
+
+    def test_fragments_errors_and_secret_pages_stay_no_store(self):
+        """Anything that is not a plain full page is never kept."""
+        cases = {
+            "htmx fragment": self._apply(HttpResponse("<p></p>"), hx_request="true"),
+            "error": self._apply(HttpResponse("<html></html>", status=404)),
+            "settings": self._apply(HttpResponse("<html></html>"), path="/settings/x"),
+            # The calendar prints the account token in its feed links.
+            "calendar": self._apply(HttpResponse("<html></html>"), path="/calendar"),
+            "setup": self._apply(HttpResponse("<html></html>"), path="/setup/integrations/"),
+            "device code": self._apply(
+                HttpResponse("<html></html>"),
+                path="/oauth/device",
+            ),
+            "post": PageEtagMiddleware(lambda _r: HttpResponse("<html></html>"))(
+                self.factory.post("/"),
+            ),
+        }
+        triggering = HttpResponse("<html></html>")
+        triggering.headers["HX-Trigger"] = "saved"
+        cases["htmx response header"] = self._apply(triggering)
+
+        for name, response in cases.items():
+            with self.subTest(name):
+                self.assertEqual(response["Cache-Control"], "no-store, must-revalidate")
+                self.assertFalse(response.has_header("ETag"))
+
+    def test_boosted_navigation_counts_as_a_full_page(self):
+        """A sidebar click (hx-boost) swaps the whole page, so it is kept too."""
+        response = self._apply(
+            HttpResponse("<html></html>"),
+            hx_request="true",
+            hx_boosted="true",
+        )
+
+        self.assertEqual(response["Cache-Control"], "private, no-cache")
 
     def test_static_assets_keep_their_cache_headers(self):
         """Cache-busted static files stay cacheable."""
@@ -317,14 +424,39 @@ class NoStoreHtmlMiddlewareTest(TestCase):
         existing = HttpResponse("<html></html>")
         existing.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
 
+        response = self._apply(existing)
+
         self.assertEqual(
-            self._apply(existing)["Cache-Control"],
+            response["Cache-Control"],
             "no-cache, no-store, must-revalidate",
         )
+        self.assertFalse(response.has_header("ETag"))
 
-    def test_rendered_page_is_no_store_end_to_end(self):
-        """The header survives the real middleware stack."""
-        response = self.client.get(reverse("home"))
+    def test_logout_clears_saved_pages(self):
+        """A shared browser keeps no saved page past the session."""
+        response = self.client.post(reverse("account_logout"))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Cache-Control"], "no-store, must-revalidate")
+        self.assertEqual(response["Clear-Site-Data"], '"cache"')
+        self.assertNotIn("Clear-Site-Data", self.client.get(reverse("account_login")))
+
+    def test_back_reload_is_left_off_pages_that_are_never_stored(self):
+        """A page with no saved copy is not reloaded on Back, so typed text survives."""
+        marker = b'nav.type === "back_forward"'
+
+        self.assertIn(marker, self.client.get(reverse("home")).content)
+        self.assertNotIn(marker, self.client.get(reverse("account")).content)
+
+    def test_real_page_revalidates_end_to_end(self):
+        """Through the real stack: same page twice is a 304, a change is not."""
+        first = self.client.get(reverse("home"))
+        again = self.client.get(reverse("home"), headers={"if-none-match": first["ETag"]})
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first["Cache-Control"], "private, no-cache")
+        self.assertEqual(again.status_code, 304)
+
+        other = Client()
+        other.force_login(
+            UserModel.objects.create_user(username="other", password="other_password"),
+        )
+        self.assertNotEqual(other.get(reverse("home"))["ETag"], first["ETag"])

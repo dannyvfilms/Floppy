@@ -302,6 +302,77 @@ class ProgressEditTV(TestCase):
         self.assertEqual(str(UUID(returned_token)), returned_token)
         self.assertNotEqual(returned_token, str(watch_operation_id))
 
+    def test_rendered_operation_id_repeats_until_it_is_used(self):
+        """A page built twice holds one ID; a recorded watch retires it for good."""
+        from app.media_card_model import progress_changer_model
+        from app.models import BasicMedia
+
+        url = reverse(
+            "progress_edit",
+            kwargs={"media_type": MediaTypes.TV.value, "instance_id": self.tv.id},
+        )
+
+        def rendered():
+            media = BasicMedia.objects.get_media_prefetch(
+                self.user,
+                MediaTypes.TV.value,
+                self.tv.id,
+            )
+            return progress_changer_model(media)["watchOperationId"]
+
+        def click(token):
+            response = self.client.post(
+                url,
+                {"operation": "increase", "watch_operation_id": token},
+            )
+            return response.content.decode().split('"watch_operation_id": "', 1)[1].split(
+                '"',
+                1,
+            )[0]
+
+        watched = Episode.objects.filter(related_season=self.season)
+        first = rendered()
+        self.assertEqual(first, rendered())
+
+        second = click(first)
+        self.assertNotEqual(second, first)
+        self.assertEqual(second, rendered())
+        self.assertEqual(watched.count(), 2)
+
+        self.assertTrue(watched.filter(watch_operation_id=first).exists())
+
+        # Removing an older play must not bring the used ID back, or the next
+        # click would be mistaken for a repeat of the first one.
+        watched.order_by("pk").first().delete()
+        self.assertFalse(watched.filter(watch_operation_id=rendered()).exists())
+
+    def test_stale_page_on_a_second_device_repeats_the_first_click(self):
+        """Two open pages hold the same ID, so the second click records nothing more."""
+        from app.media_card_model import progress_changer_model
+        from app.models import BasicMedia
+
+        media = BasicMedia.objects.get_media_prefetch(
+            self.user,
+            MediaTypes.TV.value,
+            self.tv.id,
+        )
+        token = progress_changer_model(media)["watchOperationId"]
+        url = reverse(
+            "progress_edit",
+            kwargs={"media_type": MediaTypes.TV.value, "instance_id": self.tv.id},
+        )
+        watched = Episode.objects.filter(related_season=self.season)
+        before = watched.count()
+
+        for _device in ("laptop", "phone"):
+            response = self.client.post(
+                url,
+                {"operation": "increase", "watch_operation_id": token},
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(watched.count(), before + 1)
+
     def test_progress_increase_rejects_malformed_operation_id_without_echo(self):
         malformed = "not-a-private-token"
 

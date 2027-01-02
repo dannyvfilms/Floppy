@@ -307,16 +307,6 @@
       'platform', 'origin', 'format', 'provider', 'author',
     ];
 
-
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) {
-        window.location.reload();
-      }
-    });
-
-    if (window.htmx) {
-      htmx.config.getCacheBusterParam = true;
-    }
   </script>
   {% include "app/components/table_column_config_scripts.html" %}
 

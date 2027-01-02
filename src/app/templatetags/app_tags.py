@@ -330,6 +330,15 @@ def home_media_type_chip(user, media_type):
     return media_type_chip_preferences(user, media_type)
 
 
+@register.simple_tag(takes_context=True)
+def browser_keeps_no_copy(context):
+    """Return whether this page is one the browser never stores (it may show a secret)."""
+    from app.middleware import never_stored_path
+
+    request = context.get("request")
+    return bool(request is not None and never_stored_path(request.path_info))
+
+
 @register.simple_tag
 def watch_operation_id():
     """Return private replay identity for one rendered first-party watch action."""

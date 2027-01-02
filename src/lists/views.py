@@ -8,8 +8,8 @@ from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 from django.utils.text import slugify
-from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from app import helpers
@@ -62,7 +62,6 @@ logger = logging.getLogger(__name__)
 
 
 @login_not_required
-@never_cache
 @require_GET
 def list_detail(request, list_reference):
     """Return the detail page of a custom list."""
@@ -515,13 +514,16 @@ def list_detail(request, list_reference):
             next_url=next_url,
         )
         if request.GET.get("table_json") == "1":
-            return JsonResponse(
+            response = JsonResponse(
                 {
                     "rows": context["table_browser_props"]["table"]["rows"],
                     "nextUrl": next_url,
                     "resultCount": filtered_items_count,
                 },
             )
+            # The page itself is revalidated by PageEtagMiddleware; data is never kept.
+            add_never_cache_headers(response)
+            return response
 
     # Additional context for full page render
     if not is_partial:

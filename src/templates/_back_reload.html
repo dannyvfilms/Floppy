@@ -1,0 +1,16 @@
+{% load app_tags %}
+{# Back and Forward can show the browser's saved copy of a page without asking the server (PageEtagMiddleware lets it keep one), so reload once: the reload asks. #}
+{# Not on pages the browser never stores (Settings and the like): there is no saved copy to be wrong, and a reload would throw away what was typed into a form. #}
+{% browser_keeps_no_copy as keeps_no_copy %}
+{% if not keeps_no_copy %}
+  <script>
+    // On pageshow, not sooner: the browser has restored the scroll position by then, and the reload keeps it.
+    window.addEventListener("pageshow", function (event) {
+      var nav = performance.getEntriesByType("navigation")[0];
+      // persisted: restored from memory as it was left. transferSize 0: nothing came over the network.
+      if (event.persisted || (nav && nav.type === "back_forward" && !nav.transferSize)) {
+        window.location.reload();
+      }
+    });
+  </script>
+{% endif %}

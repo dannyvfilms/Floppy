@@ -119,7 +119,8 @@ def movie_row_id(home):
     return None
 
 
-DROPPED_KEYS = {"csrf_token", "csrfToken", "csrf"}
+# ``cardUid`` is a card's random ending on its own, for the web page ETag.
+DROPPED_KEYS = {"csrf_token", "csrfToken", "csrf", "cardUid"}
 # Card element ids end in a random ``uuid4().hex[:8]`` (``#track-movie-1-90d42f5b``).
 RANDOM_SUFFIX = re.compile(r"^(#?[a-z][a-z0-9-]*)-[0-9a-f]{8}$")
 
