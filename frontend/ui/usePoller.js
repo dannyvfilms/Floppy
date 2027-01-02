@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useScreenFocused } from './screenFocus';
 import { createPoller } from './poller.mjs';
 import { pollEnvironment } from './pollEnvironment';
 
@@ -9,7 +10,9 @@ import { pollEnvironment } from './pollEnvironment';
  * Options are those of createPoller. Returns a ref whose current value has
  * checkNow().
  */
-export function usePoller(run, { enabled = true, restartKey = '', intervalMs, ...options }) {
+export function usePoller(run, { enabled: wanted = true, restartKey = '', intervalMs, ...options }) {
+  // A screen kept under another one stops checking until it is back in view.
+  const enabled = useScreenFocused() && wanted;
   const latest = useRef(null);
   latest.current = { run, onLimit: options.onLimit };
   const poller = useRef(null);

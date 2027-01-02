@@ -1,8 +1,12 @@
+import { useScreenFocused } from './screenFocus';
 import React from 'react';
 import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
 import { SheetCard } from './SheetCard';
 
-export function Modal(props) { return <NativeModal {...props} />; }
+// A modal draws outside its screen, so a screen kept under another one hides it.
+export function Modal({ visible = true, ...props }) {
+  return <NativeModal {...props} visible={useScreenFocused() && visible} />;
+}
 // Navigation must start below Android's status bar.
 export function NavigationModal(props) { return <Modal {...props} statusBarTranslucent={false} />; }
 export function ModalCloseButton(props) { return <Pressable {...props} />; }

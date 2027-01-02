@@ -2393,3 +2393,14 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+
+### NATIVE-RETAINED-STACK — native history keeps screens mounted
+
+- `ScreenFocusContext` and `useScreenFocused` (`frontend/ui/screenFocus.js`, React-owned; default focused, so browser pages are unchanged). Consumers: `usePoller` (hidden screens stop checking), `Modal` (`Modal.jsx`, `.native`, `.web`), `AdaptivePresentationSheet`, the iOS library and calendar toolbar menus, and the Detail and Music shell page type.
+- `expo/app/navigation/ScreenLayer.jsx` (native and Expo Web only; `retainedStack.mjs` holds the rules) keeps the tab's page and the last three history screens mounted. A hidden one takes no touches, Back or accessibility focus.
+- On return, Home and Media Details refresh in place (`useScreenRevalidate`; `HomeShelves` `revalidateSignal` rereads loaded rows with their pages). Other screens are rebuilt only if something was saved meanwhile.
+- `ShellSlot` draws one tree for both Android search layouts, so opening a title does not remount the screens.
+- Not covered: the four raw `Modal` dialogs (Collection fields, List add/edit, Lists menu, Detail artwork) stay on top if a Now Playing link opens a title under them.
+- Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
+- Native readiness: `Ready`
+- Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
