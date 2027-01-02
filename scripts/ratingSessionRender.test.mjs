@@ -100,6 +100,12 @@ test('one tie keeps asking, says how sure it is, and shows the rating so far', (
   assert.match(html, /Confirm/);
 });
 
+test('the selected poster is marked only while its pair is still loading', () => {
+  const compare = { ...compared(['more', dune]), anchor: dune };
+  assert.match(render({ mode: 'compare', compare: { ...compare, status: 'loading' } }), /Selected: Arrival/);
+  assert.doesNotMatch(render({ mode: 'compare', compare: { ...compare, status: 'asking', anchor: heat } }), /Selected: Arrival/);
+});
+
 test('a finished comparison places the title between its neighbours and waits for Confirm', () => {
   const html = render({ mode: 'compare', score: 7.5, draft: { score: 7.5 },
     compare: { ...compared(['more', dune], ['less', heat]), status: 'done', anchor: null } });
