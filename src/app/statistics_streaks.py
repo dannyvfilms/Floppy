@@ -19,7 +19,16 @@ from django.utils import timezone
 
 from app import config
 from app.history_artwork import attach_list_art
-from app.models import Album, Artist, Item, MediaTypes, Music, Podcast, PodcastShow
+from app.models import (
+    Album,
+    Artist,
+    Item,
+    MediaTypes,
+    Music,
+    Podcast,
+    PodcastShow,
+    Status,
+)
 from app.statistics_goal_cards import _music_track_href, _podcast_href
 from app.templatetags import app_tags
 
@@ -301,6 +310,20 @@ def _history_day_key(value):
     return day.isoformat() if day else None
 
 
+def is_completion_autofill(before_progress, before_status, status, rose_time):
+    """Whether a rise is Completed filling in the length, not reading.
+
+    Marking an untouched title Completed sets its progress to its length in
+    that same save.
+    """
+    return (
+        not rose_time
+        and before_progress == 0
+        and before_status != Status.COMPLETED.value
+        and status == Status.COMPLETED.value
+    )
+
+
 def _dates_in_range(start_dt, end_dt):
     return Q(end_date__gte=start_dt, end_date__lt=end_dt) | Q(
         end_date__isnull=True,
@@ -378,12 +401,8 @@ def progress_streak_days(user, model_name, media_type, range_start, range_end, d
         # Marking a book Completed auto-fills its progress to its page count;
         # that status-only write is not reading progress. A later page rise,
         # or any rise that also records reading time, still qualifies.
-        if (
-            rose_progress
-            and not rose_time
-            and before[0] == 0
-            and before[2] != "Completed"
-            and status == "Completed"
+        if rose_progress and is_completion_autofill(
+            before[0], before[2], status, rose_time
         ):
             rose_progress = False
         rose = rose_progress or rose_time
@@ -393,10 +412,8 @@ def progress_streak_days(user, model_name, media_type, range_start, range_end, d
         row_item_id = item_by_row_id.get(row_id)
         if not row_item_id:
             return
-        if media_type == MediaTypes.ANIME.value:
-            anchor = min(history_date, end_date) if end_date else history_date
-        else:
-            anchor = history_date
+        # A backdated finish date places the reading, not the day it was typed.
+        anchor = min(history_date, end_date) if end_date else history_date
         day = local_day(anchor)
         if day in wanted_days:
             wanted_days[day].add(f"item:{row_item_id}")

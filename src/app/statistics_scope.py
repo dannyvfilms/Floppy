@@ -262,6 +262,11 @@ def _scope_daily_hours(chart, media_type, label):
     ]
     scoped = dict(chart)
     scoped["datasets"] = datasets
+    scoped["reading"] = [
+        dict(dataset)
+        for dataset in chart.get("reading") or []
+        if dataset.get("media_type") == media_type
+    ]
     return scoped
 
 
