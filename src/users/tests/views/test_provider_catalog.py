@@ -48,6 +48,15 @@ class ProviderSettingsTests(TestCase):
                 self.assertEqual(prompt["label"], "Open Connection")
                 self.assertEqual(prompt["text"], f"Connect {response.context['provider']['label']} to use sync.")
 
+    def test_connected_plex_sync_tab_skips_the_connect_prompt(self):
+        """A Plex account with a token opens the Sync tab, not the connect prompt."""
+        from integrations.models import PlexAccount
+
+        PlexAccount.objects.create(user=self.user, plex_token="token", plex_username="listener")
+        response = self.client.get(reverse("provider_detail", args=["plex"]), {"tab": "sync"})
+        self.assertNotIn("connectFirst", response.context["provider_detail"]["page"])
+        self.assertNotContains(response, "Connect Plex to use sync.")
+
     def test_media_server_sync_controls_have_provider_tabs(self):
         for slug in ("jellyfin", "emby", "kodi"):
             with self.subTest(slug=slug):
