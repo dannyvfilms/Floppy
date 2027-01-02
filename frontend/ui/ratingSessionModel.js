@@ -268,16 +268,13 @@ export function nextOffset(rows, saved, query) {
   }).length;
 }
 
-// The space between the two posters, and the column (other answers, the rating, confidence) that fits there from BETWEEN up.
-export const COMPARE_GAP = 28;
-export const COMPARE_MIDDLE = 280;
-const BETWEEN = 640;
+export const COMPARE_GAP = 24;
 
-/** How wide each poster can be so the whole question fits on screen, and the poster of the result. */
-export function comparisonSize({ width, height }) {
-  const wide = width >= BETWEEN;
-  const across = wide ? (width - COMPARE_MIDDLE - COMPARE_GAP * 2) / 2 : (width - 12) / 2;
-  // `used` is the height of everything else on the screen.
-  const fit = (used, most) => Math.round(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
-  return { width, wide, poster: fit(wide ? 420 : 490, wide ? 340 : 260), result: fit(wide ? 480 : 460, wide ? 240 : 200) };
+/** Fit the posters to the measured comparison pane, leaving room for the rest of the step. */
+export function comparisonSize({ width, height, split = false }) {
+  const wide = width >= 520;
+  const across = (width - (wide ? COMPARE_GAP : 12)) / 2;
+  const fit = (used, most) => Math.floor(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
+  const stageOverhead = split ? 300 + (height < 720 ? 40 : 0) : 490;
+  return { width, wide, poster: fit(stageOverhead, split ? 340 : 260), result: fit(split ? 340 : 460, wide ? 240 : 200) };
 }

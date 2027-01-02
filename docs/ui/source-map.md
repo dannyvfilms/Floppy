@@ -1843,7 +1843,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
-- `frontend/ui/RatingComparison.jsx`: the Compare question and result. Confidence is the shared `ProgressBar`.
+- `frontend/ui/RatingComparison.jsx`: the fully React-owned Compare question, answers, result and confidence readout. Shared `MediaCard` and `ProgressBar` render in the web and Expo rating sessions.
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/pages/useRatingSettings.js` (the Ratings gear menu: Stars, Decimals and custom scales, web and native)
@@ -1851,7 +1851,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
 - `frontend/ui/ratingSessionModel.js`: scale conversion, drafts, number keys and paging for Rapid Rating, and the comparison rules: what to ask next, how confident the answers are, and the rating they point to.
-- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. Compare shows the editable rating between the two posters (on one line under the confidence bar on narrow screens), with the rated-around row below.
+- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. The fully React-owned Rate and Compare modes share a score and action section and a nearby ratings rail. At wide content widths, a padded `GroupSurface` holds the score and actions above the nearby ratings rail. On narrow panes, the controls follow the artwork in reading order. The web mount and Expo Ratings screen use the same composition; there are no legacy consumers.
+- `expo/app/screens/RatingsScreen.jsx`: the React-owned Expo entry point uses the native `Screen` for session spacing. The Duo's floating search has a smaller content inset to keep the session tabs close to it.
 - `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it. `shares` draws each side as a share of its own titles, for All finished.
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`

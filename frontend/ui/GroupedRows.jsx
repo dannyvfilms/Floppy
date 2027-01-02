@@ -90,8 +90,8 @@ function CardSurface({ children, footer, palette, variant, padded = true, conten
 }
 
 // flushY: rows already carry their own 50 pt height, so web drops the card's top and bottom padding.
-export function GroupSurface({ children, footer, contentRef, flushY = false, fill = false, palette: suppliedPalette, variant }) {
-  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
+export function GroupSurface({ children, footer, contentRef, flushY = false, fill = false, padded = false, palette: suppliedPalette, variant }) {
+  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={padded} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
 }
 
 // The line between two rows of a group. RowGroup draws it; a list inside one group (reorderable rows) uses it too.

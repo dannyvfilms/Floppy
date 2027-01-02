@@ -205,6 +205,9 @@ test('a comparison fits a small phone screen without scrolling', () => {
   // The rating sits under the pair, so the closed Duo takes the smallest posters.
   assert.ok(duo.poster >= 130 && duo.poster * 1.5 + 480 <= 685);
   assert.ok(duo.poster * 2 + 12 <= 363);
+  // The open Duo has a wider comparison pane but the same short height.
+  const open = comparisonSize({ width: 520, height: 669, split: true });
+  assert.ok(open.poster * 1.5 + 340 <= 669 && open.poster * 2 + 24 <= 520);
   assert.equal(comparisonSize({ width: 1300, height: 900 }).wide, true);
 });
 
