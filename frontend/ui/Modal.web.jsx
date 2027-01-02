@@ -6,6 +6,7 @@
 // the host overlay renders inside the sheet canvas — the same contract
 // Modal.native.jsx implements for iOS and Android. Outside a host the
 // behaviour is the plain React Native Web Modal, as before.
+import { useScreenFocused } from './screenFocus';
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SheetCard } from './SheetCard';
 import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
@@ -65,7 +66,9 @@ function ClosingFocus({ closing }) {
   return <span ref={marker} hidden />;
 }
 
-export function Modal({ visible, onRequestClose, singleEscape = false, children, onShow, ...props }) {
+export function Modal({ visible: wanted, onRequestClose, singleEscape = false, children, onShow, ...props }) {
+  // A modal draws outside its screen, so a screen kept under another one hides it.
+  const visible = useScreenFocused() && wanted;
   const rail = useContext(RailModalContext);
   const id = useId();
   const enabled = rail?.enabled;

@@ -1,3 +1,4 @@
+import { useScreenRevalidate } from '../navigation/ScreenLayer';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
@@ -73,6 +74,7 @@ export default function HomeScreen({ navigate }) {
   // A saved episode advances its Up Next card, so those rows are read again.
   // Changes replayed on subscribe happened before this screen and are skipped.
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [revalidation, setRevalidation] = useState(0);
   useEffect(() => {
     let live = false;
     const stop = subscribeMediaCardChange(change => {
@@ -106,6 +108,18 @@ export default function HomeScreen({ navigate }) {
     });
     return () => { cancelled = true; };
   }, [attempt, serverMode, transport]);
+
+  // Back on Home after a write (or a while away), or after a change made elsewhere:
+  // read again in place, keeping what is on screen, its pages and its scroll position.
+  const revalidate = useCallback(() => {
+    if (!serverMode) return;
+    transport.load({ limit: PAGE_LIMIT }).then(payload => {
+      setModel(homeScreenFromPayload(payload));
+      setError('');
+      setRevalidation(n => n + 1);
+    }).catch(() => {});
+  }, [serverMode, transport]);
+  useScreenRevalidate(() => { if (error) setAttempt(current => current + 1); else if (!loading) revalidate(); });
 
   const loadRow = useCallback((rowId, limit = PAGE_LIMIT) => transport.loadRow({ rowId, limit }), [transport]);
 
@@ -189,6 +203,7 @@ export default function HomeScreen({ navigate }) {
       }}
       onLoadRow={loadRow}
       refreshSignal={refreshSignal}
+      revalidateSignal={revalidation}
       watchRow={rowWatcher.watchRow}
       rowHeights={rowHeightMemory}
       onLoadMore={loadMore}
