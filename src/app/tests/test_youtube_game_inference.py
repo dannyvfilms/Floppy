@@ -1,6 +1,9 @@
 """Series inference for untagged YouTube videos, and the primary-video extraction."""
 
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
@@ -14,7 +17,7 @@ from app.models import (
     VideoGameTag,
     VideoPlay,
 )
-from app.services import youtube_game
+from app.services import youtube_game, youtube_game_watch
 from app.services import youtube_game_inference as inference
 from app.tests.test_youtube_game import MINECRAFT, _page
 
@@ -299,3 +302,90 @@ class VideoPlaybackReaderTests(TestCase):
             _read_video_playback(user.pk, [item.pk]),
             {item.pk: {"observed": 1, "reported": 1, "estimated": 1}},
         )
+
+
+class SeriesDiscoveryTests(InferenceTests):
+    """Opening a game looks up series episodes whose title never names it (#2186)."""
+
+    def _unchecked(self, title, number, *, channel=CHANNEL, user=None):
+        item = Item.objects.create(
+            media_id=f"new{number:08d}",
+            source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value,
+            title=title,
+        )
+        return Video.objects.create(
+            user=user or self.user, item=item, channel=channel
+        )
+
+    def _candidates(self):
+        return youtube_game_watch.game_backfill_candidates(self.user.pk, self.game)
+
+    def test_unchecked_episodes_of_a_tagged_series_are_candidates(self):
+        self._episode(1)
+        target = self._unchecked("Hermitcraft 10: Episode 1", 1)
+
+        self.assertEqual(self._candidates(), [target.item_id])
+        # Found for checking only: one tagged episode assigns nothing.
+        self.assertFalse(VideoGameLink.objects.exists())
+
+    def test_unrelated_uploads_are_not_candidates(self):
+        self._episode(1)
+        self._unchecked("I tried a new keyboard", 1)
+        self._unchecked("Cities Skylines Episode 4", 2)
+        self._unchecked("Hermitcraft Episode 4", 3, channel="Someone Else")
+        stranger = get_user_model().objects.create_user("other", password="x")
+        self._unchecked("Hermitcraft Episode 5", 4, user=stranger)
+
+        self.assertEqual(self._candidates(), [])
+
+    def test_a_series_the_viewer_unlinked_is_not_a_lead(self):
+        seed = self._episode(1)
+        VideoGameLink.objects.create(video=seed, game_item=None)
+        self._unchecked("Hermitcraft Episode 4", 1)
+
+        self.assertEqual(self._candidates(), [])
+
+    def test_opening_the_game_checks_the_series_and_links_it(self):
+        from app.tasks_youtube_game import backfill_youtube_game_detail
+
+        for n in (1, 2, 3):
+            self._episode(n)
+        target = self._unchecked("Hermitcraft 10: Episode 1", 1)
+        key = youtube_game_watch._game_backfill_key(self.user.pk, self.game.pk)
+        cache.set(key, "token")
+
+        with (
+            patch.object(
+                youtube_game, "fetch_watch_page", return_value=({}, 600)
+            ) as fetch,
+            patch.object(backfill_youtube_game_detail, "apply_async") as again,
+        ):
+            backfill_youtube_game_detail(self.user.pk, self.game.pk, "token")
+
+        self.assertEqual([c.args[0] for c in fetch.call_args_list], ["new00000001"])
+        self.assertEqual(
+            VideoGameLink.objects.get(video=target).source,
+            VideoGameLink.Source.INFERRED,
+        )
+        # Something new was learned, so candidates are worked out once more.
+        again.assert_called_once()
+
+    def test_a_large_channel_is_matched_on_the_whole_series(self):
+        uploads = Item.objects.bulk_create(
+            Item(
+                media_id=f"up{n:09d}", source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value, title=f"Upload {n}",
+            )
+            for n in range(505)
+        )
+        Video.objects.bulk_create(
+            Video(user=self.user, item=item, channel=CHANNEL) for item in uploads
+        )
+        for n in (1, 2, 3):
+            self._episode(n)
+        target = self._episode(4, game=False)
+
+        self._run(target)
+
+        self.assertTrue(VideoGameLink.objects.filter(video=target).exists())

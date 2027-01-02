@@ -116,10 +116,15 @@ def backfill_youtube_game_detail(user_id, game_id, token):
         if game is None:
             return
         ids = watch.game_backfill_candidates(user_id, game)
+        learned = False
         for item_id in ids:
-            if youtube_game.refresh_due_item(item_id) == youtube_game.RATE_LIMITED:
+            result = youtube_game.refresh_due_item(item_id)
+            if result == youtube_game.RATE_LIMITED:
                 return
-        if len(ids) == watch.GAME_BACKFILL_BATCH:
+            learned = learned or result is not None
+        # A short batch is not the end: a new tag can name a series whose
+        # unchecked episodes only now become candidates.
+        if learned:
             backfill_youtube_game_detail.apply_async((user_id, game_id, token), countdown=2)
             continuing = True
     finally:
