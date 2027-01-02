@@ -1,5 +1,4 @@
-import React, { useCallback, useContext, useMemo } from 'react';
-import { ShellBackContext } from '../../../frontend/ui/PageBack';
+import React, { useCallback, useMemo } from 'react';
 import { RatingsPageView } from '../../../frontend/pages/RatingsPageView';
 import { useRatingsPage } from '../../../frontend/pages/useRatingsPage';
 import { useRatingSession } from '../../../frontend/pages/useRatingSession';
@@ -27,9 +26,9 @@ export const surface = {
 // keyboard to rely on, and the stars, number wheel and buttons do the same.
 // Similar titles are not links either: the web opens one in a new tab, but here
 // the detail screen would replace this one and end the session.
-function Session({ page, request, themed }) {
+function Session({ page, request, themed, style }) {
   const state = useRatingSession({ request, session: page.session, onEnd: page.endSession });
-  return <RatingsPageView page={page} session={state} palette={themed} Rail={WindowedRail}
+  return <RatingsPageView page={page} session={state} palette={themed} Rail={WindowedRail} style={style}
     renderWheel={renderNumberWheel} renderStar={RatingStarIcon} />;
 }
 
@@ -42,15 +41,14 @@ export default function RatingsScreen({ params }) {
   const page = useRatingsPage({ request, initial });
   const mobileGridLayout = useMobileGridLayout();
   const settings = useRatingSettings({ request, onChange: page.refresh });
-  // Carve-out: the floating search on the iPhone Duo's rail already leaves space under it, as in History.
-  // A session there starts with its tabs, which carry their own padding, so it moves up a little more.
   const rail = useCalendarRail();
-  const railBack = useContext(ShellBackContext)?.shown;
-  const paddingTop = !rail ? 24 : page.session && railBack ? -20 : -12;
+  // The Duo's floating search reserves space in the shell. Move the session tabs
+  // into that extra space while keeping the usual inset on other phones.
+  const paddingTop = page.session ? (rail ? 0 : 12) : (rail ? -12 : 24);
   // The theme palettes are live objects, so they are read on every render.
   const themed = { ...palette, ...statisticsPalette, accentText: palette.accentContrast };
   return <Screen chrome={false} contentStyle={{ paddingTop }}>
-    {page.session ? <Session page={page} request={request} themed={themed} />
+    {page.session ? <Session page={page} request={request} themed={themed} style={rail ? { marginTop: -20 } : undefined} />
       : <RatingsPageView page={page} palette={themed} mobileGridLayout={mobileGridLayout}
         settings={settings} renderSheet={renderBrowseSheet} renderWheel={renderNumberWheel}
         Menu={StatisticsMenu} Rail={WindowedRail} />}
