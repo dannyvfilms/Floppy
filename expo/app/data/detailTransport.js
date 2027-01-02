@@ -15,6 +15,7 @@ import {
   episodeActionPath,
   episodesFromPayload,
   issuesFromPayload,
+  hasProgressCard,
   mediaPath,
   rewatchActionPath,
   seasonEpisodesPath,
@@ -187,12 +188,9 @@ export async function loadCollectionEntries(identity) {
   };
 }
 
-/**
- * The "Your Progress" card and breakdown of a tracked season; null when not
- * tracked. The web show page renders no card (its tracker carries no total).
- */
+/** The "Your Progress" card and breakdown of a tracked show or season; null when not tracked. */
 export async function loadProgressCard(identity) {
-  if (identity.mediaType !== 'season' && identity.mediaType !== 'tv') return null;
+  if (!hasProgressCard(identity)) return null;
   try {
     return await call(`${mediaPath(identity)}/progress-card/`);
   } catch (error) {

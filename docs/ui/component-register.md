@@ -2393,3 +2393,9 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+
+## Progress card on grouped anime (#2774)
+
+- `ProgressCard` and `ProgressDialog` now also appear for a grouped anime show (a TMDB or TVDB show filed as anime). Consumers: the web detail page (`detail_progress_card_slot.html` from `detail_score_chips.html`, and its refresh after the Track dialog) and Expo `DetailFeatures.jsx` through `hasProgressCard`. Presentation and ownership status are unchanged. MAL anime has no card.
+- Web desktop keeps the existing rule: the card shows only in the backdrop layout, which the anime route gets only with a selected backdrop.
+- Verified: phone web in Chromium; Expo web export at phone width. iOS and Android runtime unverified.
