@@ -9,6 +9,8 @@ import { useNowPlayingSurface } from './app/data/useNowPlayingSurface';
 import { playbackDetailItem } from './app/data/playbackTransport';
 import { useSafeAreaKeyboardOverlap } from './app/data/useKeyboardOverlap';
 import { EXTRA_SCREENS } from './app/extraScreens';
+import { retainedLayers } from './app/navigation/retainedStack.mjs';
+import ScreenLayer from './app/navigation/ScreenLayer';
 import { installNativeIconRenderer } from './app/iconRenderer';
 import { installNativeCardMenu } from './app/surfaces/cardMenuInstall';
 import floppyLogo from './assets/floppy-logo.png';
@@ -88,6 +90,9 @@ export default function App({ playbackSession }) {
   const [libraryQuery, setLibraryQuery] = useState('');
   const [libraryNonce, setLibraryNonce] = useState(0);
   const [stack, setStack] = useState([]);
+  // Each history entry keeps one identity, so its screen stays mounted under the ones above it.
+  const entryId = useRef(0);
+  const entry = (screen, params) => { entryId.current += 1; return { id: entryId.current, screen, params }; };
   const [tabHistory, setTabHistory] = useState([]);
   const surface = useNowPlayingSurface(session, restoring);
   const playbackLink = useRef({});
@@ -100,17 +105,24 @@ export default function App({ playbackSession }) {
       ? (params?.item?.identity?.mediaType || params?.item?.media?.item?.media_type || '')
       : '';
     if (screen === 'Detail' && (rowMediaType === 'music' || rowMediaType === 'podcast')) {
-      setStack(current => [...current, { screen: 'Music', params }]);
+      const next = entry('Music', params);
+      setStack(current => [...current, next]);
       return;
     }
     // Library is a tab, so stack callers such as Tags open the tab instead. A caller that
     // brings filters (a Home row title, a tag) opens that filtered library on top, with a way back.
     if (screen === 'Library' && !params?.query && !params?.tag) { openTab('library', params?.mediaType); return; }
-    setStack(current => [...current, { screen, params }]);
+    const next = entry(screen, params);
+    setStack(current => {
+      // Reopening the ordinary Collection entry keeps the current Collection state.
+      const top = current[current.length - 1];
+      const samePage = screen === 'Collection' && !params?.filters && top?.screen === screen && !top.params?.filters;
+      return samePage ? [...current.slice(0, -1), { ...top, params }] : [...current, next];
+    });
   };
   // Keeps a screen's own state (Search's filters) in its history entry, so Back returns to it.
-  const replaceParams = changes => setStack(current => current.map((entry, index) => (
-    index === current.length - 1 ? { ...entry, params: { ...entry.params, ...changes } } : entry)));
+  const replaceParams = id => changes => setStack(current => current.map(item => (
+    item.id === id ? { ...item, params: { ...item.params, ...changes } } : item)));
   const openTab = (next, mediaType = libraryType, query = '') => {
     // Every Library entry carries its query (the explicit unfiltered parent
     // query or a saved view's) and a fresh nonce, so re-tapping the current
@@ -130,7 +142,6 @@ export default function App({ playbackSession }) {
   const active = stack[stack.length - 1];
   // A saved History view initializes its filters from the drawer query.
   const historyHref = active?.screen === 'History' ? `/history${active.params?.savedQuery || ''}` : '';
-  const historyViewKey = historyHref && active.params?.savedQuery !== undefined ? stack.length : undefined;
   const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
 
   const back = () => {
@@ -198,11 +209,8 @@ export default function App({ playbackSession }) {
         : tab === 'calendar' ? '/calendar'
           : tab === 'settings' ? settingsHref('Settings', tabParams)
             : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
-  const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
-  // Filtered links initialize their own search. Reopening the ordinary drawer
-  // entry keeps the user's current Collection state.
-  const searchKey = active?.screen === 'Search' ? stack.length : undefined;
-  const collectionKey = active?.screen === 'Collection' && active.params?.filters ? stack.length : undefined;
+  // The tab's page and the history above it. Screens underneath stay mounted, so Back is immediate.
+  const layers = retainedLayers(`tab:${tab}`, stack);
 
   // The header search shows what the Search page is showing and is empty on every other page, as on web.
   const searchPage = { key: `${tab}:${stack.length}`, query: active?.screen === 'Search' ? active.params?.query || '' : '' };
@@ -211,9 +219,14 @@ export default function App({ playbackSession }) {
       softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref || historyHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
-    {active
-      ? <ActiveScreen key={collectionKey ?? historyViewKey ?? searchKey} params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
-      : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
+    {layers.map(({ key, entry: item, focused }) => {
+      const Screen = item ? STACK_SCREENS[item.screen] : TAB_SCREENS[tab];
+      return <ScreenLayer key={`${session.serverUrl}:${key}`} focused={focused}>
+        {item
+          ? <Screen params={item.params} navigate={navigate} replaceParams={replaceParams(item.id)} onBack={back} />
+          : <Screen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
+      </ScreenLayer>;
+    })}
   </AppFrame>;
 }
 
