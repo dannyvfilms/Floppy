@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 
+import requests
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -27,6 +28,7 @@ from app.helpers import build_provider_ids
 from app.metadata_utils import read_only_provider_counts
 from app.models import (
     TV,
+    EpisodeOrder,
     Item,
     MediaTypes,
     PlaybackProgress,
@@ -43,7 +45,9 @@ from app.services.episode_matching import (
     match_episode,
     verified_episode_ids,
 )
+from app.services.episode_ordering import order_episode_item
 from app.services.floppy_identity import identity_for_item, member_item_ids
+from app.services.order_resolution import client_order_episode, tracked_order_show
 from app.services.progress_changes import record_progress_change
 from app.services.sync_lock import state_transaction
 from app.services.tracking_hydration import ensure_item_metadata
@@ -328,6 +332,90 @@ class EpisodeAddress:
             if self.local_home(user) != local_address:
                 raise AmbiguousEpisode
             local_address._check_native()
+
+
+@dataclass(frozen=True)
+class OrderEpisodeAddress(EpisodeAddress):
+    """An episode inside the order the user selected for a tracked show.
+
+    `series` and `source` are the order's internal identity, so every write lands
+    on the order's own items rather than the show's standard numbering.
+    """
+
+    order_id: int | None = None
+    show_id: int | None = None
+    row: dict | None = None
+
+    def item(self, user, *, create):
+        """Find, or create, the order's item for this episode."""
+        order = EpisodeOrder.objects.select_related("show").get(pk=self.order_id)
+        if create:
+            return order_episode_item(order, self.row)
+        return Item.objects.filter(
+            episode_order=order,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=self.season,
+            episode_number=self.episode,
+        ).first()
+
+    @contextmanager
+    def for_write(self, user):
+        """Keep the selected order in place while writing into it."""
+        with transaction.atomic():
+            selected = TV.objects.select_for_update().filter(
+                pk=self.show_id, user=user, active_episode_order_id=self.order_id
+            )
+            if not selected.values_list("pk", flat=True):
+                raise AmbiguousEpisode
+            yield self
+
+
+def order_episode_address(
+    ids, season, episode, coordinate_source, user, *, resolved_series=None
+):
+    """Return the address inside the user's selected order, or None without one."""
+    if user is None:
+        return None
+    series_ids = {
+        provider: str(value)
+        for provider, value in (
+            ("tmdb", resolved_series or ids.get("tmdb")),
+            ("tvdb", ids.get("tvdb")),
+        )
+        if value
+    }
+    if not series_ids and ids.get("imdb"):
+        tmdb_id = resolve_show_tmdb_id(MediaTypes.EPISODE.value, ids)
+        series_ids = {"tmdb": tmdb_id} if tmdb_id else {}
+    try:
+        show = tracked_order_show(user, series_ids)
+        if show is None:
+            return None
+        if coordinate_source not in ("tmdb", "tvdb"):
+            coordinate_source = None
+        row = client_order_episode(
+            user,
+            show,
+            coordinate_source=coordinate_source,
+            series_ids=series_ids,
+            season_number=season,
+            episode_number=episode,
+        )
+    except (ValueError, KeyError) as exc:
+        raise AmbiguousEpisode from exc
+    except requests.exceptions.RequestException as exc:
+        raise ProviderAPIError(coordinate_source or "tmdb", exc) from exc
+    order = show.active_episode_order
+    return OrderEpisodeAddress(
+        order.media_id,
+        row["season_number"],
+        row["episode_number"],
+        row["provider_episode_id"],
+        source=order.provider,
+        order_id=order.pk,
+        show_id=show.pk,
+        row=row,
+    )
 
 
 def _resume_episode_address_via_tmdb(
@@ -674,6 +762,16 @@ def resume_episode_address(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve an episode, retaining a verified native TVDB fallback."""
+    ordered = order_episode_address(
+        ids,
+        season,
+        episode,
+        coordinate_source,
+        user,
+        resolved_series=resolved_series,
+    )
+    if ordered:
+        return ordered
     # A show tracked under TMDB must be translated first: a native TVDB
     # address would be rejected by its existing home.
     if (
@@ -1891,7 +1989,8 @@ class ProviderPreferenceView(drf_views.APIView):
     @extend_schema(
         description=(
             "Return the user's preferred metadata provider (tvdb or tmdb) "
-            "for a TV show, based on which provider the show is tracked under. "
+            "for a TV show: the provider of its selected episode order, otherwise "
+            "the provider the show is tracked under. "
             "Used by third-party clients to select the coordinate_source."
         ),
         parameters=[
@@ -1935,7 +2034,14 @@ class ProviderPreferenceView(drf_views.APIView):
             tvdb_id = None
         if tvdb_id:
             same_show |= Q(item__media_id=str(tvdb_id))
-        tvdb_tracked = TV.objects.filter(
-            same_show, user=request.user, item__source="tvdb"
-        ).exists()
-        return Response({"preferred_provider": "tvdb" if tvdb_tracked else "tmdb"})
+        same_show |= Q(item__source="tmdb", item__media_id=tmdb_id)
+        # A selected episode order decides the numbering, whatever the home is.
+        providers = {
+            ordered or home
+            for ordered, home in TV.objects.filter(
+                same_show, user=request.user
+            ).values_list("active_episode_order__provider", "item__source")
+        }
+        return Response(
+            {"preferred_provider": "tvdb" if "tvdb" in providers else "tmdb"}
+        )
