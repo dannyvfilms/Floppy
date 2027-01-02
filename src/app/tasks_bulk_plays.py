@@ -305,3 +305,18 @@ def bulk_consumption_batch_task(self, user_id: int, operation_id: str, items: li
         return {"operation_id": operation_id, "results": []}
     results = consumption_batch.run_batch(user, operation_id, items)
     return {"operation_id": operation_id, "results": results}
+
+
+@shared_task(bind=True, name="Sync batch")
+def sync_batch_task(
+    self, user_id: int, operation_id: str, items: list, host: str, secure: bool
+):
+    """Apply each pending item of a sync batch, one transaction each."""
+    from api import sync_batch
+
+    user = get_user_model().objects.filter(pk=user_id).first()
+    if user is None:
+        logger.warning("Sync batch %s: user %s is gone", operation_id, user_id)
+        return {"operation_id": operation_id}
+    sync_batch.run(user, operation_id, items, host=host, secure=secure)
+    return {"operation_id": operation_id}

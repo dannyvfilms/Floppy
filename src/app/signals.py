@@ -1112,6 +1112,34 @@ def record_deleted_entry(sender, instance, **kwargs):
     )
 
 
+@receiver(post_delete, sender=Episode)
+@receiver(post_delete, sender=MoviePlay)
+def record_removed_play(sender, instance, origin=None, **kwargs):
+    """Let the library change feed see one play removed from a kept title.
+
+    Its season or movie stays tracked, so `library/deleted` hides this row, but
+    `library/activity` moves and `plays?updated_since=` lists the title. A play
+    removed along with its title is covered by the title's own tombstone.
+    """
+    if kwargs.get("raw") or _ACCOUNT_BEING_DELETED.get():
+        return
+    if getattr(origin, "model", type(origin)) is not sender:
+        return
+    try:
+        parent = instance.related_season if sender is Episode else instance.movie
+        user_id, item = parent.user_id, parent.item
+    except ObjectDoesNotExist:
+        return
+    DeletedEntry.objects.update_or_create(
+        user_id=user_id,
+        media_type=item.media_type,
+        source=item.source,
+        media_id=item.media_id,
+        season_number=item.season_number,
+        defaults={"deleted_at": timezone.now()},
+    )
+
+
 @receiver(post_save, sender=TV)
 @receiver(post_save, sender=Anime)
 @receiver(post_save, sender=Movie)

@@ -7,7 +7,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from api import helpers
+from api import fork_views_sync_batch, helpers
 from api.contract_serializers import CapabilitiesResponseSerializer
 from api.fork_views_integrations import (
     _FILE_IMPORTS,
@@ -20,7 +20,7 @@ from app.models import MediaTypes, MoviePlay, PodcastPlay, VideoPlay
 from integrations.imports.helpers import TRAKT_EXPORT_MODES
 
 # Bump when the manifest itself changes shape, independently of the API contract.
-MANIFEST_REVISION = 1
+MANIFEST_REVISION = 2
 
 # Every importer handles these; the shared import runner scopes "watchlist" to
 # planned rows when the importer does not read it itself.
@@ -122,6 +122,17 @@ def build_capabilities():
         },
         "scopes": dict(sorted(SCOPE_DESCRIPTIONS.items())),
         "media_types": _media_type_capabilities(),
+        "batch": {
+            "max_items": fork_views_sync_batch.max_items(),
+            "routes": {
+                "add_plays": "/api/v1/plays/batch/",
+                "remove_plays": "/api/v1/plays/batch/remove/",
+                "list_plays": "/api/v1/plays/",
+                "collection": "/api/v1/collection/batch/",
+                "ratings": "/api/v1/ratings/batch/",
+                "list_items": "/api/v1/lists/{list_id}/items/batch/",
+            },
+        },
         "imports": _import_capabilities(),
     }
 
