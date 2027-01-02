@@ -104,6 +104,7 @@ function listPalette() {
   return { ...palette, disabled: palette.textMuted, backdrop: palette.overlay };
 }
 
+const REMOVE_BATCH = 6;
 const SEARCH_IDLE = { query: '', mediaType: 'movie', page: 1, results: [], totalPages: 1, status: 'idle', error: '', loadingMore: false, moreError: '', attempt: 0 };
 
 function defaultFilters(list) {
@@ -634,6 +635,12 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
     setSelectMode(!selectMode);
   }
 
+  // Every page is loaded in turn, so "all matching" is only known once the last one lands.
+  const selectAll = loading || loadingMore || loadError || !visibleItems.length ? undefined : () => {
+    setSelectedIds(visibleItems.map(item => item.id));
+    setBulkMessage('');
+  };
+
   function toggleItem(id) {
     setSelectedIds(current => current.includes(id)
       ? current.filter(value => value !== id)
@@ -652,7 +659,12 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
     setSelectedIds([]);
     setBulkMessage('');
     try {
-      await Promise.all(targets.map(item => transport.removeItem({ listId: list.id, item })));
+      // One request per item: send a few at a time so removing a whole list
+      // does not open thousands of connections at once.
+      for (let start = 0; start < targets.length; start += REMOVE_BATCH) {
+        await Promise.all(targets.slice(start, start + REMOVE_BATCH)
+          .map(item => transport.removeItem({ listId: list.id, item })));
+      }
       setConfirmRemove({ open: false, ids: [], busy: false, error: '' });
       setNotice(`Removed ${targets.length} item${targets.length === 1 ? '' : 's'} from ${list.name}.`);
       setReloadToken(current => current + 1);
@@ -663,6 +675,8 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         busy: false,
         error: cause?.message || 'The items could not be removed.',
       }));
+      // Earlier batches may have gone through; show what the server still has.
+      setReloadToken(current => current + 1);
     }
   }
 
@@ -1413,6 +1427,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         {selectMode ? <ListBulkBar count={selectedIds.length} palette={LIST_PALETTE}
           statuses={BULK_STATUSES} lists={bulkTargets.lists} tags={bulkTargets.tags}
           onClear={() => { setSelectedIds([]); setBulkMessage(''); }} onAction={runBulkAction}
+          onSelectAll={selectAll}
           onRemove={() => removeItems(selectedIds)} /> : null}
         {bulkMessage ? <Text style={styles.notice}>{bulkMessage}</Text> : null}
         <TierBoard
@@ -1449,6 +1464,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           setSelectedIds([]);
           setBulkMessage('');
         }}
+        onSelectAll={selectAll}
         onBulkAction={runBulkAction}
         bulkStatuses={BULK_STATUSES}
         bulkLists={bulkTargets.lists}

@@ -219,3 +219,94 @@ class ListPageBulkActionDataTests(TestCase):
         )
         self._assert_bulk_data(target, remove_url=reverse("bulk_list_remove"))
         self._assert_bulk_data(smart)
+
+
+class ListSelectAllTests(TestCase):
+    """"Select all matching" returns every list item the filters match."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner = user_model.objects.create_user(
+            username="select-all-owner",
+            password="test-password",
+        )
+        self.viewer = user_model.objects.create_user(
+            username="select-all-viewer",
+            password="test-password",
+        )
+        self.custom_list = CustomList.objects.create(name="Long", owner=self.owner)
+        self.custom_list.viewers.add(self.viewer)
+        # More than one page (16) of the list.
+        self.items = [
+            Item.objects.create(
+                media_id=f"select-all-{index}",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.MOVIE.value,
+                title=f"{'Alpha' if index < 3 else 'Beta'} {index}",
+            )
+            for index in range(20)
+        ]
+        for item in self.items:
+            CustomListItem.objects.create(custom_list=self.custom_list, item=item)
+        self.url = reverse("list_detail", args=[self.custom_list.public_reference])
+
+    def test_page_offers_select_all(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.context["bulk_action_data"]["selectAllUrl"],
+            f"{self.url}?bulk_ids=1",
+        )
+
+    def test_ids_span_every_page(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.get(self.url, {"bulk_ids": "1"})
+
+        self.assertEqual(
+            response.json()["item_ids"],
+            sorted(item.id for item in self.items),
+        )
+
+    def test_ids_follow_the_search(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.get(self.url, {"bulk_ids": "1", "q": "Alpha"})
+
+        self.assertEqual(
+            response.json()["item_ids"],
+            sorted(item.id for item in self.items[:3]),
+        )
+
+    def test_smart_list_ids_span_every_page(self):
+        smart_list = CustomList.objects.create(
+            name="Smart",
+            owner=self.owner,
+            is_smart=True,
+            smart_media_types=[MediaTypes.MOVIE.value],
+            smart_filters={"list": [str(self.custom_list.id)]},
+        )
+        url = reverse("list_detail", args=[smart_list.public_reference])
+        self.client.force_login(self.owner)
+        page = self.client.get(url)
+
+        response = self.client.get(url, {"bulk_ids": "1"})
+
+        self.assertEqual(
+            page.context["bulk_action_data"]["selectAllUrl"],
+            f"{url}?bulk_ids=1",
+        )
+        self.assertEqual(len(response.json()["item_ids"]), 20)
+        self.assertEqual(
+            len(response.json()["item_ids"]),
+            page.context["filtered_items_count"],
+        )
+
+    def test_viewer_gets_the_page_not_ids(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(self.url, {"bulk_ids": "1"})
+
+        self.assertTemplateUsed(response, "lists/list_detail.html")

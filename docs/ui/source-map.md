@@ -2322,3 +2322,8 @@ Status: `Partial / coexisting`.
 
 - `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
 - Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.
+
+## List select all (#2672)
+
+- Web: `src/lists/views.py` and `src/lists/views_smart_list.py` return matching ids through `paginate_list_items(ids_only=True)`; `frontend/ui/mountBulkToolbar.jsx` calls it.
+- App: `expo/app/screens/ListDetailScreen.jsx` passes `onSelectAll` to `ListBulkBar` and `ListResults` (`frontend/ui/ListResults.jsx`).
