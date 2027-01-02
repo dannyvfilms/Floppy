@@ -173,6 +173,11 @@ Django apps live under `src/`. Paths below are repository-relative.
 - **TubeHaus history sync.** `src/integrations/tubehaus_api.py` (client) and
   `src/integrations/imports/tubehaus.py` (plays, keyed like YouTube history). See
   `docs/integrations/tubehaus.md`.
+- **TubeHaus Watch Later sync.** `src/integrations/tubehaus_watch_later.py`
+  owns opt-in, account identity and playlist reconciliation.
+  `src/integrations/youtube_history_api.py` validates the complete source playlist
+  and `src/integrations/tubehaus_api.py` reads and changes the destination list.
+  Scheduled runs share the YouTube history task and session lock.
 - **RomM game sync.** `src/integrations/imports/romm.py` (client, played games
   and play sessions, one game entry per session). See
   `docs/integrations/romm.md`.

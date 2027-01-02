@@ -345,7 +345,7 @@ REGISTRY: dict[str, ProviderCredentialSpec] = {
             user_scope=True,
             validator=_validate_tvdb,
             label="TheTVDB",
-            description="TV and anime metadata. Needs a subscriber PIN for v4 keys.",
+            description="TV and anime metadata. Only user-supported keys need a subscriber PIN.",
             docs_url="https://thetvdb.com/api-information",
             fields=(
                 CredentialField("api_key", "API key", "TVDB_API_KEY"),

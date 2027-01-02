@@ -19,6 +19,7 @@ from integrations import (
     connection_health,
     import_progress,
     netflix_settle,
+    tubehaus_watch_later,
     youtube_history_export,
 )
 from integrations.imports import (
@@ -858,7 +859,7 @@ def remove_youtube_history_schedule(user):
     ).delete()
 
 
-def _run_youtube_history(user_id, *, full=False, scheduled=False):
+def _run_youtube_history(user_id, *, full=False, scheduled=False, watch_later_only=False):
     """Run one sync per account at a time, honouring any back-off."""
     account = YouTubeAccount.objects.filter(user_id=user_id).first()
     if account is None:
@@ -872,14 +873,16 @@ def _run_youtube_history(user_id, *, full=False, scheduled=False):
         ):
             return "Waiting for the YouTube account to be reconnected."
 
-    lock = f"youtube-history:{user_id}"
+    lock = youtube_history.session_lock_key(user_id)
     again = f"{lock}:full"
     if not cache.add(lock, 1, YOUTUBE_HISTORY_TIME_LIMIT):
         if full:
             cache.set(again, 1, YOUTUBE_HISTORY_TIME_LIMIT)
         return "A YouTube sync is already running."
     try:
-        return import_media(
+        if watch_later_only:
+            return tubehaus_watch_later.sync(user_id)
+        result = import_media(
             youtube_history.importer,
             youtube_history.FULL if full else None,
             user_id,
@@ -888,6 +891,10 @@ def _run_youtube_history(user_id, *, full=False, scheduled=False):
     except helpers.MediaImportError as error:
         logger.warning("YouTube history sync failed for user %s: %s", user_id, error)
         return f"YouTube sync failed: {error}"
+    else:
+        if scheduled:
+            tubehaus_watch_later.sync(user_id)
+        return result
     finally:
         cache.delete(lock)
         if cache.get(again):
@@ -916,6 +923,16 @@ def import_youtube_history(user_id, full=False):
 def import_youtube_history_recurring(user_id):
     """Pick up what was watched since the last sync."""
     return _run_youtube_history(user_id, scheduled=True)
+
+
+@shared_task(
+    name="Sync YouTube Watch Later to TubeHaus",
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def sync_tubehaus_watch_later(user_id):
+    """Manually reconcile the connected user's Watch Later playlists."""
+    return _run_youtube_history(user_id, watch_later_only=True)
 
 
 @shared_task(name="Import from Steam")

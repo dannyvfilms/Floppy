@@ -2358,6 +2358,7 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - 2026-12-29 (#2190-#2196) Provider page consistency. `ProviderDetailView`: the shared "Connect … to use sync." prompt now wins over a custom Sync view, so MyAnimeList and Plex match every other provider when not connected; a form marked `placement: "after"` draws below the account and key cards. Rating sign-in and disconnect moved from Sync to Connection (`provider_forms.rating_forms`). Consumers: web provider pages and Expo `ProviderDetailScreen`. Status: React-owned. Web: Chromium, all 14 providers with a Sync tab, phone width. iOS and Android: not run.
 - YouTube's Sync tab (#2768) reuses the server-described provider form (`provider_forms._youtube_send_form`) in the existing `ProviderDetailView` on web, iOS and Android; no component changed. Web verified in Chromium; iOS and Android not run.
 - 2026-12-27, `MarkdownNotes` grouped toolbar and played time: no new component. The grouped notes editor (native) puts its eight formatting tools on their own row under Write / Preview, as shared `IconButton`s with Lucide icons; as letters in a side scroller they ran off a phone and hid Link and Quote. Library and list cards write played time as "2h 10min", as the server does (`app/helpers.py`, `activity_builders.py`), instead of "2h 10m". Android: runtime in the community build. iOS: simulator. Web: the tracking dialog under 1024 wide takes the same toolbar. A copy button (shared `IconButton`, `clipboard` adapter) sits at the right of the Write / Preview line and copies the note's Markdown; it is disabled while the note is empty.
+- TheTVDB environment key (2026-12-31): `ConnectionSettings` (`frontend/providers/ConnectionSettings.jsx`) shows a key supplied by environment variable with the same masked value as a saved key, and "Bundled default" for a locked bundled key, instead of "Not set". No new component or style. Consumers: every provider connection page on web (`ProviderSettingsView`) and Expo (`ProviderDetailView`); same component, no platform carve-out. TheTVDB's description is server text. Status unchanged: partial/coexisting. Web (Chromium, desktop and 390px) and iOS (iPhone 16 Plus simulator, iOS 18.6, Expo Go): before and after inspected. Android: not run.
 
 ## Settings About on grouped rows
 
@@ -2380,3 +2381,15 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - `ProviderActivityView` (React-owned; web, iOS and Android) draws YouTube's **Send plays to YouTube** history row with `ExpandableRow`, which gained `detail` and `accessory`. Its other callers pass neither. Verified on web and the iOS simulator; Android not run.
 - The Sync tab picks which platforms to send from with the existing `MediaTypesRow` (the Media types picker), through a `multi_select` provider field. It gained `help` as its second line and greyed-out (`disabled`) choices; Import and Export callers are unchanged. `GroupedRow` wraps a second line instead of pushing trailing controls past the row edge.
 - The send picker sits under **Platform sync** as **Send plays to YouTube**, with a logo on the row and on each platform (`GroupedSwitchRow` gained `image`) and its explanation in the group footer (`form.note`).
+
+## TubeHaus Watch Later
+
+- TubeHaus Watch Later uses the React-owned `ProviderDetailView` and
+  `ProviderSettingsFormView` on the new Sync tab. `ProviderDetailView` wraps forms
+  that specify `groupColumn` in the existing `GroupColumns` layout. With no saved TubeHaus
+  account, the screen uses the shared Sync connection prompt. Web mounts the shared view
+  through `frontend/providers/mount.jsx`. iOS and Android mount it through
+  `expo/app/screens/ProviderDetailScreen.jsx`. The Watch Later controls have no
+  legacy consumers. The rest of the provider page keeps its existing ownership.
+  Browser verification used Chromium at desktop and phone widths. Native
+  verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
