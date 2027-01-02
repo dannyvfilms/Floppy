@@ -87,7 +87,7 @@ export function gamePlatformOptionsFromPayload(payload) {
 // (from gamePlatformOptionsFromPayload) rides on the Platform field as the
 // searchable Custom list; the first level keeps the default choices above.
 export function copyFieldsFor(mediaType, gamePlatforms = []) {
-  if (mediaType === 'book' || mediaType === 'manga' || mediaType === 'comic' || mediaType === 'comic_issue') return BOOKS_FIELDS;
+  if (mediaType === 'book' || mediaType === 'manga' || mediaType === 'comic' || mediaType === 'comicissue') return BOOKS_FIELDS;
   if (mediaType === 'game') {
     if (!gamePlatforms?.length) return GAMES_FIELDS;
     return GAMES_FIELDS.map(field => field.name === 'resolution'
@@ -336,9 +336,9 @@ export function customFilterFromGroups(groups) {
   return null;
 }
 
-// The provider-addressed PUT accepts the A/V subset only (no purchase fields)
-// and parses collected_at through parse_datetime, so the date needs a time.
-const ADDRESSED_API_FIELDS = new Set(['media_type', 'resolution', 'hdr', 'is_3d', 'audio_codec', 'audio_channels', 'bitrate', 'collected_at']);
+// The provider-addressed PUT parses collected_at through parse_datetime, so the
+// date needs a time.
+const ADDRESSED_API_FIELDS = new Set(['media_type', 'resolution', 'hdr', 'is_3d', 'audio_codec', 'audio_channels', 'bitrate', 'purchase_price', 'purchase_location', 'collected_at']);
 
 export function addressedEntryPayload(values) {
   const full = entryPayload(values);
@@ -346,7 +346,7 @@ export function addressedEntryPayload(values) {
   Object.entries(full).forEach(([apiKey, value]) => {
     if (!ADDRESSED_API_FIELDS.has(apiKey)) return;
     // The PUT view keeps stored values for empty strings, so they are not sent.
-    if (value === '') return;
+    if (value === '' || value === null) return;
     payload[apiKey] = apiKey === 'collected_at' && value && !value.includes('T')
       ? `${value}T00:00:00`
       : value;
@@ -425,9 +425,10 @@ export function createRemoteCollectionActions(request) {
       if (!address) return Promise.reject(new Error(ADD_COPY_UNAVAILABLE));
       const body = addressedEntryPayload(values);
       const barcode = String(values?.barcode || '').trim();
-      // A barcode names one physical copy, so it is saved as a new copy and
-      // never merged into (or over) one already owned.
-      if (barcode) Object.assign(body, { barcode, new_copy: true });
+      if (barcode) body.barcode = barcode;
+      // A barcode, price or place belongs to one physical copy, so it is saved
+      // as a new copy and never merged into (or over) one already owned.
+      if (barcode || 'purchase_price' in body || 'purchase_location' in body) body.new_copy = true;
       return request(address.path, {
         method: 'PUT',
         query: address.query,

@@ -79,6 +79,26 @@ class MediaCollectionTests(FloppyApiTestCase):
             [["012345678905"], ["012345678905"]],
         )
 
+    def test_put_keeps_purchase_details(self):
+        """The app's add form sends price and location; both are stored."""
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+
+        created = self._put(
+            item.media_id,
+            {"purchase_price": "9.99", "purchase_location": "Corner shop"},
+        )
+
+        self.assertEqual(created.status_code, HTTP.CREATED)
+        entry = CollectionEntry.objects.get(user=self.user1, item=item)
+        self.assertEqual(str(entry.purchase_price), "9.99")
+        self.assertEqual(entry.purchase_location, "Corner shop")
+        for bad in ("cheap", "-1", "123456789012", True, "NaN"):
+            self.assertEqual(
+                self._put(item.media_id, {"purchase_price": bad}).status_code,
+                HTTP.BAD_REQUEST,
+                bad,
+            )
+
     def test_put_is_idempotent_and_updates_resolution(self):
         """A repeat PUT reuses the entry and applies a quality upgrade."""
         item = self.items_by_type[MediaTypes.MOVIE.value][0]

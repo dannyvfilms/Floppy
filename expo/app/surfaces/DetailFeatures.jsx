@@ -1434,7 +1434,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onEdit={editCollectionCopy}
       onRemove={removeCollectionCopy}
       fields={[...(copy.barcode && !copy.editingId ? [BARCODE_FIELD] : []), ...copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms)]
-        .filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
+        .filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))
+        // A whole show or season is saved per episode, which keeps no price or place (as on web).
+        .filter(field => !['tv', 'season'].includes(copy.target?.mediaType) || !['purchasePrice', 'purchaseLocation'].includes(field.name))}
       values={copy.values}
       errors={copy.errors}
       palette={palette}

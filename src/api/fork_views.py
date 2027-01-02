@@ -6,6 +6,7 @@ import logging
 import unicodedata
 from http import HTTPStatus as HTTP  # noqa: N814
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import prefetch_related_objects
 from django.utils import timezone
@@ -518,6 +519,25 @@ class MediaCollectionView(drf_views.APIView):
                 return None, self._invalid("bitrate")
             fields["bitrate"] = bitrate
 
+        location = data.get("purchase_location") or ""
+        max_length = CollectionEntry._meta.get_field("purchase_location").max_length
+        if not isinstance(location, str) or len(location) > max_length:
+            return None, self._invalid("purchase_location")
+        if location:
+            fields["purchase_location"] = location
+
+        price = data.get("purchase_price")
+        if price not in (None, ""):
+            try:
+                price = CollectionEntry._meta.get_field("purchase_price").clean(
+                    str(price), None,
+                )
+            except ValidationError:
+                return None, self._invalid("purchase_price")
+            if price < 0:
+                return None, self._invalid("purchase_price")
+            fields["purchase_price"] = price
+
         collected_at = data.get("collected_at")
         if collected_at:
             try:
@@ -599,7 +619,8 @@ class MediaCollectionView(drf_views.APIView):
 
         Idempotent: an existing entry is returned, not duplicated. Optional
         body fields `media_type`, `resolution`, `hdr`, `is_3d`, `audio_codec`,
-        `audio_channels`, `bitrate` and `collected_at` are stored on the entry
+        `audio_channels`, `bitrate`, `purchase_price`, `purchase_location` and
+        `collected_at` are stored on the entry
         and replace the stored values on a repeat call, so a quality upgrade
         updates the same entry. Without an API-created copy, a copy added
         elsewhere is reused when its `media_type` is empty or matches the sent

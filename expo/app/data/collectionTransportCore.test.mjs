@@ -223,6 +223,8 @@ test('addressedEntryPayload keeps the supported subset and datetimes', () => {
     resolution: '480p',
     is_3d: false,
     bitrate: 192,
+    purchase_price: '5.00',
+    purchase_location: 'NAS',
     collected_at: '2026-03-04T00:00:00',
   });
 });
@@ -235,7 +237,7 @@ test('copyFieldsFor mirrors the server per-type catalogs', () => {
   assert.ok(games[0].options[0].value === '');
 
   assert.equal(copyFieldsFor('manga'), copyFieldsFor('book'));
-  assert.equal(copyFieldsFor('comic_issue'), copyFieldsFor('book'));
+  assert.equal(copyFieldsFor('comicissue'), copyFieldsFor('book'));
   assert.equal(copyFieldsFor('podcast'), copyFieldsFor('movie'));
   assert.equal(copyFieldsFor('music').length, 7);
   assert.equal(copyFieldsFor('boardgame').length, 4);
@@ -358,6 +360,16 @@ test('addCopy with a barcode saves it as a new copy, keeping the text', async ()
     values: { format: 'Paperback', barcode: ' 012345678905 ' },
   });
   assert.deepEqual(calls[0].body, { media_type: 'Paperback', barcode: '012345678905', new_copy: true });
+});
+
+test('addCopy keeps price and location, as a new copy', async () => {
+  const calls = [];
+  const actions = createRemoteCollectionActions(async (path, options) => calls.push(options));
+  await actions.addCopy({
+    address: { path: '/api/v1/media/movie/tmdb/1/collection/' },
+    values: { purchasePrice: '9.99', purchaseLocation: 'Corner shop' },
+  });
+  assert.deepEqual(calls[0].body, { purchase_price: '9.99', purchase_location: 'Corner shop', new_copy: true });
 });
 
 test('addCopy rejects without an address instead of pretending to save', async () => {
