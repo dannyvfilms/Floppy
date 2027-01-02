@@ -122,9 +122,9 @@ class SyncSlicePrefetchTests(TestCase):
         real = statistics_day_builder._build_prefetch_for_range
         spans = []
 
-        def spy(user, day_list):
+        def spy(user, day_list, **kwargs):
             spans.append(sorted(day_list))
-            return real(user, day_list)
+            return real(user, day_list, **kwargs)
 
         with (
             patch.object(statistics_day_builder, "_build_prefetch_for_range", spy),

@@ -254,7 +254,34 @@ def _weekday_minutes(day_map, day_list_iso):
     return totals
 
 
-def _build_daily_hours_chart(day_minutes_by_type, day_list):
+def _build_daily_reading_chart(day_reading_units, labels):
+    """Pages, chapters and issues per day: one series per reading type.
+
+    Each series names its own unit, so a chart never adds pages to chapters.
+    """
+    datasets = []
+    for media_type in (
+        MediaTypes.BOOK.value,
+        MediaTypes.COMIC.value,
+        MediaTypes.MANGA.value,
+    ):
+        units_map = day_reading_units.get(media_type) or {}
+        totals = [round(units_map.get(label, 0), 1) for label in labels]
+        if not any(totals):
+            continue
+        datasets.append(
+            {
+                "label": app_tags.media_type_readable(media_type),
+                "media_type": media_type,
+                "unit": (config.get_unit(media_type, short=False) or "Unit").lower(),
+                "data": totals,
+                "background_color": config.get_stats_color(media_type),
+            }
+        )
+    return datasets
+
+
+def _build_daily_hours_chart(day_minutes_by_type, day_list, day_reading_units=None):
     labels = [day.isoformat() for day in day_list]
     datasets = []
     ordered_types = list(stats.MEDIA_TYPE_HOURS_ORDER)
@@ -280,7 +307,11 @@ def _build_daily_hours_chart(day_minutes_by_type, day_list):
                 "background_color": config.get_stats_color(media_type),
             }
         )
-    return {"labels": labels, "datasets": datasets}
+    return {
+        "labels": labels,
+        "datasets": datasets,
+        "reading": _build_daily_reading_chart(day_reading_units or {}, labels),
+    }
 
 
 def _build_activity_data(
@@ -2116,7 +2147,7 @@ def _build_activity_charts(
     status_pie_chart_data = stats.get_status_pie_chart_data(status_distribution_payload)
 
     daily_hours_by_media_type = _build_daily_hours_chart(
-        acc.day_minutes_by_type, day_list
+        acc.day_minutes_by_type, day_list, acc.day_reading_units
     )
     return (
         activity_data,
