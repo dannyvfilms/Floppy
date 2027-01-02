@@ -2430,3 +2430,12 @@ Year (and runtime) share the progress line under the title on phones, on web and
 - Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
 - Native readiness: `Ready`
 - Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).
+
+## Locale price format (#2717)
+
+Status: `Partial / coexisting`.
+
+- `frontend/ui/CollectionCopies.jsx` (`CopyRow` price line, copy form price icon and example) with `expo/app/screens/CollectionScreen.jsx`, `expo/app/surfaces/DetailFeatures.jsx` and `mountCollectionCopyFields.jsx` as consumers.
+- The server (`users/currency.py`) decides symbol, side and decimal separator and sends `price_format`; `expo/app/data/priceFormat.js` applies it. The Django copy summary still uses the `user_price` tag until the detail collection list is React-owned.
+- Native only: `expo/app/data/authTransport.js` sends the device language, because Android's fetch sends none. Browsers send their own.
+- Verification: web (Django) and Expo Web in Chromium with a German locale; iOS and Android unverified (no simulator in the session).
