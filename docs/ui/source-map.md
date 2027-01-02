@@ -2292,3 +2292,10 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
 - 2027-01-01 (#2753) Comics default level: `app.helpers.default_comic_subview` decides for `media_list`, the library preferences API (`expo/app/screens/LibraryScreen.jsx`) and Comics Home shelves (`users/home_screen.py`); `frontend/settings/homeScreenModel.js` defaults and labels the shelf's level.
 - 2027-01-01 (#2753) Library level menu: `src/app/filter_bar.py` → `frontend/ui/FilterBar.jsx` and `mountFilterBar.jsx` (web Comics and Music libraries).
+
+## NATIVE-RETAINED-STACK
+
+Status: `Partial / coexisting`.
+
+- `frontend/ui/screenFocus.js` (focus flag), read by `usePoller.js`, `Modal.jsx`/`.native`/`.web` and `expo/app/components/AdaptivePresentationSheet.jsx`.
+- Retained history: `expo/App.js`, `expo/app/navigation/`, writes counted in `expo/app/data/writeVersion.mjs`.

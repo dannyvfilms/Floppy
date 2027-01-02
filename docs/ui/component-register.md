@@ -2397,3 +2397,14 @@ Year (and runtime) share the progress line under the title on phones, on web and
 2027-01-01 (#2753): the Comics library opens on Issues when the viewer has issues but no series. Web takes the default in `media_list`; native `LibraryScreen` reads `defaultSubview` from `/api/v1/library/preferences/comic/` unless its link names a level. The shared `HomeScreenEditor` (web and native) gains the Comics/Issues "Media Type" field on Comics shelves through the server's field definitions and `homeScreenModel`. No new component and no change of appearance; React ownership is unchanged.
 
 2027-01-01 (#2753): the web `FilterBar` filter menu has the library level row again ("Media type": Comics or Issues; Artists, Albums or Tracks for Music), which the React menu had dropped from the server fallback. `filter_bar.build_filter_bar_props` sends `options.subviews`; `mountFilterBar.jsx` opens `?subview=`. Native keeps its own `viewSections` row and passes no `subviews`. Browser verified at desktop and phone widths; iOS simulator verified the native Comics row and menu; Android unverified.
+
+### NATIVE-RETAINED-STACK — native history keeps screens mounted
+
+- `ScreenFocusContext` and `useScreenFocused` (`frontend/ui/screenFocus.js`, React-owned; default focused, so browser pages are unchanged). Consumers: `usePoller` (hidden screens stop checking), `Modal` (`Modal.jsx`, `.native`, `.web`), `AdaptivePresentationSheet`, the iOS library and calendar toolbar menus, and the Detail and Music shell page type.
+- `expo/app/navigation/ScreenLayer.jsx` (native and Expo Web only; `retainedStack.mjs` holds the rules) keeps the tab's page and the last three history screens mounted. A hidden one takes no touches, Back or accessibility focus.
+- On return, Home and Media Details refresh in place (`useScreenRevalidate`; `HomeShelves` `revalidateSignal` rereads loaded rows with their pages). Other screens are rebuilt only if something was saved meanwhile.
+- `ShellSlot` draws one tree for both Android search layouts, so opening a title does not remount the screens.
+- Not covered: the four raw `Modal` dialogs (Collection fields, List add/edit, Lists menu, Detail artwork) stay on top if a Now Playing link opens a title under them.
+- Status: `Partial / coexisting`. Native history is retained; web page navigation is the browser's own.
+- Native readiness: `Ready`
+- Verification: see the architecture registry; iOS and Android unverified (no simulator in the session).

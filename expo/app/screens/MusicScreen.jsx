@@ -1,3 +1,4 @@
+import { useScreenFocused } from '../../../frontend/ui/screenFocus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
@@ -164,10 +165,12 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   const [serverMode] = useState(() => transport.mode === 'server');
   const [showId, setShowId] = useState(entry.showId);
   const [tab, setTab] = useState(entry.showId && !entry.artistId ? 'podcast' : entry.albumId ? 'album' : 'artist');
+  const focused = useScreenFocused();
   useEffect(() => {
+    if (!focused) return undefined;
     setShellPageType(tab === 'podcast' ? 'podcast' : 'music');
     return () => setShellPageType(null);
-  }, [tab]);
+  }, [tab, focused]);
   const pendingTrack = useRef(entry.trackId);
   const [browse, setBrowse] = useState({});
   const [releases, setReleases] = useState({ open: false, loading: false, error: '', releases: [], selectedId: '' });
