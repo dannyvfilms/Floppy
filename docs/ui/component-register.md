@@ -2397,6 +2397,10 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 
 
+## Add to list offers only editable lists
+
+- `LibraryBulkActions` and the media-card list picker: data only, no presentation or ownership change. View-only and smart lists are no longer offered. Expo Web checked in Chromium; iOS and Android not run.
+
 ## Progress card on grouped anime (#2774)
 
 - `ProgressCard` and `ProgressDialog` now also appear for a grouped anime show (a TMDB or TVDB show filed as anime). Consumers: the web detail page (`detail_progress_card_slot.html` from `detail_score_chips.html`, and its refresh after the Track dialog) and Expo `DetailFeatures.jsx` through `hasProgressCard`. Presentation and ownership status are unchanged. MAL anime has no card.
