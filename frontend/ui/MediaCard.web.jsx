@@ -670,6 +670,7 @@ export const MediaCard = React.memo(function MediaCard({
   host,
   actions,
   standalone = true,
+  embedded = false,
   readOnly = false,
   onAction,
   onRate,
@@ -835,7 +836,8 @@ export const MediaCard = React.memo(function MediaCard({
   </>;
   if (!standalone) return card;
   const rootClass = [
-    'media-card bg-[var(--color-surface)] rounded-lg overflow-hidden shadow-lg relative group',
+    'media-card rounded-lg overflow-hidden relative group',
+    !embedded && 'bg-[var(--color-surface)] shadow-lg',
     variant === 'grid-square' ? gridSquareVariantClass : grid ? gridVariantClass : '',
     // A card whose subtitle is the point (Now Playing's episode and clock) keeps it visible without hover.
     grid && model.subtitleAlways ? 'media-card-subtitle-always' : '',

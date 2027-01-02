@@ -76,13 +76,13 @@ export function GroupSection({ title, palette, variant, children }) {
 }
 
 // Both collection cards use one surface; web retains its compact dialog treatment.
-function CardSurface({ children, footer, palette, variant, padded = true, contentRef, flushY = false, fill = false }) {
+function CardSurface({ children, footer, palette, variant, padded = true, contentRef, flushY = false, fill = false, style }) {
   const resolved = groupedVariant(variant);
   return <View style={[styles.collectionSurface, padded && styles.collectionSurfacePadded,
     resolved === 'web' && styles.collectionSurfaceWeb,
     resolved === 'android' && styles.collectionSurfaceAndroid,
     fill && styles.collectionSurfaceFill,
-    { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    { backgroundColor: palette.surface, borderColor: palette.border }, style]}>
     <View ref={contentRef} style={padded ? styles.collectionSurfaceContent : resolved === 'web'
       ? [styles.entryGroupWebContent, flushY && styles.entryGroupFlushY, footer && { paddingBottom: 0 }] : undefined}>{children}</View>
     {footer}
@@ -90,8 +90,8 @@ function CardSurface({ children, footer, palette, variant, padded = true, conten
 }
 
 // flushY: rows already carry their own 50 pt height, so web drops the card's top and bottom padding.
-export function GroupSurface({ children, footer, contentRef, flushY = false, fill = false, padded = false, palette: suppliedPalette, variant }) {
-  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={padded} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
+export function GroupSurface({ children, footer, contentRef, flushY = false, fill = false, padded = false, palette: suppliedPalette, variant, style }) {
+  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={padded} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill} style={style}>{children}</CardSurface>;
 }
 
 // The line between two rows of a group. RowGroup draws it; a list inside one group (reorderable rows) uses it too.

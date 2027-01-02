@@ -25,7 +25,7 @@ export function ComparisonConfidence({ compare, palette, inline }) {
 }
 
 /** The comparison question and its answers share one stage. The session owns the score and save actions. */
-export function RatingComparison({ state, text, palette, facts, size, compact }) {
+export function RatingComparison({ state, text, palette, facts, size, compact, aside, columnGap }) {
   const { compare, row, scale } = state;
   const wide = size.wide;
   if (compare.status === 'none') {
@@ -77,48 +77,58 @@ export function RatingComparison({ state, text, palette, facts, size, compact })
   // The entire poster is an immediate answer. MediaCard stays read-only so its artwork and title add no separate controls.
   const last = compare.status === 'loading' && compare.answers.at(-1);
   const side = (item, value) => {
+    const subtitle = [item.subtitle, facts(item)].filter(Boolean).join(' · ');
     // Keep the choice visible on the outgoing pair while the next title loads.
     const picked = last && last.title.item_id === anchor?.item_id && last.value === value;
     return <Pressable accessibilityRole="button"
       accessibilityLabel={picked ? `Selected: ${item.title}` : `${text[value]}: ${item.title}`}
+      accessibilityHint={subtitle || undefined}
       disabled={!ready} onPress={() => state.answer(value)}
       android_ripple={{ color: palette.surfaceHover, foreground: true }}
       style={({ pressed, hovered, focused }) => [styles.side, { width: size.poster },
         !picked && (!ready || pressed || hovered) && { opacity: pressed || !ready ? 0.65 : 0.88 },
         focused && navigationButton.focus]}>
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {card(item, size.poster, item === row ? '' : scoreLabel(item.score, scale))}
+        {card({ ...item, subtitle }, size.poster, item === row ? '' : scoreLabel(item.score, scale))}
         {picked ? <View style={[styles.picked, { backgroundColor: palette.accent }]}>
           <Icon spec={actionIcons.check} size={18} color={palette.accentContrast || palette.accentText} />
         </View> : null}
       </View>
-      <Text style={[textRoles.meta, styles.centered, { color: palette.textMuted }]}>{facts(item)}</Text>
     </Pressable>;
   };
   const other = (label, value) => <View style={styles.half}>
     <Button label={label} tone="surface" size="lg" width="full" paddingX={8} disabled={!ready} onPress={() => state.answer(value)} />
   </View>;
-  return <View style={[styles.stage, compact && styles.stageCompact]}>
-    <PageHeading title={text.question} palette={palette} titleStyle={textRoles.pageTitle} />
-    <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
+  const gap = wide ? GAP : 12;
+  const pair = <View style={[styles.stage, compact && styles.stageCompact, aside && styles.deck]}>
+    <View style={[styles.pair, { gap }]}>
       {side(row, 'more')}
       {anchor ? side(anchor, 'less')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
     </View>
-    <View style={[styles.halves, { width: wide ? size.poster * 2 + GAP : '100%' }]}>
+    <View style={[styles.halves, { width: size.poster * 2 + gap, gap }]}>
       {other(text.same, 'same')}{other(text.forget, 'skip')}
     </View>
+  </View>;
+  return <View style={[styles.stage, compact && styles.stageCompact]}>
+    <View style={[styles.question, aside && { width: size.width }]}>
+      <PageHeading title={text.question} palette={palette} titleStyle={[textRoles.pageTitle, styles.centered]} />
+    </View>
+    {aside ? <View style={[styles.columns, { gap: columnGap }]}>{pair}{aside}</View> : pair}
   </View>;
 }
 
 const styles = StyleSheet.create({
   stage: { gap: 16, minWidth: 0 },
   stageCompact: { gap: 12 },
+  question: { alignItems: 'center' },
+  columns: { flexDirection: 'row', alignItems: 'stretch' },
+  deck: { flex: 1, justifyContent: 'space-between' },
   centered: { textAlign: 'center' },
   pair: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
   side: { gap: 8, borderRadius: 8 },
   picked: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  halves: { flexDirection: 'row', gap: 12, alignSelf: 'center' },
+  halves: { flexDirection: 'row', alignSelf: 'center' },
   half: { flex: 1, minWidth: 0 },
   result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   confidence: { gap: 8 },

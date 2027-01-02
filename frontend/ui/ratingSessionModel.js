@@ -275,6 +275,6 @@ export function comparisonSize({ width, height, split = false }) {
   const wide = width >= 520;
   const across = (width - (wide ? COMPARE_GAP : 12)) / 2;
   const fit = (used, most) => Math.floor(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
-  const stageOverhead = split ? 300 + (height < 720 ? 40 : 0) : 490;
+  const stageOverhead = split ? 300 : 440;
   return { width, wide, poster: fit(stageOverhead, split ? 340 : 260), result: fit(split ? 340 : 460, wide ? 240 : 200) };
 }

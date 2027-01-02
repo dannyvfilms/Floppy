@@ -171,7 +171,7 @@ function CriteriaRows({ state, palette, text, renderWheel, renderStar }) {
   </View>;
 }
 
-function References({ state, palette, Rail, newTab, onOpen, separated }) {
+function References({ state, palette, Rail, newTab, onOpen, separated, embedded = false, itemWidth = REFERENCE_WIDTH }) {
   const { similar, scale, score, row } = state;
   const near = scoreLabel(similar.score ?? score, scale);
   const note = score == null ? 'Nearby ratings appear once you have a score.'
@@ -179,8 +179,8 @@ function References({ state, palette, Rail, newTab, onOpen, separated }) {
       : similar.status === 'ready' && !similar.rows.length ? `You have not rated anything else around ${near} yet.` : null;
   return <View style={[styles.references, separated && styles.referenceDivider, { borderTopColor: palette.border }]}>
     {similar.rows.length && !note ? <Rail title={`You also rated around ${near}`} items={similar.rows}
-      itemWidth={REFERENCE_WIDTH} itemGap={12} palette={palette} key={row.id}
-      renderItem={item => <MediaCard variant="grid" readOnly width={REFERENCE_WIDTH} palette={palette}
+      itemWidth={itemWidth} itemGap={12} palette={palette} key={row.id}
+      renderItem={item => <MediaCard variant="grid" readOnly embedded={embedded} width={itemWidth} palette={palette}
         model={ratingCardModel(item, { scoreText: scoreLabel(item.score, scale), newTab })}
         onOpen={onOpen && item.url ? () => onOpen(item) : undefined} />} />
       : <Text style={[textRoles.secondary, { color: palette.textMuted }]}>{note || 'Loading nearby ratings…'}</Text>}
@@ -204,6 +204,8 @@ export function RatingSession({
   const stageWidth = split ? layoutWidth - scorePane - PANE_GAP : layoutWidth;
   const inlineScore = comparing && !split && scorePane >= 300 && scorePane < 520;
   const shortCompare = comparing && !split && height < 720;
+  const comparePair = comparing && ['idle', 'loading', 'asking'].includes(compare.status);
+  const pairedPanel = split && comparePair;
   const scoreHeading = !shortCompare || !inlineScore || scale.custom;
   const artWidth = wide ? Math.min(240, Math.round(stageWidth * 0.4)) : 88;
   // Draws nothing on the Duo, whose rail shows Back; there the rail ends the session.
@@ -268,10 +270,16 @@ export function RatingSession({
         onChange={next => state.change(setOverall(state.draft, next === '' ? null : next, scale))} />
       : <ScoreEditor renderStar={renderStar} state={state} palette={palette} text={text} compact={scorePane < 365} inline={inlineScore}
         valueLabel={scoreHeading ? undefined : text.ratingSoFar} />}
-    {comparing && ['idle', 'loading', 'asking'].includes(compare.status) ? <ComparisonConfidence compare={compare} palette={palette} inline={inlineScore} /> : null}
+    {comparePair ? <ComparisonConfidence compare={compare} palette={palette} inline={inlineScore} /> : null}
     {actions}
   </View>;
-  const references = <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} separated={!split} />;
+  const references = <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen}
+    separated={!split || pairedPanel} embedded={pairedPanel} itemWidth={pairedPanel && height < 720 ? 88 : REFERENCE_WIDTH} />;
+  const comparison = comparing ? <RatingComparison state={state} text={text} palette={palette} facts={facts}
+    size={size} compact={shortCompare} columnGap={PANE_GAP}
+    aside={pairedPanel ? <View style={{ width: scorePane }}>
+      <GroupSurface padded palette={palette} style={styles.stretchSurface}>{score}{references}</GroupSurface>
+    </View> : null} /> : null;
 
   return <View style={[styles.root, shortCompare && styles.shortGap]} testID="rating-session" onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
     {failed}
@@ -287,9 +295,10 @@ export function RatingSession({
         </Text>
       </View>
     </View>
-    <View style={split ? styles.panes : [styles.stacked, shortCompare && styles.shortGap]}>
+    {pairedPanel ? <View style={styles.wideLayout}>{comparison}</View>
+      : <View style={split ? [styles.wideLayout, styles.panes] : [styles.stacked, shortCompare && styles.shortGap]}>
       <View style={split ? styles.stage : undefined}>
-        {comparing ? <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size} compact={shortCompare} />
+        {comparing ? comparison
           : <View style={wide ? styles.wide : styles.narrow}>
             {art}
             <View style={beside ? styles.wideBody : styles.narrowHeading}>
@@ -307,13 +316,15 @@ export function RatingSession({
         </> : null}
         {references}
       </View>
-    </View>
+    </View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   root: { gap: 20, minWidth: 0 },
-  panes: { flexDirection: 'row', alignItems: 'flex-start', gap: PANE_GAP, width: '100%', maxWidth: 1160, alignSelf: 'center' },
+  wideLayout: { width: '100%', maxWidth: 1160, alignSelf: 'center' },
+  panes: { flexDirection: 'row', alignItems: 'flex-start', gap: PANE_GAP },
+  stretchSurface: { flexGrow: 1 },
   stacked: { gap: 20, width: '100%', maxWidth: WIDE_BODY, alignSelf: 'center' },
   stage: { flex: 1, minWidth: 0 },
   ratingPane: { gap: 20, minWidth: 0 },
