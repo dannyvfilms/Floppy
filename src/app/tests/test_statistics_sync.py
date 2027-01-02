@@ -19,6 +19,7 @@ from django.urls import get_urlconf, reverse, set_urlconf
 from django.utils import timezone
 
 from app import (
+    local_archive,
     statistics_cache,
     statistics_day_builder,
     statistics_day_cache,
@@ -26,6 +27,8 @@ from app import (
 )
 from app.models import (
     Anime,
+    ArchiveAsset,
+    ArchiveEntry,
     Book,
     Item,
     MediaTypes,
@@ -281,6 +284,7 @@ class SchemaUpgradeTests(StatisticsSyncTestCase):
             "music_album_details": {"artist_id": 1, "artist_slug": "artist", "album_id": 2, "album_slug": "album"},
             "podcast_show_detail": {"show_id": 3},
             "image_cache": {"token": "token"},
+            "local_archive": {"token": "token"},
             "floppy_identity_detail": {"kind": "tv", "public_id": "fe0a0701-dc75-437f-ab50-4e86aa84c301"},
             **{
                 name: {"source": "tmdb", "media_id": "1", "title": "t", "season_number": 2, **extra}
@@ -319,6 +323,35 @@ class SchemaUpgradeTests(StatisticsSyncTestCase):
             _author_profile({"source": "openlibrary", "person_id": "OL1A", "name": "Ann Leckie"})["href"],
             "/person/openlibrary/OL1A/ann-leckie",
         )
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    @patch("app.image_cache.is_enabled", return_value=True)
+    @patch("app.image_cache.has_cached_image", return_value=True)
+    @patch("app.local_archive.is_enabled", return_value=True)
+    def test_worker_builds_archived_artwork_links(self, *_mocks):
+        url = "https://image.tmdb.org/t/p/w500/archived.jpg"
+        ArchiveAsset.objects.create(
+            url=url,
+            url_hash=local_archive._hash(url),
+            role="poster",
+            status=ArchiveAsset.Status.READY,
+            retained=True,
+            entry=ArchiveEntry.objects.create(
+                kind=ArchiveEntry.Kind.ITEM,
+                identity="tmdb:movie:archived",
+                item=Item.objects.create(
+                    media_id="archived",
+                    source="tmdb",
+                    media_type="movie",
+                    title="Archived",
+                    image=url,
+                ),
+            ),
+        )
+        previous_urlconf = get_urlconf()
+        set_urlconf("app.statistics_urls")
+        self.addCleanup(set_urlconf, previous_urlconf)
+        self.assertTrue(app_tags.image_url(url).startswith("/local-archive/"))
 
     @NON_EAGER
     @patch(SYNC_TASK)
