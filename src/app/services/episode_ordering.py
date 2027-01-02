@@ -180,6 +180,19 @@ def preview_change(tv, order):
             "suggestions": suggestions, "watches": _review_rows(state, rows)}
 
 
+def order_episode_item(order, row):
+    """Return the item for one episode of a selected order, creating it if needed."""
+    item, _ = Item.objects.get_or_create(
+        media_type="episode", media_id=order.media_id, source=order.provider,
+        season_number=row["season_number"], episode_number=row["episode_number"],
+        defaults={"episode_order": order,
+                  "provider_episode_id": row["provider_episode_id"],
+                  "title": row["title"], "image": row.get("image") or "",
+                  "runtime_minutes": row.get("runtime")},
+    )
+    return item
+
+
 def _destinations(tv, order, catalogue, identities):
     """Return each destination's season and episode item, reading each only once.
 
@@ -207,13 +220,7 @@ def _destinations(tv, order, catalogue, identities):
             seasons[number] = season
         item = existing.get((number, metadata["episode_number"]))
         if item is None:
-            item, _ = Item.objects.get_or_create(
-                media_type="episode", season_number=number,
-                episode_number=metadata["episode_number"], **lookup,
-                defaults={"episode_order": order, "provider_episode_id": identity,
-                          "title": metadata["title"], "image": metadata.get("image") or "",
-                          "runtime_minutes": metadata.get("runtime")},
-            )
+            item = order_episode_item(order, metadata)
         destinations[identity] = (seasons[number], item)
     Season.all_objects.filter(pk__in=[season.pk for season in seasons.values()]).update(
         order_archived=False,
