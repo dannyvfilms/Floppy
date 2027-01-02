@@ -2032,9 +2032,9 @@ def media_list(request, media_type):
     route_media_type = media_type
     comic_subview = None
     if route_media_type == MediaTypes.COMIC.value:
-        comic_subview = request.GET.get("subview", "comics")
+        comic_subview = request.GET.get("subview")
         if comic_subview not in {"comics", "issues"}:
-            comic_subview = "comics"
+            comic_subview = helpers.default_comic_subview(request.user)
 
     music_subview = None
     if route_media_type == MediaTypes.MUSIC.value:
