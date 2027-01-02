@@ -25,4 +25,7 @@ assert.equal(normalizeIsbn('9780306406157'), '9780306406157');
 // Non-ISBN input is rejected.
 assert.equal(normalizeIsbn('not-a-barcode'), null);
 
+// A price supplement is kept with the ISBN; the server strips it for lookup.
+assert.equal(normalizeIsbn('9780306406157 51299'), '978030640615751299');
+
 console.log('barcode-scanner self-check passed');

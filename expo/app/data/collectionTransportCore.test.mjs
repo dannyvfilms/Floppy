@@ -350,6 +350,16 @@ test('updateCopy skips the request when nothing changed', async () => {
   assert.equal(called, 0);
 });
 
+test('addCopy with a barcode saves it as a new copy, keeping the text', async () => {
+  const calls = [];
+  const actions = createRemoteCollectionActions(async (path, options) => calls.push(options));
+  await actions.addCopy({
+    address: { path: '/api/v1/media/book/openlibrary/OL1M/collection/' },
+    values: { format: 'Paperback', barcode: ' 012345678905 ' },
+  });
+  assert.deepEqual(calls[0].body, { media_type: 'Paperback', barcode: '012345678905', new_copy: true });
+});
+
 test('addCopy rejects without an address instead of pretending to save', async () => {
   const actions = createRemoteCollectionActions(async () => {
     throw new Error('must not be called');

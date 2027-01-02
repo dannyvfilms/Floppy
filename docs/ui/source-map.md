@@ -1,5 +1,10 @@
 # UI source ownership map
 
+Scanned barcode prefill: `src/app/scanned_barcode.py` remembers the searched code
+for the titles a search returned. The web add-copy form fills its custom-field
+input from `collection_views`; Expo `DetailFeatures` fills the `Barcode` row of
+`CollectionCopyDialog` from the title's collection entries response.
+
 YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
 sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
 `frontend/ui/mountWatchEvidence.js`) in

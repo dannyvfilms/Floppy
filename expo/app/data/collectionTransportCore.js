@@ -25,6 +25,9 @@ const PURCHASE_PRICE = { name: 'purchasePrice', api: 'purchase_price', label: 'P
 const PURCHASE_LOCATION = { name: 'purchaseLocation', api: 'purchase_location', label: 'Location', type: 'text' };
 const COLLECTED_AT = { name: 'collectedAt', api: 'collected_at', label: 'Collected At', type: 'text', help: 'YYYY-MM-DD' };
 
+// Offered on a title's add-copy form when the server sends a `barcode`.
+export const BARCODE_FIELD = { name: 'barcode', api: 'barcode', label: 'Barcode', type: 'text' };
+
 const VIDEO_FIELDS = [
   selectField('format', 'media_type', 'Format', ['4K Blu-ray', 'Blu-ray', 'DVD', 'Digital', 'Streaming', 'VHS']),
   selectField('resolution', 'resolution', 'Resolution', ['480p', '720p', '1080p', '4K', '8K']),
@@ -420,10 +423,15 @@ export function createRemoteCollectionActions(request) {
     // duplicated.
     addCopy({ address, values }) {
       if (!address) return Promise.reject(new Error(ADD_COPY_UNAVAILABLE));
+      const body = addressedEntryPayload(values);
+      const barcode = String(values?.barcode || '').trim();
+      // A barcode names one physical copy, so it is saved as a new copy and
+      // never merged into (or over) one already owned.
+      if (barcode) Object.assign(body, { barcode, new_copy: true });
       return request(address.path, {
         method: 'PUT',
         query: address.query,
-        body: addressedEntryPayload(values),
+        body,
       });
     },
     loadFields() {
