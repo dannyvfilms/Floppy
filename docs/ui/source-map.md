@@ -2295,6 +2295,10 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 
 - `expo/app/data/libraryTransportCore.js` (`addableLists`) is the one rule for `expo/app/surfaces/mediaCardTransport.js` (title and person pickers, consumed by `MediaCardSlot.jsx` and `DetailFeatures.jsx`) and `LibraryBulkActions.jsx` (through `libraryTransport.js`). It follows `can_edit` from `GET /api/v1/lists/`. The server-rendered web pickers already filter on the server.
 
+## Progress card on grouped anime (#2774)
+
+`detail_score_chips.html` and `save_views.py` render `detail_progress_card_slot.html` with the row's `tv` type on a grouped anime page. Expo asks for the card through `hasProgressCard` in `expo/app/data/detailTransportCore.js`. `GET /api/v1/media/anime/<source>/<id>/progress-card/` answers for grouped anime. `app/carousel.py` treats TMDB `anime` as `tv`, so the web carousel and the API gallery serve grouped anime pages.
+
 ## NATIVE-RETAINED-STACK
 
 Status: `Partial / coexisting`.
