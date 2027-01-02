@@ -23,12 +23,25 @@ def _forbidden(request):
     )
 
 
+def _number(request, name):
+    """Read an optional non-negative query number; anything else is absent."""
+    value = request.query_params.get(name, "")
+    return int(value) if value.isdecimal() else None
+
+
 def _source_item(request, source, media_id, media_type=None):
     """Resolve a tracked source without exposing another viewer's media."""
     if media_type is None:
         video = _tracked_video(request, source, media_id)
         return video.item if video else None
-    item = service.find_item(source, media_id, media_type, user=request.user)
+    item = service.find_item(
+        source,
+        media_id,
+        media_type,
+        user=request.user,
+        season_number=_number(request, "season_number"),
+        episode_number=_number(request, "episode_number"),
+    )
     return item if service.user_tracks_item(request.user, item) else None
 
 
