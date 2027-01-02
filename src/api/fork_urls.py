@@ -1540,6 +1540,11 @@ urlpatterns = [
         name="api_provider_send_step",
     ),
     re_path(
+        r"^providers/plex/playlist-tags/(?P<step>[a-z]+)/?$",
+        fork_views_providers.PlexPlaylistTagsView.as_view(),
+        name="api_plex_playlist_tags",
+    ),
+    re_path(
         r"^providers/(?P<slug>[a-z0-9_-]+)/import/?$",
         fork_views_providers.ProviderImportView.as_view(),
         name="api_provider_import",

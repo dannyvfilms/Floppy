@@ -886,6 +886,66 @@ def fetch_children(
     return entries
 
 
+def _fetch_container_page(token, url, start, size, params):
+    """Return (entries, total) for one page of a server listing."""
+    try:
+        response = send_to_self_hosted(
+            requests.get,
+            url,
+            headers=_headers(token),
+            params={
+                "X-Plex-Token": token,
+                "X-Plex-Container-Start": start,
+                "X-Plex-Container-Size": size,
+                **params,
+            },
+            timeout=30,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+    try:
+        if "json" in response.headers.get("Content-Type", ""):
+            container = response.json().get("MediaContainer") or {}
+            entries = container.get("Metadata") or []
+            total = container.get("totalSize") or start + len(entries)
+            return entries, _coerce_int(total, len(entries))
+        return _parse_history_xml(response.text)
+    except (ValueError, ElementTree.ParseError) as exc:
+        msg = f"Could not parse Plex listing: {exc}"
+        raise PlexClientError(msg) from exc
+
+
+def _fetch_all_pages(token, url, params):
+    """Return every entry of a paged server listing."""
+    size = settings.PLEX_HISTORY_PAGE_SIZE
+    entries = []
+    while True:
+        page, total = _fetch_container_page(token, url, len(entries), size, params)
+        entries.extend(page)
+        if not page or len(entries) >= total:
+            return entries
+
+
+def fetch_audio_playlists(token: str, uri: str) -> list[dict[str, Any]]:
+    """Return the server's audio playlists, smart ones included."""
+    return _fetch_all_pages(token, f"{uri}/playlists", {"playlistType": "audio"})
+
+
+def fetch_playlist_tracks(token: str, uri: str, rating_key: str) -> list[dict[str, Any]]:
+    """Return a playlist's tracks in order, with their external ids."""
+    return _fetch_all_pages(
+        token,
+        f"{uri}/playlists/{quote_plus(str(rating_key))}/items",
+        {"includeGuids": 1},
+    )
+
+
 def _fetch_sections_from_connection(
     connection: dict[str, Any],
     server: dict[str, Any],

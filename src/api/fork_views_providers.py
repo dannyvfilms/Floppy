@@ -733,6 +733,32 @@ class ProviderSendStepView(drf_views.APIView):
         return _delegate(request, _view_for(name), post=post, method=method)
 
 
+# /api/v1/providers/plex/playlist-tags/<step>/
+class PlexPlaylistTagsView(drf_views.APIView):
+    """The read-only steps of previewing tags from Plex playlists."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, step):
+        """Return the servers that have a music library."""
+        return self._step(request, step, "GET", {"targets"})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, step):
+        """List a server's audio playlists, or preview the chosen ones."""
+        return self._step(request, step, "POST", {"playlists", "preview"})
+
+    def _step(self, request, step, method, steps):
+        if step not in steps:
+            return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
+        post = _json_body(request) if method == "POST" else None
+        return _delegate(
+            request,
+            _view_for(f"plex_playlist_tags_{step}"),
+            post=post,
+            method=method,
+        )
+
+
 # /api/v1/providers/<slug>/import/
 class ProviderImportView(drf_views.APIView):
     """Run a username import once, or create/replace its recurring schedule."""

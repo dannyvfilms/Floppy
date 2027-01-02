@@ -6,12 +6,12 @@ import { GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/Gr
 import { Spinner } from '../ui/Spinner';
 import { ToggleChip } from '../ui/ToggleChip';
 import { usePoller } from '../ui/usePoller';
+import { PAGE, TitleDisclosure as Disclosure } from './TitleDisclosure';
 
 // The review-then-send flow on any provider's Sync tab: choose who to send to,
 // review what would change, confirm, follow progress. The server describes it
 // (copy and URLs) and `request(step, values)` carries it, so a new provider
 // needs no interface of its own and web and native draw the same rows.
-const PAGE = 50;
 const POLL_MS = 2000;
 
 const fill = (text, values) => String(text || '').replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
@@ -233,23 +233,6 @@ export function ProviderSendView({ send, request, palette }) {
   }
 
   return <View style={styles.stack} testID="provider-send">{body}</View>;
-}
-
-/** A closed group of titles, with the reason under each; nothing when empty. */
-function Disclosure({ title, label, items, showEmpty = false, palette }) {
-  const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(PAGE);
-  if (!items?.length && !showEmpty) return null;
-  return <RowGroup title={title} palette={palette}>
-    <GroupedRow key="head" label={label} value={String(items.length)} expanded={open} palette={palette}
-      onPress={items.length ? () => setOpen(!open) : undefined} />
-    {open ? items.slice(0, shown).map((item, index) => <View key={index} style={styles.item}>
-      <Text style={[styles.title, { color: palette.text }]}>{item.title}</Text>
-      {item.reason ? <Text style={[styles.note, { color: palette.textMuted }]}>{item.reason}</Text> : null}
-    </View>) : null}
-    {open && items.length > shown ? <GroupedRow key="more" label="+" tone="accent" accessibilityLabel={label}
-      value={String(items.length - shown)} palette={palette} onPress={() => setShown(shown + PAGE)} /> : null}
-  </RowGroup>;
 }
 
 const styles = StyleSheet.create({

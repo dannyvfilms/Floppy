@@ -116,6 +116,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onActivityAction={write((path, values) => transport.activityAction(path, values))}
       onLoadCatalogs={() => transport.catalogs(slug)}
       onSendStep={(step, values) => transport.sendStep(slug, step, values)}
+      onPlaylistTagsStep={(step, values) => transport.playlistTagsStep(step, values)}
       onTrackerStep={(step, payload) => transport.trackerStep(slug, step, payload)}
       onImport={write(form => transport.importNow(slug, form))} />
   </SettingsSurface>;

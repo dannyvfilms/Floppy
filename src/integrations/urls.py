@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from integrations import (
+    plex_playlist_tags_views,
     plex_push_views,
     plex_watchlist_push_views,
     rating_views,
@@ -13,6 +14,21 @@ from integrations import (
 )
 
 urlpatterns = [
+    path(
+        "plex/playlist-tags/targets",
+        plex_playlist_tags_views.targets,
+        name="plex_playlist_tags_targets",
+    ),
+    path(
+        "plex/playlist-tags/playlists",
+        plex_playlist_tags_views.playlists,
+        name="plex_playlist_tags_playlists",
+    ),
+    path(
+        "plex/playlist-tags/preview",
+        plex_playlist_tags_views.preview,
+        name="plex_playlist_tags_preview",
+    ),
     path(
         "plex/push/targets",
         plex_push_views.plex_push_targets,

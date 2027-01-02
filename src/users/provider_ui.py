@@ -1100,6 +1100,39 @@ def provider_credentials(request, context):
     return model
 
 
+def _has_plex(user):
+    account = getattr(user, "plex_account", None)
+    return bool(account and account.plex_token)
+
+
+def playlist_tags():
+    """Describe the Plex playlist preview on the Import tab (web and native)."""
+    return {
+        "urls": {
+            step: reverse(f"plex_playlist_tags_{step}")
+            for step in ("targets", "playlists", "preview")
+        },
+        "labels": {
+            "title": _("Tag from Plex playlists"),
+            "footer": _("Preview only. Nothing is tagged yet."),
+            "start": _("Choose playlists"),
+            "server": _("Server"),
+            "load": _("Load playlists"),
+            "noServers": _("No Plex music library was found."),
+            "noPlaylists": _("This server has no audio playlists."),
+            "playlists": _("Playlists"),
+            "songs": _("Songs: {count}"),
+            "preview": _("Preview matches"),
+            "checking": _("Reading Plex. This can take a minute."),
+            "matched": _("Matched"),
+            "unmatched": _("Not in your music"),
+            "unclear": _("Unclear, left out"),
+            "showMore": _("Show more"),
+            "failed": _("Something went wrong. Try again."),
+        },
+    }
+
+
 def send_watched(provider):
     """Describe the review-then-send flow; the same model for every provider."""
     prefix = SEND_WATCHED[provider["slug"]]
@@ -1226,6 +1259,8 @@ def provider_page(request, provider, tab, credential_context=None):
     }
     if tab == "sync" and provider["slug"] in SEND_WATCHED:
         page["send"] = send_watched(provider)
+    if tab == "import" and provider["slug"] == "plex" and _has_plex(user):
+        page["playlistTags"] = playlist_tags()
     if request.GET.get("onboarding"):
         page["onboardingUrl"] = reverse("onboarding_service_setup" if request.GET.get("setup_flow") == "import" else "onboarding_integration_setup")
     if tab == "overview":

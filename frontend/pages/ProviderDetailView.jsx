@@ -9,6 +9,7 @@ import { ProviderMetadataView } from '../providers/ProviderMetadataView';
 import { ImportPreferencesCard } from '../providers/ImportSettings';
 import { ProviderFileImportView } from '../providers/ProviderFileImportView';
 import { ProviderPageView } from '../providers/ProviderPageView';
+import { PlaylistTagsPreview } from '../providers/PlaylistTagsPreview';
 import { ProviderSendView } from '../providers/ProviderSendView';
 import { TrackerSyncView } from '../providers/TrackerSyncView';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
@@ -331,6 +332,7 @@ export function ProviderDetailView({
   onMove,
   onSaveProxy,
   onSendStep,
+  onPlaylistTagsStep,
   onTrackerStep,
   onReview,
 }) {
@@ -424,6 +426,7 @@ export function ProviderDetailView({
         {importCard(upload)}
       </React.Fragment>)}
       {detail.forms?.plex_mark_watched ? <FormCard formKey="plex_mark_watched" form={detail.forms.plex_mark_watched} {...formProps} /> : null}
+      {page.playlistTags ? <PlaylistTagsPreview model={page.playlistTags} request={onPlaylistTagsStep} palette={palette} /> : null}
     </>,
     activity: () => <>
       <StatusGroups groups={detail.statusGroups || []} onAction={onActivityAction} onOpenUrl={onOpenUrl} palette={palette} />

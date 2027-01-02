@@ -104,6 +104,7 @@ function ProviderHost({ payload, guideCopy }) {
     onMove={write(({ key }) => metadata({ action: 'move', key }))}
     onSaveProxy={write(proxyUrl => metadata({ action: 'proxy', proxyUrl }))}
     onSendStep={(step, values) => actions.sendStep(slug, step, values)}
+    onPlaylistTagsStep={(step, values) => actions.playlistTagsStep(step, values)}
     onTrackerStep={(step, request) => actions.trackerStep(slug, step, request)} />;
 }
 

@@ -3523,6 +3523,46 @@
         }
       }
     },
+    "frontend/providers/PlaylistTagsPreview.jsx": {
+      "components": [
+        "PlaylistTagsPreview"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium, 1280 and 390 px: choose server, tick playlists and preview against a fake Plex server."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not verified: no simulator in the cloud session."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified: no emulator in the cloud session."
+        }
+      }
+    },
+    "frontend/providers/TitleDisclosure.jsx": {
+      "components": [
+        "TitleDisclosure"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium, 1280 and 390 px, inside the playlist preview."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not verified: no simulator in the cloud session."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified: no emulator in the cloud session."
+        }
+      }
+    },
     "frontend/providers/ProviderSendView.jsx": {
       "components": [
         "ProviderSendView"
