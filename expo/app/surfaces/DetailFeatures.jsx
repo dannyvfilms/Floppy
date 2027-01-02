@@ -55,7 +55,8 @@ import {
 } from '../../../frontend/ui/DetailPage';
 import { DetailTrackingHistory } from '../../../frontend/ui/DetailSecondary';
 import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
-import { EditionPicker } from '../../../frontend/ui/ArtworkPicker';
+// Named with its extension: a bare name picks the server page's .web.jsx adapter on web.
+import { EditionPicker } from '../../../frontend/ui/ArtworkPicker.jsx';
 import { createListTransport } from '../data/listTransport';
 import { CoverDialog } from './CoverDialog';
 import { formatUserDate } from '../data/userDate';
