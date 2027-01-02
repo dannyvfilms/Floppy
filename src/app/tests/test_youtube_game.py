@@ -260,6 +260,22 @@ class WatchPageResponseTests(TestCase):
         self.assertEqual((status, row.game_title), ("found", "Minecraft"))
         self.assertIsNone(row.runtime_seconds)
 
+    def test_bot_check_page_is_not_a_negative_answer(self):
+        data = {"currentVideoEndpoint": {"watchEndpoint": {"videoId": self.VIDEO_ID}}}
+        player = {"playabilityStatus": {"status": "LOGIN_REQUIRED"}}
+        html = (
+            f"<script>var ytInitialData = {json.dumps(data)};</script>"
+            f"<script>var ytInitialPlayerResponse = {json.dumps(player)};</script>"
+        )
+        with patch("app.services.youtube_game.requests.get") as get:
+            response = get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.raw.read.return_value = html.encode()
+            status = youtube_game.refresh_game_tag(self.item.pk)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((status, row.failures), ("unavailable", 1))
+        self.assertIsNone(row.runtime_seconds)
+
     def test_conflicting_panels_are_both_kept(self):
         data = _page(MINECRAFT)
         data["engagementPanels"] += _page(("Terraria", "2011", "UCterraria"))[

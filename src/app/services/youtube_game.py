@@ -64,6 +64,7 @@ TOO_LARGE = "page too large"
 NO_DATA = "no ytInitialData"
 UNPARSEABLE = "unparseable ytInitialData"
 WRONG_VIDEO = "page is for another video"
+SIGN_IN = "sign-in or bot check"
 
 
 class WatchPageUnavailableError(Exception):
@@ -227,6 +228,10 @@ def fetch_watch_page(video_id):
     if _names_another_video(html, data, video_id):
         # Nothing on it, game panel included, is evidence about this video.
         raise WatchPageUnavailableError(WRONG_VIDEO)
+    if _asks_to_sign_in(html) and not extract_games(data):
+        # "Confirm you're not a bot" has real page data but says nothing about
+        # the video, so it is not a "no game" answer.
+        raise WatchPageUnavailableError(SIGN_IN)
     player = _player_response(html, video_id)
     return (
         data,
@@ -261,6 +266,16 @@ def _names_another_video(html, data, video_id):
         watch.get("videoId") if isinstance(watch, dict) else None,
     )
     return any(found and found != video_id for found in named)
+
+
+def _asks_to_sign_in(html):
+    player = _raw_player_response(html)
+    playability = player.get("playabilityStatus")
+    return (
+        isinstance(playability, dict)
+        and playability.get("status") == "LOGIN_REQUIRED"
+        and not player.get("videoDetails")
+    )
 
 
 def _player_response(html, video_id):

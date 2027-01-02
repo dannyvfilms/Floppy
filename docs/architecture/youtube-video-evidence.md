@@ -36,6 +36,8 @@ the Data API answer. Neither holds a viewer's choice.
 
 - A page that names another video, in its player response or as its current
   video, is `unavailable`. Nothing on it is used.
+- A sign-in or "confirm you're not a bot" page with no game is `unavailable`,
+  not `not_found`. Floppy does not try to get past it.
 - Games shown in related or recommended videos are ignored.
 - A later, thinner answer never erases a known game, length, format or
   metadata value.
