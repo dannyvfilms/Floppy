@@ -19,3 +19,10 @@ export async function prepareDetailArtwork(model, image, timeoutMs = 2500) {
   if (!result) return model;
   return { ...model, artwork: { ...artwork, backdropAspect: result[0], logoAspect: result[1] } };
 }
+
+// Artwork that arrives after the page is showing only fills what is still
+// empty, so it never replaces a picture the viewer saved in the meantime.
+export function addLateArtwork(current, late) {
+  const gallery = current?.gallery?.hero?.url || current?.gallery?.overview?.url ? current.gallery : late?.gallery || current?.gallery;
+  return { ...current, backdrop: current?.backdrop || late?.backdrop || '', logo: current?.logo || late?.logo || '', gallery };
+}

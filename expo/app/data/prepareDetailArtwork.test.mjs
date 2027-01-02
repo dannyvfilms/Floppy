@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { prepareDetailArtwork } from './prepareDetailArtwork.mjs';
+import { addLateArtwork, prepareDetailArtwork } from './prepareDetailArtwork.mjs';
 
 test('prepares both images and supplies their dimensions before the hero is shown', async () => {
   const calls = [];
@@ -38,4 +38,13 @@ test('starts both artwork downloads and dimension reads without a serial wait', 
   assert.deepEqual(started.sort(), ['getSize:b', 'getSize:l', 'prefetch:b', 'prefetch:l']);
   waiting.forEach(resolve => resolve());
   await result;
+});
+
+test('late gallery artwork fills gaps and never replaces a saved picture', () => {
+  const late = { src: 'old-poster', backdrop: 'gallery-backdrop', logo: 'gallery-logo', gallery: { hero: { url: 'hero' } } };
+  assert.deepEqual(addLateArtwork({ src: 'poster', backdrop: '', logo: '', gallery: null }, late),
+    { src: 'poster', backdrop: 'gallery-backdrop', logo: 'gallery-logo', gallery: late.gallery });
+  const saved = addLateArtwork({ src: 'new-poster', backdrop: 'saved', logo: '', gallery: null }, late);
+  assert.equal(saved.src, 'new-poster');
+  assert.equal(saved.backdrop, 'saved');
 });

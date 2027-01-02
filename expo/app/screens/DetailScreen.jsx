@@ -29,7 +29,7 @@ import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
 import { copyText } from '../../../frontend/ui/clipboard.native';
 import { formatUserDate, formatUserDateTime } from '../data/userDate';
 import { detailSeed } from '../data/detailSeed.mjs';
-import { prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
+import { addLateArtwork, prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
 import { OPTIONAL_GRACE_MS } from '../data/settleWithin.mjs';
 import { palette } from '../theme';
 
@@ -116,7 +116,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       publicView: params?.publicView,
       // A slow game gallery joins the page when it arrives; it does not hold it.
       onLateArtwork: artwork => {
-        if (!cancelled) setModel(current => ({ ...current, artwork: { ...current.artwork, ...artwork } }));
+        if (!cancelled) setModel(current => ({ ...current, artwork: addLateArtwork(current.artwork, artwork) }));
       },
       onGallery: gallery => {
         if (cancelled) return;
