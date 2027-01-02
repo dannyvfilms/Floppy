@@ -236,7 +236,7 @@ const BAR_HEIGHT = 190;
 
 // Stacked bars over the range. `format` names an amount: hours by default,
 // pages, chapters or issues for reading.
-function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, testID = 'stats-activity-hours-bar' }) {
+function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, single = false, testID = 'stats-activity-hours-bar' }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(null);
   useEffect(() => setActive(null), [daily, selectedTypes]);
@@ -247,7 +247,7 @@ function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, te
   const sentence = picked
     ? `${picked.name}: ${picked.total > 0 ? model.series.map((item, index) => picked.values[index] > 0
       ? `${item.label} ${format(picked.values[index])}` : '').filter(Boolean).join(', ') : 'nothing logged'}.`
-    : `${leading.label} leads with ${format(leading.total)}.`;
+    : single ? `${leading.label}: tap any bar.` : `${leading.label} leads with ${format(leading.total)}.`;
   const slot = width / model.buckets.length;
   const every = slot > 0 ? Math.max(1, Math.ceil(52 / slot)) : 1;
   const unit = { day: 'Each bar is a day.', week: 'Each bar is a week.', month: 'Each bar is a month.', year: 'Each bar is a year.' }[model.unit];
@@ -275,13 +275,13 @@ function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, te
           style={[styles.trendLabel, { left: Math.max(0, (index + 0.5) * slot - 24), color: palette.textMuted }]}>{bucket.short}</Text> : null) : null}
       </View>
     </View>
-    <View style={styles.legend}>
+    {single ? null : <View style={styles.legend}>
       {model.series.map(item => <View key={item.key} style={styles.legendItem}>
         <View style={[styles.dot, { backgroundColor: item.color }]} />
         <Text style={[styles.legendText, { color: palette.textSecondary }]}>{item.label}</Text>
         <Text style={[styles.legendText, { color: palette.textMuted }]}>{format(item.total)}</Text>
       </View>)}
-    </View>
+    </View>}
   </View>;
 }
 
@@ -289,7 +289,7 @@ function MediaHoursChart({ daily, selectedTypes, palette, format = hoursText, te
 function ReadingCharts({ daily, selectedTypes, palette }) {
   const charts = readingCharts(daily, selectedTypes);
   if (!charts.length) return <Empty palette={palette} text="No reading logged in this period." />;
-  return charts.map(chart => <MediaHoursChart key={chart.unit} testID="stats-activity-reading-bar"
+  return charts.map(chart => <MediaHoursChart key={chart.unit} single testID="stats-activity-reading-bar"
     daily={chart.daily} selectedTypes={selectedTypes} palette={palette}
     format={value => plural(value, chart.unit)} />);
 }
@@ -301,7 +301,7 @@ const TREND_SHORT = { month: 'Month', weekday: 'Day', time: 'Time' };
 const VIEW_COPY = {
   rhythm: 'Plays by weekday and hour.',
   media_types: 'Hours split by media type.',
-  reading: 'Pages, chapters and issues read.',
+  reading: 'What you read over time.',
 };
 
 export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu = ToolbarMenu, onPreference }) {
