@@ -2290,3 +2290,7 @@ tab. The Watch Later controls are React-owned. The provider page retains its exi
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+
+## Add to list offers only editable lists
+
+- `expo/app/data/libraryTransportCore.js` (`addableLists`) is the one rule for `expo/app/surfaces/mediaCardTransport.js` (title and person pickers, consumed by `MediaCardSlot.jsx` and `DetailFeatures.jsx`) and `LibraryBulkActions.jsx` (through `libraryTransport.js`). It follows `can_edit` from `GET /api/v1/lists/`. The server-rendered web pickers already filter on the server.

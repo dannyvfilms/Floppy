@@ -2393,3 +2393,7 @@ Year (and runtime) share the progress line under the title on phones, on web and
   legacy consumers. The rest of the provider page keeps its existing ownership.
   Browser verification used Chromium at desktop and phone widths. Native
   verification used Expo on iPhone 16 Pro and an Android API 35 emulator.
+
+## Add to list offers only editable lists
+
+- `LibraryBulkActions` and the media-card list picker: data only, no presentation or ownership change. View-only and smart lists are no longer offered. Expo Web checked in Chromium; iOS and Android not run.
