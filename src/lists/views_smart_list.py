@@ -155,7 +155,10 @@ def _smart_list_detail_response(
                 "rating_min": request.GET.get("rating_min", saved_rules["rating_min"]),
                 "rating_max": request.GET.get("rating_max", saved_rules["rating_max"]),
                 "collection": request.GET.get("collection", saved_rules["collection"]),
-                "genre": request.GET.get("genre", saved_rules["genre"]),
+                "genre": request.GET.getlist("genre")
+                if "genre" in request.GET
+                else saved_rules["genre"],
+                "genre_mode": request.GET.get("genre_mode", saved_rules["genre_mode"]),
                 "implied_genre": request.GET.get(
                     "implied_genre",
                     saved_rules["implied_genre"],

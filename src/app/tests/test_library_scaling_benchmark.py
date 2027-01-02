@@ -81,7 +81,7 @@ class LibraryScalingBenchmarkTests(TestCase):
             ),
             "movies_genre_drama": LibraryQuery(
                 media_types=(MOVIE,),
-                filters=FilterValues(genre="drama"),
+                filters=FilterValues(genres=("drama",)),
             ),
             "movies_sort_title": LibraryQuery(
                 media_types=(MOVIE,),

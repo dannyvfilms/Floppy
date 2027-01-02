@@ -117,6 +117,8 @@ test('token sign-in verifies the credential and keeps the token out of public st
   assert.equal('token' in changes.at(-1), false);
 
   const data = await auth.request('/api/v1/lists/', { query: { limit: 1 } });
+  await auth.request('/api/v1/media/movie/', { query: { genre: ['Horror', 'Comedy'] } }).catch(() => {});
+  assert.match(calls.at(-1).url, /genre=Horror&genre=Comedy/);
   assert.deepEqual(data, { results: [] });
   assert.equal(calls[1].url, 'https://floppy.example/api/v1/lists/?limit=1');
 });

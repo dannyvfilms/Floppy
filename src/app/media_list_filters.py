@@ -14,6 +14,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from app import helpers
+from app.genre_filter import GENRE_MODES, genre_values
 from app.library_query.alphabet import normalize_initial
 from app.models import (
     BasicMedia,
@@ -125,7 +126,8 @@ class MediaListFilters:
     rating_max: str = ""
     collection: str = "all"
     progress: str = "all"
-    genre: str = ""
+    genres: tuple[str, ...] = ()
+    genre_mode: str = "or"
     implied_genre: str = ""
     year: str = ""
     # Each date range is resolved to from/to; ``*_within`` keeps a relative
@@ -206,7 +208,8 @@ class MediaListFilters:
             "rating_max": self.rating_max,
             "collection": self.collection,
             "progress": self.progress,
-            "genre": self.genre,
+            "genre": list(self.genres),
+            "genre_mode": self.genre_mode,
             "implied_genre": self.implied_genre,
             "year": self.year,
             "release": self.release,
@@ -524,7 +527,9 @@ def parse_media_list_filters(request, *, strict: bool = True) -> MediaListFilter
             {"all", "caught_up", "not_caught_up"},
             "all",
         ),
-        genre=params.text("genre"),
+        # Not split on commas: each genre is its own ``genre`` parameter.
+        genres=genre_values(params.query.getlist("genre")),
+        genre_mode=_parse_choice(params, "genre_mode", set(GENRE_MODES), "or"),
         implied_genre=params.text("implied_genre"),
         year=year,
         completed_date_from=ranges["completed_date_from"],

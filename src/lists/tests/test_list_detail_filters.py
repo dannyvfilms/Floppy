@@ -135,7 +135,7 @@ class ListDetailFilterTests(TestCase):
 
         state = response.context["list_filter_state"]
         self.assertEqual(state["year"], "2020")
-        self.assertEqual(state["genre"], "Drama")
+        self.assertEqual(state["genre"], ["Drama"])
 
     def test_media_types_come_from_the_filter_menu(self):
         movie = self._add(_movie(1, 2020))

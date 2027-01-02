@@ -17,6 +17,7 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import ExtractYear
 from django.utils import timezone
 
+from app.genre_filter import genre_mode, genre_values
 from app.models import CollectionEntry, Item, MediaTypes, Sources, Status
 from app.providers import tmdb
 from app.services.video_format import FILTER_VALUES as VIDEO_FORMAT_FILTER_VALUES
@@ -33,6 +34,7 @@ SMART_FILTER_KEYS = (
     "rating_max",
     "collection",
     "genre",
+    "genre_mode",
     "implied_genre",
     "year",
     "completed_date_from",
@@ -76,7 +78,8 @@ SMART_FILTER_DEFAULTS = {
     "rating_min": "",
     "rating_max": "",
     "collection": "all",
-    "genre": "",
+    "genre": [],
+    "genre_mode": "or",
     "implied_genre": "",
     "year": "",
     "completed_date_from": "",
@@ -671,7 +674,8 @@ def normalize_rule_payload(payload, owner):
         "rating_min": rating_min,
         "rating_max": rating_max,
         "collection": collection,
-        "genre": str(_payload_get(payload, "genre", "") or "").strip(),
+        "genre": list(genre_values(_payload_getlist(payload, "genre"))),
+        "genre_mode": genre_mode(_payload_get(payload, "genre_mode", "")),
         "implied_genre": str(_payload_get(payload, "implied_genre", "") or "").strip(),
         "year": year,
         "completed_date_from": completed_date_from,

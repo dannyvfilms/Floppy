@@ -29,10 +29,10 @@
         <span x-text="collectionLabels[collection] || gettext('On a server')"></span>
       </span>
 
-      <span x-show="genre"
+      <span x-show="selectedGenres.length"
             class="px-2 py-1 rounded-md bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)]">
         <span class="text-[var(--color-text-muted)]">{% translate "Genre:" %}</span>
-        <span x-text="genre"></span>
+        <span x-text="(genreMode === 'not' ? '-' : '') + selectedGenres.join(genreMode === 'and' ? ' & ' : ', ')"></span>
       </span>
 
       <span x-show="implied_genre"
@@ -132,7 +132,7 @@
       {% endif %}
 
       {% if saved_smart_rules.genre %}
-        <span class="px-2 py-1 rounded-md bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)]"><span class="text-[var(--color-text-muted)]">{% translate "Genre:" %}</span> {{ saved_smart_rules.genre }}</span>
+        <span class="px-2 py-1 rounded-md bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)]"><span class="text-[var(--color-text-muted)]">{% translate "Genre:" %}</span> {% if saved_smart_rules.genre_mode == "not" %}-{% endif %}{% for genre in saved_smart_rules.genre %}{{ genre }}{% if not forloop.last %}{% if saved_smart_rules.genre_mode == "and" %} &amp; {% else %}, {% endif %}{% endif %}{% endfor %}</span>
       {% endif %}
 
       {% if saved_smart_rules.implied_genre %}

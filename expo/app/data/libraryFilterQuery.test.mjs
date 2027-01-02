@@ -17,7 +17,7 @@ const base = () => ({
 test('filtersFromQuery treats status=All as no status restriction (#2294)', () => {
   const next = filtersFromQuery(new URLSearchParams('status=All&genre=Drama'), base());
   assert.deepEqual(next.statuses, []);
-  assert.equal(next.fields.genre, 'Drama');
+  assert.deepEqual(next.fields.genre, ['Drama']);
 });
 
 test('filtersFromQuery maps stored status names to query values', () => {
@@ -32,4 +32,10 @@ test('isExplicitResetQuery only accepts the unfiltered parent query', () => {
   assert.equal(isExplicitResetQuery(new URLSearchParams('status=Completed')), false);
   assert.equal(isExplicitResetQuery(new URLSearchParams('')), false);
   assert.equal(isExplicitResetQuery(new URLSearchParams('sort=title')), false);
+});
+
+test('filtersFromQuery keeps every genre and its mode', () => {
+  const next = filtersFromQuery(new URLSearchParams('genre=Drama&genre=Comedy&genre_mode=and'), base());
+  assert.deepEqual(next.fields.genre, ['Drama', 'Comedy']);
+  assert.equal(next.modes.genre, 'and');
 });

@@ -46,6 +46,7 @@ from django.db.models.lookups import (
     LessThanOrEqual,
 )
 
+from app.genre_filter import genres_q
 from app.library_query.alphabet import initial_condition, normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, FilterValues
 from app.models.choices import MediaTypes, Status
@@ -797,7 +798,11 @@ FILTERS: tuple[FilterDef, ...] = (
         lambda v: v.collection != "all",
         sql=_collection_sql,
     ),
-    FilterDef("genre", _text("genre"), sql=lambda v, ctx: _json_array_q("genres", v.genre)),
+    FilterDef(
+        "genre",
+        lambda v: bool(v.genres),
+        sql=lambda v, ctx: genres_q(v.genres, v.genre_mode),
+    ),
     FilterDef(
         "implied_genre",
         _text("implied_genre"),

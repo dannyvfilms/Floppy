@@ -103,6 +103,12 @@ const TAG_MODE_OPTIONS = [
   { value: 'not', label: 'No tag' },
 ];
 
+const GENRE_MODE_OPTIONS = [
+  { value: 'or', label: 'Any genre' },
+  { value: 'and', label: 'All genres' },
+  { value: 'not', label: 'No genre' },
+];
+
 const DATE_OPTIONS = [
   { value: 'days', label: 'Days' },
   { value: 'weeks', label: 'Weeks' },
@@ -111,7 +117,6 @@ const DATE_OPTIONS = [
 ];
 
 const TEXT_KEYS = [
-  'genre',
   'implied_genre',
   'source',
   'language',
@@ -225,7 +230,6 @@ function summaryChips(rules, options, copy) {
       return;
     }
     const labels = {
-      genre: copy.genre,
       implied_genre: copy.impliedGenre,
       source: copy.source,
       language: copy.language,
@@ -250,6 +254,12 @@ function summaryChips(rules, options, copy) {
   }
   if (rules.release && rules.release !== 'all') {
     chips.push({ key: 'release', label: copy.released, value: optionLabel(RELEASE_OPTIONS, rules.release) });
+  }
+  if ((rules.genre || []).length) {
+    const mode = rules.genre_mode && rules.genre_mode !== 'or'
+      ? ` (${optionLabel(GENRE_MODE_OPTIONS, rules.genre_mode).toLowerCase()})`
+      : '';
+    chips.push({ key: 'genre', label: copy.genre, value: `${rules.genre.join(', ')}${mode}` });
   }
   if ((rules.tag || []).length) {
     const mode = rules.tag_mode && rules.tag_mode !== 'or'
@@ -326,7 +336,8 @@ function defaultRules(rules) {
     rating_min: '',
     rating_max: '',
     collection: 'all',
-    genre: '',
+    genre: [],
+    genre_mode: 'or',
     implied_genre: '',
     year: '',
     release: 'all',
@@ -575,9 +586,11 @@ export function SmartRuleBuilder({
       </Group>
 
       {show('genres') && (options.genres || []).length ? <Group title={copy.genre} colors={colors}>
+        <OperatorChips options={GENRE_MODE_OPTIONS} value={rules.genre_mode || 'or'}
+          onChoose={value => update({ genre_mode: value })} badges={badges} />
         <ChoiceChips options={(options.genres || []).map(value => ({ value, label: value }))}
-          values={rules.genre ? [rules.genre] : []} multiple={false}
-          onChoose={value => update({ genre: value || '' })} colors={colors} badges={badges} copy={copy} />
+          values={rules.genre} onChoose={value => toggle('genre', value)}
+          colors={colors} badges={badges} copy={copy} />
       </Group> : null}
 
       {show('impliedGenres') && (options.impliedGenres || []).length ? <Group title={copy.impliedGenre} colors={colors}>

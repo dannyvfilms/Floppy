@@ -11,6 +11,7 @@
      filter_show_ranges  emit the rating/release-date/date-added range fields
      filter_show_completed_date  the page supports completed-date filtering
      filter_platform_multi  platform is a multi-select with a platform_mode
+     filter_genre_single    genre is one value (pages without libraryFilterState)
      filter_show_media_types  emit the media-type multi-select fields
      filter_edit_smart_rules  emit the smart-list edit flag
 {% endcomment %}
@@ -44,7 +45,16 @@
   {% if filter_data.show_progress %}
     <input type="hidden" name="progress" x-model="progress">
   {% endif %}
-  <input type="hidden" name="genre" x-model="genre">
+  {% if filter_genre_single %}
+    <input type="hidden" name="genre" x-model="genre">
+  {% else %}
+    <template x-for="g in selectedGenres" :key="`genre-${g}`">
+      <input type="hidden" name="genre" :value="g">
+    </template>
+    {# An empty value tells a saved smart list that every genre was cleared. #}
+    <input type="hidden" name="genre" value="" :disabled="selectedGenres.length > 0">
+    <input type="hidden" name="genre_mode" x-model="genreMode">
+  {% endif %}
   <input type="hidden" name="implied_genre" x-model="implied_genre">
   <input type="hidden" name="year" x-model="year">
   {% if filter_show_completed_date %}

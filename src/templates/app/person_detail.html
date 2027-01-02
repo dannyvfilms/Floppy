@@ -161,8 +161,8 @@
     }
   }">
     {% if not is_author %}
-      {% include "app/components/filter_form.html" %}
-      {% include "app/components/filter_toolbar.html" with filter_hx_endpoint=person_detail_url filter_hx_target="#filmography-content" show_layout_toggle=False %}
+      {% include "app/components/filter_form.html" with filter_genre_single=True %}
+      {% include "app/components/filter_toolbar.html" with filter_hx_endpoint=person_detail_url filter_hx_target="#filmography-content" show_layout_toggle=False filter_genre_single=True %}
     {% endif %}
 
     <div id="filmography-content">

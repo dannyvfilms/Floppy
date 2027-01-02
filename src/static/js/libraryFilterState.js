@@ -25,7 +25,9 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
     rating_max: value('rating_max'),
     collection: value('collection', 'all'),
     group_by: value('group_by', 'item'),
-    genre: value('genre'),
+    // A rule saved before several genres could be picked stores one string.
+    selectedGenres: [].concat(rules.genre || []).filter(Boolean),
+    genreMode: value('genre_mode', 'or'),
     implied_genre: value('implied_genre'),
     year: value('year'),
     release: value('release', 'all'),
@@ -122,6 +124,17 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
         ? this.selectedTags.filter((t) => t !== tag)
         : [...this.selectedTags, tag];
     },
+    isGenreSelected(genre) {
+      return this.selectedGenres.includes(genre);
+    },
+    toggleGenre(genre) {
+      this.selectedGenres = this.selectedGenres.includes(genre)
+        ? this.selectedGenres.filter((g) => g !== genre)
+        : [...this.selectedGenres, genre];
+    },
+    cycleGenreMode() {
+      this.genreMode = this.genreMode === 'and' ? 'or' : (this.genreMode === 'or' ? 'not' : 'and');
+    },
     isPlatformSelected(platform) {
       return this.selectedPlatforms.includes(platform);
     },
@@ -212,7 +225,10 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
       if (this.collection && this.collection !== 'all') labels.push(this.collectionLabels[this.collection] || gettext('On a server'));
       if (this.group_by && this.group_by !== 'item') labels.push(this.groupByLabels[this.group_by]);
       if (this.progress && this.progress !== 'all') labels.push(this.progressLabels[this.progress]);
-      labels.push(this.genre);
+      if (this.selectedGenres.length) {
+        const prefix = this.genreMode === 'not' ? '-' : '';
+        labels.push(prefix + this.selectedGenres.join(this.genreMode === 'and' ? ' & ' : ', '));
+      }
       if (this.implied_genre) labels.push(gettext('Implied: ') + this.implied_genre);
       if (this.year) labels.push(this.year === 'unknown' ? gettext('Unknown Year') : this.year);
       if (this.release && this.release !== 'all') labels.push(this.releaseLabels[this.release]);
@@ -260,7 +276,8 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
         collection: 'all',
         group_by: 'item',
         progress: 'all',
-        genre: '',
+        selectedGenres: [],
+        genreMode: 'or',
         implied_genre: '',
         year: '',
         release: 'all',

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from app.genre_filter import genre_values
 from app.library_query.spec import (
     ROUTING_LIBRARY,
     ROUTING_MODEL,
@@ -87,7 +88,8 @@ def filter_values_from_media_list_filters(filters: MediaListFilters) -> FilterVa
         rating_max=filters.rating_max,
         collection=filters.collection,
         progress=filters.progress,
-        genre=filters.genre,
+        genres=tuple(filters.genres),
+        genre_mode=filters.genre_mode,
         implied_genre=filters.implied_genre,
         year=filters.year,
         completed_date_from=filters.completed_date_from,
@@ -160,7 +162,8 @@ def filter_values_from_rules(
         rating_max=str(rules.get("rating_max") or ""),
         collection=str(rules.get("collection") or "all"),
         progress=str(rules.get("progress") or "all"),
-        genre=str(rules.get("genre") or ""),
+        genres=genre_values(rules.get("genre")),
+        genre_mode=str(rules.get("genre_mode") or "or"),
         implied_genre=str(rules.get("implied_genre") or ""),
         year=str(rules.get("year") or ""),
         completed_date_from=str(rules.get("completed_date_from") or ""),

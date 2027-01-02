@@ -39,7 +39,7 @@ export function filtersFromQuery(params, current) {
     collection: params.get('collection') || 'all',
     progress: params.get('progress') || 'all',
     initial: params.get('initial') || '',
-    fields: { ...current.fields, genre: params.get('genre') || '', year: params.get('year') || '',
+    fields: { ...current.fields, genre: params.getAll('genre').filter(Boolean), year: params.get('year') || '',
       rating: params.get('rating') || 'all', collection: params.get('collection') || 'all',
       progress: params.get('progress') || 'all', release: params.get('release') || 'all',
       ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'video_format', 'author', 'provider', 'title']
@@ -47,6 +47,7 @@ export function filtersFromQuery(params, current) {
       platform: params.getAll('platform'),
       tags: [...params.getAll('tag'), ...params.getAll('tags')] },
     modes: { ...current.modes, tags: params.get('tag_mode') || 'or', platform: params.get('platform_mode') || 'or',
+      genre: params.get('genre_mode') || 'or',
       title: params.get('title_mode') || 'contains' },
     ranges: {
       ...current.ranges,

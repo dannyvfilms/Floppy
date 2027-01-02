@@ -30,6 +30,7 @@ from app.columns import (
     resolve_default_column_config,
     sanitize_column_prefs,
 )
+from app.genre_filter import genres_match
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor
 from app.library_query.adapters import (
     from_media_list_filters,
@@ -1759,6 +1760,7 @@ def _build_artist_list_context(
     rating_filter,
     release_filter,
     genre_filter,
+    genre_filter_mode,
     origin_filter,
     sort_filter,
     direction,
@@ -1895,14 +1897,10 @@ def _build_artist_list_context(
     filter_data = _build_music_filter_data(artist_trackers_list)
 
     if genre_filter:
-        target_genre = _normalize_filter_value(genre_filter)
         artist_trackers_list = [
             tracker
             for tracker in artist_trackers_list
-            if any(
-                _normalize_filter_value(genre) == target_genre
-                for genre in (tracker.artist.genres or [])
-            )
+            if genres_match(tracker.artist.genres, genre_filter, genre_filter_mode)
         ]
 
     if origin_filter:
@@ -2105,7 +2103,8 @@ def media_list(request, media_type):
     progress_filter = (
         parsed_filters.progress if media_type in PROGRESS_MEDIA_TYPES else "all"
     )
-    genre_filter = parsed_filters.genre
+    genre_filter = parsed_filters.genres
+    genre_filter_mode = parsed_filters.genre_mode
     implied_genre_filter = (
         parsed_filters.implied_genre if media_type == MediaTypes.MUSIC.value else ""
     )
@@ -2320,6 +2319,7 @@ def media_list(request, media_type):
         "title": parsed_filters.title,
         "title_mode": parsed_filters.title_mode,
         "genre": genre_filter,
+        "genre_mode": genre_filter_mode,
         "implied_genre": implied_genre_filter,
         "year": year_filter,
         "completed_date_from": completed_date_from,
@@ -2549,13 +2549,10 @@ def media_list(request, media_type):
                     item.title
                 ) and normalized_search not in _normalize_filter_value(item.media_id):
                     continue
-            if genre_filter:
-                normalized_genre = _normalize_filter_value(genre_filter)
-                if not any(
-                    _normalize_filter_value(genre) == normalized_genre
-                    for genre in (getattr(item, "genres", None) or [])
-                ):
-                    continue
+            if not genres_match(
+                getattr(item, "genres", None), genre_filter, genre_filter_mode
+            ):
+                continue
             if implied_genre_filter:
                 normalized_implied_genre = _normalize_filter_value(implied_genre_filter)
                 if not any(
@@ -3821,13 +3818,11 @@ def media_list(request, media_type):
         filter_data = _build_podcast_filter_data(show_trackers_list)
 
         if genre_filter:
-            target_genre = _normalize_filter_value(genre_filter)
             show_trackers_list = [
                 tracker
                 for tracker in show_trackers_list
-                if any(
-                    _normalize_filter_value(genre) == target_genre
-                    for genre in (tracker.show.genres or [])
+                if genres_match(
+                    tracker.show.genres, genre_filter, genre_filter_mode
                 )
             ]
 
@@ -4054,13 +4049,11 @@ def media_list(request, media_type):
             filter_data = _build_album_filter_data(album_trackers_list)
 
             if genre_filter:
-                target_genre = _normalize_filter_value(genre_filter)
                 album_trackers_list = [
                     tracker
                     for tracker in album_trackers_list
-                    if any(
-                        _normalize_filter_value(genre) == target_genre
-                        for genre in (tracker.album.genres or [])
+                    if genres_match(
+                        tracker.album.genres, genre_filter, genre_filter_mode
                     )
                 ]
 
@@ -4102,6 +4095,7 @@ def media_list(request, media_type):
                     rating_filter=rating_filter,
                     release_filter=release_filter,
                     genre_filter=genre_filter,
+                    genre_filter_mode=genre_filter_mode,
                     origin_filter=origin_filter,
                     sort_filter=sort_filter,
                     direction=direction,

@@ -139,7 +139,9 @@ export function normalizeServerUrl(input) {
 }
 
 function queryString(query = {}) {
+  // A list repeats its parameter: joined with commas, two genres read as one name.
   const parts = Object.entries(query)
+    .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map(entry => [key, entry]))
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
   return parts.length ? `?${parts.join('&')}` : '';
