@@ -2408,22 +2408,22 @@ Year (and runtime) share the progress line under the title on phones, on web and
 
 ## Volume covers and wanted volumes (#2205)
 
-- OWNERSHIP, React-owned: `CopyThumb` and `WantedCopyList` (`frontend/ui/VolumeCopies.jsx`)
-  and `CollectionCopyRow` (`frontend/ui/CollectionCopies.jsx`). Owned and wanted copies
-  are rows with a cover, a title and one overflow menu, on web, Expo Web, iOS and Android.
-  Pressing an owned row edits it. `CardRow` gained `accessory`, a second target beside the row.
+- OWNERSHIP, React-owned on web, Expo Web, iOS and Android: `CollectionCopyDialog`,
+  `CollectionCopyList` (replaces `CollectionCopySummary`; `frontend/ui/CollectionCopies.jsx`),
+  `CopyThumb`, `RowChevron` and `WantedCopyList` (`frontend/ui/VolumeCopies.jsx`).
+- One sheet, two levels (C-SHEET-NAV), for every media type. The list only lists: a row
+  per copy, "Add copy", and wanted volumes. A copy's page holds its cover, fields, custom
+  fields, Save and a separate Remove. The dialog asks before any removal.
+- `CardRow` gained `accessory` (the episode toggle on season rows).
 - `CollectionFieldValueInputs` draws custom values as grouped rows, and the copy editor
-  puts date fields under the group (C-ROW). Both apply to web and native.
-- Web: the collection modal is still server-rendered. `mountVolumeCopies.jsx` mounts the
-  shared row over each copy in the dialog (all media types, and TV season and episode
-  lists), pressing the hidden server buttons to edit and delete. That markup is the
-  fallback and retires with the rest of the modal.
-- The cover editor is the existing `CoverEditor` (`WebCoverDialog`, `CoverDialog`).
-- The native Collection screen changes covers; wanted volumes are listed on the
-  title's copy dialog.
+  puts date fields under the group (C-ROW).
+- Web: `mountCollectionDialog` (in `mountCollectionCopyFields.jsx`) replaces the whole body of `collection_modal.html`
+  (title popover, Collection page dialog and the Track sheet tab). It saves by posting the
+  same Django forms. The server markup is the no-script fallback; it retires when the
+  server-rendered dialog does.
+- Native: `DetailFeatures.jsx` and `CollectionScreen.jsx` present it with their sheet.
+  Wanted volumes are listed on the title's copy dialog, not the Collection screen's.
 - Verification: web in Chromium. iOS and Android unverified (no simulator in the session).
-- Web copy forms: the custom-value inputs now mount `CollectionFieldValueInputs`
-  (they mounted the field manager, which showed no fields). Web only; verified in Chromium.
 
 2027-01-01 (#2753): the Comics library opens on Issues when the viewer has issues but no series. Web takes the default in `media_list`; native `LibraryScreen` reads `defaultSubview` from `/api/v1/library/preferences/comic/` unless its link names a level. The shared `HomeScreenEditor` (web and native) gains the Comics/Issues "Media Type" field on Comics shelves through the server's field definitions and `homeScreenModel`. No new component and no change of appearance; React ownership is unchanged.
 

@@ -267,6 +267,15 @@ function Adapter({ host, props }) {
   const detailsLabel = props.labels?.openDetails || props.labels?.openMediaDetails || 'Open media details';
   const closeLabel = props.labels?.close || 'Close';
 
+  // Below its list the dialog draws its own title and Back, so this header steps aside.
+  const [subPage, setSubPage] = useState(false);
+  useEffect(() => {
+    setSubPage(false);
+    const onPage = event => setSubPage(event.detail.page !== 'list');
+    document.addEventListener('collection-page', onPage);
+    return () => document.removeEventListener('collection-page', onPage);
+  }, [copyDialog?.item?.href]);
+
   return <>
     <CollectionView
       mobileGridLayout={mobileGridLayout}
@@ -304,7 +313,7 @@ function Adapter({ host, props }) {
           width: '100%', maxWidth: 672, maxHeight: '100%', overflowY: 'auto',
           backgroundColor: palette.surface, borderRadius: 8,
         }}>
-        <View style={{
+        {subPage ? <View style={{ height: 12 }} /> : <><View style={{
           flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
           paddingHorizontal: 24, paddingTop: 16, gap: 12,
         }}>
@@ -322,7 +331,7 @@ function Adapter({ host, props }) {
           <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)}>
             <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
           </Pressable>
-        </View>
+        </View></>}
         {copyDialog.status === 'loading' ? <Text style={{
           padding: 32, textAlign: 'center', fontSize: 14, color: palette.textMuted,
         }}>

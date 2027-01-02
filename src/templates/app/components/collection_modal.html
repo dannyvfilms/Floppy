@@ -3,7 +3,12 @@
 {% load i18n %}
 {% load widget_tweaks %}
 
-<div class="{% if not collection_tab and not embedded %}bg-[var(--color-surface)] p-6 rounded-lg{% endif %}">
+<div class="{% if not collection_tab and not embedded %}bg-[var(--color-surface)] p-6 rounded-lg{% endif %}"
+     {% if not collection_tab and not embedded %}@collection-close="collectionOpen = false"{% endif %}>
+  {% with item_id=item.id|stringformat:"s" %}{% with dialog_id=collection_tab|yesno:"collection-dialog-tab-,collection-dialog-"|add:item_id %}
+  {{ dialog_props|json_script:dialog_id }}
+  {# The shared dialog replaces everything inside; the server forms are the fallback. #}
+  <div data-collection-dialog-root data-props-id="{{ dialog_id }}" data-show-header="{% if collection_tab or embedded %}false{% else %}true{% endif %}">
   {% if not collection_tab and not embedded %}
     <div class="flex items-center justify-between mb-6">
       <h2 class="text-2xl font-bold text-[var(--color-text)] line-clamp-1">
@@ -17,17 +22,6 @@
   {% endif %}
 
   <div class="space-y-6" x-data="{ activeCollectionEdits: 0 }" @collection-edit="activeCollectionEdits += $event.detail">
-    {% if collection_context_props %}
-      <div x-show="activeCollectionEdits === 0">
-      {% with item_id=item.id|stringformat:"s" %}{% if collection_tab %}{% with context_id="collection-context-tab-"|add:item_id %}
-        {{ collection_context_props|json_script:context_id }}
-        <div data-collection-context-root data-props-id="{{ context_id }}"></div>
-      {% endwith %}{% else %}{% with context_id="collection-context-"|add:item_id %}
-        {{ collection_context_props|json_script:context_id }}
-        <div data-collection-context-root data-props-id="{{ context_id }}"></div>
-      {% endwith %}{% endif %}{% endwith %}
-      </div>
-    {% endif %}
     {% if season_audit_entries %}
       <div>
         <div data-collection-section-heading class="text-sm font-semibold uppercase tracking-wide text-[var(--color-text-muted)]" style="margin-bottom: 10px">{% translate "Collected Seasons" %}</div>
@@ -79,13 +73,6 @@
       </div>
     {% endif %}
 
-    {% if wanted_props %}
-      {% with item_id=item.id|stringformat:"s" %}{% with wanted_id="collection-wanted-"|add:item_id %}
-        {{ wanted_props|json_script:wanted_id }}
-        <div data-wanted-copies-root data-props-id="{{ wanted_id }}"></div>
-      {% endwith %}{% endwith %}
-    {% endif %}
-
     <form id="collection-add-form" method="post" action="{% url 'collection_add' %}?next={{ return_url }}">
       {% csrf_token %}
       <input type="hidden" name="item_id" value="{{ item.id }}">
@@ -103,4 +90,6 @@
       {% include "app/components/collection_custom_fields.html" %}
     </div>
   </div>
+  </div>
+  {% endwith %}{% endwith %}
 </div>

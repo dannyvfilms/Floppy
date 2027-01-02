@@ -927,6 +927,12 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     setCopy(current => ({ ...current, editingId: entry.id, editingKind: entry.kind, editingLabel: entry.label, values, initialValues: values, errors: {} }));
   }
 
+  // Back from a copy's page: the next Add starts empty again.
+  function leaveCopyPage() {
+    setCopy(current => ({ ...current, editingId: null, editingKind: null, editingLabel: '', initialValues: {}, errors: {},
+      values: { ...emptyCopyValues(copyFieldsFor(current.target.mediaType)), ...(current.barcode?.value ? { barcode: current.barcode.value } : null) } }));
+  }
+
   // The cover editor is its own sheet, so the copy sheet closes and comes back.
   function changeCopyCover(path) {
     const { target, title: itemTitle } = copy;
@@ -954,33 +960,29 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }
 
   function removeWanted(wanted) {
-    Alert.alert('Remove from wanted?', wanted.label || 'This copy', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => changeWanted(() => removeWantedCopy(wanted.id)) },
-    ]);
+    changeWanted(() => removeWantedCopy(wanted.id));
   }
 
-  function removeCollectionCopy(entry) {
-    Alert.alert(entry.kind === 'season' ? 'Remove season?' : 'Remove copy?', entry.kind === 'season' ? 'This removes all collected episode entries for this season.' : 'This removes the selected collection entry.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: async () => {
-        setCopy(current => ({ ...current, busy: true, errors: {} }));
-        try {
-          const transport = createCollectionTransport();
-          if (entry.kind === 'season') await transport.removeSeason({ seasonId: entry.id });
-          else await transport.removeCopy({ entryId: entry.id });
-          const [parent, target] = await Promise.all([loadCollectionEntries(identity), loadCollectionEntries(copy.target)]);
-          setCollection({ status: 'ready', ...parent, error: '' });
-          setCopy(current => ({ ...current, context: target.context, busy: false,
-            ...(current.editingId === entry.id ? { editingId: null, values: emptyCopyValues(copyFieldsFor(current.target.mediaType)), initialValues: {} } : {}) }));
-          reload();
-        } catch (cause) {
-          setCopy(current => ({ ...current, busy: false, errors: { form: cause?.message || 'The copy could not be removed.' } }));
-        }
-      } },
-    ]);
+  async function removeCollectionCopy(entry) {
+    setCopy(current => ({ ...current, busy: true, errors: {} }));
+    try {
+      const transport = createCollectionTransport();
+      if (entry.kind === 'season') await transport.removeSeason({ seasonId: entry.id });
+      else await transport.removeCopy({ entryId: entry.id });
+      const [parent, target] = await Promise.all([loadCollectionEntries(identity), loadCollectionEntries(copy.target)]);
+      setCollection({ status: 'ready', ...parent, error: '' });
+      setCopy(current => ({ ...current, context: target.context, busy: false,
+        ...(current.editingId === entry.id ? { editingId: null, values: emptyCopyValues(copyFieldsFor(current.target.mediaType)), initialValues: {} } : {}) }));
+      reload();
+    } catch (cause) {
+      setCopy(current => ({ ...current, busy: false, errors: { form: cause?.message || 'The copy could not be removed.' } }));
+    }
   }
 
+  const renderCopySheet = ({ open, title, children, editor, ...sheet }) => <AdaptivePresentationSheet {...sheet}
+    isPresented={open} title={title} titleColor={formPalette.text} containerColor={themePalette.sidebar}>
+    {children}
+  </AdaptivePresentationSheet>;
   const wantedCopies = copy.context?.wanted || [];
   const rawCopies = copy.context?.copies || [];
   const mapCopy = entry => ({
@@ -1463,22 +1465,17 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onClose={() => setProgress(current => ({ ...current, open: false }))}
       onOpenSeason={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }}
       onOpenEpisode={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }} /> : null}
-    <AdaptivePresentationSheet isPresented={copy.open}
-      onDismiss={() => setCopy(current => ({ ...current, open: false }))}
-      onClose={() => setCopy(current => ({ ...current, open: false }))}
-      title={copy.editingId ? `Edit ${copy.editingLabel || copy.title}` : copy.title} titleColor={formPalette.text} containerColor={themePalette.sidebar}>
-    <CollectionCopyDialog
+    <CollectionCopyDialog renderSheet={renderCopySheet}
         renderSelectPicker={renderSelectRowPicker}
-      embedded
       visible={copy.open}
-      item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType, prefill: copy.barcode?.value } : null}
-      context={copy.editingId ? undefined : copy.context}
-      showExisting={collectionCopies.length > 0 && !copy.editingId}
-      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
+      item={copy.target ? { title: copy.title, mediaType: copy.target.mediaType, prefill: copy.barcode?.value } : null}
+      context={copy.context}
+      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Owned' }}
       copies={collectionCopies}
       copyLimit={5}
       editingId={copy.editingId}
       onEdit={editCollectionCopy}
+      onBack={leaveCopyPage}
       onRemove={removeCollectionCopy}
       onCover={entry => changeCopyCover(entry.coverPath)}
       wanted={wantedCopies}
@@ -1501,7 +1498,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         errors: { ...current.errors, [name]: '' },
       }))}
       onSave={saveCopy} />
-    </AdaptivePresentationSheet>
     <MediaCardActionHost open={dialog.kind === 'more'} action={{ title }} palette={palette} onClose={closeDialog}>
       {moreItems.map(item => <Pressable key={item.key} accessibilityRole="button"
         onPress={() => { closeDialog(); item.onPress(); }} style={styles.moreRow}>

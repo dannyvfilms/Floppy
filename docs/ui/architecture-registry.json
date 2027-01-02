@@ -2728,7 +2728,7 @@
     },
     "frontend/ui/CollectionCopies.jsx": {
       "components": [
-        "CollectionCopySummary",
+        "CollectionCopyList",
         "CollectionCopyEditor",
         "CollectionSeasonCascade",
         "CollectionCopyDialog",
@@ -9864,7 +9864,7 @@
     },
     "frontend/ui/mountCollectionCopyFields.jsx": {
       "register": "OWNERSHIP",
-      "purpose": "Browser adapter for the shared collection copy editor inside the server-owned add and inline edit forms: keep medium-field values in React and mirror them into the enclosing Django form so ownership, validation, redirects and no-JS fallback stay server-owned. Mount the read-only shared CollectionContextCard using the authenticated collection entries endpoint and host server-owned edit forms inside CollectionEntryGroup."
+      "purpose": "Browser adapter for the shared collection copy editor inside the server-owned add and inline edit forms: keep medium-field values in React and mirror them into the enclosing Django form so ownership, validation, redirects and no-JS fallback stay server-owned. Mount the shared CollectionCopyDialog over the collection modal (it posts the Django add and edit forms, removes copies, and reads and writes wanted volumes and covers), and host server-owned edit forms inside CollectionEntryGroup elsewhere."
     },
     "frontend/ui/mountMusicAlbums.jsx": {
       "register": "MUSIC",
@@ -10105,18 +10105,6 @@
     "frontend/settings/webSettingsPages.web.jsx": {
       "register": "SET-DATA",
       "purpose": "Load About, Access, Exports, RSS, connected applications and library maintenance from /api/v1 over the Django session and draw them with the same controllers the Expo app uses. About adds links, downloads, the install prompt and static-cache status."
-    },
-    "frontend/ui/mountVolumeCopies.jsx": {
-      "register": "OWNERSHIP",
-      "purpose": "Browser mount, inside the server-rendered collection modal, for one copy's cover button (shared cover editor) and the wanted-volume list backed by the collection API.",
-      "design": {
-        "kind": "composition",
-        "families": [
-          "confirmation",
-          "feedback"
-        ],
-        "reuse": "ConfirmDialog guards removal, FormError reports a failed request, WebCoverDialog edits covers"
-      }
     }
   }
 }

@@ -2310,13 +2310,13 @@ Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeo
 
 ## Volume covers and wanted volumes (#2205)
 
-- `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `WantedCopyList`): used by
-  `CollectionCopies.jsx` (Expo `DetailFeatures.jsx`, `CollectionScreen.jsx`) and
-  `mountVolumeCopies.jsx` (web collection modal).
-- `CollectionCopyRow` (`CollectionCopies.jsx`, over `CardRow`): every owned copy in the
-  Expo copy list and in the web collection modal, including TV season and episode lists.
-- `frontend/ui/mountVolumeCopies.jsx`: `collection_modal.html` and
-  `collection_entry_summary.html`.
+- `frontend/ui/CollectionCopies.jsx` (`CollectionCopyDialog`, `CollectionCopyList`) and
+  `frontend/ui/VolumeCopies.jsx` (`CopyThumb`, `RowChevron`, `WantedCopyList`): Expo
+  `DetailFeatures.jsx`, `CollectionScreen.jsx`, and `mountCollectionCopyFields.jsx` (web).
+- `frontend/ui/mountCollectionCopyFields.jsx` (`mountCollectionDialog`): `collection_modal.html`, through
+  `data-collection-dialog-root` in `frontend/settings/index.js`. Props come from
+  `_collection_dialog_props` in `src/app/collection_views.py`.
+  `mountCollectionBrowser.jsx` hides its own title while the dialog is on a sub-page.
 - Data: `/api/v1/collection/<id>/cover/`, `/api/v1/collection/wanted/<id>/...` and the
   `wanted` list on the collection entries endpoints.
 

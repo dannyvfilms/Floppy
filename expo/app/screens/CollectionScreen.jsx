@@ -564,6 +564,7 @@ export default function CollectionScreen({ navigate, params }) {
         onChange={changeForm}
         onSave={saveCopy}
         onEdit={copy => openCopy(selectedItem, copy)}
+        onBack={() => openCopy(selectedItem)}
         onRemove={removeCopy}
         onCover={copy => { setCoverFor({ path: copy.coverPath, item: selectedItem }); closeCopy(); }}
         focusedCopyId={editingId || selectedItem?.id}

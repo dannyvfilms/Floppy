@@ -1965,7 +1965,7 @@ _VOLUME_MEDIA_TYPES = frozenset(
 )
 
 
-def _copy_row_details(entry):
+def _copy_quality(entry):
     """Return a copy's quality facts; ``entry`` is a model or a summary dict."""
     read = entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name)
     bitrate = read("bitrate")
@@ -1983,67 +1983,153 @@ def _copy_row_details(entry):
     ]
 
 
-def _copy_row_props(request, key, entry, *, title="", sources=None, quality=""):
-    """Return what the dialog's shared copy row draws for one copy."""
+def _dialog_copy(
+    request, entry, *, form, update_url, remove_url, title="", sources=None, quality=""
+):
+    """Return one copy as the shared dialog lists and edits it."""
     read = (
         entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name, "")
     )
     medium = app_tags.title_preserve_acronyms(read("media_type") or "")
-    details = [quality] if quality else _copy_row_details(entry)
+    details = [quality] if quality else _copy_quality(entry)
     if title and medium and not sources:
         details = [medium, *details]
     price = read("purchase_price")
+    names = [
+        name for name in getattr(form, "collection_fields", []) if name in form.fields
+    ]
     return {
-        "csrfToken": get_token(request),
-        "copy": {
-            "id": key,
-            "label": title or medium or gettext("Collected"),
-            "qualityLabel": " · ".join(details),
-            "sourceLabels": sources or [],
-            "purchasePrice": currency.format_price(
-                price, currency.resolve_currency(request.user, request)
-            )
-            if price
-            else "",
-            "purchaseLocation": read("purchase_location") or "",
-        },
+        **app_tags.collection_copy_form_props(form, names),
+        "label": title or medium or gettext("Collected"),
+        "qualityLabel": " · ".join(details),
+        "sourceLabels": sources or [],
+        "purchasePrice": currency.format_price(
+            price, currency.resolve_currency(request.user, request)
+        )
+        if price
+        else "",
+        "purchaseLocation": read("purchase_location") or "",
+        "updateUrl": update_url,
+        "removeUrl": remove_url,
     }
 
 
-def _attach_copy_rows(request, media_type, existing, episodes, seasons):
-    """Give every copy listed in the dialog its shared row."""
-    volumes = media_type in _VOLUME_MEDIA_TYPES
+def _collection_dialog_props(
+    request,
+    item,
+    *,
+    existing,
+    episodes,
+    seasons,
+    form,
+    custom,
+    context_url,
+    return_url,
+    focus_entry_id,
+):
+    """Return what the shared collection dialog draws and where it saves."""
+    volumes = item.media_type in _VOLUME_MEDIA_TYPES
     labels = copy_labels(request.user, existing) if volumes else {}
-    for entry in existing:
-        entry.row_props = _copy_row_props(
-            request, str(entry.id), entry, title=labels.get(entry.id, "")
-        )
-        if volumes:
-            entry.row_props["copy"]["cover"] = app_tags.image_url(
-                entry.image or entry.item.image
-            )
-            entry.row_props["copy"]["coverPath"] = reverse(
-                "api_collection_entry_cover", args=[entry.id]
-            )
-    for row in episodes:
-        entry = row["entry"]
-        entry.row_props = _copy_row_props(
-            request,
-            str(entry.id),
-            entry,
-            title=row["title"],
-            sources=row["source_labels"],
-            quality=row["quality_label"],
-        )
+    copies = []
     for row in seasons:
-        row["collection_entry"]["row_props"] = _copy_row_props(
+        copy = _dialog_copy(
             request,
-            f"season-{row['season_item_id']}",
             row["collection_entry"],
+            form=row["edit_form"],
+            update_url=row["edit_update_url"],
+            remove_url=reverse(
+                "collection_remove_season", args=[row["season_item_id"]]
+            ),
             title=row["display_title"],
             sources=row["source_labels"],
             quality=row["quality_label"],
         )
+        # A season row edits every episode, which keeps no price or place.
+        copy["fields"] = [
+            field
+            for field in copy["fields"]
+            if field["name"] in row["edit_collection_fields"]
+        ]
+        copies.append(
+            {
+                **copy,
+                "id": f"season-{row['season_item_id']}",
+                "itemId": row["season_item_id"],
+                "group": gettext("Collected Seasons"),
+                "seasonNumber": row["season_number"],
+                "editTitle": row["edit_title"],
+            }
+        )
+    for row in episodes:
+        entry = row["entry"]
+        copy = _dialog_copy(
+            request,
+            entry,
+            form=entry.edit_form,
+            update_url=entry.edit_update_url,
+            remove_url=reverse("collection_remove", args=[entry.id]),
+            title=row["title"],
+            sources=row["source_labels"],
+            quality=row["quality_label"],
+        )
+        copies.append(
+            {
+                **copy,
+                "id": str(entry.id),
+                "itemId": entry.item_id,
+                "group": gettext("Collected Episodes"),
+            }
+        )
+    for entry in existing:
+        values = entry.custom_field_values or {}
+        copy = {
+            **_dialog_copy(
+                request,
+                entry,
+                form=entry.edit_form,
+                update_url=entry.edit_update_url,
+                remove_url=reverse("collection_remove", args=[entry.id]),
+                title=labels.get(entry.id, ""),
+            ),
+            "id": str(entry.id),
+            "itemId": entry.item_id,
+            "customGroups": app_tags.collection_field_input_props(
+                custom["custom_field_groups"], values
+            )["groups"],
+            "customValues": values,
+        }
+        if volumes:
+            copy["cover"] = app_tags.image_url(entry.image or entry.item.image)
+            copy["coverPath"] = reverse("api_collection_entry_cover", args=[entry.id])
+        copies.append(copy)
+    names = list(getattr(form, "collection_fields", []))
+    manager = custom["collection_fields_props"]
+    if volumes:
+        # A new volume must not start with another volume's number or edition.
+        barcode = scanned_barcode.recall(request.user, item)
+        manager = {
+            **manager,
+            "values": {
+                key: value
+                for key, value in manager["values"].items()
+                if barcode and value == barcode
+            },
+        }
+    return {
+        "title": item.title,
+        "csrfToken": get_token(request),
+        "returnUrl": return_url,
+        "contextUrl": context_url,
+        "wantedUrl": context_url if volumes else "",
+        "focusId": str(focus_entry_id) if focus_entry_id else "",
+        "copies": copies,
+        "add": {
+            **app_tags.collection_copy_form_props(form, names),
+            "url": reverse("collection_add"),
+            "itemId": item.id,
+            "manager": manager,
+        },
+    }
 
 
 def _attach_season_edit_forms(user, season_audit_entries):
@@ -2149,22 +2235,21 @@ def build_collection_modal_context(
             context_route = "api_media_episode_collection_entries"
     context_props = {"url": reverse(context_route, args=context_args)}
 
-    csrf_token = get_token(request)
-    _attach_copy_rows(
-        request,
-        item.media_type,
-        visible_existing_entries,
-        episode_audit_entries,
-        season_audit_entries,
-    )
+    custom = _custom_fields_fragment_context(request, item)
 
     return {
-        "wanted_props": {
-            "url": context_props["url"],
-            "csrfToken": csrf_token,
-        }
-        if item.media_type in _VOLUME_MEDIA_TYPES
-        else None,
+        "dialog_props": _collection_dialog_props(
+            request,
+            item,
+            existing=visible_existing_entries,
+            episodes=episode_audit_entries,
+            seasons=season_audit_entries,
+            form=form,
+            custom=custom,
+            context_url=context_props["url"],
+            return_url=return_url,
+            focus_entry_id=focus_entry_id,
+        ),
         "collection_context_props": context_props,
         "item": item,
         "entry": existing_entry,
@@ -2181,7 +2266,7 @@ def build_collection_modal_context(
         # standalone card wrapper and its title/close header.
         "embedded": embedded,
         "collection_fields": collection_fields,
-        **_custom_fields_fragment_context(request, item),
+        **custom,
     }
 
 

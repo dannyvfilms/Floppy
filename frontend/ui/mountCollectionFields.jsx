@@ -71,6 +71,8 @@ function visibleGroups(schema, mediaType) {
 
 function useHiddenValues(host, formId, groups, values) {
   useEffect(() => {
+    // A host-less owner (the collection dialog) reads the values itself.
+    if (!host) return;
     const form = (formId && document.getElementById(formId)) || host.closest('form');
     if (!form) return;
     form.querySelectorAll('input[data-collection-field-hidden]').forEach((input) => input.remove());
@@ -108,7 +110,7 @@ function ValuesAdapter({ host, props }) {
     onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />;
 }
 
-function ManagerAdapter({ host, props }) {
+export function ManagerAdapter({ host = null, props, onValues }) {
   const [schema, setSchema] = useState(props.schema || []);
   const [draft, setDraft] = useState(() => {
     let counter = 0;
@@ -129,6 +131,7 @@ function ManagerAdapter({ host, props }) {
     [schema, props.itemMediaType],
   );
   useHiddenValues(host, props.formId, groups, values);
+  useEffect(() => { onValues?.(values); }, [values]);
 
   function validate(groups) {
     for (const group of groups) {

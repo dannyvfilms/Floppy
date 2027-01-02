@@ -332,7 +332,9 @@ test('collection editor uses the toolbar contract and guards dirty dismissal in 
   }
   await act(async () => rootEl.render(React.createElement(Probe)));
   assert.equal(captured.editor, true);
-  assert.equal(captured.primaryAction.label, 'Add Copy');
+  assert.equal(captured.primaryAction.label, 'Add');
+  assert.equal(captured.title, 'Pilot', 'with no copies the Add page keeps the title name');
+  assert.equal(captured.back, undefined);
   assert.equal(captured.dismissGuarded, false);
   await act(async () => setInputValue(host, 'Location', 'Shelf 5'));
   assert.equal(captured.dismissGuarded, true, 'edited copy values are guarded');
@@ -342,6 +344,41 @@ test('collection editor uses the toolbar contract and guards dirty dismissal in 
   assert.ok(discard, 'discard confirmation is presented in the sheet');
   await act(async () => discard.props.onConfirm());
   assert.equal(closes, 1, 'Discard Changes closes without persisting');
+});
+
+test('collection sheet lists copies, and each copy is its own page with a way back', async t => {
+  const doc = installFakeDom();
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  let captured;
+  const removed = [];
+  function Probe() {
+    const [editingId, setEditingId] = React.useState(null);
+    return React.createElement(CollectionCopyDialog, {
+      visible: true, canMutate: true, editingId,
+      item: { title: 'Pilot' }, copies: [{ id: '7', label: 'Vol. 1' }], fields: [], values: {},
+      renderSheet: sheet => { captured = sheet; return sheet.children; },
+      onEdit: copy => setEditingId(copy.id), onBack: () => setEditingId(null),
+      onRemove: copy => removed.push(copy.id), onClose() {}, onSave() {},
+    });
+  }
+  await act(async () => rootEl.render(React.createElement(Probe)));
+  assert.equal(captured.title, 'Pilot');
+  assert.equal(captured.primaryAction, undefined, 'the list has nothing to save');
+  const row = findAll(captured.children, n => typeof n.props?.onOpen === 'function')[0];
+  await act(async () => row.props.onOpen({ id: '7' }));
+  assert.equal(captured.title, 'Vol. 1');
+  assert.equal(captured.primaryAction.label, 'Save');
+  assert.equal(captured.back.label, 'Pilot');
+  const remove = findAll(captured.children, n => n.props?.label === 'Remove from collection')[0];
+  await act(async () => remove.props.onPress());
+  assert.deepEqual(removed, [], 'removal asks first');
+  const confirm = findAll(captured.children, n => n.type === ConfirmDialog && n.props.visible)[0];
+  await act(async () => confirm.props.onConfirm());
+  assert.deepEqual(removed, ['7']);
+  await act(async () => captured.back.onPress());
+  assert.equal(captured.title, 'Pilot');
 });
 
 test('rating criteria sheet guards dirty dismissal and never restores after Done', async t => {
