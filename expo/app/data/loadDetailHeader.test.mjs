@@ -54,3 +54,19 @@ test('a stalled read releases the page without presenting tracking as untracked'
   const result = await loadDetailHeader({}, loaders, { tracked: false }, 5);
   assert.equal(result.tracking.unavailable, true);
 });
+
+test('a slow score source does not hold back the tracking buttons', async () => {
+  const parts = [];
+  let finishScores;
+  const result = loadDetailHeader({}, {
+    tracking: async () => ({ tracked: true }), progress: async () => null,
+    scores: () => new Promise(resolve => { finishScores = resolve; }),
+    checkin: async () => ({ actions: [{ key: 'play' }] }),
+  }, { tracked: false }, 5000, (name, value) => parts.push([name, value]));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(parts.map(([name]) => name).sort(), ['actions', 'progress']);
+  assert.deepEqual(Object.fromEntries(parts).actions.checkin, [{ key: 'play' }]);
+  finishScores({ chips: [] });
+  await result;
+  assert.deepEqual(parts.at(-1)[0], 'scores');
+});

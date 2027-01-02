@@ -385,6 +385,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const [checkinBusy, setCheckinBusy] = useState(false);
   const checkinRunning = useRef(false);
   const [headerReadyKey, setHeaderReadyKey] = useState(null);
+  const headerReadyRef = useRef(null);
+  headerReadyRef.current = headerReadyKey;
   const [seerrFound, setSeerrFound] = useState(false);
   const [loadedEpisodes, setEpisodes] = useState(EMPTY_EPISODES);
   const episodes = loadedEpisodes.identityKey === identityKey ? loadedEpisodes : EMPTY_EPISODES;
@@ -484,16 +486,19 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
-    // The native page reveals its header together; web's server-rendered
-    // header already arrives with its tracking state and uses separate slots.
+    // Each part shows when it arrives: a slow score source does not hold the
+    // track button, and the button waits for tracking so it never guesses.
     loadDetailHeader(identity, { tracking: loadDetailTracking, progress: loadProgressCard,
-      scores: loadScores, checkin: loadCheckIn }, NO_TRACKING).then(next => {
+      scores: loadScores, checkin: loadCheckIn }, NO_TRACKING, undefined, (part, value) => {
       if (cancelled) return;
-      setTracking(next.tracking);
-      setProgress({ data: next.progress, open: false });
-      setScores(next.scores);
-      setCheckin(next.checkin);
-      setHeaderReadyKey(identityKey);
+      if (part === 'progress') setProgress({ data: value, open: false });
+      else if (part === 'scores') setScores(value);
+      // A failed refresh keeps the tracking already on screen.
+      else if (!value.tracking.unavailable || headerReadyRef.current !== identityKey) {
+        setTracking(value.tracking);
+        setCheckin(value.checkin);
+        setHeaderReadyKey(identityKey);
+      }
     });
     return () => { cancelled = true; };
   }, [enabled, identity, identityKey, headerStamp, canRequest]);
@@ -1094,6 +1099,12 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     ].filter(Boolean),
   };
 
+  // Until tracking answers, hold the buttons' place without claiming a state.
+  const actionBar = headerReadyKey === identityKey ? actions : {
+    primary: { label: 'Loading', busy: true, disabled: true },
+    quick: (actions.quick || []).map(item => ({ ...item, active: false, disabled: true })),
+  };
+
   const providerLogo = model?.scoreChips?.find(chip => chip.key === 'provider')?.logo_src || '';
   const chips = visibleProviderChips(mergeScoreChips([], scores, providerLogo), model?.floppy?.rating_visibility, identity.source);
   const visibleGraphs = Object.fromEntries(Object.entries(scores.graphs || {}).filter(
@@ -1477,10 +1488,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
 
   return {
     enabled: true,
-    headerReady: headerReadyKey === identityKey,
     pageType: isSeason ? 'tv' : isEpisode ? null : identity.mediaType,
     headerSlot,
-    actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} quickPalette={{ ...palette, accent: favoriteColor(palette) }} inlineAt={isEpisode ? 640 : 768} />,
+    actionsSlot: <DetailActionBar primary={actionBar.primary} edit={actionBar.edit} quick={actionBar.quick} palette={palette} quickPalette={{ ...palette, accent: favoriteColor(palette) }} inlineAt={isEpisode ? 640 : 768} />,
     ratingInScoreRow: Boolean(ratingSlot),
     scoreSlot: chips.length || progressSlot || ratingSlot
       ? <DetailScoreRow chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}

@@ -1,4 +1,5 @@
 import { identityFromItem } from './detailTransportCore.js';
+import { detailSeed } from './detailSeed.mjs';
 
 // Server presentation cards (Home shelves, search results) carry web URLs and
 // modal actions but no item identity. The shared native action host writes
@@ -24,7 +25,7 @@ export function enrichServerCard(card) {
 
 // Link actions and title links on a card are web hrefs. Map the ones a native
 // screen can open; everything else stays inert rather than navigating blind.
-export function routeCardHref(href, navigate) {
+export function routeCardHref(href, navigate, card) {
   const path = String(href || '');
   if (!path || !navigate) return false;
   const [pathname, query = ''] = path.split(/[?#]/);
@@ -37,7 +38,8 @@ export function routeCardHref(href, navigate) {
     return true;
   }
   if (pathname.includes('/details/')) {
-    navigate('Detail', { href: pathname });
+    const seed = detailSeed(card, pathname);
+    navigate('Detail', { href: pathname, ...(seed ? { seed } : {}) });
     return true;
   }
   const person = pathname.match(/\/person\/([^/]+)\/([^/]+)/);

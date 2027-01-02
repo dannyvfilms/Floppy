@@ -1001,6 +1001,12 @@ export function detailModelFromPayloads({ item, metadata, state, detail, identit
  * The tracking half of a detail page from the stored-metadata and state
  * payloads: what the write controls need beside the page payload.
  */
+// A state read that failed says nothing about whether the title is tracked.
+// A 400 or 404 does answer: the server holds no entry for it.
+export function trackingUnknown(result) {
+  return result?.status === 'rejected' && ![400, 404].includes(result.reason?.status);
+}
+
 export function trackingFromPayloads({ identity, metadata, state } = {}) {
   const tracking = trackingFromState(state, null);
   const rows = tracking ? consumptionRows(state, null) : [];

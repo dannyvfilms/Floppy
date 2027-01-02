@@ -21,6 +21,7 @@ import {
 import { formatUserDate, loadDatePreferences } from '../data/userDate';
 import { detailEndpoint, detailGalleryEndpoint, identityFromDetailItem } from './detailIdentity.mjs';
 import { loadAlbumWithTracks, loadShowWithEpisodes } from './detailLoads.mjs';
+import { PENDING, settleWithin } from '../data/settleWithin.mjs';
 import { scoreChipsFromPayload, trackingFactsFromPayload, viewerRatingFromPayload } from './detailActions.mjs';
 
 export const surface = {
@@ -309,6 +310,8 @@ function fromMusicPayload(payload, item, kind, publicView = false) {
 export function createDetailModelForItem(item) {
   return {
     title: item?.title || 'Detail unavailable',
+    // A known title and poster show while the rest loads.
+    seeded: Boolean(item?.title),
     altTitle: '',
     subtitle: '',
     publicView: false,
@@ -396,33 +399,44 @@ export async function loadDetailModel(item, options = {}) {
       mediaType: response.identity.parent_media_type || response.identity.media_type,
       detailType: response.identity.media_type,
     }) : requestIdentity;
-    if (wantsGallery && needsDetailGallery(response)) {
-      try {
-        const gallery = galleryRequest ? await galleryRequest : await request(detailGalleryEndpoint(
-          requestIdentity.floppyId ? resolvedIdentity : requestIdentity,
-        ));
-        response.artwork.gallery = gallery?.gallery || response.artwork.gallery;
-        response.artwork.backdrop = response.artwork.backdrop
-          || gallery?.gallery?.hero?.url
-          || gallery?.gallery?.overview?.url
-          || '';
-        response.artwork.logo = response.artwork.logo
-          || gallery?.gallery?.overview?.logo_url
-          || gallery?.gallery?.hero?.logo_url
-          || '';
-      } catch {
-        // The detail data remains useful if a provider gallery is unavailable.
+    const build = () => {
+      const model = detailFromProviderPayload(response, item, resolvedIdentity);
+      if (response?.floppy_id) {
+        model.floppy = floppyModel(response, getActiveAuthSession()?.serverUrl);
+        if (model.floppy.metadata_archived) {
+          model.readOnly = true;
+          model.identity = null;
+        }
       }
+      return model;
+    };
+    const addGallery = gallery => {
+      response.artwork.gallery = gallery?.gallery || response.artwork.gallery;
+      response.artwork.backdrop = response.artwork.backdrop
+        || gallery?.gallery?.hero?.url
+        || gallery?.gallery?.overview?.url
+        || '';
+      response.artwork.logo = response.artwork.logo
+        || gallery?.gallery?.overview?.logo_url
+        || gallery?.gallery?.hero?.logo_url
+        || '';
+    };
+    if (wantsGallery && needsDetailGallery(response)) {
+      // The detail data remains useful if a provider gallery is unavailable.
+      const pending = galleryRequest || request(detailGalleryEndpoint(
+        requestIdentity.floppyId ? resolvedIdentity : requestIdentity,
+      )).catch(() => null);
+      const gallery = options.onLateArtwork ? await settleWithin(pending) : await pending;
+      if (gallery === PENDING) {
+        pending.then(late => {
+          if (!late) return;
+          addGallery(late);
+          options.onLateArtwork(build().artwork);
+        });
+      } else if (gallery) addGallery(gallery);
     }
     await datePreferences;
-    const model = detailFromProviderPayload(response, item, resolvedIdentity);
-    if (response?.floppy_id) {
-      model.floppy = floppyModel(response, getActiveAuthSession()?.serverUrl);
-      if (model.floppy.metadata_archived) {
-        model.readOnly = true;
-        model.identity = null;
-      }
-    }
+    const model = build();
     return model;
   } catch (error) {
     if (error?.status === 404 && !requestIdentity.floppyId && !/media not found/i.test(error?.message || '')) {

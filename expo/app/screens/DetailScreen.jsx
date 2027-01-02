@@ -28,7 +28,9 @@ import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
 import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
 import { copyText } from '../../../frontend/ui/clipboard.native';
 import { formatUserDate, formatUserDateTime } from '../data/userDate';
-import { prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
+import { detailSeed } from '../data/detailSeed.mjs';
+import { addLateArtwork, prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
+import { OPTIONAL_GRACE_MS } from '../data/settleWithin.mjs';
 import { palette } from '../theme';
 
 export default function DetailScreen({ params, onBack, navigate }) {
@@ -46,15 +48,17 @@ export default function DetailScreen({ params, onBack, navigate }) {
     () => params?.item || (params?.href ? { href: params.href } : null),
     [params?.item, params?.href],
   );
+  // The tapped card names the page until the server answers.
+  const known = useMemo(() => (params?.seed ? { ...item, ...params.seed } : item), [item, params?.seed]);
   const pendingModel = useMemo(() => {
     const identity = identityFromDetailItem(item);
     if (!identity?.mediaType || !identity.source || !identity.mediaId) return null;
-    return { ...createDetailModelForItem(item),
+    return { ...createDetailModelForItem(known),
       identity: { ...identity, mediaType: identity.detailType || identity.mediaType,
         ...(identity.detailType && identity.mediaType === 'anime' ? { libraryMediaType: 'anime' } : {}) },
       publicView: Boolean(identity.publicView || params?.publicView) };
-  }, [item, params?.publicView]);
-  const [model, setModel] = useState(() => createDetailModelForItem(item));
+  }, [item, known, params?.publicView]);
+  const [model, setModel] = useState(() => createDetailModelForItem(known));
   const [loading, setLoading] = useState(Boolean(item));
   const [dataReady, setDataReady] = useState(false);
   const [error, setError] = useState('');
@@ -105,15 +109,21 @@ export default function DetailScreen({ params, onBack, navigate }) {
     setDataReady(false);
     setLoadFailed(false);
     setError('');
+    // Never leave another title's page up while this one loads.
+    setModel(createDetailModelForItem(known));
     let earlyArtwork;
     loadDetailModel(item, {
       publicView: params?.publicView,
+      // A slow game gallery joins the page when it arrives; it does not hold it.
+      onLateArtwork: artwork => {
+        if (!cancelled) setModel(current => ({ ...current, artwork: addLateArtwork(current.artwork, artwork) }));
+      },
       onGallery: gallery => {
         if (cancelled) return;
         const backdrop = gallery?.hero?.url || gallery?.overview?.url || '';
         const logo = gallery?.overview?.logo_url || gallery?.hero?.logo_url || '';
         if (backdrop || logo) {
-          earlyArtwork = { backdrop, logo, prepared: prepareDetailArtwork({ artwork: { backdrop, logo } }, Image) };
+          earlyArtwork = { backdrop, logo, prepared: prepareDetailArtwork({ artwork: { backdrop, logo } }, Image, OPTIONAL_GRACE_MS) };
         }
       },
     }).then(async next => {
@@ -126,19 +136,23 @@ export default function DetailScreen({ params, onBack, navigate }) {
       const earlyResult = matchesEarly ? await earlyArtwork.prepared : null;
       const prepared = earlyResult
         ? { ...next, artwork: { ...next.artwork, ...earlyResult.artwork } }
-        : await prepareDetailArtwork(next, Image);
+        : await prepareDetailArtwork(next, Image, OPTIONAL_GRACE_MS);
       if (cancelled) return;
-      setModel(prepared);
+      // Only the measured shapes: late artwork or a tap may have changed the page meanwhile.
+      const { backdropAspect, logoAspect } = prepared.artwork || {};
+      if (backdropAspect || logoAspect) {
+        setModel(current => ({ ...current, artwork: { ...current.artwork, backdropAspect, logoAspect } }));
+      }
       setLoading(false);
     }).catch(cause => {
       if (cancelled) return;
-      setModel(createDetailModelForItem(item));
+      setModel(createDetailModelForItem(known));
       setError(cause?.message || 'The detail could not be loaded from the server.');
       setLoadFailed(true);
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [item, attempt, params?.publicView]);
+  }, [item, known, attempt, params?.publicView]);
 
   // A write from one of the page's own controls refreshes the page payload in
   // place. The artwork on screen stays (actions do not change it) unless the
@@ -241,7 +255,8 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   function openDetail(identity) {
     const target = identity?.identity || identity;
-    if (target?.href) navigate?.('Detail', { href: target.href });
+    const seed = target?.href ? detailSeed(identity, target.href) : null;
+    if (target?.href) navigate?.('Detail', { href: target.href, ...(seed ? { seed } : {}) });
     else if (target) navigate?.('Detail', { item: { identity: target } });
   }
 
@@ -371,9 +386,8 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   const children = actionableModel?.children;
   const hasChildren = Boolean(children?.seasons?.length || children?.episodes?.length || children?.issues?.length);
-  const pageLoading = loading || (features.enabled && !features.headerReady);
   const showTime = detailSecondaryOrder(model.secondary?.layout, ['game_lengths'], 'content').length > 0;
-  const youtubeWatchPath = !pageLoading && dataReady && showTime ? model.youtubeWatchPath : null;
+  const youtubeWatchPath = !loading && dataReady && showTime ? model.youtubeWatchPath : null;
   const youtubeWatch = useDeferredYoutubeWatch(youtubeWatchPath, getActiveAuthSession()?.request);
   const viewModel = {
     ...actionableModel,
@@ -426,7 +440,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       labels={model.labels}
       renderSynopsis={model.synopsis?.intentionallyBlank ? () => null : undefined}
       palette={palette}
-      loading={pageLoading}
+      loading={loading}
       error={error}
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
