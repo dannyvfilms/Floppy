@@ -199,6 +199,7 @@ class PortableExportTests(TestCase):
                 "lists.csv",
                 "list_items.csv",
                 "collection.csv",
+                "wanted.csv",
             },
         )
         readme = archive.read("README.txt").decode("utf-8")
