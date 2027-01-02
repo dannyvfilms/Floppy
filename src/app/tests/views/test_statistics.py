@@ -667,7 +667,8 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(comparison["tooltip"]["current_label"], "This Year")
         self.assertEqual(comparison["tooltip"]["comparison_label"], "Last Year")
 
-    # Pinned mid-year: on 2 January, year-to-date up to yesterday is labelled "Yesterday".
+    # Pinned mid-year: on 1 or 2 January a stale year-to-date range is empty or
+    # a single day, and is labelled "Yesterday".
     @patch(
         "django.utils.timezone.now",
         new=lambda: datetime(2026, 3, 15, 12, 0, tzinfo=UTC),
@@ -677,6 +678,7 @@ class StatisticsViewTests(TestCase):
         cache.clear()
         self.client.login(**self.credentials)
         today = timezone.localdate()
+
         stale_end = today - timedelta(days=1)
         year_start = today.replace(month=1, day=1)
 
