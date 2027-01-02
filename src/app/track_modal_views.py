@@ -54,6 +54,8 @@ from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
 from users.templatetags.user_tags import user_datetime_format, user_uses_12_hour_format
 
+MAX_DATABASE_ID = 2**63 - 1
+
 RUNTIME_UNKNOWN_AIRED = 999998  # aired but runtime unknown
 logger = logging.getLogger(__name__)
 
@@ -1350,6 +1352,21 @@ def _render_standard_track_modal(
         form.fields["movie_play_id"] = forms.IntegerField(widget=forms.HiddenInput())
         form.initial.update(movie_play_id=play.pk, end_date=play.end_date)
 
+    video_play = None
+    video_play_id = request.GET.get("video_play_id") or request.POST.get("video_play_id")
+    if video_play_id:
+        from app.models import VideoPlay
+
+        if (media_type != MediaTypes.VIDEO.value or media is None
+                or not video_play_id.isascii() or not video_play_id.isdecimal()
+                or len(video_play_id) > len(str(MAX_DATABASE_ID)) or int(video_play_id) > MAX_DATABASE_ID):
+            raise Http404
+        video_play = get_object_or_404(
+            VideoPlay.objects.select_related("video__item"), pk=video_play_id,
+            video=media, video__user=request.user,
+            video__item__source=source, video__item__media_id=media_id,
+        )
+
     if return_url is None:
         return_url = (
             request.GET.get("return_url")
@@ -1718,7 +1735,7 @@ def _render_standard_track_modal(
                 + (f"&home_row_id={home_row_id}" if home_row_id else "")
             )
         ),
-        "general_delete_formaction": f"{reverse('media_delete')}?next={return_url}",
+        "general_delete_formaction": "" if video_play else f"{reverse('media_delete')}?next={return_url}",
         "general_rewatch_formaction": (
             f"{reverse('media_rewatch')}?action={rewatch_action['action']}"
             f"&next={return_url}"
@@ -1854,6 +1871,11 @@ def _render_standard_track_modal(
         date_suggestion=date_suggestion,
     )
     presentation["tabs"] = track_tabs_presentation(context)
+    if video_play:
+        from app.history_entry_builders import video_play_delete_url
+
+        presentation["model"]["playDeleteUrl"] = video_play_delete_url(video_play)
+        presentation["model"]["playDeleteLabel"] = str(gettext("Delete play"))
     if media_type == MediaTypes.EPISODE.value and episode_number is not None:
         presentation["model"]["runtimeLookupUrl"] = reverse(
             "api_media_episode_runtime",

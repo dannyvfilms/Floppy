@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bucketDailyHours, expandHeatmap, heatmapColumns, heatmapModel, heatmapMonths, heatmapUnit, selectActivityCharts, spacedCaptions, trendModel,
+  bucketDailyHours, expandHeatmap, heatmapColumns, heatmapModel, heatmapMonths, heatmapUnit, selectActivityCharts, spacedCaptions, trendModel, readingCharts,
 } from '../frontend/ui/statisticsActivityData.js';
 
 test('each trend names its leading bar and its hours', () => {
@@ -125,4 +125,16 @@ test('chart selection expands a compact heat map for one type and for several', 
   assert.equal(selectActivityCharts(activity, ['tv']).heatmap.weeks[0].days[1].count, 2);
   assert.equal(selectActivityCharts(activity, ['tv', 'movie']).heatmap.weeks[0].days[1].count, 7);
   assert.equal(selectActivityCharts(activity, []).heatmap.weeks.length, 1);
+});
+
+test('reading charts keep pages and issues apart and follow the type filter', () => {
+  const daily = { labels: ['2026-01-01', '2026-01-02'], reading: [
+    { media_type: 'book', unit: 'page', data: [10, 0] },
+    { media_type: 'comic', unit: 'issue', data: [0, 2] },
+  ] };
+  assert.deepEqual(readingCharts(daily).map(chart => chart.unit), ['page', 'issue']);
+  const books = readingCharts(daily, ['book']);
+  assert.equal(books.length, 1);
+  assert.equal(bucketDailyHours(books[0].daily, ['book']).total, 10);
+  assert.deepEqual(readingCharts({ labels: [] }), []);
 });

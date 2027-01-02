@@ -110,6 +110,8 @@ export function normalizeTrackForm(payload) {
     isNew: source.isNew,
     action: source.action || '',
     deleteAction: source.deleteAction || '',
+    playDeleteUrl: source.playDeleteUrl,
+    playDeleteLabel: source.playDeleteLabel,
     csrfToken: source.csrfToken || '',
     fields,
     review: source.review ? {

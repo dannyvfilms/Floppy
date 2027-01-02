@@ -42,6 +42,11 @@ export function normalizeIsbn(code) {
 
   if (cleaned.length > 13) {
     const candidate = cleaned.slice(0, 13);
+    // Keep a 2 or 5 digit supplement: it is saved with the copy, and the
+    // server looks the ISBN up without it.
+    if (cleaned.length === 15 || cleaned.length === 18) {
+      return candidate.startsWith('978') || candidate.startsWith('979') ? cleaned : null;
+    }
     return candidate.startsWith('978') || candidate.startsWith('979') ? candidate : null;
   }
 

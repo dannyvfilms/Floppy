@@ -1,5 +1,14 @@
 # UI source ownership map
 
+Scanned barcode prefill: `src/app/scanned_barcode.py` remembers the searched code
+for the titles a search returned. The web add-copy form fills its custom-field
+input from `collection_views`; Expo `DetailFeatures` fills the `Barcode` row of
+`CollectionCopyDialog` from the title's collection entries response.
+
+Expo shared imports: `expo/app/surfaces/SearchResultsSlot.jsx` takes `SearchResults.jsx` and
+`DetailFeatures.jsx` takes `ArtworkPicker.jsx` by extension; a bare name resolves to the server
+page adapter on web. The add-copy price and place go to `PUT .../collection/` (`src/api/fork_views.py`).
+
 YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
 sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
 `frontend/ui/mountWatchEvidence.js`) in
@@ -14,6 +23,8 @@ Active-day figures are rows in the Habits group, not a second line under the
 headline (C-HEADING).
 `StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
 yearly counts, Rating Distribution and Activity Trends.
+It also owns the Activity Overview's Reading Progress view, which draws the
+`reading` series of `daily_hours_by_media_type` with the daily hours bars.
 `expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
 out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
 `StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
@@ -1097,6 +1108,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
 - Related Media associations (issue #1978): `MetadataPanel.jsx` serves the web Track window; `DetailSecondary.jsx` serves the shared detail editor on web and Expo through `mountDetailSidebarCard.jsx` and `DetailScreen.jsx`. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Data comes from `src/app/services/media_associations.py`. The server fallback for the target list remains in `personal_media_section.html`. Status: coexisting; retire the fallback when web island coverage is complete. Browser and native runtime evidence is recorded in the change review.
+- Season and episode sources (issue #1978 follow-up): the shared editor's requests now carry the season and episode numbers (`personalMediaRequest`), and the editor resets when they change. No layout or copy change. Web and Expo share this code; checked by unit tests only, not on an iOS or Android simulator.
 - `src/templates/app/components/personal_media_section.html` (the viewer's Personal Media links, included from media secondary content and the person detail page)
 
 ## DETAIL-RELATED
@@ -1143,6 +1155,8 @@ Status: `Legacy`
 - `frontend/ui/historyScrollAnchor.web.js` (browser adapter: Back or reload returns History to the day the reader left; loads the waiting days down to it first).
 - `frontend/ui/historyRecycling.js` (which History entries stay mounted on Expo)
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
+- History video plays carry separate tracker and play IDs from `src/app/history_entry_builders.py`. Web uses `history_views.py`, `media_card_model.py` and `track_modal_views.py` → `mountHistoryFeed.jsx` / `HistoryFeed.web.jsx` and `ModalHost.web.jsx` → `fill_track.html` / `mountTrackForm.jsx` / `mediaCardForms.js`. The tracking island hides fallback markup before paint. `frontend/settings/index.js` restores it on failed island load. `SettingsMenu.jsx` delegates browser anchor invalidation to `HistoryFeed.web.jsx`. Retain that coexisting form for legacy callers until HTMX submission retires.
+- Expo uses `fork_views_history.py` → `expo/app/data/historyTransportCore.js` → `HistoryScreen.jsx` and `MediaCardSlot.jsx`’s `TrackAction` in `TrackPresentation`. Both clients use React-owned `HistoryFeed.jsx`, `HistoryRow.jsx`, `SettingsMenu`, `TrackForm.jsx` and `HistoryDeleteDialog` / `ConfirmDialog`. Delete addresses `VideoPlayDetailView` by external ID. The tracker ID belongs to the editor. Browser flows were exercised with a seeded server. iOS and Android ran `expo/app/routes/history-preview.jsx` locally, without authenticated persistence.
 - `frontend/ui/HistoryRow.jsx` (History's list layout row, used by `frontend/ui/HistoryFeed.jsx`). Wide artwork comes from `src/app/history_artwork.py`.
 - Missing artwork: native draws it in `frontend/ui/ArtworkImage.jsx` (used by `MediaCard.jsx`, `HistoryRow.jsx`, `People.jsx`, `ListPeople.jsx`, `ProgressShowCard.jsx`); the browser draws the same picture in `ArtworkImage.web.jsx` (both read `frontend/ui/missingArtwork.js`), and swaps `IMG_NONE` into server-drawn and `MediaCard.web` images through `src/static/js/image-fallback.js`.
 - Expo `HistoryScreen.jsx` supplies the same compact month-bar inset to both layouts. The shared `HistoryFilterPanel` composes `RowGroup`, `GroupedSelectRow`, `GroupedRow`, `GroupedTextRow`, `TrackDateRow` and the shared checked dropdown rows. The iOS `SelectRowPicker.ios.jsx` provides stay-open Liquid Glass toggles and genre submenus anchored by a fixed-width row control. Android presents the shared checked options over the Compose sheet. Expo web hosts the choices in the existing History dialog. `AdaptivePresentationSheet.jsx` lets the native host finish dismissal, then `HistoryScreen.jsx` refreshes while retaining the previous result snapshot. Layout is in the iOS rail menu when present and in the Filter sheet elsewhere. Django mounts shared month, Filter and List presentation through `mountHistoryFeed.jsx` and retains its responsive Grid through `HistoryFeed.web.jsx`. `history_views.py` supplies the same bounded model for initial HTML and in-place JSON requests. The browser uses its opaque sticky search bar. Expo’s floating search layouts own the scroll edge through their shell. `GroupedRow` groups the Genres value and disclosure together, with the same indicator size and gap used by the shared History select rows. The server template remains the fallback for the full page until an equivalent no-script path is approved.
@@ -1843,7 +1857,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
-- `frontend/ui/RatingComparison.jsx`: the Compare question and result. Confidence is the shared `ProgressBar`.
+- `frontend/ui/RatingComparison.jsx`: the fully React-owned Compare question, answers, result and confidence readout. The question is centered across the two poster answers, the poster facts use the shared `MediaCard` subtitle, and the secondary buttons use the same measured widths. `ProgressBar` renders confidence in the web and Expo rating sessions.
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/pages/useRatingSettings.js` (the Ratings gear menu: Stars, Decimals and custom scales, web and native)
@@ -1851,7 +1865,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
 - `frontend/ui/ratingSessionModel.js`: scale conversion, drafts, number keys and paging for Rapid Rating, and the comparison rules: what to ask next, how confident the answers are, and the rating they point to.
-- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. Compare shows the editable rating between the two posters (on one line under the confidence bar on narrow screens), with the rated-around row below.
+- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare. The fully React-owned Rate and Compare modes share a score and action section and a nearby ratings rail. At wide content widths, the active comparison's padded `GroupSurface` spans the poster and answer rows and holds both the score controls and the nearby ratings rail. The rail uses the shared `MediaCard.jsx` and `MediaCard.web.jsx` with embedded artwork presentation. Rate places its nearby ratings rail below the score group. On narrow panes, the controls follow the artwork in reading order. The web mount and Expo Ratings screen use the same composition; there are no legacy consumers.
+- `expo/app/screens/RatingsScreen.jsx`: the React-owned Expo entry point uses the native `Screen` for session spacing. The Duo's floating search has a smaller content inset to keep the session tabs close to it.
 - `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it. `shares` draws each side as a share of its own titles, for All finished.
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`
@@ -2290,6 +2305,16 @@ tab. The Watch Later controls are React-owned. The provider page retains its exi
 
 Changed: TagManagement (consumers `TagsPageView.jsx`, `mountTags.jsx`, `mountPeople.jsx`, `mountTrackForm.jsx`, `mountBulkActions.jsx`, `DetailFeatures.jsx`, `PeopleScreen.jsx`, `LibraryBulkActions.jsx`), tagTypes, TrackTabsGrouped, mountArtworkPicker (`WebCoverDialog`; consumers `mountTags.jsx`, `mountListActionsMenu.jsx`), TagsPageView, `expo/app/screens/TagsScreen.jsx`.
 - YouTube send history row: `frontend/ui/GroupedRows.jsx` `ExpandableRow` (`detail`, `accessory`) and `frontend/providers/ProviderActivityView.jsx`; data from `users/provider_ui.py` `_youtube_send_result`. Web and iOS simulator checked; Android not run.
+- 2027-01-01 (#2753) Comics default level: `app.helpers.default_comic_subview` decides for `media_list`, the library preferences API (`expo/app/screens/LibraryScreen.jsx`) and Comics Home shelves (`users/home_screen.py`); `frontend/settings/homeScreenModel.js` defaults and labels the shelf's level.
+- 2027-01-01 (#2753) Library level menu: `src/app/filter_bar.py` → `frontend/ui/FilterBar.jsx` and `mountFilterBar.jsx` (web Comics and Music libraries).
+
+## Add to list offers only editable lists
+
+- `expo/app/data/libraryTransportCore.js` (`addableLists`) is the one rule for `expo/app/surfaces/mediaCardTransport.js` (title and person pickers, consumed by `MediaCardSlot.jsx` and `DetailFeatures.jsx`) and `LibraryBulkActions.jsx` (through `libraryTransport.js`). It follows `can_edit` from `GET /api/v1/lists/`. The server-rendered web pickers already filter on the server.
+
+## Progress card on grouped anime (#2774)
+
+`detail_score_chips.html` and `save_views.py` render `detail_progress_card_slot.html` with the row's `tv` type on a grouped anime page. Expo asks for the card through `hasProgressCard` in `expo/app/data/detailTransportCore.js`. `GET /api/v1/media/anime/<source>/<id>/progress-card/` answers for grouped anime. `app/carousel.py` treats TMDB `anime` as `tv`, so the web carousel and the API gallery serve grouped anime pages.
 
 ## NATIVE-RETAINED-STACK
 

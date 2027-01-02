@@ -18,6 +18,17 @@ DEFAULT_RELATIVE_UNITS = [
     ("years", gettext_lazy("Years")),
 ]
 
+def _subview_options(context, surface):
+    """Return the levels a library can list (comics or issues, artists or tracks)."""
+    if surface != "library" or not context.get("current_subview"):
+        return []
+    choices = {
+        "comic": (("comics", _("Comics")), ("issues", _("Issues"))),
+        "music": (("artists", _("Artists")), ("albums", _("Albums")), ("tracks", _("Tracks"))),
+    }.get(context.get("media_type"), ())
+    return _translate_options(choices)
+
+
 def title_filter_modes():
     """Choices shared by the web and native Title filter."""
     return [
@@ -402,6 +413,9 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
     group_style_options = _translate_options(context.get("group_style_choices") or [])
     filters["groupBy"] = str(context.get("current_group_by") or "item")
     filters["groupStyle"] = str(context.get("current_group_style") or "lanes")
+    subview_options = _subview_options(context, surface)
+    if subview_options:
+        filters["subview"] = str(context["current_subview"])
 
     # Opt-in "Save as default" for list detail surfaces (#1761): present only
     # when the view supplied a signed-in user's saved-sort state and its
@@ -480,6 +494,7 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
             "sections": sections,
             "groupBy": group_by_options,
             "groupStyles": group_style_options,
+            "subviews": subview_options,
             "reorder": bool(reorder),
             "sortDefault": sort_default_options,
         },

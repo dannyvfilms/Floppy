@@ -56,8 +56,8 @@ YouTube playlist cannot be read completely.
 | Length, resume position | Length and play position |
 | Live flag | A livestream is not marked completed from its position |
 
-A video is completed once its position reaches 80%, or when it is marked watched
-in TubeHaus.
+A recorded play is completed once its position reaches 80%. A rejected mark
+does not create or complete a tracker.
 
 ## Servers that record sittings
 
@@ -78,16 +78,27 @@ play's watched time and start time.
 - A jump further than the time passed allows (up to double speed), or further
   than 150 seconds, is a skip and counts for nothing.
 - A video first seen between two polls counts its position if it could have
-  played that far since the last poll.
+  played that far since the last poll. A long video first seen at its end,
+  or an implausible jump to its end, is ignored when the poll window rules
+  out that much playback. An existing play keeps its time, date and position.
+  Floppy remembers the rejected save so polls and full syncs do not recreate it.
+  A later rewind starts measuring from zero.
 - TubeHaus's apps save a Short only when it ends, or when you mark it watched.
   So a video of three minutes or less that first appears at its end gets a guess:
   its length, but no more than the time since the last poll (about 70 seconds)
   or since your previous save. Marking a Short watched can add that much.
-- A longer video you mark as watched is completed, with no watch time added.
+- The no-length mark sentinel resembles a Short save. It retains the same
+  bounded estimate and completed status. A positive recorded sitting takes
+  precedence over a position or mark.
 - A Short that isn't saved at all, because you moved on before it ended, is
   missed.
 - History read on the first sync has no measured time, so Floppy estimates it
   from the position, as it does for other sources.
+- Position-only exports do not distinguish manual marks from actual finishes.
+  A finish within a plausible poll window counts as playback. After a long
+  outage, or on an initial import, a known-length end cannot reliably be
+  classified. Short saves remain estimates. Independent YouTube history can
+  still create a play for the same day.
 - A play measured only in part shows the measured part. Watching while Floppy was
   down is missed.
 - Polls are not listed in the import history. A failed poll shows on the

@@ -218,7 +218,11 @@ class HistoryDayView(drf_views.APIView):
                                         },
                                         "tracker_id": {
                                             "type": "integer",
-                                            "description": "Owning tracker of a concrete movie play.",
+                                            "description": "Owning tracker of a concrete movie or video play.",
+                                        },
+                                        "play_delete_url": {
+                                            "type": "string",
+                                            "description": "Authenticated DELETE URL for a concrete video play.",
                                         },
                                     },
                                 },

@@ -32,6 +32,7 @@ GAME_BACKFILL_BATCH = 10
 YOUTUBE_GAME_IDENTITIES = {
     "UCQvWX73GQygcwXOTSf_VDVg": (Sources.IGDB.value, "121"),  # Minecraft (2009)
     "UCQLJP2NLGXxEosSEW5vaohQ": (Sources.IGDB.value, "135400"),  # Dream it, Build it!
+    "UC0OjOFzyei-xC3gVY5ClanA": (Sources.IGDB.value, "135400"),  # same title, newer id
     "UCqLDGOjU4oxhd9M5hFPjwfw": (Sources.IGDB.value, "135400"),  # Bedrock Edition
     "UCq6HGbAAz7z5k6KxwwWC0tw": (Sources.IGDB.value, "204910"),  # Java & Bedrock for PC
     "UCbpAqBS5GnYp37Arz1hb6uA": (Sources.IGDB.value, "204910"),  # Java & Bedrock Edition
