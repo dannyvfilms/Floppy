@@ -1,3 +1,4 @@
+import { useScreenFocused } from '../../../frontend/ui/screenFocus';
 import React from 'react';
 import { Stack } from 'expo-router';
 import { useImage } from 'expo-image';
@@ -23,7 +24,10 @@ export default function CalendarRailControls({ mediaTypes, statusOptions, select
     <text x="22" y="16" text-anchor="middle" font-family="-apple-system" font-size="10" font-weight="700" fill="${foreground}">${weekday}</text>
     <text x="22" y="35" text-anchor="middle" font-family="-apple-system" font-size="20" fill="${foreground}">${today?.day || ''}</text>
   </svg>`;
+  const focused = useScreenFocused();
   const dateImage = useImage(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, {}, [svg]);
+  // The system toolbar is shared, so a hidden screen takes its items out.
+  if (!focused) return null;
   return <Stack.Toolbar placement="bottom">
     <Stack.Toolbar.Spacer />
     {today && dateImage ? <Stack.Toolbar.Button image={dateImage} imageRenderingMode="original" separateBackground
