@@ -1599,8 +1599,7 @@ def _collection_entries(request, tracked_type, **lookup):
                 "audio_codec", "audio_channels", "bitrate", "purchase_price",
                 "purchase_location", "collected_at")
     )
-    if payload["context_copies"]:
-        payload["price_format"] = viewer_price_format(request.user, request)
+    payload["price_format"] = viewer_price_format(request.user, request)
     from app.collection_views import (
         _build_collection_episode_audit_entries,
         _build_collection_season_audit_entries,

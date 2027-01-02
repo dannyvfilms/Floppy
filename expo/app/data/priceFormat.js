@@ -17,6 +17,12 @@ export function priceInputValue(value, style) {
   return style ? String(value).replace('.', style.decimal) : String(value);
 }
 
+// The copy form's fields with the price example written the viewer's way.
+export function withPriceExample(fields, style) {
+  return style ? fields.map(field => (field.name === 'purchasePrice'
+    ? { ...field, example: priceInputValue('9.99', style) } : field)) : fields;
+}
+
 // A typed decimal comma ("9,99", "1.299,00") as a decimal point; anything else
 // is returned as typed. Mirrors normalize_price_input in users/currency.py.
 export function normalizePriceInput(value) {

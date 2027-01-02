@@ -3672,11 +3672,12 @@ def collection_copy_form_props(context, form, collection_fields=None):
         if field_type == "datetime" and value:
             value = str(value).replace(" ", "T")[:16]
         values[name] = "" if value is None else value
-        if name == "purchase_price" and value is not None and not form.is_bound:
-            style = currency.viewer_price_format(
+        if name == "purchase_price":
+            decimal = currency.viewer_price_format(
                 context.get("user"), context.get("request"),
-            )
-            values[name] = str(value).replace(".", style["decimal"])
+            )["decimal"]
+            if value is not None and not form.is_bound:
+                values[name] = str(value).replace(".", decimal)
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
         field_props = {
@@ -3688,6 +3689,8 @@ def collection_copy_form_props(context, form, collection_fields=None):
             "help": str(field.help_text or ""),
             "placeholder": str(field.widget.attrs.get("placeholder") or ""),
         }
+        if name == "purchase_price":
+            field_props["example"] = f"9{decimal}99"
         platform_options = getattr(form, "game_platform_options", None)
         if name == "resolution" and field_type == "select" and platform_options:
             field_props["customOptions"] = [

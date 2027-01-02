@@ -24,7 +24,7 @@ import {
   mediaTypeColorsFromPayload,
 } from '../data/collectionTransport';
 import { managerGroupsFromPayload } from '../data/collectionTransportCore';
-import { normalizePriceInput } from '../data/priceFormat';
+import { normalizePriceInput, withPriceExample } from '../data/priceFormat';
 import { formatUserDate } from '../data/userDate';
 import { palette } from '../theme';
 import { matchesText } from '../../../frontend/ui/foldText.mjs';
@@ -370,8 +370,8 @@ export default function CollectionScreen({ navigate, params }) {
     [fieldGroups, selectedItem],
   );
   const selectedFields = useMemo(
-    () => copyFieldsFor(selectedItem?.mediaType, gamePlatforms),
-    [selectedItem?.mediaType, gamePlatforms],
+    () => withPriceExample(copyFieldsFor(selectedItem?.mediaType, gamePlatforms), entries[0]?.price_format),
+    [selectedItem?.mediaType, gamePlatforms, entries],
   );
   const customFieldLabels = useMemo(
     () => Object.fromEntries(fieldGroups.flatMap(group => group.fields.map(field => [String(field.id), field.label]))),

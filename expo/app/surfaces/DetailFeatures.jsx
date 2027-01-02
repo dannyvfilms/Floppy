@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatPrice, priceInputValue } from '../data/priceFormat';
+import { formatPrice, priceInputValue, withPriceExample } from '../data/priceFormat';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { ActivityTimeline } from '../../../frontend/ui/ActivityTimeline';
@@ -1435,7 +1435,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       editingId={copy.editingId}
       onEdit={editCollectionCopy}
       onRemove={removeCollectionCopy}
-      fields={[...(copy.barcode && !copy.editingId ? [BARCODE_FIELD] : []), ...copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms)]
+      fields={withPriceExample([...(copy.barcode && !copy.editingId ? [BARCODE_FIELD] : []), ...copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms)], copy.context?.priceFormat)
         .filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))
         // A whole show or season is saved per episode, which keeps no price or place (as on web).
         .filter(field => !['tv', 'season'].includes(copy.target?.mediaType) || !['purchasePrice', 'purchaseLocation'].includes(field.name))}

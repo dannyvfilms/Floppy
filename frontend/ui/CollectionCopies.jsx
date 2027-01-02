@@ -210,7 +210,7 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
         </View>;
       }
       return <GroupedTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
-        required={field.required} error={errors[field.name]} placeholder={COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
+        required={field.required} error={errors[field.name]} placeholder={field.example || COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
         keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'}
         editable={canMutate} palette={palette}
         onChangeText={value => onChange?.(field.name, value)} />;
