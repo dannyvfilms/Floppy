@@ -1,5 +1,6 @@
 {
   "allow_recommendations": false,
+  "can_edit": true,
   "collaborators": [],
   "completed_count": 7,
   "completion_percent": 50,
