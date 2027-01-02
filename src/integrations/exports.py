@@ -34,6 +34,7 @@ from app.models import (
     Season,
     Sources,
     Status,
+    WantedCopy,
 )
 from integrations.source_sync import JELLYFIN_COPY_SOURCES
 from lists.models import CustomList
@@ -686,6 +687,28 @@ def _generate_collection_rows(user, writer, fields, media_types, item_tags_map):
             + [json.dumps(item_tags_map.get(entry.item_id, []))]
         )
         yield writer.writerow(row)
+
+    # Wanted volumes have their own row type, so an older Floppy skips them
+    # instead of importing them as owned.
+    wanted = WantedCopy.objects.filter(
+        user=user, acquired_entry__isnull=True
+    ).select_related("item", "item__floppy_identity")
+    if media_types:
+        wanted = wanted.filter(item__media_type__in=types_to_export)
+    for copy in wanted.order_by("item__media_type", "added_at", "pk").iterator(
+        chunk_size=500
+    ):
+        values = [getattr(copy, attr, "") for attr in COLLECTION_EXPORT_FIELDS.values()]
+        row = (
+            ["wanted_copy"]
+            + _portable_item_values(copy.item, fields["item"])
+            + [""] * len(fields["track"])
+            + [""] * len(fields["list"])
+            + values
+            + [_portable_custom_values(copy, uid_map), ""]
+            + [json.dumps(item_tags_map.get(copy.item_id, []))]
+        )
+        yield writer.writerow(row)
     logger.debug("Finished streaming collection entries to CSV")
 
 
@@ -919,6 +942,8 @@ COLLECTION_EXPORT_FIELDS = {
     "collection_collected_at": "collected_at",
     "collection_purchase_price": "purchase_price",
     "collection_purchase_location": "purchase_location",
+    # A copy's own cover: a link, or /covers/<name> on this installation.
+    "collection_cover": "image",
 }
 
 # Columns that are computed rather than read straight off the entry. They

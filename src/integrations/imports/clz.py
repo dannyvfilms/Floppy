@@ -23,6 +23,7 @@ from tempfile import TemporaryFile
 
 from defusedxml.ElementTree import iterparse as defused_iterparse
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from app import local_covers
@@ -42,6 +43,7 @@ from app.models import (
     MediaTypes,
     Sources,
     Tag,
+    WantedCopy,
 )
 from app.providers import services
 from app.services.manual_access import can_open_item
@@ -571,6 +573,11 @@ class CLZImporter:
         self.wishlist_status = wishlist_status or None
         self.wishlist_tag = " ".join((wishlist_tag or "").split())[:50] or None
         self._seen_ids = defaultdict(int)
+        # Wanted rows number their own duplicates, so they never shift the
+        # numbers owned copies were linked under.
+        self._seen_wanted_ids = defaultdict(int)
+        # Wanted copies this run listed as wanted: not the ones being bought.
+        self._listed_wanted = set()
         # User-defined fields of a native XML export: record key -> name.
         self._udfs = {}
         self._title_results = {}
@@ -847,20 +854,14 @@ class CLZImporter:
         status = self._get(record, "collection status", "status")
         if is_wishlist(status):
             self._add_to_wishlist(item, record, media_type)
+            self._upsert_wanted(record, item, position)
             self.counts["wishlist"] += 1
             return
 
         quantity = _parse_quantity(self._get(record, *QUANTITY_COLUMNS))
         entry_fields = self._entry_fields(record)
-        custom_values = self.resolver.build_values(
-            {
-                column: record.get(column)
-                for column in self._custom_columns
-                # An absent user-defined value is not an unticked checkbox.
-                if column in record or column not in self._udfs
-            },
-            item.media_type,
-        )
+        custom_values = self._custom_values(record, item)
+        cover = self._copy_cover(record, item)
         collected_at = _parse_clz_date(self._get(record, "purchase date"))
         record_id, derived = self._record_identity(record)
         if self._get(record, "clz native"):
@@ -882,7 +883,82 @@ class CLZImporter:
                 entry_fields=entry_fields,
                 custom_values=custom_values,
                 collected_at=collected_at,
+                cover=cover,
             )
+
+    def _custom_values(self, record, item):
+        """Return the record's custom field values keyed by field id."""
+        return self.resolver.build_values(
+            {
+                column: record.get(column)
+                for column in self._custom_columns
+                # An absent user-defined value is not an unticked checkbox.
+                if column in record or column not in self._udfs
+            },
+            item.media_type,
+        )
+
+    def _copy_cover(self, record, item):
+        """Return this volume's own cover, or blank to follow the item's.
+
+        A manga series is one item, so each volume's jacket is kept. For other
+        types the item is the copy, and only a different cover is kept.
+        """
+        cover = self._stored_cover(self._get(record, "cover url"))
+        if cover == item.image and item.media_type != MediaTypes.MANGA.value:
+            return ""
+        return cover
+
+    def _upsert_wanted(self, record, item, position):
+        """Keep each wanted volume apart, without owning or tracking it."""
+        record_id, _ = self._record_identity(record)
+        base = self._seen_wanted_ids[record_id]
+        self._seen_wanted_ids[record_id] += 1
+        cover = self._copy_cover(record, item)
+        custom_values = self._custom_values(record, item)
+        fields = self._entry_fields(record)
+        copies = _parse_quantity(self._get(record, *QUANTITY_COLUMNS))
+        for copy_index in range(copies):
+            # Numbered by appearance, so a reordered export finds them again.
+            occurrence = base * 1000 + copy_index
+            wanted = WantedCopy.objects.filter(
+                user=self.user,
+                source=SOURCE,
+                source_record_id=record_id,
+                occurrence=occurrence,
+            ).first()
+            if wanted is None:
+                wanted = WantedCopy.objects.create(
+                    user=self.user,
+                    item=item,
+                    source=SOURCE,
+                    source_record_id=record_id,
+                    occurrence=occurrence,
+                    media_type=fields.get("media_type", ""),
+                    image=cover,
+                    custom_field_values=custom_values,
+                )
+            elif self.mode == "overwrite" and wanted.acquired_entry_id is None:
+                wanted.item = item
+                wanted.media_type = fields.get("media_type") or wanted.media_type
+                # A cover the user picked stays.
+                wanted.image = wanted.image or cover
+                wanted.custom_field_values = {
+                    **wanted.custom_field_values,
+                    **custom_values,
+                }
+                wanted.save()
+            self._listed_wanted.add(wanted.id)
+
+    def _wanted_for(self, record_id):
+        """Return a wanted copy that this now-owned record fulfils, if any."""
+        return (
+            WantedCopy.objects.select_related("acquired_entry")
+            .filter(user=self.user, source=SOURCE, source_record_id=record_id)
+            .exclude(id__in=self._listed_wanted)
+            # One bought in Floppy first: CLZ is catching up with it.
+            .order_by(F("acquired_entry").asc(nulls_last=True), "occurrence")
+        )
 
     def _apply_tags(self, item, record):
         """Keep the record's CLZ tags as the user's own Floppy tags on the item."""
@@ -1040,9 +1116,34 @@ class CLZImporter:
         entry_fields,
         custom_values,
         collected_at,
+        cover,
     ):
         """Create or update the copy this source record owns."""
         link = self._find_link(record, record_id, derived, occurrence)
+        wanted = None
+        if link is None:
+            wanted = next(
+                (
+                    candidate
+                    for candidate in self._wanted_for(record_id)
+                    if candidate.acquired_entry is None
+                    or not candidate.acquired_entry.source_records.filter(
+                        source=SOURCE
+                    ).exists()
+                ),
+                None,
+            )
+            if wanted is not None and wanted.acquired_entry is not None:
+                # Bought in Floppy already: link that copy, do not add another.
+                link = CollectionEntrySource.objects.create(
+                    user=self.user,
+                    source=SOURCE,
+                    source_record_id=record_id,
+                    occurrence=occurrence,
+                    derived_identity=derived,
+                    entry=wanted.acquired_entry,
+                    created_by_import_run_id=self.import_run_id,
+                )
 
         if link is not None and self.mode != "overwrite":
             # Default mode imports new records only.
@@ -1064,16 +1165,25 @@ class CLZImporter:
                     **(entry.custom_field_values or {}),
                     **custom_values,
                 }
+                # A cover the user picked stays.
+                entry.image = entry.image or cover
                 entry.save()
                 if previous_item.id != item.id:
                     _delete_if_unused(previous_item)
                 self.counts["updated"] += 1
             else:
+                # A wanted volume keeps the cover and values it had, under
+                # whatever this export now says about it.
+                values = custom_values
+                if wanted is not None:
+                    values = {**wanted.custom_field_values, **custom_values}
+                    cover = wanted.image or cover
                 entry = helpers.retry_on_lock(
                     lambda: CollectionEntry.objects.create(
                         user=self.user,
                         item=item,
-                        custom_field_values=custom_values,
+                        custom_field_values=values,
+                        image=cover,
                         **entry_fields,
                     ),
                 )
@@ -1086,6 +1196,9 @@ class CLZImporter:
                     entry=entry,
                     created_by_import_run_id=self.import_run_id,
                 )
+                if wanted is not None:
+                    wanted.acquired_entry = entry
+                    wanted.save(update_fields=["acquired_entry"])
                 self.counts["collection"] += 1
 
             if collected_at:

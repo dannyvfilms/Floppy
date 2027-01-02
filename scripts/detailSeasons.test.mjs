@@ -256,7 +256,7 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
     [ListForm, { mode: 'edit', list: { name: 'Films' } }, 'Edit List', true, 'Films'],
     [ListForm, {}, 'Create New List', true, 'Visibility'],
     [ListInformationModal, { open: true, itemsCount: 7 }, 'List Information', false, 'Total items'],
-    [CollectionCopyDialog, { visible: true, item: { title: 'Pilot' } }, 'Collection Entry', true, 'Pilot'],
+    [CollectionCopyDialog, { visible: true, item: { title: 'Pilot' } }, 'Pilot', true, 'No owned copies recorded.'],
     [ProgressDialog, { title: 'Pilot', model: { runKey: 'a' }, onCancelRewatch() {} }, 'Pilot', false, 'Cancel rewatch'],
   ]) {
     let calls = 0;

@@ -540,7 +540,9 @@ class CollectionEntriesTests(FloppyApiTestCase):
         """A title with no copies is an empty list, not an error."""
         self.client.force_login(self.user1)
         response = self.client.get("/api/v1/media/movie/tmdb/nope/collection/entries/")
-        self.assertEqual(response.json(), {"results": [], "context_copies": []})
+        self.assertEqual(
+            response.json(), {"results": [], "wanted": [], "context_copies": []}
+        )
 
     def test_context_includes_owned_descendants_but_not_other_users(self):
         """Resolution breakdown includes episode copies without changing edit scope."""

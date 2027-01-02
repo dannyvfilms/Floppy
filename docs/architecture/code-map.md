@@ -48,6 +48,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
+| Wanted volumes and per-copy covers | `src/app/services/wanted_copies.py` (labels, listing, acquiring, cover changes), `src/api/fork_views_wanted.py`, `frontend/ui/VolumeCopies.jsx` | `docs/architecture/local-covers.md` |
 | Native screen history and return freshness | `expo/App.js` (history entries), `expo/app/navigation/ScreenLayer.jsx` (retained screens), `expo/app/navigation/retainedStack.mjs` (how many stay and when they reread), `expo/app/data/writeVersion.mjs` | `docs/ui/component-register.md` |
 | Native incoming links | `expo/app/routes/+native-intent.js` (Expo Router launch and resume), `expo/app/data/incomingLinks.js` (playback and provider handoff), `expo/App.js`, `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/screens/OnboardingScreen.jsx` | `docs/ui/source-map.md` |
 | Now Playing system surfaces | `src/app/services/playback_surface.py`, `src/app/services/playback_push.py`, `src/api/fork_views_playback_surface.py`, `src/app/tasks_playback_surface.py`, `src/app/checkin_session.py` (timed game pause and resume), `expo/modules/now-playing/`, `expo/app/data/useNowPlayingSurface.native.js`, `expo/plugins/iosSigning.js` and `scripts/build-ios-personal.sh` | `docs/architecture/now-playing-surfaces.md` |

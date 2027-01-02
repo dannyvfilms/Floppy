@@ -354,6 +354,9 @@ export function addressedEntryPayload(values) {
   return payload;
 }
 
+// Collected as physical volumes, so each copy may carry its own jacket.
+export const VOLUME_TYPES = new Set(['manga', 'book', 'comic', 'comic_issue']);
+
 // Group a (possibly multi-page) list of serialized entries into one browser
 // item per underlying media item, newest entry first.
 export function collectionItemsFromPayload(payload) {
@@ -392,7 +395,12 @@ export function collectionItemsFromPayload(payload) {
       address: collectionAddressFor(item),
       copies: copies.map(copy => ({
         id: String(copy.id),
-        label: copy.media_type || 'Copy',
+        label: copy.label || copy.media_type || 'Copy',
+        // A volume's own jacket, and where to change it.
+        ...(VOLUME_TYPES.has(mediaType) ? {
+          cover: copy.image || '',
+          coverPath: `${COLLECTION_PATH}${copy.id}/cover/`,
+        } : null),
         mediaType: copy.media_type || '',
         resolution: copy.resolution || '',
         hdr: copy.hdr || '',

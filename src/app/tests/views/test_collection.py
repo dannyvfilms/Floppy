@@ -1058,6 +1058,34 @@ class CollectionModalViewTest(TestCase):
             image="http://example.com/image.jpg",
         )
 
+    def test_track_sheet_collection_tab_gets_the_dialog_data(self):
+        """The Track sheet includes the dialog with ``only``, so it must pass its data."""
+        item = Item.objects.create(
+            media_id="77",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Home Video",
+            image="http://example.com/image.jpg",
+        )
+        entry = CollectionEntry.objects.create(
+            user=self.user, item=item, media_type="Blu-ray"
+        )
+        self.client.login(**self.credentials)
+
+        response = self.client.get(
+            reverse(
+                "track_modal",
+                kwargs={
+                    "source": Sources.MANUAL.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "77",
+                },
+            ),
+        )
+
+        self.assertContains(response, 'id="collection-dialog-tab-')
+        self.assertContains(response, reverse("collection_update", args=[entry.id]))
+
     def test_modal_embeds_shared_copy_and_custom_field_props(self):
         """The modal ships plain props for the shared copy and field adapters."""
         group = CollectionFieldGroup.objects.create(user=self.user, name="Edition")
@@ -1086,7 +1114,7 @@ class CollectionModalViewTest(TestCase):
             ),
         )
 
-        self.assertContains(response, "data-collection-context-root")
+        self.assertContains(response, "data-collection-dialog-root")
         self.assertContains(response, reverse("api_media_collection_entries", args=["movie", "tmdb", "1234"]))
         self.assertContains(response, "Test Movie")
         self.assertContains(response, "data-collection-copy-fields-root")

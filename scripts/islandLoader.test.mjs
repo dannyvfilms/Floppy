@@ -29,3 +29,9 @@ test('every island selector maps to a kind', () => {
   const unmapped = [...hosts(line('const selector ='))].filter(name => !mapped.has(name));
   assert.ok(unmapped.length <= 1, `only the default island may have no kind: ${unmapped}`);
 });
+
+// The two share a file, so the export check above cannot tell them apart. Mounting the manager
+// on a copy form showed "No custom fields" and hid every saved value.
+test('custom-field value inputs mount the inputs, not the field manager', () => {
+  assert.match(line('roots.set(host,'), /kind === 'collectionFieldValues' \? renderer\.mountCollectionFieldValues /);
+});

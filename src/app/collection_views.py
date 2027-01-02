@@ -12,6 +12,7 @@ from django.db import connection
 from django.db.models import Count, JSONField, Q
 from django.db.models.expressions import RawSQL
 from django.http import HttpResponseBadRequest, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -43,9 +44,11 @@ from app.models import (
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.manual_access import openable_item
+from app.services.wanted_copies import copy_labels
 from app.templatetags import app_tags
 from app.text_search import fold_text
 from integrations.models import CollectionSourceState
+from users import currency
 from users.home_screen import get_home_configurable_media_types
 from users.templatetags import user_tags
 
@@ -320,26 +323,6 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
 
 # Custom fields that number a copy within its item. A manga series is one item
 # whose copies are told apart only by volume, so a card needs to say which.
-_COPY_NUMBER_LABELS = {"volume": "Vol. %s", "issue": "#%s", "issue nr": "#%s"}
-
-
-def _copy_labels(user, entries):
-    """Return ``{entry id: "Vol. 3"}`` for entries whose copy carries a number."""
-    numbering = {
-        str(field.id): _COPY_NUMBER_LABELS[field.label.strip().casefold()]
-        for field in CollectionField.objects.filter(group__user=user)
-        if field.label.strip().casefold() in _COPY_NUMBER_LABELS
-    }
-    labels = {}
-    for entry in entries:
-        for field_id, pattern in numbering.items():
-            value = (entry.custom_field_values or {}).get(field_id)
-            if value in (None, ""):
-                continue
-            number = f"{value:g}" if isinstance(value, float) else str(value)
-            labels[entry.id] = pattern % number
-            break
-    return labels
 
 
 def _decorate_collection_entries(user, entries):
@@ -351,7 +334,9 @@ def _decorate_collection_entries(user, entries):
     groups = linked_item_groups(items, user)
     media_by_item_id = {
         library_entry.item.pk: library_entry.media
-        for library_entry in media_list_entries_for_items(user, [item for item in items if item.pk not in groups])
+        for library_entry in media_list_entries_for_items(
+            user, [item for item in items if item.pk not in groups]
+        )
     }
     if groups:
         linked = [item for item in items if item.pk in groups]
@@ -360,10 +345,10 @@ def _decorate_collection_entries(user, entries):
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, [entry.item for entry in entries])
-    copy_labels = _copy_labels(user, entries)
+    labels = copy_labels(user, entries)
     for entry in entries:
         entry.media = media_by_item_id.get(entry.item_id)
-        entry.copy_label = copy_labels.get(entry.id, "")
+        entry.copy_label = labels.get(entry.id, "")
     badge_entries = [
         entry
         for entry in entries
@@ -406,6 +391,7 @@ def _collection_browser_item(entry, user):
         "card_media_type": item.media_type,
         "collection_completeness": getattr(entry, "completeness", None),
         "subtitle_override": getattr(entry, "copy_label", ""),
+        "copy_cover": entry.image,
     }
     ctx.update(_card_render_context(ctx))
     card = card_model(ctx)
@@ -428,7 +414,10 @@ def _collection_browser_item(entry, user):
     if modal_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
         if item.season_number is not None:
             modal_params["season_number"] = item.season_number
-        if modal_media_type == MediaTypes.EPISODE.value and item.episode_number is not None:
+        if (
+            modal_media_type == MediaTypes.EPISODE.value
+            and item.episode_number is not None
+        ):
             modal_params["episode_number"] = item.episode_number
     if modal_params:
         modal_url = f"{modal_url}?{urlencode(modal_params)}"
@@ -450,7 +439,9 @@ def _collection_browser_item(entry, user):
             "collected": completeness["collected"],
             "total": completeness["total"],
             "isPartial": completeness["is_partial"],
-        } if completeness and completeness.get("total") else None,
+        }
+        if completeness and completeness.get("total")
+        else None,
         "image": card.get("image"),
         "card": card,
     }
@@ -486,23 +477,34 @@ def _collection_browser_groups(request, rows):
         loaded = row.get("loaded_count", len(row.get("items") or []))
         total = row.get("total", loaded)
         row_type = row["row_type"]
-        groups.append({
-            "key": row_type,
-            "label": row["title_main"],
-            "items": [_collection_browser_item(entry, request.user) for entry in row["items"]],
-            "total": total,
-            "loadedCount": loaded,
-            "nextUrl": _collection_browser_row_next_url(request, row_type, loaded, total),
-            "rowUrl": row["view_all_url"],
-        })
+        groups.append(
+            {
+                "key": row_type,
+                "label": row["title_main"],
+                "items": [
+                    _collection_browser_item(entry, request.user)
+                    for entry in row["items"]
+                ],
+                "total": total,
+                "loadedCount": loaded,
+                "nextUrl": _collection_browser_row_next_url(
+                    request, row_type, loaded, total
+                ),
+                "rowUrl": row["view_all_url"],
+            }
+        )
     return groups
 
 
-def _collection_browser_model(request, context, entries, total_count, page_obj, *, rows=None):
+def _collection_browser_model(
+    request, context, entries, total_count, page_obj, *, rows=None
+):
     """Return the shared collection browser's props for the current page."""
     return {
         "items": [_collection_browser_item(entry, request.user) for entry in entries],
-        "groups": _collection_browser_groups(request, rows) if rows is not None else None,
+        "groups": _collection_browser_groups(request, rows)
+        if rows is not None
+        else None,
         "filters": {
             "type": context["media_type"] or "all",
             "format": context["format_filter"] or "all",
@@ -520,18 +522,26 @@ def _collection_browser_model(request, context, entries, total_count, page_obj, 
         },
         "options": {
             "mediaTypes": [
-                {"value": media_type, "label": str(app_tags.media_type_readable_plural(media_type))}
+                {
+                    "value": media_type,
+                    "label": str(app_tags.media_type_readable_plural(media_type)),
+                }
                 for media_type in context["media_types"]
             ],
             "formats": [
-                {"value": value, "label": value} for value in context["available_formats"]
+                {"value": value, "label": value}
+                for value in context["available_formats"]
             ],
             "resolutions": [
-                {"value": value, "label": value} for value in context["available_resolutions"]
+                {"value": value, "label": value}
+                for value in context["available_resolutions"]
             ],
-            "hdrs": [{"value": value, "label": value} for value in context["available_hdr"]],
+            "hdrs": [
+                {"value": value, "label": value} for value in context["available_hdr"]
+            ],
             "locations": [
-                {"value": value, "label": value} for value in context["available_locations"]
+                {"value": value, "label": value}
+                for value in context["available_locations"]
             ],
             "sorts": [
                 {"value": value, "label": str(label)}
@@ -982,7 +992,11 @@ def uncollected_items(user, items):
 
     groups = linked_item_groups(items, user)
     candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
-    present = set(CollectionEntry.objects.filter(user=user, item_id__in=candidates).values_list("item_id", flat=True))
+    present = set(
+        CollectionEntry.objects.filter(user=user, item_id__in=candidates).values_list(
+            "item_id", flat=True
+        )
+    )
     missing = []
     for item in items:
         if present.isdisjoint(groups.get(item.pk, (item.pk,))):
@@ -997,7 +1011,9 @@ def _expand_collection_entry_to_episodes(user, item, *, cleaned_data):
     Episodes that already have at least one CollectionEntry for this user are
     left untouched. Returns (created_entries, skipped_count).
     """
-    episode_items = list(_episodes_for_season_or_show(item).select_related("floppy_identity"))
+    episode_items = list(
+        _episodes_for_season_or_show(item).select_related("floppy_identity")
+    )
     if not episode_items:
         return [], 0
 
@@ -1272,7 +1288,9 @@ def collection_remove_season(request, season_item_id):
         if season_item.season_number == 0
         else f"Season {season_item.season_number}"
     )
-    deleted_count, _deleted_objects = _episode_collection_entries(request.user, season_item).delete()
+    deleted_count, _deleted_objects = _episode_collection_entries(
+        request.user, season_item
+    ).delete()
 
     if deleted_count:
         messages.success(
@@ -1333,7 +1351,9 @@ def collection_update_season(request, season_item_id):
         for field in _COLLECTION_ENTRY_COPY_FIELDS
         if field in form.cleaned_data
     }
-    updated_count = _episode_collection_entries(request.user, season_item).update(**copy_fields, updated_at=timezone.now())
+    updated_count = _episode_collection_entries(request.user, season_item).update(
+        **copy_fields, updated_at=timezone.now()
+    )
 
     if updated_count:
         message = gettext("Updated %(value_1)s in collection") % {
@@ -1427,10 +1447,14 @@ def _episode_collection_entries(user, item):
     if item.media_type == MediaTypes.SEASON.value:
         episodes = episodes.filter(season_number=item.season_number)
     episode_entries = CollectionEntry.objects.filter(
-        user=user, item__in=items_with_linked_peers(episodes, user),
+        user=user,
+        item__in=items_with_linked_peers(episodes, user),
     )
     return episode_entries.select_related("item").order_by(
-        "item__season_number", "item__episode_number", "-collected_at", "-id",
+        "item__season_number",
+        "item__episode_number",
+        "-collected_at",
+        "-id",
     )
 
 
@@ -1455,7 +1479,8 @@ def _build_collection_season_audit_entries(user, item):
         return []
 
     season_items = list(
-        Item.objects.in_series(item).filter(media_type=MediaTypes.SEASON.value)
+        Item.objects.in_series(item)
+        .filter(media_type=MediaTypes.SEASON.value)
         .exclude(season_number=0)
         .order_by("season_number", "id"),
     )
@@ -1465,9 +1490,11 @@ def _build_collection_season_audit_entries(user, item):
     from app.services.floppy_identity import linked_item_groups
 
     episode_items = list(
-        Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
+        Item.objects.in_series(item)
+        .filter(media_type=MediaTypes.EPISODE.value)
         .exclude(season_number=0)
-        .select_related("floppy_identity").order_by("season_number", "episode_number", "id"),
+        .select_related("floppy_identity")
+        .order_by("season_number", "episode_number", "id"),
     )
     episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
@@ -1769,8 +1796,7 @@ def _custom_fields_fragment_context(request, item, *, manage_fields_open=False):
             ]
             values[scanned_barcode.NEW_FIELD_ID] = barcode
     field_types = [
-        {"value": value, "label": label}
-        for value, label in CollectionFieldType.choices
+        {"value": value, "label": label} for value, label in CollectionFieldType.choices
     ]
     media_types = [
         {"value": value, "label": label} for value, label in MediaTypes.choices
@@ -1910,7 +1936,9 @@ def _edit_form_for(
     )
 
 
-def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform_options=None):
+def _attach_entry_edit_forms(
+    user, entries, platform_choices=None, game_platform_options=None
+):
     """Give each real CollectionEntry what its inline edit form needs."""
     for entry in entries:
         entry.edit_form = _edit_form_for(
@@ -1924,6 +1952,184 @@ def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform
         entry.edit_form_id = f"collection-edit-form-{entry.id}"
         entry.edit_id_prefix = f"edit_{entry.id}_"
         entry.edit_update_url = reverse("collection_update", args=[entry.id])
+
+
+# Types collected as physical volumes, where each copy may have its own jacket.
+_VOLUME_MEDIA_TYPES = frozenset(
+    {
+        MediaTypes.MANGA.value,
+        MediaTypes.BOOK.value,
+        MediaTypes.COMIC.value,
+        MediaTypes.COMIC_ISSUE.value,
+    }
+)
+
+
+def _copy_quality(entry):
+    """Return a copy's quality facts; ``entry`` is a model or a summary dict."""
+    read = entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name)
+    bitrate = read("bitrate")
+    return [
+        str(value)
+        for value in (
+            read("resolution"),
+            read("hdr"),
+            read("audio_codec"),
+            read("audio_channels"),
+            gettext("%s kbps") % bitrate if bitrate else "",
+            gettext("3D") if read("is_3d") else "",
+        )
+        if value
+    ]
+
+
+def _dialog_copy(
+    request, entry, *, form, update_url, remove_url, title="", sources=None, quality=""
+):
+    """Return one copy as the shared dialog lists and edits it."""
+    read = (
+        entry.get if isinstance(entry, dict) else lambda name: getattr(entry, name, "")
+    )
+    medium = app_tags.title_preserve_acronyms(read("media_type") or "")
+    details = [quality] if quality else _copy_quality(entry)
+    if title and medium and not sources:
+        details = [medium, *details]
+    price = read("purchase_price")
+    names = [
+        name for name in getattr(form, "collection_fields", []) if name in form.fields
+    ]
+    return {
+        **app_tags.collection_copy_form_props(form, names),
+        "label": title or medium or gettext("Collected"),
+        "qualityLabel": " · ".join(details),
+        "sourceLabels": sources or [],
+        "purchasePrice": currency.format_price(
+            price, currency.resolve_currency(request.user, request)
+        )
+        if price
+        else "",
+        "purchaseLocation": read("purchase_location") or "",
+        "updateUrl": update_url,
+        "removeUrl": remove_url,
+    }
+
+
+def _collection_dialog_props(
+    request,
+    item,
+    *,
+    existing,
+    episodes,
+    seasons,
+    form,
+    custom,
+    context_url,
+    return_url,
+    focus_entry_id,
+):
+    """Return what the shared collection dialog draws and where it saves."""
+    volumes = item.media_type in _VOLUME_MEDIA_TYPES
+    labels = copy_labels(request.user, existing) if volumes else {}
+    copies = []
+    for row in seasons:
+        copy = _dialog_copy(
+            request,
+            row["collection_entry"],
+            form=row["edit_form"],
+            update_url=row["edit_update_url"],
+            remove_url=reverse(
+                "collection_remove_season", args=[row["season_item_id"]]
+            ),
+            title=row["display_title"],
+            sources=row["source_labels"],
+            quality=row["quality_label"],
+        )
+        # A season row edits every episode, which keeps no price or place.
+        copy["fields"] = [
+            field
+            for field in copy["fields"]
+            if field["name"] in row["edit_collection_fields"]
+        ]
+        copies.append(
+            {
+                **copy,
+                "id": f"season-{row['season_item_id']}",
+                "itemId": row["season_item_id"],
+                "group": gettext("Collected Seasons"),
+                "seasonNumber": row["season_number"],
+                "editTitle": row["edit_title"],
+            }
+        )
+    for row in episodes:
+        entry = row["entry"]
+        copy = _dialog_copy(
+            request,
+            entry,
+            form=entry.edit_form,
+            update_url=entry.edit_update_url,
+            remove_url=reverse("collection_remove", args=[entry.id]),
+            title=row["title"],
+            sources=row["source_labels"],
+            quality=row["quality_label"],
+        )
+        copies.append(
+            {
+                **copy,
+                "id": str(entry.id),
+                "itemId": entry.item_id,
+                "group": gettext("Collected Episodes"),
+            }
+        )
+    for entry in existing:
+        values = entry.custom_field_values or {}
+        copy = {
+            **_dialog_copy(
+                request,
+                entry,
+                form=entry.edit_form,
+                update_url=entry.edit_update_url,
+                remove_url=reverse("collection_remove", args=[entry.id]),
+                title=labels.get(entry.id, ""),
+            ),
+            "id": str(entry.id),
+            "itemId": entry.item_id,
+            "customGroups": app_tags.collection_field_input_props(
+                custom["custom_field_groups"], values
+            )["groups"],
+            "customValues": values,
+        }
+        if volumes:
+            copy["cover"] = app_tags.image_url(entry.image or entry.item.image)
+            copy["coverPath"] = reverse("api_collection_entry_cover", args=[entry.id])
+        copies.append(copy)
+    names = list(getattr(form, "collection_fields", []))
+    manager = custom["collection_fields_props"]
+    if volumes:
+        # A new volume must not start with another volume's number or edition.
+        barcode = scanned_barcode.recall(request.user, item)
+        manager = {
+            **manager,
+            "values": {
+                key: value
+                for key, value in manager["values"].items()
+                if barcode and value == barcode
+            },
+        }
+    return {
+        "title": item.title,
+        "csrfToken": get_token(request),
+        "returnUrl": return_url,
+        "contextUrl": context_url,
+        "wantedUrl": context_url if volumes else "",
+        "focusId": str(focus_entry_id) if focus_entry_id else "",
+        "copies": copies,
+        "add": {
+            **app_tags.collection_copy_form_props(form, names),
+            "url": reverse("collection_add"),
+            "itemId": item.id,
+            "manager": manager,
+        },
+    }
 
 
 def _attach_season_edit_forms(user, season_audit_entries):
@@ -2029,7 +2235,21 @@ def build_collection_modal_context(
             context_route = "api_media_episode_collection_entries"
     context_props = {"url": reverse(context_route, args=context_args)}
 
+    custom = _custom_fields_fragment_context(request, item)
+
     return {
+        "dialog_props": _collection_dialog_props(
+            request,
+            item,
+            existing=visible_existing_entries,
+            episodes=episode_audit_entries,
+            seasons=season_audit_entries,
+            form=form,
+            custom=custom,
+            context_url=context_props["url"],
+            return_url=return_url,
+            focus_entry_id=focus_entry_id,
+        ),
         "collection_context_props": context_props,
         "item": item,
         "entry": existing_entry,
@@ -2046,7 +2266,7 @@ def build_collection_modal_context(
         # standalone card wrapper and its title/close header.
         "embedded": embedded,
         "collection_fields": collection_fields,
-        **_custom_fields_fragment_context(request, item),
+        **custom,
     }
 
 

@@ -44,6 +44,7 @@ from app.models.discovery import (
     ItemTag,
     PersonTag,
     Tag,
+    WantedCopy,
 )
 from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
 from app.models.episode_order import EpisodeOrder, EpisodeOrderChange
@@ -248,6 +249,7 @@ __all__ = [
     "VideoGameLink",
     "VideoGameTag",
     "VideoPlay",
+    "WantedCopy",
     "WatchState",
     "WatchStateChange",
     "WatchStateChangeKind",

@@ -1,4 +1,6 @@
-import { Modal } from './Modal';
+import { Modal, ModalCloseButton } from './Modal';
+import { CopyThumb, RowChevron, WantedCopyList } from './VolumeCopies';
+import { SheetBackButton } from './SheetBackButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Badge } from './Badge';
@@ -16,8 +18,9 @@ import { groupedVariant } from './groupedVariant';
 
 const DEFAULT_LABELS = {
   title: 'Collection Entry',
-  existing: 'Existing Entries',
-  addCopy: 'Add Copy',
+  existing: 'Owned',
+  addCopy: 'Add copy',
+  add: 'Add',
   yes: 'Yes',
   addAnother: 'Add Another Copy',
   editCopy: 'Edit Copy',
@@ -103,21 +106,16 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
   </Pressable>;
 }
 
-function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle, focused = false }) {
+// One owned copy. The row opens the copy's page; nothing else acts from the list.
+function CopyRow({ copy, labels, palette, onOpen, expanded, onToggle, focused = false }) {
   const detail = qualityLine(copy);
-  return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
-    focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
-    <CardRow first={!separator} trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
-      {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
-      {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
-        onPress={() => onEdit(copy)} style={styles.iconButton}>
-        <Icon spec={actionIcons.edit} color={palette.accent} size={16} style={[styles.iconText, { color: palette.accent }]}>{'✎'}</Icon>
-      </Pressable> : null}
-      {canMutate && onRemove ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.remove} ${copy.label || labels.copyLabel}`}
-        onPress={() => onRemove(copy)} style={styles.iconButton}>
-        <Icon spec={actionIcons.trash} color={palette.danger} size={16} style={[styles.iconText, { color: palette.danger }]}>{'⌫'}</Icon>
-      </Pressable> : null}
-    </View> : null}>
+  const name = copy.label || labels.copyLabel;
+  return <View style={focused ? { backgroundColor: palette.surfaceStrong } : undefined}>
+    <CardRow flush leading={copy.cover ? <CopyThumb uri={copy.cover} label={`Cover of ${name}`} palette={palette} /> : null}
+      onPress={onOpen ? () => onOpen(copy) : undefined} accessibilityRole="button"
+      accessibilityLabel={`${labels.edit} ${name}`}
+      trailing={onOpen ? <RowChevron palette={palette} /> : null}
+      accessory={copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}>
       <View style={styles.copyTitleRow}>
         <Text style={[styles.copyTitle, { color: palette.text }]}>{copy.label || labels.copyLabel}</Text>
         {copy.completeness?.isPartial ? <Badge
@@ -140,20 +138,30 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
   </View>;
 }
 
-export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit, focusedCopyId = null }) {
+export function CollectionCopyList({ copies = [], title, labels: suppliedLabels, palette: suppliedPalette, onOpen, onAdd, initialLimit, focusedCopyId = null }) {
   const [showAll, setShowAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState([]);
   const labels = mergeLabels(suppliedLabels);
   const palette = groupPalette(suppliedPalette);
-  if (!copies.length) return <Text style={[styles.emptyCopy, { color: palette.textMuted }]}>{labels.noCopies}</Text>;
-  return <GroupSurface palette={palette}>
-    {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
-      separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove}
+  if (!copies.length && !onAdd) return null;
+  const shown = showAll || !initialLimit ? copies : copies.slice(0, initialLimit);
+  return <RowGroup title={title} palette={palette}>
+    {shown.map(copy => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette} onOpen={onOpen}
       focused={focusedCopyId != null && String(copy.id) === String(focusedCopyId)}
       expanded={expandedIds.includes(copy.id)} onToggle={() => setExpandedIds(current => current.includes(copy.id) ? current.filter(id => id !== copy.id) : [...current, copy.id])} />)}
     {initialLimit && copies.length > initialLimit ? <CollectionShowMore expanded={showAll}
       onPress={() => setShowAll(value => !value)} remaining={copies.length - initialLimit} palette={palette} /> : null}
-  </GroupSurface>;
+    {onAdd ? <GroupedRow icon={actionIcons.plus} tone="accent" label={labels.addCopy} palette={palette} onPress={onAdd} /> : null}
+  </RowGroup>;
+}
+
+// The top of a copy's own page: its jacket and the way to change it.
+function CopyCover({ uri, label, palette, onChange }) {
+  if (!uri && !onChange) return null;
+  return <View style={styles.pageCover}>
+    <CopyThumb uri={uri} label={`Cover of ${label}`} palette={palette} large />
+    {onChange ? <Button label="Change cover" tone="text" onPress={onChange} /> : null}
+  </View>;
 }
 
 // Each Add Copy field's leading icon and example text. Web names are snake_case
@@ -175,17 +183,19 @@ const COPY_FIELD_ICONS = {
   collectedat: actionIcons.calendar,
 };
 const COPY_FIELD_EXAMPLES = {
-  purchaseprice: '9.99',
-  location: 'Amazon',
-  purchaselocation: 'Amazon',
+  purchaseprice: 'Optional',
+  location: 'Optional',
+  purchaselocation: 'Optional',
   collectedat: 'YYYY-MM-DD',
 };
 const fieldKey = value => String(value || '').replace(/_/g, '').toLowerCase();
 
 function MediumFields({ fields = [], values, errors, palette, canMutate, onChange, popover, variant, title, renderSelectPicker }) {
   const iconFor = field => COPY_FIELD_ICONS[fieldKey(field.label)] || COPY_FIELD_ICONS[fieldKey(field.name)] || actionIcons.page;
-  return <RowGroup title={title} palette={palette} variant={variant}>
-    {fields.map(field => {
+  const dates = fields.filter(field => field.type === 'datetime');
+  return <View style={styles.fieldStack}>
+  <RowGroup title={title} palette={palette} variant={variant}>
+    {fields.filter(field => field.type !== 'datetime').map(field => {
       if (field.type === 'select') {
         return <GroupedSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
@@ -200,22 +210,21 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
           palette={palette} variant={variant} disabled={!canMutate}
           onValueChange={value => onChange?.(field.name, value)} />;
       }
-      if (field.type === 'datetime') {
-        return <View key={field.name}>
-          <GroupedRow icon={iconFor(field)} label={field.label} palette={palette}>
-            <DateTimePicker value={values[field.name] ?? ''} trackTime
-              onChange={value => onChange?.(field.name, value)} palette={palette} />
-          </GroupedRow>
-          {errors[field.name] ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{errors[field.name]}</Text> : null}
-        </View>;
-      }
       return <GroupedTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
         required={field.required} error={errors[field.name]} placeholder={COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
         keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'}
         editable={canMutate} palette={palette}
         onChangeText={value => onChange?.(field.name, value)} />;
     })}
-  </RowGroup>;
+  </RowGroup>
+  {/* C-ROW: a date field is too wide for a row's value, so it sits under the group. */}
+  {dates.map(field => <View key={field.name} style={styles.wideField}>
+    <Text style={[styles.wideLabel, { color: palette.textSecondary }]}>{field.label}</Text>
+    <DateTimePicker value={values[field.name] ?? ''} trackTime
+      onChange={value => onChange?.(field.name, value)} palette={palette} />
+    {errors[field.name] ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{errors[field.name]}</Text> : null}
+  </View>)}
+  </View>;
 }
 
 export function CollectionCopyEditor({
@@ -386,8 +395,8 @@ export function CollectionCopyDialog({
   renderSheet,
   item,
   context,
-  showExisting = true,
   copies = [],
+  loading = false,
   copyLimit,
   fields = [],
   values = {},
@@ -407,16 +416,32 @@ export function CollectionCopyDialog({
   onSeasonChange,
   onSave,
   onEdit,
+  onBack,
   onRemove,
+  onCover,
+  wanted,
+  onAcquireWanted,
+  onCoverWanted,
+  onRemoveWanted,
   onOpenDetails,
   focusedCopyId = null,
   renderSelectPicker,
+  // A host with no sheet presenter (the web dialog) asks for the header here.
+  showHeader = false,
+  // 'list', 'edit', 'add' or 'wanted': a host with its own title hides it below the list.
+  onPageChange,
   children,
 }) {
   const labels = mergeLabels(suppliedLabels);
   const palette = groupPalette(suppliedPalette);
   const viewport = useWindowDimensions();
   const [discardOpen, setDiscardOpen] = useState(false);
+  // Where the discard confirmation goes: Back or Close.
+  const afterDiscard = useRef(null);
+  const [adding, setAdding] = useState(false);
+  const [wantedId, setWantedId] = useState(null);
+  // A removal is asked about here, once, for every host.
+  const [removing, setRemoving] = useState(null);
   const scrollRef = useRef(null);
   // Dirty baseline for the editable copy form: the last saved (or newly
   // opened) values plus cascade scope. It resets when a different item or
@@ -435,29 +460,54 @@ export function CollectionCopyDialog({
   }
   const dirty = canMutate && baselineRef.current !== null
     && snapshotOf({ values, scope, selectedSeason }) !== baselineRef.current;
-  function requestClose() {
+  function leave(next) {
     if (busy) return;
     if (dirty) {
+      afterDiscard.current = next;
       setDiscardOpen(true);
       return;
     }
-    suppliedOnClose?.();
+    next?.();
   }
+  const requestClose = () => leave(suppliedOnClose);
   const onClose = requestClose;
+  useEffect(() => { setAdding(false); setWantedId(null); }, [item?.id, item?.title, visible]);
+  // A saved copy joins the list, so the Add page is done.
+  useEffect(() => { setAdding(false); }, [copies.length]);
   useEffect(() => {
     if (errors.form) scrollRef.current?.scrollTo?.({ y: 0, animated: true });
   }, [errors.form]);
+  const empty = !loading && !copies.length && !wanted?.length;
+  const editing = editingId ? copies.find(copy => String(copy.id) === String(editingId)) : null;
+  const wantedCopy = (wanted || []).find(copy => copy.id === wantedId);
+  // One sheet, two levels: the list, or one page about one thing (C-SHEET-NAV).
+  const page = editingId ? 'edit' : canMutate && (adding || empty) ? 'add' : wantedCopy ? 'wanted' : 'list';
+  // An Add page with nothing to go back to keeps the host's title.
+  const level = page === 'add' && empty ? 'list' : page;
+  useEffect(() => { onPageChange?.(level); }, [level]);
   if (!item) return null;
   const completeness = item.completeness;
+  const pageTitle = page === 'edit' ? (editing?.editTitle || editing?.label || labels.editCopy)
+    : level === 'add' ? labels.addCopy : page === 'wanted' ? (wantedCopy.label || 'Wanted copy') : item.title;
+  const back = page === 'edit' ? () => leave(onBack)
+    : page === 'add' && !empty ? () => leave(() => { setAdding(false); onBack?.(); })
+      : page === 'wanted' ? () => setWantedId(null) : null;
+  const primary = canMutate && (page === 'edit' || page === 'add') ? {
+    label: page === 'edit' ? labels.save : labels.add, pendingLabel: labels.saving,
+    busy, disabled: busy, onPress: onSave,
+  } : undefined;
+  const groupTitles = [...new Set(copies.map(copy => copy.group || labels.existing))];
   const content = <>
         <ScrollView ref={scrollRef} style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, (embedded || renderSheet) && { gap: sectionSpacing(viewport.width) }]}
           keyboardShouldPersistTaps="handled">
-          {context !== undefined ? <CollectionContextCard context={context} palette={palette} /> : null}
-          {!embedded ? <View style={styles.itemHeader}>
-            <Text style={[styles.itemTitle, { color: palette.text }]}>{item.title}</Text>
-            <Text style={[styles.itemMeta, { color: palette.textSecondary }]}>
-              {[item.mediaTypeLabel || item.mediaType, item.format, item.resolution].filter(Boolean).join(' · ')}
-            </Text>
+          {page === 'list' ? <>
+            {context !== undefined ? <CollectionContextCard context={context} palette={palette} /> : null}
+            {!embedded && !renderSheet ? <View style={styles.itemHeader}>
+              <Text style={[styles.itemTitle, { color: palette.text }]}>{item.title}</Text>
+              <Text style={[styles.itemMeta, { color: palette.textSecondary }]}>
+                {[item.mediaTypeLabel || item.mediaType, item.format, item.resolution].filter(Boolean).join(' · ')}
+              </Text>
+            </View> : null}
             {completeness?.total ? <View style={styles.badgeRow}>
               <Badge label={completeness.isPartial
                 ? `${completeness.collected}/${completeness.total} · ${labels.partial}`
@@ -466,50 +516,88 @@ export function CollectionCopyDialog({
                   outline: { color: completeness.isPartial ? palette.warning : palette.success, borderColor: palette.border, borderWidth: 1 },
                 }} />
             </View> : null}
-          </View> : null}
+            {onOpenDetails ? <Button label={labels.openDetails} tone="surface" onPress={onOpenDetails} /> : null}
+            {(groupTitles.length ? groupTitles : [labels.existing]).map((title, index, all) => <CollectionCopyList key={title} title={title}
+              copies={copies.filter(copy => (copy.group || labels.existing) === title)} labels={labels} palette={palette}
+              onOpen={canMutate ? onEdit : undefined} initialLimit={copyLimit} focusedCopyId={focusedCopyId}
+              onAdd={canMutate && index === all.length - 1 ? () => setAdding(true) : undefined} />)}
+            {!canMutate && !loading && !copies.length ? <Text style={[styles.itemMeta, { color: palette.textSecondary }]}>{labels.noCopies}</Text> : null}
+            <WantedCopyList wanted={wanted} palette={palette} onOpen={canMutate ? copy => setWantedId(copy.id) : undefined} />
+          </> : null}
 
-          {onOpenDetails ? <Button label={labels.openDetails} tone="surface" onPress={onOpenDetails} /> : null}
+          {page === 'edit' ? <CopyCover uri={editing?.cover} label={pageTitle} palette={palette}
+            onChange={canMutate && onCover && editing?.coverPath ? () => onCover(editing) : undefined} /> : null}
 
-          {showExisting ? <GroupSection title={labels.existing} palette={palette}>
-            <CollectionCopySummary copies={copies} labels={labels} palette={palette}
-              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit}
-              focusedCopyId={focusedCopyId} />
-          </GroupSection> : null}
+          {page === 'edit' || page === 'add' ? <>
+            <CollectionCopyEditor fields={fields} values={values} errors={errors}
+              labels={labels} palette={palette} canMutate={canMutate} onChange={onChange} popover={embedded} renderSelectPicker={renderSelectPicker} />
+            {page === 'add' && canMutate ? <CollectionSeasonCascade scope={scope} seasons={seasons} selectedSeason={selectedSeason}
+              labels={labels} palette={palette} canMutate={canMutate}
+              onScopeChange={onScopeChange} onSeasonChange={onSeasonChange} /> : null}
+            {children}
+          </> : null}
 
-          <CollectionCopyEditor fields={fields} values={values} errors={errors}
-            labels={labels} palette={palette} canMutate={canMutate} onChange={onChange} popover={embedded} renderSelectPicker={renderSelectPicker}
-            title={editingId ? labels.editCopy : copies.length ? labels.addAnother : labels.addCopy} />
-          {canMutate ? <CollectionSeasonCascade scope={scope} seasons={seasons} selectedSeason={selectedSeason}
-            labels={labels} palette={palette} canMutate={canMutate}
-            onScopeChange={onScopeChange} onSeasonChange={onSeasonChange} /> : null}
-          {children}
+          {page === 'edit' && onRemove && editing ? <RowGroup palette={palette}>
+            <GroupedRow icon={actionIcons.trash} tone="danger" label="Remove from collection" palette={palette}
+              onPress={() => setRemoving({
+              title: 'Remove from collection?', label: pageTitle, run: () => onRemove(editing) })} />
+          </RowGroup> : null}
+
+          {page === 'wanted' ? <>
+            <CopyCover uri={wantedCopy.image} label={pageTitle} palette={palette}
+              onChange={onCoverWanted ? () => onCoverWanted(wantedCopy) : undefined} />
+            {wantedCopy.details ? <RowGroup title="Wanted" palette={palette}>
+              <GroupedRow label="Details" value={wantedCopy.details} palette={palette} />
+            </RowGroup> : null}
+            {onAcquireWanted ? <RowGroup palette={palette}>
+              <GroupedRow icon={actionIcons.plus} tone="accent" label="Add to collection" palette={palette}
+                onPress={() => onAcquireWanted(wantedCopy)} />
+            </RowGroup> : null}
+            {onRemoveWanted ? <RowGroup palette={palette}>
+              <GroupedRow icon={actionIcons.trash} tone="danger" label="Remove from wanted" palette={palette}
+                onPress={() => setRemoving({
+                title: 'Remove from wanted?', label: pageTitle, run: () => onRemoveWanted(wantedCopy) })} />
+            </RowGroup> : null}
+          </> : null}
 
           <FormError message={errors.form} palette={palette} />
-          {saveNote ? <Text accessibilityLiveRegion="polite" style={[styles.saveNote, { color: palette.success }]}>
+          {saveNote && page === 'list' ? <Text accessibilityLiveRegion="polite" style={[styles.saveNote, { color: palette.success }]}>
             {saveNote}
           </Text> : null}
         </ScrollView>
-        {!renderSheet ? <View style={styles.dialogFooter}>
-          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={requestClose} /></View>
-          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full" busy={busy} disabled={busy} onPress={onSave} /></View> : null}
+        {!renderSheet && !embedded && primary ? <View style={styles.dialogFooter}>
+          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={back || requestClose} /></View>
+          <View style={styles.footerButton}><Button label={primary.label} pendingLabel={labels.saving} size="lg" width="full" busy={busy} disabled={busy} onPress={onSave} /></View>
         </View> : null}
         <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
           message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
           palette={palette} onCancel={() => setDiscardOpen(false)}
-          onConfirm={() => { setDiscardOpen(false); suppliedOnClose?.(); }} />
+          onConfirm={() => { setDiscardOpen(false); afterDiscard.current?.(); }} />
+        <ConfirmDialog systemAlert visible={Boolean(removing)} title={removing?.title || ''}
+          message={removing?.label || ''} confirmLabel={labels.remove} cancelLabel={labels.cancel}
+          palette={palette} onCancel={() => setRemoving(null)}
+          onConfirm={() => { const { run } = removing; setRemoving(null); run(); }} />
   </>;
+  const backAction = back ? { label: item.title, onPress: back } : undefined;
   if (renderSheet) return renderSheet({
-    open: visible, title: labels.title, editor: true,
+    open: visible, title: pageTitle, editor: true,
     onClose: requestClose, onRequestClose: requestClose,
-    cancelLabel: labels.cancel,
-    primaryAction: canMutate ? {
-      label: editingId ? labels.save : labels.addCopy, pendingLabel: labels.saving,
-      busy, disabled: busy, onPress: onSave,
-    } : undefined,
+    back: backAction,
+    primaryAction: primary,
     dismissGuarded: dirty || busy,
     children: <View style={styles.embedded}>{content}</View>,
   });
-  if (embedded) return <View style={styles.embedded}>{content}</View>;
+  if (embedded) return <View style={styles.embeddedFlow}>
+    {showHeader || backAction || primary ? <View style={styles.pageHeader}>
+      {backAction ? <SheetBackButton label={backAction.label} onPress={backAction.onPress} color={palette.textMuted} Control={ModalCloseButton} /> : null}
+      <Text accessibilityRole="header" numberOfLines={1} style={[styles.pageTitle, { color: palette.text }]}>{pageTitle}</Text>
+      {primary ? <Button label={primary.label} pendingLabel={labels.saving} busy={busy} disabled={busy} onPress={onSave} /> : null}
+      {showHeader && page === 'list' && suppliedOnClose ? <ModalCloseButton accessibilityRole="button" accessibilityLabel={labels.close} onPress={requestClose} style={styles.iconButton}>
+        <Text style={[styles.pageTitle, { color: palette.textMuted }]}>×</Text>
+      </ModalCloseButton> : null}
+    </View> : null}
+    {content}
+  </View>;
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={labels.close}
@@ -523,6 +611,13 @@ export function CollectionCopyDialog({
 }
 
 const styles = StyleSheet.create({
+  pageCover: { alignItems: 'center', gap: 4 },
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  pageTitle: { flex: 1, fontSize: 20, fontWeight: '700' },
+  embeddedFlow: { gap: 12 },
+  fieldStack: { gap: 12 },
+  wideField: { gap: 6 },
+  wideLabel: { fontSize: textRoles.meta.fontSize },
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   contextDisclosure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

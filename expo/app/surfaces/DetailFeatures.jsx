@@ -87,7 +87,12 @@ import {
   loadAnimeEpisodes,
   loadCheckIn,
   loadCollectionEntries,
+  acquireWantedCopy,
+  loadCopyCover,
   loadCoverCandidates,
+  removeCopyCover,
+  removeWantedCopy,
+  saveCopyCover,
   loadDetailTracking,
   loadEditions,
   loadIssues,
@@ -184,6 +189,8 @@ const NO_TRACKING = { catalogItemId: null, tracked: false, tracking: null, score
 const ADD_ENTRY_ALWAYS = new Set(['game', 'boardgame']);
 const ADD_ENTRY_WHEN_FINISHED = new Set(['movie', 'anime', 'book', 'comic']);
 const FINISHED_STATUSES = new Set(['Completed', 'Dropped']);
+// Collected as physical volumes, so each copy may carry its own jacket.
+const VOLUME_TYPES = new Set(['manga', 'book', 'comic', 'comic_issue']);
 
 function renderRating({ value, label, scaleMax, palette: ratingColors, onSelect }) {
   return <RatingStars scaleMax={scaleMax} value={value} label={label}
@@ -614,6 +621,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [enabled, identity, isEpisode]);
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), []);
+  const copyCoverPath = dialog.kind === 'copycover' ? dialog.data.path : '';
+  const loadOneCopyCover = useCallback(() => loadCopyCover(copyCoverPath), [copyCoverPath]);
+  const storeOneCopyCover = useCallback(cover => saveCopyCover(copyCoverPath, cover), [copyCoverPath]);
   const trackRequest = useRef(false);
   // The editor asks before it drops a draft, so the sheet's own close button goes through it.
   const trackClose = useRef(null);
@@ -917,37 +927,76 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     setCopy(current => ({ ...current, editingId: entry.id, editingKind: entry.kind, editingLabel: entry.label, values, initialValues: values, errors: {} }));
   }
 
-  function removeCollectionCopy(entry) {
-    Alert.alert(entry.kind === 'season' ? 'Remove season?' : 'Remove copy?', entry.kind === 'season' ? 'This removes all collected episode entries for this season.' : 'This removes the selected collection entry.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: async () => {
-        setCopy(current => ({ ...current, busy: true, errors: {} }));
-        try {
-          const transport = createCollectionTransport();
-          if (entry.kind === 'season') await transport.removeSeason({ seasonId: entry.id });
-          else await transport.removeCopy({ entryId: entry.id });
-          const [parent, target] = await Promise.all([loadCollectionEntries(identity), loadCollectionEntries(copy.target)]);
-          setCollection({ status: 'ready', ...parent, error: '' });
-          setCopy(current => ({ ...current, context: target.context, busy: false,
-            ...(current.editingId === entry.id ? { editingId: null, values: emptyCopyValues(copyFieldsFor(current.target.mediaType)), initialValues: {} } : {}) }));
-          reload();
-        } catch (cause) {
-          setCopy(current => ({ ...current, busy: false, errors: { form: cause?.message || 'The copy could not be removed.' } }));
-        }
-      } },
-    ]);
+  // Back from a copy's page: the next Add starts empty again.
+  function leaveCopyPage() {
+    setCopy(current => ({ ...current, editingId: null, editingKind: null, editingLabel: '', initialValues: {}, errors: {},
+      values: { ...emptyCopyValues(copyFieldsFor(current.target.mediaType)), ...(current.barcode?.value ? { barcode: current.barcode.value } : null) } }));
   }
 
+  // The cover editor is its own sheet, so the copy sheet closes and comes back.
+  function changeCopyCover(path) {
+    const { target, title: itemTitle } = copy;
+    setCopy(current => ({ ...current, open: false }));
+    setDialog({ ...NO_DIALOG, kind: 'copycover', data: { path, target, itemTitle } });
+  }
+
+  function closeCopyCover() {
+    const { target, itemTitle } = dialog.data;
+    closeDialog();
+    openCopyDialog(target, itemTitle);
+  }
+
+  async function changeWanted(change) {
+    setCopy(current => ({ ...current, busy: true, errors: {} }));
+    try {
+      await change();
+      const [parent, target] = await Promise.all([loadCollectionEntries(identity), loadCollectionEntries(copy.target)]);
+      setCollection({ status: 'ready', ...parent, error: '' });
+      setCopy(current => ({ ...current, context: target.context, busy: false }));
+      reload();
+    } catch (cause) {
+      setCopy(current => ({ ...current, busy: false, errors: { form: cause?.message || 'That did not work.' } }));
+    }
+  }
+
+  function removeWanted(wanted) {
+    changeWanted(() => removeWantedCopy(wanted.id));
+  }
+
+  async function removeCollectionCopy(entry) {
+    setCopy(current => ({ ...current, busy: true, errors: {} }));
+    try {
+      const transport = createCollectionTransport();
+      if (entry.kind === 'season') await transport.removeSeason({ seasonId: entry.id });
+      else await transport.removeCopy({ entryId: entry.id });
+      const [parent, target] = await Promise.all([loadCollectionEntries(identity), loadCollectionEntries(copy.target)]);
+      setCollection({ status: 'ready', ...parent, error: '' });
+      setCopy(current => ({ ...current, context: target.context, busy: false,
+        ...(current.editingId === entry.id ? { editingId: null, values: emptyCopyValues(copyFieldsFor(current.target.mediaType)), initialValues: {} } : {}) }));
+      reload();
+    } catch (cause) {
+      setCopy(current => ({ ...current, busy: false, errors: { form: cause?.message || 'The copy could not be removed.' } }));
+    }
+  }
+
+  const renderCopySheet = ({ open, title, children, editor, ...sheet }) => <AdaptivePresentationSheet {...sheet}
+    isPresented={open} title={title} titleColor={formPalette.text} containerColor={themePalette.sidebar}>
+    {children}
+  </AdaptivePresentationSheet>;
+  const wantedCopies = copy.context?.wanted || [];
   const rawCopies = copy.context?.copies || [];
   const mapCopy = entry => ({
     id: String(entry.id),
-    label: entry.item__season_number == null ? (entry.item__title || 'Copy')
+    label: entry.item__season_number == null ? (entry.label || entry.item__title || 'Copy')
       : `S${String(entry.item__season_number).padStart(2, '0')}${entry.item__episode_number == null ? '' : `E${String(entry.item__episode_number).padStart(2, '0')}`} · ${entry.item__title}`,
     mediaType: entry.media_type || '', resolution: entry.resolution || '', hdr: entry.hdr || '',
     is3d: !!entry.is_3d, audioCodec: entry.audio_codec || '', audioChannels: entry.audio_channels || '',
     bitrate: entry.bitrate == null ? '' : String(entry.bitrate),
     purchasePrice: entry.purchase_price == null ? '' : String(entry.purchase_price),
     purchaseLocation: entry.purchase_location || '', collectedAt: (entry.collected_at || '').slice(0, 10),
+    ...(VOLUME_TYPES.has(copy.target?.mediaType) ? {
+      cover: entry.image || '', coverPath: `/api/v1/collection/${entry.id}/cover/`,
+    } : null),
   });
   const auditKind = copy.context?.auditKind;
   const auditRows = copy.context?.auditEntries || [];
@@ -1416,23 +1465,23 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onClose={() => setProgress(current => ({ ...current, open: false }))}
       onOpenSeason={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }}
       onOpenEpisode={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }} /> : null}
-    <AdaptivePresentationSheet isPresented={copy.open}
-      onDismiss={() => setCopy(current => ({ ...current, open: false }))}
-      onClose={() => setCopy(current => ({ ...current, open: false }))}
-      title={copy.editingId ? `Edit ${copy.editingLabel || copy.title}` : copy.title} titleColor={formPalette.text} containerColor={themePalette.sidebar}>
-    <CollectionCopyDialog
+    <CollectionCopyDialog renderSheet={renderCopySheet}
         renderSelectPicker={renderSelectRowPicker}
-      embedded
       visible={copy.open}
-      item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType, prefill: copy.barcode?.value } : null}
-      context={copy.editingId ? undefined : copy.context}
-      showExisting={collectionCopies.length > 0 && !copy.editingId}
-      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
+      item={copy.target ? { title: copy.title, mediaType: copy.target.mediaType, prefill: copy.barcode?.value } : null}
+      context={copy.context}
+      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Owned' }}
       copies={collectionCopies}
       copyLimit={5}
       editingId={copy.editingId}
       onEdit={editCollectionCopy}
+      onBack={leaveCopyPage}
       onRemove={removeCollectionCopy}
+      onCover={entry => changeCopyCover(entry.coverPath)}
+      wanted={wantedCopies}
+      onAcquireWanted={wanted => changeWanted(() => acquireWantedCopy(wanted.id))}
+      onCoverWanted={wanted => changeCopyCover(`/api/v1/collection/wanted/${wanted.id}/cover/`)}
+      onRemoveWanted={removeWanted}
       fields={[...(copy.barcode && !copy.editingId ? [BARCODE_FIELD] : []), ...copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms)]
         .filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))
         // A whole show or season is saved per episode, which keeps no price or place (as on web).
@@ -1449,7 +1498,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         errors: { ...current.errors, [name]: '' },
       }))}
       onSave={saveCopy} />
-    </AdaptivePresentationSheet>
     <MediaCardActionHost open={dialog.kind === 'more'} action={{ title }} palette={palette} onClose={closeDialog}>
       {moreItems.map(item => <Pressable key={item.key} accessibilityRole="button"
         onPress={() => { closeDialog(); item.onPress(); }} style={styles.moreRow}>
@@ -1465,6 +1513,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     </MediaCardActionHost>
     <CoverDialog open={dialog.kind === 'cover'} load={loadCover} save={storeCover} palette={formPalette}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />
+    <CoverDialog open={dialog.kind === 'copycover'} load={loadOneCopyCover} save={storeOneCopyCover}
+      remove={() => removeCopyCover(copyCoverPath)}
+      labels={{ title: 'Volume cover', remove: 'Use default cover' }} palette={formPalette}
+      onSaved={() => { closeCopyCover(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeCopyCover} />
     <EditionDialog open={dialog.kind === 'edition'} itemId={tracking.catalogItemId}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />
     <NotesDialog open={dialog.kind === 'notes'} note={dialog.data} busy={dialog.busy}

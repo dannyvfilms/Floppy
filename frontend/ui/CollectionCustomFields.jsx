@@ -2,6 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
 import { FormError, FormField, FormSelect, FormTextField } from './MediaCardFormControls';
+import { actionIcons } from './actionIcons';
+import { GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from './GroupedRows';
 import { themePalette } from './themePalette';
 
 const DEFAULT_PALETTE = themePalette([
@@ -89,27 +91,6 @@ function updateField(groups, groupIndex, fieldIndex, patch) {
   });
 }
 
-function ValueCheckbox({ field, value, editable, palette, onChange }) {
-  return <FormField label={field.label} palette={palette}>
-    <Pressable accessibilityRole="checkbox" accessibilityLabel={field.label}
-      accessibilityState={{ checked: !!value, disabled: !editable }}
-      disabled={!editable} onPress={() => onChange?.(!value)}
-      style={({ pressed }) => [styles.checkboxRow, {
-        borderColor: value ? palette.accent : palette.border,
-        backgroundColor: value ? `${palette.accent}22` : palette.surfaceStrong,
-        opacity: editable ? (pressed ? 0.7 : 1) : 0.6,
-      }]}>
-      <View style={[styles.checkboxBox, {
-        borderColor: value ? palette.accent : palette.border,
-        backgroundColor: value ? palette.accent : 'transparent',
-      }]}>
-        {value ? <Text style={[styles.checkboxCheck, { color: palette.accentContrast }]}>✓</Text> : null}
-      </View>
-      <Text style={[styles.checkboxLabel, { color: palette.textSecondary }]}>{value ? DEFAULT_LABELS.yes : 'No'}</Text>
-    </Pressable>
-  </FormField>;
-}
-
 export function CollectionFieldValueInputs({
   groups = [],
   values = {},
@@ -123,35 +104,30 @@ export function CollectionFieldValueInputs({
   const palette = mergePalette(suppliedPalette);
   if (!groups.length) return <Text style={[styles.empty, { color: palette.textMuted }]}>{labels.noFields}</Text>;
   return <View style={styles.valueGroups}>
-    {groups.map(group => <View key={group.id || group.name} style={styles.valueGroup}>
-      <Text style={[styles.groupHeading, { color: palette.textMuted }]}>{group.name}</Text>
-      <View style={styles.valueGrid}>
-        {group.fields.map(field => {
-          const key = String(field.id);
-          const value = values[key];
-          const fieldType = field.fieldType || field.field_type || 'text';
-          if (fieldType === 'select') {
-            return <FormSelect key={key} label={field.label}
-              value={value ?? ''}
-              options={[{ value: '', label: labels.emptyOption },
-                ...(field.options || []).map(option => ({ value: option, label: option }))]}
-              error={errors[key]} palette={palette}
-              onChange={next => { if (canEdit) onChange?.(key, next); }} />;
-          }
-          if (fieldType === 'checkbox') {
-            return <ValueCheckbox key={key} field={field} value={value} editable={canEdit}
-              palette={palette} onChange={next => onChange?.(key, next)} />;
-          }
-          return <FormTextField key={key} label={field.label}
+    {groups.map(group => <RowGroup key={group.id || group.name} title={group.name} palette={palette}>
+      {group.fields.map(field => {
+        const key = String(field.id);
+        const value = values[key];
+        const fieldType = field.fieldType || field.field_type || 'text';
+        if (fieldType === 'select') {
+          return <GroupedSelectRow key={key} icon={actionIcons.page} label={field.label}
             value={value ?? ''}
-            error={errors[key]}
-            keyboardType={fieldType === 'number' ? 'decimal-pad' : 'default'}
-            editable={canEdit} palette={palette}
-            placeholder={fieldType === 'date' ? 'YYYY-MM-DD' : undefined}
-            onChangeText={next => { if (canEdit) onChange?.(key, next); }} />;
-        })}
-      </View>
-    </View>)}
+            options={[{ value: '', label: labels.emptyOption },
+              ...(field.options || []).map(option => ({ value: option, label: option }))]}
+            error={errors[key]} palette={palette} disabled={!canEdit}
+            onChange={event => onChange?.(key, event.target.value)} />;
+        }
+        if (fieldType === 'checkbox') {
+          return <GroupedSwitchRow key={key} icon={actionIcons.page} label={field.label} value={!!value}
+            palette={palette} disabled={!canEdit} onValueChange={next => onChange?.(key, next)} />;
+        }
+        return <GroupedTextRow key={key} icon={actionIcons.page} label={field.label}
+          value={String(value ?? '')} error={errors[key]} palette={palette} editable={canEdit}
+          keyboardType={fieldType === 'number' ? 'decimal-pad' : 'default'}
+          placeholder={fieldType === 'date' ? 'YYYY-MM-DD' : 'Optional'}
+          onChangeText={next => { if (canEdit) onChange?.(key, next); }} />;
+      })}
+    </RowGroup>)}
   </View>;
 }
 
@@ -338,9 +314,6 @@ export function CollectionFieldManager({
 
 const styles = StyleSheet.create({
   valueGroups: { gap: 14 },
-  valueGroup: { gap: 8 },
-  groupHeading: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
-  valueGrid: { gap: 14 },
   empty: { fontSize: 12, lineHeight: 17 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 10 },
   checkboxBox: { width: 18, height: 18, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },

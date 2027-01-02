@@ -2728,7 +2728,7 @@
     },
     "frontend/ui/CollectionCopies.jsx": {
       "components": [
-        "CollectionCopySummary",
+        "CollectionCopyList",
         "CollectionCopyEditor",
         "CollectionSeasonCascade",
         "CollectionCopyDialog",
@@ -5380,6 +5380,34 @@
           "status": "unverified",
           "evidence": "Not yet captured."
         }
+      }
+    },
+    "frontend/ui/VolumeCopies.jsx": {
+      "components": [
+        "CopyThumb",
+        "WantedCopyList"
+      ],
+      "register": "OWNERSHIP",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Collection grid and copy dialog inspected in Chromium at desktop and phone width (#2205)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not yet inspected."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not yet inspected."
+        }
+      },
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group"
+        ],
+        "reuse": "RowGroup holds the wanted rows, drawn with CardRow like the copy rows beside them"
       }
     }
   },
@@ -9836,7 +9864,7 @@
     },
     "frontend/ui/mountCollectionCopyFields.jsx": {
       "register": "OWNERSHIP",
-      "purpose": "Browser adapter for the shared collection copy editor inside the server-owned add and inline edit forms: keep medium-field values in React and mirror them into the enclosing Django form so ownership, validation, redirects and no-JS fallback stay server-owned. Mount the read-only shared CollectionContextCard using the authenticated collection entries endpoint and host server-owned edit forms inside CollectionEntryGroup."
+      "purpose": "Browser adapter for the shared collection copy editor inside the server-owned add and inline edit forms: keep medium-field values in React and mirror them into the enclosing Django form so ownership, validation, redirects and no-JS fallback stay server-owned. Mount the shared CollectionCopyDialog over the collection modal (it posts the Django add and edit forms, removes copies, and reads and writes wanted volumes and covers), and host server-owned edit forms inside CollectionEntryGroup elsewhere."
     },
     "frontend/ui/mountMusicAlbums.jsx": {
       "register": "MUSIC",

@@ -155,6 +155,7 @@ SpecialModels = [
     "MusicReleasePreference",
     "CollectionEntry",
     "CollectionEntrySource",
+    "WantedCopy",
     "CollectionField",
     "CollectionFieldGroup",
     "CollectionFieldSource",

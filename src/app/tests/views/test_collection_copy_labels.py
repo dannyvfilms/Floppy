@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from app.collection_views import _copy_labels
 from app.models import (
     CollectionEntry,
     CollectionField,
@@ -18,6 +17,7 @@ from app.models import (
     MediaTypes,
     Sources,
 )
+from app.services.wanted_copies import copy_labels
 
 
 class CollectionCopyLabelTest(TestCase):
@@ -69,7 +69,7 @@ class CollectionCopyLabelTest(TestCase):
         volume = self.entry({str(self.volume.id): 3.0})
         issue = self.entry({str(self.issue.id): "007"})
 
-        labels = _copy_labels(self.user, [volume, issue])
+        labels = copy_labels(self.user, [volume, issue])
 
         self.assertEqual(labels, {volume.id: "Vol. 3", issue.id: "#007"})
 
@@ -78,7 +78,7 @@ class CollectionCopyLabelTest(TestCase):
         plain = self.entry({str(self.notes.id): "Signed"})
         empty = self.entry({str(self.volume.id): ""})
 
-        self.assertEqual(_copy_labels(self.user, [plain, empty]), {})
+        self.assertEqual(copy_labels(self.user, [plain, empty]), {})
 
     def test_another_users_fields_do_not_label_my_copies(self):
         """Labels come from the viewer's own fields only."""
@@ -92,7 +92,7 @@ class CollectionCopyLabelTest(TestCase):
         )
         mine = self.entry({str(theirs.id): 5.0})
 
-        self.assertEqual(_copy_labels(self.user, [mine]), {})
+        self.assertEqual(copy_labels(self.user, [mine]), {})
 
     def test_collection_page_shows_the_volume(self):
         """The Collection page renders each copy's volume."""

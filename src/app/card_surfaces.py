@@ -132,6 +132,8 @@ CARD_VALUES = frozenset(
         "image_override",
         "image_source",
         "subtitle_override",
+        # This copy's own jacket, for per-copy Collection cards.
+        "copy_cover",
         "subtitle_match_percent",
         "subtitle_match_label",
         "provenance_text",

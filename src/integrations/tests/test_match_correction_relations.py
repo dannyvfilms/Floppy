@@ -22,6 +22,7 @@ MOVED = {
     "app.Episode.item": (match_corrections._move_tv, "Episode"),
     "app.Movie.item": (match_corrections._move_movie, "Movie"),
     "app.CollectionEntry.item": (match_corrections._move_relations, "CollectionEntry"),
+    "app.WantedCopy.item": (match_corrections._move_relations, "WantedCopy"),
     "app.PlaybackProgress.item": (
         match_corrections._move_relations,
         "PlaybackProgress",

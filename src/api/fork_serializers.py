@@ -36,6 +36,10 @@ class CollectionEntrySerializer(serializers.Serializer):
             else None,
             "purchase_location": instance.purchase_location or "",
             "custom_field_values": instance.custom_field_values or {},
+            # This copy's own cover; blank means it shows the item's artwork.
+            "image": instance.image,
+            # "Vol. 3" or "#3", set by views that decorate their entries.
+            "label": getattr(instance, "copy_label", ""),
             # Set only when the list view decorated the entry (the viewer's
             # rating of the item, and the TV collection completeness).
             "score": float(score) if score is not None else None,
