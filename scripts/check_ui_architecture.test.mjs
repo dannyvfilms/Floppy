@@ -202,10 +202,55 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, designDecisionErrors, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, describe, designDecisionErrors, inspectInteractions, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+
+test('presentation findings name their registered record owners', () => {
+  assert.match(describe('frontend/Test.jsx', { line: 4, id: 'typography', reason: 'Text scaling is disabled' }, {}),
+    /frontend\/Test\.jsx:4: Text scaling is disabled\. Reuse or extend Title, textRoles, textRoleTable/);
+});
+
+test('color and navigation checks retain their contracts in the architecture gate', () => {
+  const file = 'frontend/providers/Example.jsx';
+  const color = "import {Text} from 'react-native'; function Page(){return <Text style={{color:'#fff'}}>Hello</Text>}";
+  assert.deepEqual(addedConstructions('', color, file).map(f => f.id), ['F-COLOR.1']);
+  assert.deepEqual(addedConstructions(color, color.replace('>Hello', ' accessibilityLabel="Greeting">Hello'), file), []);
+  assert.match(describe(file, { line: 1, id: 'F-COLOR.1', reason: 'Raw paint' }, {}), /Follow F-COLOR\.1/);
+  const nav = "import {Tabs} from '../ui/controls/Navigation'; import {GroupSurface} from '../ui/GroupedRows'; import {View} from 'react-native'; function Page(){return <GroupSurface><View role='navigation'><Tabs selected={model.tab} onSelect={selectTab}/></View>{model.tab === 'connection' ? <Connection/> : <Overview/>}</GroupSurface>}";
+  assert.deepEqual(addedConstructions('', nav, file).map(f => f.id), ['navigation']);
+  assert.deepEqual(addedConstructions(nav, nav.replace('onSelect={selectTab}', 'onSelect={selectTab} accessibilityHint="Choose"'), file), []);
+});
+
+test('typography and canonical group findings ratchet only new violations', () => {
+  const file = 'frontend/pages/Example.jsx';
+  const imports = "import {Text} from 'react-native'; import {RowGroup, GroupHeading} from '../ui/GroupedRows';";
+  const clean = imports + ' const X = () => <RowGroup title="Settings"><Text>Value</Text></RowGroup>;';
+  const bad = imports + ' const X = () => <RowGroup title="Settings"><GroupHeading title="Again"/><Text allowFontScaling={false}>Value</Text></RowGroup>;';
+  assert.deepEqual(addedConstructions(clean, bad, file).map(f => f.id).sort(), ['group', 'typography']);
+  assert.deepEqual(addedConstructions(bad, '\n' + bad, file), []);
+  const oldText = "import {Text} from 'react-native'; function Page(){return <Text accessibilityRole='header' accessibilityLabel='Old' style={{fontSize: 15, color: 'red'}}>Title</Text>}";
+  const restyled = oldText.replace("'Old'", "'New'").replace("'red'", "'blue'");
+  assert.deepEqual(addedConstructions(oldText, restyled, file), []);
+  assert.equal(addedConstructions(oldText, restyled.replace('fontSize: 15', 'fontSize: 16'), file).length, 1);
+});
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);
+
+test('reviewed checks block only added deterministic findings and keep advice separate', () => {
+  const file = 'frontend/pages/Example.jsx';
+  const toolbar = '<View accessibilityRole="toolbar" variant="view"><Button label="A"/><Button label="B"/><Button label="C"/><Button label="D"/></View>';
+  const choice = '<ViewToggle options={[{value:"a"},{value:"b"}]} value="c"/>';
+  const surface = '<RowGroup><View><GroupSurface/></View></RowGroup>';
+  assert.ok(controlDebt(toolbar, '', file).includes('selection'));
+  assert.ok(controlDebt(choice, '', file).includes('selection'));
+  assert.ok(controlDebt(surface, '', file).includes('group'));
+  assert.deepEqual(controlDebt('\n' + toolbar, toolbar, file), []);
+  const uncertain = toolbar.replace(' variant="view"', '').replaceAll('<Button ', '<IconButton ');
+  assert.deepEqual(controlDebt(uncertain, '', file), []);
+  const result = inspectInteractions(uncertain, file, {});
+  assert.ok(result.candidates.some(c => /ownership needs review/.test(c.reason)));
+  assert.deepEqual(result.findings, []);
+});
 
 test('design ownership follows aliases, factories, wrappers and platform files', () => {
   const forms = [
@@ -229,6 +274,48 @@ test('ratchet is per file and occurrence, insensitive to comments and formatting
   assert.deepEqual(controlDebt('const v = <Switch value={b}/>', old), ['group']);
   assert.deepEqual(controlDebt('', old), []);
   assert.deepEqual(controlDebt(old, '', 'frontend/ui/CollectionCopies.jsx'), []);
+});
+
+test('menus follow their trigger instead of a fixed screen offset', () => {
+  const invalid = [
+    'const v=<View role="menu" style={{position:"absolute",top:120}}><Item/></View>',
+    'import {StyleSheet as S} from "react-native"; const styles=S.create({menuBackdrop:{paddingTop:120}}); const alias=styles.menuBackdrop; const v=<Pressable style={alias}><View>{rows.map(r=><Pressable role="menuitem"/>)}</View></Pressable>',
+    'const offset=80; const base={marginTop:offset}; const v=<View accessibilityLabel="Menu overlay" style={[base]}><View><Item role="menuitem"/></View></View>',
+  ];
+  const valid = [
+    'const v=<View role="menu" style={{position:"absolute",top:anchor.y+anchor.height,right:16}}><Item/></View>',
+    'const v=<View role="menu" style={[{top:140},{top:anchor.bottom}]}><Item/></View>',
+    'const v=<View role="menu" style={{paddingTop:4,top:anchor.bottom}}><Item/></View>',
+    'const v=<View role="menu" style={{paddingTop:4}}><Item role="menuitem" style={{paddingTop:8}}/></View>',
+    'const v=<View style={{paddingTop:120}}><View role="menu"><Item role="menuitem"/></View></View>',
+    'const v=<DropdownMenu anchor={trigger} open={open}><DropdownItem label="Import"/></DropdownMenu>',
+  ];
+  for (const source of invalid) assert.ok(controlDebt(source).includes('selection'), source);
+  for (const source of valid) assert.deepEqual(controlDebt(source), [], source);
+  assert.deepEqual(controlDebt(invalid[0], invalid[0]), []);
+  assert.ok(controlDebt(invalid[0] + ';' + invalid[0].replace('const v=', 'const w='), invalid[0]).includes('selection'));
+});
+
+test('editor commits belong to the sheet toolbar or footer', () => {
+  const placement = (after, before = '') => addedConstructions(before, after, 'expo/app/screens/Example.jsx')
+    .filter(f => f.reason.includes('editor commit inside'));
+  const invalid = [
+    'const v=<AdaptivePresentationSheet><ScrollView><View><Button label="Save" onPress={save}/></View></ScrollView></AdaptivePresentationSheet>',
+    'import {Button as Action} from "ui"; const v=<EditorSheet><View><Action label={"Sa"+"ve"} onPress={save}/></View></EditorSheet>',
+    'const SaveAction=Button; const label=busy ? labels.saving : labels.save; const body=<View><SaveAction label={label} onPress={save}/></View>; const v=<ModalSheet><ScrollView>{body}</ScrollView></ModalSheet>',
+    'const v=<RatingSheet><View><Pressable onPress={handleSubmit}><Text>Save changes</Text></Pressable></View></RatingSheet>',
+  ];
+  const valid = [
+    'const v=<AdaptivePresentationSheet primaryAction={save}><ScrollView><Field/></ScrollView></AdaptivePresentationSheet>',
+    'const v=<EditorSheet><ScrollView><Field/></ScrollView><Footer><Button label="Save" onPress={save}/><Button label="Cancel" onPress={close}/></Footer></EditorSheet>',
+    'const v=<EditorSheet><Toolbar><Button label="Save" onPress={save}/></Toolbar><View><Button label="Cancel" onPress={close}/></View><ConfirmDialog><Button tone="danger" label="Delete" onPress={remove}/></ConfirmDialog></EditorSheet>',
+    'const v=<RatingSheet><View><Button label="Save to Files" onPress={exportData}/><Button label="Apply coupon" onPress={apply}/></View></RatingSheet>',
+    'const v=<View><Button label="Save" onPress={save}/></View>',
+  ];
+  for (const source of invalid) assert.equal(placement(source).length, 1, source);
+  for (const source of valid) assert.equal(placement(source).length, 0, source);
+  assert.equal(placement(invalid[0], invalid[0]).length, 0);
+  assert.equal(placement(invalid[0] + ';' + invalid[0].replace('const v=', 'const w='), invalid[0]).length, 1);
 });
 
 test('reject music tracking, picker, footer and confirmation duplicates', () => {

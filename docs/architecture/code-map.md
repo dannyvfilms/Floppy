@@ -18,7 +18,30 @@ design references for the discovery command, and reports maintainer design
 acceptance for `.github/workflows/design-acceptance.yml`, separate from
 technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
-`scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
+`scripts/check_ui_architecture.mjs`. The same scan uses
+`scripts/ui_heading_checks.mjs` for repeated titles and Back controls,
+`scripts/ui_row_checks.mjs` for grouped rows and picker state, and
+`scripts/ui_type_checks.mjs` for resolvable typography requirements. Dynamic
+typography observations remain available for review without blocking the scan.
+`scripts/ui_color_checks.mjs` checks resolved paint and
+`scripts/ui_navigation_checks.mjs` checks destination placement.
+`scripts/ui_choice_checks.mjs` checks explicit choice values,
+`scripts/ui_toolbar_checks.mjs` checks toolbar ownership and controls, and
+`scripts/ui_surface_checks.mjs` checks nested surfaces. Their advisory results
+remain separate from baseline-compared findings. The existing
+`scripts/surface_metrics.py` workflow supplies measured geometry to
+`scripts/ui_toolbar_metrics.py`, `scripts/ui_layout_metrics.py`,
+`scripts/ui_choice_metrics.py` and `scripts/ui_sheet_metrics.py`.
+Media text, action and contrast observations use
+`scripts/ui_media_metrics.py`, `scripts/ui_action_metrics.py` and
+`scripts/ui_contrast.py`. Empty and recovery state traces use
+`scripts/ui_feedback_metrics.py`. Heading and navigation observations use
+`scripts/ui_heading_metrics.py` and `scripts/ui_navigation_metrics.py`.
+Their Python tests run through the existing
+`scripts/tests` unittest discovery.
+`docs/ui/rule-coverage.json` links the design rules to their checks and known
+violations. `scripts/ui_design.test.mjs` verifies the ledger against the contracts.
+Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
 to page reach and source-map IDs for `npm run ui:inventory`. The dashboard uses the same
 iOS and Android import trees, counting each path once per page. Its separate shell inventory

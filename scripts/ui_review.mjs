@@ -129,13 +129,45 @@ export function designAccepted({ reviews, permissions = {}, author, head, owner 
 const designIndex = 'docs/ui/design-index.json';
 const CONTRACT = String.raw`[FCLSA]-[A-Z]+(?:-[A-Z]+)*(?:\.\d+)?`;
 
+// Mask fenced examples for both heading and card parsing.
+function markdownLines(text) {
+  let fence = null;
+  return text.split(/\r?\n/).map(line => {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      return '';
+    }
+    if (marker) { fence = marker[1]; return ''; }
+    return line;
+  });
+}
+
+// Rule text is the durable ledger key. Join Markdown continuation lines without
+// including nested lists or prose.
+function cardFields(lines, keys = null, stopAtProse = false) {
+  const fields = {};
+  let active = null;
+  for (const line of lines) {
+    const field = line.match(/^- (\w+):\s*(.*)$/);
+    if (field && (!keys || keys.includes(field[1]))) {
+      (fields[field[1]] ||= []).push(field[2].trim());
+      active = fields[field[1]];
+    } else if (active && /^ {2,}\S/.test(line) && !/^\s*[-*+]\s/.test(line)) {
+      active[active.length - 1] += ' ' + line.trim();
+    } else {
+      if (stopAtProse && line.trim()) break;
+      active = null;
+    }
+  }
+  return fields;
+}
+
 export function parseContracts(text, doc) {
   const lines = text.split(/\r?\n/);
+  const visible = markdownLines(text);
   const marks = [];
-  let fenced = false;
-  lines.forEach((line, at) => {
-    if (/^\s*```/.test(line)) { fenced = !fenced; return; }
-    if (fenced) return;
+  visible.forEach((line, at) => {
     const heading = line.match(/^(#{1,4}) (.*)$/);
     const named = heading
       ? heading[2].match(new RegExp(`^(${CONTRACT})(?![\\w.-])\\s*(?:—\\s*)?(.*)$`))
@@ -151,10 +183,21 @@ export function parseContracts(text, doc) {
     let end = next?.at ?? lines.length;
     while (end > mark.at + 1 && ['', '---'].includes(lines[end - 1].trim())) end -= 1;
     const body = lines.slice(mark.at, end).join('\n');
-    const card = {};
-    const block = body.split(/^#### Card$/m)[1]?.split(/^(?!- |\s*$)/m)[0] || '';
-    for (const [, key, value] of block.matchAll(/^- (\w+): (.*)$/gm)) (card[key] ||= []).push(value);
-    contracts.set(mark.id, { id: mark.id, title: mark.title.replace(/[.\s]+$/, ''), doc, card, body });
+    const section = visible.slice(mark.at + 1, end);
+    const cardAt = section.findIndex(line => /^#### Card$/.test(line));
+    const card = cardAt < 0 ? {} : cardFields(section.slice(cardAt + 1), null, true);
+    // A contract can have additional rule blocks after its first card. Keep
+    // them under the H2 owner even when numbered H3 headings intervene.
+    let proposed = /\(proposed\b/i.test(lines[mark.at]);
+    if (mark.level === 2) {
+      const rules = cardFields(section, ['Must', 'Default']);
+      for (const key of ['Must', 'Default']) {
+        if (rules[key]?.length) card[key] = rules[key];
+      }
+      proposed ||= section.slice(0, cardAt < 0 ? section.length : cardAt)
+        .some(line => /^>\s*Status:\s*proposed\b/i.test(line));
+    }
+    contracts.set(mark.id, { id: mark.id, title: mark.title.replace(/[.\s]+$/, ''), doc, card, body, proposed });
   });
   return contracts;
 }

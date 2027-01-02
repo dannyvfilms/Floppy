@@ -1,0 +1,3004 @@
+{
+  "F-PLAT": {
+    "brand (theme colour, artwork and media cards, content icons, statistics visuals, role names, spacing scale, information order, copy) is shared; chrome (bars, back, sheets, dialogs, menus, pickers, switches, segments, press and focus feedback, row anatomy, type values, elevation) follows the platform.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-PLAT.1. Compare brand role, copy and information-order IDs and check platform chrome mapping.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-PLAT.1. Compare brand role, copy and information-order IDs and check platform chrome mapping.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-PLAT.1 | Home and Detail populated | web, iOS and Android. Compare shared brand token, copy and information-order IDs across platforms. Assert chrome role IDs resolve to the platform table.",
+          "violations": []
+        }
+      }
+    },
+    "web is its own platform of origin. A shared component rendered in a browser resolves web values without the caller passing a prop.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test F-PLAT.2 | Library filter mounted without platform prop | web. Assert the web adapter resolves the web token column and has no required platform prop.",
+      "violations": []
+    },
+    "an iOS idiom ships with its Android counterpart in the same change. An Android screen that was not run is \"unverified\", not \"same as iOS\".": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-PLAT.3. Assert a corresponding Android chrome implementation exists for every changed iOS idiom.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-PLAT.3. Assert a corresponding Android chrome implementation exists for every changed iOS idiom.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-PLAT.3 | Detail overflow open | web, iOS and Android. Assert both iOS and Android variants exist for each changed iOS chrome variant. Capture each runtime and compare the visible control roles.",
+          "violations": []
+        }
+      }
+    },
+    "put platform values in a token table rather than branches inside a component; comment every carve-out.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test F-PLAT.4 | Detail header platform tokens | web, iOS and Android. Assert platform values come from a token table. Scan platform carve-outs for explanatory comments.",
+      "violations": []
+    },
+    "a change with a chrome part shows a frame per platform it ships to, each traceable to an F-PLAT.4 row. On web check 1440 and 390 wide, keyboard only, with Cmd-click on links.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-PLAT.5 | Detail header at 1440 and 390 web plus iOS and Android | web at 1440 and 390, iOS and Android. Tab through every interactive control and assert focus is visible. Cmd-click a link and assert a new tab opens. Assert each captured chrome role maps to F-PLAT.4.",
+      "violations": []
+    }
+  },
+  "F-TYPE": {
+    "components ask for a semantic role; values are per platform (F-TYPE.2). Data-dense one-offs (chart axes, heatmap initials) may stay literal with a comment.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests semantic role and literal-size checks with documented exceptions. Source scan found 95 existing findings. Remaining obligations and platform rendering still require review. Web heading role comparisons also warn for Library TV Shows 30px/36px vs 28px/34px and Statistics section headings 15px/19px/700 vs 20px/28px/600.",
+      "violations": [
+        "expo/app/components/BarcodeScannerModal.jsx:144 Literal text size needs a semantic role.",
+        "expo/app/components/MusicParts.jsx:188 Literal text size needs a semantic role.",
+        "expo/app/surfaces/MediaCardSlot.jsx:99 Literal text size needs a semantic role.",
+        "frontend/auth/AuthEntrance.jsx:234 Literal text size needs a semantic role.",
+        "frontend/errors/ErrorRecovery.jsx:142 Literal text size needs a semantic role.",
+        "frontend/onboarding/OnboardingWizard.jsx:178 Literal text size needs a semantic role.",
+        "frontend/pages/AuthView.jsx:46 Literal text size needs a semantic role.",
+        "frontend/pages/CalendarView.jsx:44 Literal text size needs a semantic role.",
+        "frontend/pages/CalendarView.jsx:60 Literal text size needs a semantic role.",
+        "frontend/pages/CollectionView.jsx:57 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:162 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:195 Literal text size needs a semantic role.",
+        "frontend/pages/ConnectionsView.jsx:204 Literal text size needs a semantic role.",
+        "frontend/pages/DetailView.jsx:78 Literal text size needs a semantic role.",
+        "frontend/pages/DetailView.jsx:225 Literal text size needs a semantic role.",
+        "frontend/pages/ErrorsView.jsx:45 Literal text size needs a semantic role.",
+        "frontend/pages/HistoryView.jsx:40 Literal text size needs a semantic role.",
+        "frontend/pages/ManualEntryView.jsx:52 Literal text size needs a semantic role.",
+        "frontend/pages/MetadataReviewView.jsx:111 Literal text size needs a semantic role.",
+        "frontend/pages/MetadataReviewView.jsx:189 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:55 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:85 Literal text size needs a semantic role.",
+        "frontend/pages/PageChrome.jsx:97 Literal text size needs a semantic role.",
+        "frontend/pages/PeopleView.jsx:124 Literal text size needs a semantic role.",
+        "frontend/pages/PeopleView.jsx:318 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsAboutView.jsx:42 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsAccessView.jsx:36 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:87 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:113 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:132 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:142 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:158 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsActivityView.jsx:217 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsSidebarView.jsx:49 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsSidebarView.jsx:54 Literal text size needs a semantic role.",
+        "frontend/pages/SettingsView.jsx:150 Literal text size needs a semantic role.",
+        "frontend/pages/StatisticsView.jsx:66 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:31 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:35 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:41 Literal text size needs a semantic role.",
+        "frontend/pages/UtilitiesView.jsx:45 Literal text size needs a semantic role.",
+        "frontend/providers/MetadataFields.jsx:169 Literal text size needs a semantic role.",
+        "frontend/providers/ProviderPageView.jsx:125 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:124 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:287 Literal text size needs a semantic role.",
+        "frontend/settings/AboutSettings.jsx:443 Literal text size needs a semantic role.",
+        "frontend/settings/AppearanceEditor.jsx:320 Literal text size needs a semantic role.",
+        "frontend/settings/AppearanceEditor.jsx:337 Literal text size needs a semantic role.",
+        "frontend/settings/ConfirmDialog.jsx:58 Literal text size needs a semantic role.",
+        "frontend/ui/AlphabetBar.jsx:22 Literal text size needs a semantic role.",
+        "frontend/ui/ArtworkPicker.jsx:130 Literal text size needs a semantic role.",
+        "frontend/ui/ArtworkPicker.jsx:336 Literal text size needs a semantic role.",
+        "frontend/ui/BulkActions.jsx:330 Literal text size needs a semantic role.",
+        "frontend/ui/CacheStatusCard.jsx:92 Literal text size needs a semantic role.",
+        "frontend/ui/CollectionBrowser.jsx:174 Literal text size needs a semantic role.",
+        "frontend/ui/DetailComposition.jsx:126 Literal text size needs a semantic role.",
+        "frontend/ui/DetailComposition.jsx:176 Literal text size needs a semantic role.",
+        "frontend/ui/DetailEpisode.jsx:44 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:109 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:149 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:175 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:341 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:377 Literal text size needs a semantic role.",
+        "frontend/ui/DetailPage.jsx:402 Literal text size needs a semantic role.",
+        "frontend/ui/DetailRelated.jsx:194 Literal text size needs a semantic role.",
+        "frontend/ui/DeviceApproval.jsx:68 Literal text size needs a semantic role.",
+        "frontend/ui/DeviceApproval.jsx:136 Literal text size needs a semantic role.",
+        "frontend/ui/DropdownMenu.jsx:125 Literal text size needs a semantic role.",
+        "frontend/ui/HistoryFeed.jsx:1030 Literal text size needs a semantic role.",
+        "frontend/ui/HomeShelves.jsx:653 Literal text size needs a semantic role.",
+        "frontend/ui/InstallPromptCard.jsx:102 Literal text size needs a semantic role.",
+        "frontend/ui/IntegrationPanels.jsx:141 Literal text size needs a semantic role.",
+        "frontend/ui/ListPeople.jsx:19 Literal text size needs a semantic role.",
+        "frontend/ui/MediaCardActionHost.jsx:20 Literal text size needs a semantic role.",
+        "frontend/ui/MetadataReview.jsx:121 Literal text size needs a semantic role.",
+        "frontend/ui/MusicParts.jsx:139 Literal text size needs a semantic role.",
+        "frontend/ui/ParentPicker.jsx:72 Literal text size needs a semantic role.",
+        "frontend/ui/People.jsx:184 Literal text size needs a semantic role.",
+        "frontend/ui/PreferencesForm.jsx:238 Literal text size needs a semantic role.",
+        "frontend/ui/RatingComparison.jsx:12 Literal text size needs a semantic role.",
+        "frontend/ui/Reviews.jsx:81 Literal text size needs a semantic role.",
+        "frontend/ui/SearchResults.jsx:62 Literal text size needs a semantic role.",
+        "frontend/ui/SearchResults.jsx:134 Literal text size needs a semantic role.",
+        "frontend/ui/SetupGuide.jsx:261 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:58 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:253 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsRankings.jsx:257 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsSections.jsx:130 Literal text size needs a semantic role.",
+        "frontend/ui/StatisticsToolbar.jsx:296 Literal text size needs a semantic role.",
+        "frontend/ui/StremioConfigurator.jsx:161 Literal text size needs a semantic role.",
+        "frontend/ui/controls/Menu.jsx:102 Literal text size needs a semantic role.",
+        "frontend/ui/controls/Menu.jsx:119 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:79 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:107 Literal text size needs a semantic role.",
+        "frontend/users/UsersManagement.jsx:125 Literal text size needs a semantic role."
+      ]
+    },
+    "font scaling stays on and nothing that contains text has a fixed height.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests scaling and fixed-height source checks. Source scan found 10 existing findings. Remaining obligations and platform rendering still require review.",
+      "violations": [
+        "expo/app/components/AdaptivePresentationSheet.jsx:110 Text has a fixed-height container.",
+        "frontend/ui/DetailComposition.jsx:132 Text has a fixed-height container.",
+        "frontend/ui/DetailEpisode.jsx:77 Text has a fixed-height container.",
+        "frontend/ui/DetailPage.jsx:431 Text has a fixed-height container.",
+        "frontend/ui/DetailPage.jsx:435 Text has a fixed-height container.",
+        "frontend/ui/HistoryFeed.jsx:960 Text has a fixed-height container.",
+        "frontend/ui/SetupGuide.jsx:130 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:51 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:54 Text has a fixed-height container.",
+        "frontend/ui/TrackCalendar.jsx:64 Text has a fixed-height container."
+      ],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "scripts/ui_type_checks.test.mjs tests scaling and fixed-height source checks. Source scan found 10 existing findings.",
+          "violations": [
+            "expo/app/components/AdaptivePresentationSheet.jsx:110 Text has a fixed-height container.",
+            "frontend/ui/DetailComposition.jsx:132 Text has a fixed-height container.",
+            "frontend/ui/DetailEpisode.jsx:77 Text has a fixed-height container.",
+            "frontend/ui/DetailPage.jsx:431 Text has a fixed-height container.",
+            "frontend/ui/DetailPage.jsx:435 Text has a fixed-height container.",
+            "frontend/ui/HistoryFeed.jsx:960 Text has a fixed-height container.",
+            "frontend/ui/SetupGuide.jsx:130 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:51 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:54 Text has a fixed-height container.",
+            "frontend/ui/TrackCalendar.jsx:64 Text has a fixed-height container."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-TYPE.2 | Settings and Detail with enlarged system text | web, iOS and Android. Assert font scaling is enabled and text containers have no fixed height. Increase text size on each platform and assert text remains within its bounds.",
+          "violations": []
+        }
+      }
+    },
+    "web and Android use their own columns in F-TYPE.2, never the iOS values, and Android has no 700-weight Roboto headings.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_type_checks.test.mjs tests explicit platform-role mismatches and Android 700-weight headings. The 851-file scan found zero: platform-role checks require a platform-specific filename and an explicitly resolved role; Android weight checks require a resolved heading and weight. Shared and dynamic styles remain unmeasured.",
+      "violations": []
+    },
+    "at most three text levels on one surface (title, body or secondary, meta); separate them by size, then weight, then colour.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-TYPE.4 | Detail header and facts at phone and desktop widths | web, iOS and Android. Count distinct text role levels per surface and assert count is at most three. Compare size before weight and colour for the title, body and metadata roles.",
+      "violations": []
+    },
+    "tabular figures for numbers that change or compare.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-TYPE.5. Assert numeric roles set the tabular font feature.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-TYPE.5. Assert numeric roles set the tabular font feature.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-TYPE.5 | Statistics metrics after changing date range | web, iOS and Android. Assert changing numeric values use tabular-nums or the native tabular-figures font feature. Measure equal-width digits.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "F-COLOR": {
+    "use theme roles; raw hex only for data (user swatches, media-type series, provider brands).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_color_checks.test.mjs checks resolved raw component paint. The 851-file scan found 39 existing raw paint findings. Dynamic values and data channels remain unverified.",
+      "violations": [
+        "expo/app/components/BarcodeScannerModal.jsx:151 Raw hex in component paint: color.",
+        "expo/app/components/BarcodeScannerModal.jsx:195 Raw hex in component paint: color.",
+        "expo/app/components/PoseBadge.jsx:12 Raw hex in component paint: color.",
+        "expo/app/routes/sheet-preview.jsx:41 Raw hex in component paint: color.",
+        "expo/app/routes/sheet-preview.jsx:42 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:44 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:44 Raw hex in component paint: backgroundColor.",
+        "expo/app/routes/sheet-preview.jsx:45 Raw hex in component paint: color.",
+        "frontend/auth/AccountSecurity.jsx:192 Raw hex in component paint: backgroundColor.",
+        "frontend/auth/AuthEntrance.jsx:236 Raw hex in component paint: shadowColor.",
+        "frontend/errors/ErrorRecovery.jsx:95 Raw hex in component paint: color.",
+        "frontend/errors/ErrorRecovery.jsx:99 Raw hex in component paint: color.",
+        "frontend/errors/ErrorRecovery.jsx:149 Raw hex in component paint: color.",
+        "frontend/onboarding/OnboardingWizard.jsx:102 Raw hex in component paint: color.",
+        "frontend/ui/DetailActivitySubtitle.jsx:9 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:145 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:176 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:182 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:182 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:186 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:186 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:190 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:190 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailComposition.jsx:196 Raw hex in component paint: color.",
+        "frontend/ui/DetailComposition.jsx:196 Raw hex in component paint: textShadowColor.",
+        "frontend/ui/DetailTrackSplit.jsx:26 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:397 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:490 Raw hex in component paint: shadowColor.",
+        "frontend/ui/GlobalSearch.jsx:506 Raw hex in component paint: shadowColor.",
+        "frontend/ui/HomeShelves.jsx:671 Raw hex in component paint: color.",
+        "frontend/ui/ListsFormView.jsx:173 Raw hex in component paint: shadowColor.",
+        "frontend/ui/People.jsx:259 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:296 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:297 Raw hex in component paint: color.",
+        "frontend/ui/People.jsx:338 Raw hex in component paint: color.",
+        "frontend/ui/Shell.jsx:86 Raw hex in component paint: color.",
+        "frontend/ui/StatisticsCharts.jsx:182 Raw hex in component paint: color.",
+        "frontend/ui/StatisticsCharts.jsx:199 Raw hex in component paint: color.",
+        "frontend/ui/controls/Tooltip.jsx:157 Raw hex in component paint: shadowColor."
+      ]
+    },
+    "text contrast at least 4.5:1 on its real surface, large text, icons and control borders at least 3:1, in every theme state (theming.md).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 08. ui_contrast.py tests measured composited foreground and background, text classification and weaker adjacent border. One live web label measured 6.44:1; other themes, states and native paint remain unverified.",
+      "violations": []
+    },
+    "colour is never the only signal for status or selection.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-COLOR.3. Assert status models provide a text, icon or accessibility-state cue.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-COLOR.3. Assert status models provide a text, icon or accessibility-state cue.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-COLOR.3 | Library selected status in grayscale | web, iOS and Android. Assert selected and status elements expose a text, icon or accessibility-state cue in addition to colour.",
+          "violations": []
+        }
+      }
+    },
+    "one accent job per area (selection, or the primary action, or emphasised data).": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-COLOR.4 | Library toolbar with selection and primary action | web, iOS and Android. Count accent uses within each decision area. Assert all accent uses serve one declared job or document a justified exception.",
+      "violations": []
+    },
+    "status colours mean state, never decoration.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-COLOR.5. Assert status token use is restricted to semantic state roles.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-COLOR.5. Assert status token use is restricted to semantic state roles.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-COLOR.5 | Settings error and success states plus Library status | web, iOS and Android. Assert status colour tokens occur only on elements with corresponding state semantics. Check neutral decoration has no status token.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "F-SURFACE": {
+    "four layers only (page, resting card or group, control on a card, floating).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SURFACE.1 | Detail page and edit sheet | web, iOS and Android. Classify painted surfaces by owner. Assert every surface is page, resting group, control or floating and no fifth layer is present.",
+      "violations": []
+    },
+    "no card inside a card; metric and artwork tiles inside a statistics section are the one layer-2 case.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot nested surfaces. ui_surface_checks.mjs tests explicit nested sections, aliases and exceptions. Painted wrappers and uncertain ownership remain advisory; live visual review remains open.",
+      "violations": []
+    },
+    "which component paints each surface follows L-SURFACE.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test F-SURFACE.3 | Detail and Settings surface tree | web, iOS and Android. Assert each painted page and group surface is owned by the component specified in L-SURFACE. Check child sections do not repaint a parent-owned surface.",
+      "violations": []
+    },
+    "shadows mean floating; Android has no blur and uses the opaque layer colour.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-SURFACE.4. Assert Android floating styles use opaque colours and no blur.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-SURFACE.4. Assert Android floating styles use opaque colours and no blur.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-SURFACE.4 | Detail menu open on Android and other platforms | web, iOS and Android. Assert shadow styles occur only on floating owners. On Android assert no blur and an opaque layer colour.",
+          "violations": []
+        }
+      }
+    },
+    "selection is a tint plus an indicator, not a thicker border.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SURFACE.5 | Library selected row | web, iOS and Android. Measure selected and unselected border widths and assert equality. Assert selected row has a tint and a separate indicator.",
+      "violations": []
+    }
+  },
+  "F-SPACE": {
+    "inner gap is smaller than between-peer gap, which is smaller than section gap.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SPACE.1 | Settings groups at phone and desktop widths | web, iOS and Android. Measure label/detail, peer row and group gaps. Assert inner gap is smaller than peer gap and peer gap smaller than section gap.",
+      "violations": []
+    },
+    "scale 4, 8, 12, 16, 24 (32 and 48 for page rhythm only).": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SPACE.2 | Settings and Detail spacing | web, iOS and Android. Collect computed gaps and padding. Assert values belong to 4, 8, 12, 16, 24 except documented page rhythm values 32 and 48.",
+      "violations": []
+    },
+    "rows 40–44 on web desktop, 44–50 on iOS, 56 or 72 on Android.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SPACE.3 | Settings rows | desktop web, iOS and Android. Measure row heights and assert desktop web 40–44, iOS 44–50 and Android 56 or 72 in default text size.",
+      "violations": []
+    }
+  },
+  "F-SHAPE": {
+    "radius tokens sm 6, md 10, lg 16, pill; custom themes override them.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test F-SHAPE.1 | Settings custom theme buttons and cards | web, iOS and Android. Assert corner radii resolve to sm 6, md 10, lg 16 or pill. Change custom theme radius and assert the rendered radius follows the token.",
+      "violations": []
+    },
+    "inner radius is outer radius minus the padding between them, at least sm.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-SHAPE.2 | Settings group with nested control | web, iOS and Android. Measure outer radius, padding and inner radius. Assert inner radius equals outer radius minus padding, floored at sm.",
+      "violations": []
+    }
+  },
+  "F-ICON": {
+    "a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-ICON.1 | Settings help trigger in light and dark | web, iOS and Android. Assert circle and letter are rendered with textSecondary. Compute their contrast against each real surface and assert at least 3.",
+      "violations": []
+    },
+    "an info icon beside text is no taller than that text's capitals and centred on them (F-ICON.2). Use `Tooltip` with `textSize`, never a fixed size.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-ICON.2 | Settings label with Tooltip at default and enlarged text | web, iOS and Android. Assert textSize is passed to Tooltip and its icon size resolves through infoIconSize. Measure icon height against capital height and vertical centre.",
+      "violations": []
+    },
+    "an info trigger that annotates a title follows the title's last word inside the text, and wraps with it (F-ICON.4).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-ICON.3 | Detail title with help at a narrow width | web, iOS and Android. Measure the last word and trigger line boxes. Assert the trigger follows the last word and wraps onto the same line.",
+      "violations": []
+    },
+    "platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test F-ICON.4 | Detail back, share and overflow controls | web, iOS and Android. Assert platform chrome glyph IDs match F-PLAT.4. Compare content icon IDs across web, iOS and Android.",
+      "violations": []
+    },
+    "an actionable icon has an accessible label; a status icon is paired with text or a label.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-ICON.5. Assert icon actions provide accessible names and status icons provide text or labels.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-ICON.5. Assert icon actions provide accessible names and status icons provide text or labels.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-ICON.5 | Detail icon actions and status indicators | web, iOS and Android. Query the accessibility tree for every actionable icon and assert a nonempty name. Assert each status icon has visible text or an accessible label.",
+          "violations": []
+        }
+      }
+    },
+    "icons take the colour of their text; sizes per F-ICON.2.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-ICON.6 | Settings row icons and labels | web, iOS and Android. Compare computed icon and text colour tokens. Assert icon size resolves to the F-ICON.2 value for the adjacent text role.",
+      "violations": []
+    }
+  },
+  "F-MOTION": {
+    "every platform shows a pressed state (ripple on Android, hover and focus on web).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-MOTION.1. Assert platform press, ripple, hover and focus styles are declared.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-MOTION.1. Assert platform press, ripple, hover and focus styles are declared.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-MOTION.1 | Detail action pressed, hovered and focused | web, iOS and Android. Assert pressed styling changes on each platform. Assert Android ripple and web hover and keyboard focus are present.",
+          "violations": []
+        }
+      }
+    },
+    "respect Reduce Motion.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test F-MOTION.2. Assert reduced-motion settings are consumed by transition owners.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test F-MOTION.2. Assert reduced-motion settings are consumed by transition owners.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test F-MOTION.2 | Detail sheet and Library filter with Reduce Motion enabled | web, iOS and Android. Enable reduced motion in each platform setting. Assert transition duration is reduced according to the shared motion policy.",
+          "violations": []
+        }
+      }
+    },
+    "press in within 100 ms and out in 150–200 ms; state changes 150–250 ms; disabled 38 % opacity on Android, 50 % elsewhere.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test F-MOTION.3 | Detail action press, release and disabled states | web, iOS and Android. Measure transition durations and opacity. Assert press-in at most 100ms, release 150–200ms, state 150–250ms, disabled opacity 0.38 Android and 0.5 elsewhere.",
+      "violations": []
+    }
+  },
+  "C-ACTION": {
+    "at most one accentStrong control per decision and per viewport.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests independent decision and viewport fill counts. Live inventory was incomplete and native states remain unverified.",
+      "violations": []
+    },
+    "every icon-only button has an accessible label.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests resolved nonblank icon names in supplied observations. Live accessible icon names remain unverified.",
+      "violations": []
+    },
+    "the button keeps its width through idle, busy and done, and a filled danger button never rests on a page.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests matched settled width series and filled danger confirmation. Live busy/done widths remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Inspect scripts/sheetEditorContracts.test.mjs:145 asserts busy spinner and retained accessible Save name. Assert busy and idle labels and fixed-width ownership match and filled danger is restricted to confirmation.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests matched settled width series and filled danger confirmation. Live busy/done widths remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "targets are at least 44 pt on iOS, 48 dp on Android, 24 px on web (32 px for primary controls).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests effective target bounds at platform thresholds, including web pointer and width. Live native bounds remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Inspect scripts/buttonSize.test.mjs:48 asserts iOS and Android height plus hit slop reaches platform targets. Assert target-size constants and hit slop meet each platform minimum.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests effective target bounds at platform thresholds, including web pointer and width. Live native bounds remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "the primary that commits a full-page form is `lg`, sits at the trailing edge under the last group and keeps its label while busy (C-ACTION.5).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-ACTION.5. Assert form commit uses lg and trailing placement with a stable label.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ACTION.5. Assert form commit uses lg and trailing placement with a stable label.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ACTION.5 | Settings full-page edit form with delayed Save | web, iOS and Android. Assert Save uses lg and its bounds trail the final group. Delay the response and assert its visible label remains unchanged while busy.",
+          "violations": []
+        }
+      }
+    },
+    "destructive actions sit apart by at least 16 or a divider; commit placement per C-ACTION.5.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-ACTION.6 | Detail destructive confirmation | web, iOS and Android. Measure the gap between destructive and adjacent actions. Assert at least 16 or an intervening divider, and check commit placement against C-ACTION.5.",
+      "violations": []
+    },
+    "a rare or role-restricted command (an administrator's merge, a cleanup) is an item in the page's More actions overflow menu, never a standing button (C-ACTION.7).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-ACTION.7 | Administration merge or cleanup as an administrator | web, iOS and Android. Assert the command is a More actions menu item and no standing button with that command exists.",
+      "violations": []
+    },
+    "a sheet's commit sits in its toolbar or footer, not in the body, and a destructive commit asks in a confirmation (C-ACTION.5).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 07. ui_action_metrics.py tests filled danger in a distinct confirmation on supplied observations. The existing sheet commit placement check remains partial.",
+      "violations": [
+        "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+      ],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — editor commits belong to the sheet toolbar or footer. Detect Save and submit controls inside the editor body.",
+          "violations": [
+            "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 07. ui_action_metrics.py tests filled danger in a distinct confirmation on supplied observations. The existing sheet commit placement check remains partial.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "C-SELECT": {
+    "an empty filter shows what it filters (\"Capabilities\", \"Media types\"), never a truncated \"All ...\", and takes the same outline as the search field beside it.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-SELECT.1. Assert empty filter labels name the category and use the search outline token.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SELECT.1. Assert empty filter labels name the category and use the search outline token.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-SELECT.1 | Library filter cleared at phone width | web, iOS and Android. Assert trigger accessible text names the filter category and does not show a truncated All label. Compare its outline style with the adjacent search field.",
+          "violations": []
+        }
+      }
+    },
+    "every selected state has a non-colour indicator and every trigger shows the current value.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 02. ui_choice_checks.mjs checks explicit current values; ui_choice_metrics.py checks selected state and measured non-colour cues. Dynamic and native controls remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "a trigger never looks like a primary button.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-SELECT.3 | Library filter beside a primary action | web, iOS and Android. Compare tone IDs and computed fills. Assert the trigger uses a selection tone and never the primary tone.",
+      "violations": []
+    },
+    "on iOS a select row opens the system menu (`renderPicker={renderSelectRowPicker}` on `GroupedSelectRow`); a screen that omits it shows the shared sheet instead.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks certain missing or wrong iOS picker props. Shared-platform routing and actual system presentation remain unmeasured. Remaining obligations and platform rendering still require review.",
+      "violations": []
+    },
+    "options are plain `{ value, label }`; an option `icon` is an already-rendered node, never an icon spec.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-SELECT.5 | Library status picker options | web, iOS and Android. Assert each option has value and label fields. Assert optional icon is a rendered node and not an icon-spec object.",
+      "violations": []
+    },
+    "segmented controls stop at 4 segments; menu destructive items last, after a divider.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 02. ui_choice_checks.mjs advises on explicit segment count and destructive menu order; test_ui_choice_metrics.py covers measured menu size. Dynamic and native menus remain unverified.",
+      "violations": []
+    }
+  },
+  "C-ROW": {
+    "one heading per group. No section title sits over a group label; explanation is a footer under the group.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical headings and misplaced group notes. Remaining obligations and platform rendering still require review.",
+      "violations": []
+    },
+    "rows are separated by dividers, and a group with nothing in it says so in a row (\"No additional settings\"), not in a subtitle.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks explicitly inserted dividers in RowGroup. Empty-row and rendered separator checks remain missing. Remaining obligations and platform rendering still require review.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "scripts/ui_row_checks.test.mjs checks explicitly inserted dividers in RowGroup. Empty-row and rendered separator checks remain missing.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ROW.2 | Settings empty and populated groups | web, iOS and Android. Assert adjacent rows have dividers. Assert an empty group contains an explicit empty-state row and no subtitle substitutes for it.",
+          "violations": []
+        }
+      }
+    },
+    "a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 01. Detail line boxes, clipping and interpolated grapheme counts in surface_metrics.py and test_surface_metrics.py. Native text layout and all live slots remain unverified.",
+      "violations": []
+    },
+    "explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with \"More\". Checked by `npm run check:ui-copy` (CI, `lint.yml`): a change that adds or edits a longer `help`, `intro`, `note` or `detail` string fails, in Python or JavaScript. It does not see text returned by a function or held in a variable.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.4. Run check:ui-copy and assert changed help, intro, note and detail literals meet length rules.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.4. Run check:ui-copy and assert changed help, intro, note and detail literals meet length rules.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ROW.4 | Settings help with populated names at phone width | web, iOS and Android. Run npm run check:ui-copy and assert no added long copy literals fail. Measure rendered help line boxes including dynamic text. Assert one line or approved two lines with More.",
+          "violations": []
+        }
+      }
+    },
+    "all labels in a group start on the same x; the whole row is the target of a switch or navigation row.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks for a shared press target around the switch and label. On web, iOS and Android open Account Settings, compare leading label edges and activate the label, accessory and padding separately. Each tap must toggle once or navigate once.",
+      "violations": [
+        "frontend/ui/GroupedRows.jsx:373 only the switch receives onValueChange.",
+        "frontend/pages/SettingsSidebarView.jsx:34 the label is outside the native switch target."
+      ],
+      "parts": {
+        "switchTarget": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_row_checks.test.mjs checks for a shared press target around the switch and label.",
+          "violations": [
+            "frontend/ui/GroupedRows.jsx:373 only the switch receives onValueChange.",
+            "frontend/pages/SettingsSidebarView.jsx:34 the label is outside the native switch target."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "On web, iOS and Android open Account Settings, compare leading label edges and activate the label, accessory and padding separately. Each tap must toggle once or navigate once.",
+          "violations": []
+        }
+      }
+    },
+    "the rows an expandable row opens start on the same x as its label. Indent them only past a lead icon or logo the parent row has; with none, do not indent, and never add an icon or checkmark just to fill the space.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.6. Assert child indentation equals the parent icon column width and no filler icon is added.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.6. Assert child indentation equals the parent icon column width and no filler icon is added.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ROW.6 | Lists expandable row with and without a leading icon | web, iOS and Android. Measure parent and child label x coordinates. Assert equality without an icon and alignment after the icon column when present. Assert no filler icons appear.",
+          "violations": []
+        }
+      }
+    },
+    "no card inside a group.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot nested surfaces. ui_surface_checks.mjs tests explicit nested groups and sections. Painted wrappers and uncertain ownership remain advisory; live visual review remains open.",
+      "violations": []
+    },
+    "a trailing placeholder is one to three words that fit on one line beside the label at 390 pt (\"Optional\", \"Enter a name\"); it never repeats or explains the label. Longer help is a footer under the group.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.8. Assert placeholder word count is one to three and longer help uses footer.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.8. Assert placeholder word count is one to three and longer help uses footer.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ROW.8 | Settings optional trailing values at 390 width | web, iOS and Android. Count placeholder words and assert one to three. Measure a single line beside its label and assert longer help appears in the footer.",
+          "violations": []
+        }
+      }
+    },
+    "a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-ROW.9 | Settings date and searchable picker | web, iOS and Android. Assert wide controls have separate labels below the group. Measure row values and assert each fits inside its row.",
+      "violations": []
+    },
+    "a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-ROW.10 | Selection confirmation sheet | web, iOS and Android. Assert choice rows have one-word labels and resulting values appear in a separate group.",
+      "violations": []
+    },
+    "a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the 720 group cap and declared pairs. Live page caps and ownership remain incomplete.",
+      "violations": []
+    },
+    "groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-ROW.12 | Adjacent Settings groups at wide widths | web, iOS and Android. Compare row counts, footer line counts and button baselines. Assert matching structures and aligned row and button positions.",
+      "violations": []
+    },
+    "a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-ROW.13. Assert controlling row precedes affected rows and supplies current choice and change indication.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.13. Assert controlling row precedes affected rows and supplies current choice and change indication.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ROW.13 | Settings master choice changed | web, iOS and Android. Assert the controlling row is first and shows the current choice. Compare affected rows before and after and assert changed rows are identified.",
+          "violations": []
+        }
+      }
+    },
+    "Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 01. Editor label-column, placement and breakpoint probes in test_surface_metrics.py. Mounted editor variants across platforms remain unverified.",
+      "violations": []
+    },
+    "a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-ROW.15 | Settings rows with long labels and values | web, iOS and Android. Measure icon column width and assert 20pt. Compare label x coordinates and divider edges before and after long text is inserted.",
+      "violations": []
+    },
+    "a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 01. Fact line and explicit newline checks in test_surface_metrics.py. Native text layout remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-ROW.16. Assert facts use one-line value roles or separate rows.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 01. Fact line and explicit newline checks in test_surface_metrics.py. Native text layout remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 01. Ordinary value placement is tested at the 60% boundary in test_surface_metrics.py. Live layout and other row variants remain unverified.",
+      "violations": []
+    }
+  },
+  "C-FEEDBACK": {
+    "no layout shift between loading and loaded, and a refresh never blanks existing content.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "scripts/tests/test_ui_feedback_metrics.py tests blank refresh on supplied frames. Layout shift and live platform continuity remain unmeasured.",
+      "violations": []
+    },
+    "errors appear next to their correction; recoverable errors never open a modal.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-FEEDBACK.2 | Settings invalid input and retry | web, iOS and Android. Assert the error is adjacent to its input and no modal opens. Correct the field and assert the error clears.",
+      "violations": []
+    },
+    "skeletons at final size when the layout is known; one interruption at a time.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-FEEDBACK.3 | Library delayed card loading | web, iOS and Android. Compare skeleton and final card bounds. Assert matching dimensions and at most one interruption at a time.",
+      "violations": []
+    }
+  },
+  "C-LABEL": {
+    "never two chips stacked one above the other on adjacent lines. Keep the status chip on the heading and make the link or action a row.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-LABEL.1. Assert status chip belongs to heading and action uses row owner.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-LABEL.1. Assert status chip belongs to heading and action uses row owner.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-LABEL.1 | Detail status and action at phone width | web, iOS and Android. Assert status chip belongs to the heading and action is a row. Count adjacent vertically stacked chips and assert zero.",
+          "violations": []
+        }
+      }
+    },
+    "a badge has no press state unless it is a link; status never relies on colour alone.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-LABEL.2 | Detail static and linked status badges | web, iOS and Android. Assert only the linked badge has a link role and press feedback. Assert every status badge has a text cue.",
+      "violations": []
+    },
+    "at most 3 badges on a card, then \"+N\"; one badge size per surface.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-LABEL.3. Assert badge limit is three plus overflow and size is shared.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-LABEL.3. Assert badge limit is three plus overflow and size is shared.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-LABEL.3 | Library card with many badges | web, iOS and Android. Count visible badges and assert at most three plus a +N indicator. Assert all visible badges share a size.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "C-HEADING": {
+    "a settings page does not repeat the selected menu destination as a second title and subtitle.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed scripts/ui_design.test.mjs test C-HEADING.1. Assert settings title and subtitle do not duplicate the selected destination.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-HEADING.1. Assert settings title and subtitle do not duplicate the selected destination.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-HEADING.1 | Settings destination navigation | web, iOS and Android. Count occurrences of selected destination in title and subtitle. Assert it does not repeat as a second title and subtitle.",
+          "violations": []
+        }
+      }
+    },
+    "one page title per page.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. Existing heading check covers explicit duplicate page titles and ui_sheet_metrics.py covers supplied title identity. Live screens remain unverified.",
+      "violations": [],
+      "parts": {
+        "duplicateTitles": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_heading_checks.test.mjs rejects multiple simultaneous page headings in a render scope.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. Existing heading check covers explicit duplicate page titles and ui_sheet_metrics.py covers supplied title identity. Live screens remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "one supporting line under a heading or a headline figure. Never stack two subtitles or grey captions; put further facts in tiles or rows.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_heading_metrics.py measured one supporting slot on Statistics Top Content and Top Interests at 1280 web. Other headings and headline figures remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-HEADING.3. Assert heading accepts one supporting line and extra facts use rows or tiles.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "scripts/ui_heading_metrics.py measured one supporting slot on Statistics Top Content and Top Interests at 1280 web. Other headings and headline figures remain unmeasured.",
+          "violations": []
+        }
+      }
+    },
+    "sections at the same level use the same role, spacing and trailing treatment; a heading never sits in its own box.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_heading_metrics.py measured Statistics Top Content and Top Interests at 15px/19px/700. Expected section typography 20px/28px/600 produced warnings. Heading boxes, other levels and native remain unmeasured.",
+      "violations": []
+    }
+  },
+  "C-SHEET-NAV": {
+    "the presenter owns the header. Content never renders its own Back button; it hands the presenter a title and an optional `back` action.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. heading checks and ui_sheet_metrics.py test explicit Back ownership and count. Live presenter states remain unverified.",
+      "violations": [],
+      "parts": {
+        "backOwner": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/ui_heading_checks.test.mjs rejects content-owned Back controls inside a sheet and repeated presenter headings.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. heading checks and ui_sheet_metrics.py test explicit Back ownership and count. Live presenter states remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "Back pops one level and keeps the parent's selection and scroll position; Close dismisses the whole sheet. They are separate controls and never swap roles.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. test_ui_sheet_metrics.py tests supplied Back restoration and Close snapshots. Live navigation and scroll restoration remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.2. Assert Back pops one level and Close dismisses the entire sheet.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. test_ui_sheet_metrics.py tests supplied Back restoration and Close snapshots. Live navigation and scroll restoration remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "Back is a chevron with no text in the leading header slot, drawn with the same control as Close; the parent's title is only its accessible name. The sheet title names the current level and Close stays in its platform position.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied header and Close alignment. Native glyphs and all placements remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.3. Assert Back uses the shared icon control and accessible parent name.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied header and Close alignment. Native glyphs and all placements remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "the subtitle is one short line a person would say, such as the range and media filter (\"All Time · All media\"). Never a file name, id or path; it must not wrap, because a two-line subtitle pushes the header into the sheet's top edge.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied subtitle line counts and title/Close shifts. Live text and native bounds remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.4. Assert subtitle is formed from range and media fields and excludes file metadata.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied subtitle line counts and title/Close shifts. Live text and native bounds remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "actions that act on the sheet's content (Copy, Share, Download) are passed to the presenter as `actions` (`{ key, label, systemImage, onPress, disabled }`). The feature never draws its own button row or puts actions above the content.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests action ownership in supplied snapshots. Live presenter actions remain unverified.",
+      "violations": []
+    },
+    "actions sit where the platform keeps them, as in A-EDITOR: at the bottom of the sheet, never at the top of the body.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied action placement and rail bounds. Live platform placement remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.6. Assert platform placement assigns actions to rail or footer and orders handoff last.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py tests supplied action placement and rail bounds. Live platform placement remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "a sheet that has actions opens in a layout where they are visible without scrolling (the rail or a bar outside the scroll view); a footer rendered inside the scroll body is not.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action visibility and scroll bounds. Native and live keyboard states remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.7. Assert actions are outside the scroll body.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action visibility and scroll bounds. Native and live keyboard states remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "Copy before Share and Download in every placement; the same labels and icons on every platform (`doc.on.doc`, `square.and.arrow.up`, `arrow.down.circle`).": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action order and image tokens. Live labels and glyphs remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed scripts/ui_design.test.mjs test C-SHEET-NAV.8. Assert action order and system image IDs match the contract.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied action order and image tokens. Live labels and glyphs remain unverified.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "C-TOOLBAR": {
+    "bulk actions are absent when nothing is selected, and selection mode swaps the toolbar without moving content.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs checks explicit selection counts; test_ui_toolbar_metrics.py checks settled anchor movement. Live selection transitions remain unmeasured.",
+          "violations": []
+        }
+      }
+    },
+    "a filter toolbar is one line at every width. Labels shorten or end in an ellipsis; controls never wrap to a second line.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 03. test_ui_toolbar_metrics.py checks common positive trigger intersection. Web Statistics was measured at eight widths; native and long-text states remain unmeasured.",
+      "violations": []
+    },
+    "no Clear button in the bar. \"Clear all filters\" is the last row of the Filters menu.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 03. ui_toolbar_checks.mjs tests explicit Clear placement and final menu ordering. Dynamic menus remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "its menus open down, under their trigger, and scroll when long (`dropdownPlacement`).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 03. Existing source offset check and ui_toolbar_metrics.py placement/reachability probes cover explicit cases. Native collision and last-item activation remain unverified.",
+      "violations": [
+        "expo/app/screens/ListsScreen.jsx:397 sets menuBackdrop paddingTop to 120. Trigger-relative geometry needs runtime measurement."
+      ],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — menus follow their trigger instead of a fixed screen offset. Reject new constant top offsets on menu surfaces and fixed vertical offsets on menu backdrops.",
+          "violations": [
+            "expo/app/screens/ListsScreen.jsx:397 sets menuBackdrop paddingTop to 120. Trigger-relative geometry needs runtime measurement."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 03. Existing source offset check and ui_toolbar_metrics.py placement/reachability probes cover explicit cases. Native collision and last-item activation remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "a view toolbar above a section heading (a stack of titled rows) draws its controls as chips, `<FilterBar above=\"heading\">`; directly above a list or grid it stays plain text, the default `above=\"list\"`.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-TOOLBAR.5 | Filter above a heading and Library list or grid | web, iOS and Android. Assert above=heading resolves chip controls and above=list resolves plain text controls.",
+      "violations": []
+    },
+    "a view toolbar has at most three controls: Filters, Status and Sort. Anything else goes inside Filters.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs counts explicit view controls and combined triggers. Statistics has four mounted controls including export and refresh; dynamic states remain unverified.",
+      "violations": [
+        "frontend/ui/StatisticsToolbar.jsx:245 mounts range, media, export and refresh in the same toolbar at web 840 px; four controls exceed the three-control limit. Settings is conditional."
+      ]
+    },
+    "one control height per bar.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 03. ui_toolbar_checks.mjs advises on unequal explicit heights. Runtime height parity across platforms remains unverified.",
+      "violations": []
+    }
+  },
+  "C-ARTWORK": {
+    "reserve the frame before load.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-ARTWORK.1 | Library and Detail artwork loading slowly | web, iOS and Android. Record artwork frame bounds before and after image load. Assert identical dimensions.",
+      "violations": []
+    },
+    "the placeholder is the media-type icon on surfaceMuted, not words or a stock image.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Inspect scripts/artworkImage.test.mjs:71 asserts failed web artwork has an accessible SVG and no visible text. Assert fallback uses media-type icon and surfaceMuted token.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Inspect scripts/artworkImage.test.mjs:71 asserts failed web artwork has an accessible SVG and no visible text. Assert fallback uses media-type icon and surfaceMuted token.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-ARTWORK.2 | Library missing artwork for several media types | web, iOS and Android. Assert placeholder icon matches media type and background resolves to surfaceMuted. Assert no visible words or stock image.",
+          "violations": []
+        }
+      }
+    },
+    "ratios and radius per the table; a bottom gradient scrim only where text sits on art.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-ARTWORK.3 | Library cover, portrait and Detail banner | web, iOS and Android. Measure frame ratio and radius against the C-ARTWORK table. Assert gradient scrim exists only when text overlays artwork.",
+      "violations": []
+    }
+  },
+  "C-MEDIA-CARD": {
+    "the same item uses the same card on every surface (docs/architecture/media-card.md).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-MEDIA-CARD.1 | Same item in Home, Library and Search | web, iOS and Android. Assert card owner and media model type match across all three surfaces. Compare rendered card structure on each platform.",
+      "violations": []
+    },
+    "title cardTitle up to 2 lines, one subtitle, meta 1 line; press feedback per platform.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "Partial pilot 06. ui_media_metrics.py tests title, subtitle and meta line limits on supplied observations. Press feedback, actual glyphs and native rendering remain unverified.",
+      "violations": []
+    }
+  },
+  "C-CONTENT-ROW": {
+    "one row-level target; secondary actions in a per-row overflow menu.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test C-CONTENT-ROW.1 | Music track row | web, iOS and Android. Activate row and assert item opens. Count row-level primary targets and assert one. Assert secondary actions live in row overflow.",
+      "violations": []
+    },
+    "not placed inside a grouped container; height follows the art.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-CONTENT-ROW.2 | Music track rows with varied artwork | web, iOS and Android. Assert rows have no grouped-container ancestor. Measure row height against artwork height.",
+      "violations": []
+    }
+  },
+  "C-STATS": {
+    "every chart has a title and a text alternative; series colours come from statisticsPalette and match across platforms and themes.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Inspect scripts/ratingSessionRender.test.mjs:123 asserts the agreement chart labels You and Audiences. Assert chart title, text alternative and statisticsPalette series IDs are supplied.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Inspect scripts/ratingSessionRender.test.mjs:123 asserts the agreement chart labels You and Audiences. Assert chart title, text alternative and statisticsPalette series IDs are supplied.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test C-STATS.1 | Statistics charts in light and dark | web, iOS and Android. Assert each chart has a title and text alternative. Compare series colour IDs with statisticsPalette across platforms and themes.",
+          "violations": []
+        }
+      }
+    },
+    "label above value; units smaller than the value; at most one accent-coloured number per tile.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-STATS.2 | Statistics metric tile | web, iOS and Android. Measure label and value positions and font sizes. Assert label above value, units smaller than value and at most one accent number per tile.",
+      "violations": []
+    },
+    "metric tiles hold up to four figures. More than four become one grouped card (C-ROW): label leading, value trailing.": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed runtime test C-STATS.3 | Statistics with more than four related figures | web, iOS and Android. Count figures per metric tile and assert at most four. Assert larger sets use one grouped card with leading labels and trailing values.",
+      "violations": []
+    }
+  },
+  "L-HIER": {
+    "every screen has exactly one primary object, one page title or display line and at most one accentStrong control per viewport.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_action_metrics.py counts accentStrong controls in the supplied viewport inventory. Title and primary identity counts and live viewport coverage remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-HIER.card-1.source. Inspect movie Detail composition and assert one primary identity owner and one primary action prop.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "scripts/ui_action_metrics.py counts accentStrong controls in the supplied viewport inventory. Title and primary identity counts and live viewport coverage remain unmeasured.",
+          "violations": []
+        },
+        "judgment": {
+          "disposition": "visual",
+          "status": "missing",
+          "check": "Review movie Detail at phone and desktop widths on each platform for one visually dominant identity.",
+          "violations": [],
+          "whyVisual": "Visual dominance depends on the combined perception of artwork, title and competing content."
+        }
+      }
+    },
+    "produce prominence by position, scale, weight, contrast, colour and only then containers (L-HIER.3).": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed automated test layout.L-HIER.card-2 runs on web, iOS and Android independently. State Movie Detail at phone and desktop widths. Measure identity, facts and synopsis positions, font sizes, weights, contrast and border count. Assert identity precedes facts and synopsis uses secondary typography. Compare border count with the uncontained reference fixture.",
+      "violations": [],
+      "parts": {
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-HIER.card-2 runs on web, iOS and Android independently. State Movie Detail at phone and desktop widths. Measure identity, facts and synopsis positions, font sizes, weights, contrast and border count. Assert identity precedes facts and synopsis uses secondary typography. Compare border count with the uncontained reference fixture.",
+          "violations": []
+        },
+        "judgment": {
+          "disposition": "visual",
+          "status": "missing",
+          "check": "Review movie Detail on each platform for prominence from position, scale, weight and contrast before containers.",
+          "violations": [],
+          "whyVisual": "Whether a border competes with the identity requires perceptual judgment after measurable styles and order are checked."
+        }
+      }
+    },
+    "the primary action follows the identity it acts on; rare and destructive actions go to overflow or the end.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-HIER.card-3.source. Inspect Detail action composition and assert destructive actions are passed to overflow or a trailing group.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-HIER.card-3.source. Inspect Detail action composition and assert destructive actions are passed to overflow or a trailing group.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-HIER.card-3 runs on web, iOS and Android independently. State Movie Detail tracking actions. Assert primary action follows identity in accessibility order and is closer to identity than secondary actions. Assert destructive actions occur in overflow or after content.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-GROUP": {
+    "one container level; no cards in cards or grouped surfaces in grouped surfaces.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_surface_checks.test.mjs covers explicit nested card and grouped surface owners. Other container types and rendered ancestry remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "scripts/ui_surface_checks.test.mjs covers explicit nested card and grouped surface owners. Other container types and rendered ancestry remain unmeasured.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.L-GROUP.card-1.rendered on web, iOS and Android. On Settings Account and Library grid, walk grouped surface and card ancestors. Reject a second container level for a row or card.",
+          "violations": []
+        }
+      }
+    },
+    "a card only for a single target, a comparable peer in a grid or rail, or a chart frame.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-GROUP.card-2.source. Inspect Provider Detail wrappers and assert only target, peer collection or chart owners create cards.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-GROUP.card-2.source. Inspect Provider Detail wrappers and assert only target, peer collection or chart owners create cards.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-GROUP.card-2 runs on web, iOS and Android independently. State Provider Detail section and card. For each card assert it owns a single target, belongs to a peer grid or rail, or contains a chart. Assert paragraph and single-fact fixtures have no card wrapper.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-SURFACE": {
+    "a wrapper that only arranges children adds no background, border, radius or padding of its own.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-SURFACE.card-1.source. Inspect Provider Detail layout wrapper style and assert no background, border, radius or padding properties.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-SURFACE.card-1.source. Inspect Provider Detail layout wrapper style and assert no background, border, radius or padding properties.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.L-SURFACE.card-1.rendered on web, iOS and Android. On Provider Detail inspect computed styles of layout wrappers. Assert transparent fill and zero border, radius and padding.",
+          "violations": []
+        }
+      }
+    },
+    "never recolour a component from its parent to make it show up; remove the extra surface or tell the component it is embedded (L-SURFACE.2).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-SURFACE.card-2.source. Inspect embedded SettingsCard and SetupGuide props and assert framed=false and bare respectively with no parent palette override.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-SURFACE.card-2.source. Inspect embedded SettingsCard and SetupGuide props and assert framed=false and bare respectively with no parent palette override.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.L-SURFACE.card-2.rendered on web, iOS and Android. On Settings inspect embedded cards and setup guides in light and dark themes. Compare their resolved palette with the theme and count only one enclosing surface.",
+          "violations": []
+        }
+      }
+    },
+    "a section needs a heading and spacing, not another card.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-SURFACE.card-3.source. Inspect Provider Detail composition and assert section heading is outside the content card.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-SURFACE.card-3.source. Inspect Provider Detail composition and assert section heading is outside the content card.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-SURFACE.card-3 runs on web, iOS and Android independently. State Provider Detail section heading. Assert each heading precedes its section content, gap matches section spacing and no extra card wraps the heading.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-NAV": {
+    "navigation sits at the scope it controls and outside every surface whose content it replaces.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_navigation_checks.test.mjs tests canonical tabs in a painted surface with a matched changing body. No proven findings in the 851-file scan. Other ownership remains unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-NAV.card-1.source. Inspect Settings navigation composition and assert navigation is outside the replaced content subtree.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.L-NAV.card-1.rendered on web, iOS and Android. On Settings switch tabs. Assert the same navigation node survives replacement and is outside the bounding surface and accessibility subtree that changed.",
+          "violations": []
+        }
+      }
+    },
+    "the selected item is visible without scrolling by hand, has a non-colour indicator and is announced as selected.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks selected bounds, announcement and independent cue. Six settled provider-detail web snapshots passed 40 checks. Native and other sizes remain unmeasured.",
+      "violations": []
+    },
+    "every destination keeps its URL, deep link and back behaviour.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks named route and destination outcomes. Provider-detail web click, deep link, reload and Back passed. Native and other routes remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-NAV.card-3.source. Inspect Settings Account route registration and assert a destination path and back handler are present.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-NAV.card-3 runs on web, iOS and Android independently. State Settings Account deep link and Back. Navigate from Settings to Account by link and direct URL. Assert destination identity and URL match, then Back restores the prior destination and state.",
+          "violations": []
+        }
+      }
+    },
+    "one visible Back per screen. Where the rail or bar shows Back (iPhone Duo), neither the page nor a step inside it draws another, and the rail's Back leaves the step first (L-NAV.2).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-NAV.card-4.source. Inspect shell and List Edit step back handlers and assert one active Back owner with step dismissal first.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-NAV.card-4.source. Inspect shell and List Edit step back handlers and assert one active Back owner with step dismissal first.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-NAV.card-4 runs on web, iOS and Android independently. State List Edit nested step on Duo and phone. Count visible Back controls in shell and page. Assert count equals one. Activate Back and assert the step closes before the page route changes.",
+          "violations": []
+        }
+      }
+    },
+    "a row that does not fit scrolls sideways and fades at the clipped edge; nothing is hidden behind \"More\".": {
+      "level": "Default",
+      "disposition": "runtime",
+      "status": "partial",
+      "check": "scripts/ui_navigation_metrics.py checks supplied overflow, scrolling and fade evidence. Provider-detail web overflow was measured. Other sizes and native remain unmeasured.",
+      "violations": []
+    }
+  },
+  "L-SPACE": {
+    "one left content edge; full-bleed heroes and rails break it on purpose and the first rail item still starts on it.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-SPACE.card-1.source. Inspect Detail and rail spacing owners and assert the rail first-item inset uses the content edge.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-SPACE.card-1.source. Inspect Detail and rail spacing owners and assert the rail first-item inset uses the content edge.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-SPACE.card-1 runs on web, iOS and Android independently. State Movie Detail hero and related rail. Compare leading edges of title, content and first rail card at compact and wide widths. Assert equality within one pixel except the full-bleed hero.",
+          "violations": []
+        }
+      }
+    },
+    "one section gap per page.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-SPACE.card-2.source. Inspect Settings section spacing tokens and assert a single page gap token per width class.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-SPACE.card-2.source. Inspect Settings section spacing tokens and assert a single page gap token per width class.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-SPACE.card-2 runs on web, iOS and Android independently. State Settings multiple sections. Measure consecutive section gaps at compact and expanded widths. Assert a single gap value per page, 24 compact/medium and 32 expanded or wider.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-WIDTH": {
+    "a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side (L-COLUMNS).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests declared directory order and columns. Live directory composition remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-WIDTH.card-1.source. Inspect Library grid and Track form group owners and assert column layout uses measured content width.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests declared directory order and columns. Live directory composition remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "classify by measured content width (after sidebar, safe areas and hinge), never by device name.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests constrained pane width source. The web tracking sheet was measured at eleven widths; native panes remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-WIDTH.card-2.source. Inspect width classification inputs and assert content bounds exclude sidebar, safe areas and hinge.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests constrained pane width source. The web tracking sheet was measured at eleven widths; native panes remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. test_ui_layout_metrics.py tests measured-width class boundaries. Live platform classes remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-WIDTH.card-3.source. Inspect breakpoint definitions and assert thresholds 600, 840 and 1200 with compact sheet handling.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. test_ui_layout_metrics.py tests measured-width class boundaries. Live platform classes remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "a group of label and value rows is at most 720 wide on any page, not only on forms. More room goes to a second group beside it (L-COLUMNS), never to a longer gap between a label and its value.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the strict 720 group cap. Live group ownership across screens remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-WIDTH.card-4.source. Inspect Settings row-group sizing and assert maximum width 720.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests the strict 720 group cap. Live group ownership across screens remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests page cap defaults separately from groups. Live page content ownership remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-WIDTH.card-5.source. Inspect reading, form, dashboard and detail layout constraints and assert caps 680, 720, 1440 and 1280.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests page cap defaults separately from groups. Live page content ownership remains unverified.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-COLUMNS": {
+    "`GroupColumns` places them; it measures its own width, so a narrow dialog on a wide screen stacks. Stacked order is the reading order.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks declared pair width and order; real web tracking sheet measured at eleven widths. Native geometry remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-COLUMNS.card-1.source. Assert Track form composes groups with GroupColumns and passes no device-name override.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks declared pair width and order; real web tracking sheet measured at eleven widths. Native geometry remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "grouped rows on a desktop page go side by side when there are two related groups. A group on its own stops at 720 and leaves the rest empty (L-WIDTH).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks supplied group caps and pair minimums. Live group pairing across pages remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-COLUMNS.card-2.source. Inspect GroupColumns use and assert related desktop groups share one owner with a 720 maximum for a lone group.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks supplied group caps and pair minimums. Live group pairing across pages remains unverified.",
+          "violations": []
+        }
+      }
+    },
+    "rows keep their height. Never stretch a row or add an empty one to level the columns.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. test_ui_layout_metrics.py checks filler and same-content, same-wrap row stretching. Live row comparisons remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-COLUMNS.card-3.source. Inspect GroupColumns row styles and assert no equal-height or filler-row behavior.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. test_ui_layout_metrics.py checks filler and same-content, same-wrap row stretching. Live row comparisons remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows. Both have a group label or neither does.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks pair bounds, gap, top and labels on supplied rectangles. Native measurements remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-COLUMNS.card-4.source. Inspect GroupColumns sizing tokens and assert gap 24, two-column maximum and minimum widths 288 and 320.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks pair bounds, gap, top and labels on supplied rectangles. Native measurements remain unverified.",
+          "violations": []
+        }
+      }
+    },
+    "in an editor both columns hold the same number of rows, or differ by one. Rows that come from data may differ more.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py checks row balance and excludes declared data-driven groups only from balance. Live editor counts remain unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-COLUMNS.card-5.source. Inspect editor group construction and assert short fields are grouped in reading order.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py checks row balance and excludes declared data-driven groups only from balance. Live editor counts remain unverified.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "L-DENSITY": {
+    "never remove information or a permitted action, and never shrink touch targets below the platform minimum.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-DENSITY.card-1.source. Inspect Library responsive rendering and assert actions and data are not conditionally removed by width class.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-DENSITY.card-1.source. Inspect Library responsive rendering and assert actions and data are not conditionally removed by width class.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-DENSITY.card-1 runs on web, iOS and Android independently. State Library selection while resizing. Compare visible data IDs and enabled action IDs before and after resizing. Assert equal sets. Measure touch targets and assert at least 44 pt on iOS and 48 dp on Android.",
+          "violations": []
+        }
+      }
+    },
+    "growing adds whitespace or columns of peers, not wider text or bigger artwork.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.L-DENSITY.card-2.source. Inspect media sizing tokens and assert text size is independent of grid column count.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.L-DENSITY.card-2.source. Inspect media sizing tokens and assert text size is independent of grid column count.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.L-DENSITY.card-2 runs on web, iOS and Android independently. State Library grid while expanding. Measure card art and text sizes before and after a width increase within each card size class. Assert unchanged sizes and increased peer count or available whitespace.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-HEAD": {
+    "action trailing on the title baseline; subtitle below on compact, optionally inline from expanded.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD.card-1.source. Inspect List Detail heading composition and assert C-HEADING owns title, subtitle and trailing action.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD.card-1.source. Inspect List Detail heading composition and assert C-HEADING owns title, subtitle and trailing action.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-HEAD.card-1 runs on web, iOS and Android independently. State List Detail section with action and subtitle. Measure title, action and subtitle rectangles at compact and expanded widths. Assert action aligns to title baseline and compact subtitle starts below it.",
+          "violations": []
+        }
+      }
+    },
+    "the section follows C-HEADING; a long translated title wraps and the action stays on the first line.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD.card-2.source. Inspect heading text style and assert wrapping is enabled without font-size reduction.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD.card-2.source. Inspect heading text style and assert wrapping is enabled without font-size reduction.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-HEAD.card-2 runs on web, iOS and Android independently. State List Detail long translated heading. Measure wrapped title lines and action bounds. Assert title wraps without reducing type size and action stays on the first line.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-HEAD-SELECT": {
+    "the section trigger (C-SELECT.2): the compact `ToolbarMenu`, which is `StatisticsMenu` (system Liquid Glass menu) on iOS, never a filled toolbar trigger or a local pill; on compact it moves to its own line.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD-SELECT.card-1.source. Assert Statistics Top Interests and Detail Related titles import the same selector owner and pass theme palette.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD-SELECT.card-1.source. Assert Statistics Top Interests and Detail Related titles import the same selector owner and pass theme palette.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-HEAD-SELECT.card-1 runs on web, iOS and Android independently. State Statistics Top Content long heading on compact. Assert selector is the shared compact ToolbarMenu or iOS StatisticsMenu. Measure title and trigger bounds and assert trigger moves below when they do not fit. Assert no filled trigger or local pill.",
+          "violations": []
+        }
+      }
+    },
+    "Statistics sections (Top Content, Top Interests) and the Related titles picker use that one component, with the same props and theme palette, so they look and act the same.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD-SELECT.card-2.source. Inspect Statistics Top Interests and Detail Related titles selector imports and assert shared owner and palette props.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD-SELECT.card-2.source. Inspect Statistics Top Interests and Detail Related titles selector imports and assert shared owner and palette props.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-HEAD-SELECT.card-2 runs on web, iOS and Android independently. State Statistics Top Interests and Detail Related titles. Assert both use the same selector owner and theme palette tokens. Open each menu and compare selected state and available choices with its section data.",
+          "violations": []
+        }
+      }
+    },
+    "a selector that changes the whole page is a view toolbar (C-TOOLBAR), and the title is never shrunk to fit.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD-SELECT.card-3.source. Inspect Library whole-page filter ownership and assert it belongs to the view toolbar.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD-SELECT.card-3.source. Inspect Library whole-page filter ownership and assert it belongs to the view toolbar.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.S-HEAD-SELECT.card-3.rendered on web, iOS and Android. On Library change the whole-page filter with a long localized title at compact width. Assert toolbar ownership and unchanged title font size.",
+          "violations": []
+        }
+      }
+    },
+    "a section of charts or comparisons outside Statistics uses the same heading, `StatisticsSectionHeading`: icon badge, title, one-line subtitle, and the section's selector as a chip in the trailing slot. Never a standalone field above the section.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-HEAD-SELECT.card-4.source. Inspect Ratings chart heading composition and assert StatisticsSectionHeading owns its accessory.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-HEAD-SELECT.card-4.source. Inspect Ratings chart heading composition and assert StatisticsSectionHeading owns its accessory.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-HEAD-SELECT.card-4 runs on web, iOS and Android independently. State Ratings Rating Comparison and Where You Differ. Assert StatisticsSectionHeading owns icon badge, title, one-line subtitle and optional trailing selector. Measure accessory bounds and assert no standalone selector appears above the section.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-SHELF": {
+    "heading plus one rail of the existing media card at fixed widths per width class; last card cut off on touch.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-SHELF.card-1.source. Inspect Home shelf composition and assert one Rail and MediaCard owner per shelf.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-SHELF.card-1.source. Inspect Home shelf composition and assert one Rail and MediaCard owner per shelf.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-SHELF.card-1 runs on web, iOS and Android independently. State Home populated shelves at width classes. Measure card widths and gaps against shelf size tokens. Assert one rail per heading and a partially visible final card when more cards exist on touch.",
+          "violations": []
+        }
+      }
+    },
+    "an empty Home shelf is hidden; related content reuses the same card design.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-SHELF.card-2.source. Inspect Home shelf conditional and assert empty data returns no frame. Compare MediaCard owner with Detail.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-SHELF.card-2.source. Inspect Home shelf conditional and assert empty data returns no frame. Compare MediaCard owner with Detail.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-SHELF.card-2 runs on web, iOS and Android independently. State Home empty and populated shelves and Detail related cards. Assert empty Home shelf has no rendered frame. Compare card owner and dimensions for the same item in Home and Detail.",
+          "violations": []
+        }
+      }
+    },
+    "related content is a horizontal rail per category, picked with the section trigger (S-HEAD-SELECT), never a grid.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-SHELF.card-3.source. Inspect Detail Related titles and assert category selection controls Rail rather than grid.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-SHELF.card-3.source. Inspect Detail Related titles and assert category selection controls Rail rather than grid.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-SHELF.card-3 runs on web, iOS and Android independently. State Detail Related titles category switch. Select each category. Assert the section trigger controls a single horizontal rail with no wrapped grid and item IDs match the selected category.",
+          "violations": []
+        }
+      }
+    },
+    "phone widths and touch screens show no scroll arrows; the row is swiped and the cut-off card signals it.": {
+      "level": "Must",
+      "disposition": "runtime",
+      "status": "missing",
+      "check": "Proposed automated test layout.S-SHELF.card-4 runs on web, iOS and Android independently. State Home shelf on touch and web pointer. On touch assert no arrow controls and swipe changes scroll offset. On web assert keyboard focus and pointer arrows advance the same rail when overflow exists.",
+      "violations": []
+    },
+    "a collapsible row is toggled by tapping its title, with no separate button; the chevron shows beside the title only while collapsed. A title that links elsewhere does not collapse.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-SHELF.card-5.source. Inspect Detail breakdown and assert title owns the toggle without a separate button.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-SHELF.card-5.source. Inspect Detail breakdown and assert title owns the toggle without a separate button.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-SHELF.card-5 runs on web, iOS and Android independently. State Series Detail episode breakdown. Tap collapsed and expanded title. Assert expanded state toggles, no separate toggle exists and chevron appears only while collapsed. Activate linked title and assert navigation without collapse.",
+          "violations": []
+        }
+      }
+    },
+    "related content on a detail page is one shelf per category, each a horizontal `Rail` (web `Rail.web`, native windowed rail) of `MediaCard`s at the shelf step; never a wrapped grid with Show more. Steam DLCs are a 16:9 shelf of the same kind. The category picker follows S-HEAD-SELECT.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-SHELF.card-6.source. Inspect Detail category and Steam DLC composition and assert Rail and MediaCard owners.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-SHELF.card-6.source. Inspect Detail category and Steam DLC composition and assert Rail and MediaCard owners.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.S-SHELF.card-6.rendered on web, iOS and Android. On game Detail with multiple related categories and Steam DLCs, count one horizontal rail per category. Measure card steps, 16:9 DLC frames and single-row positions. Reject a Show more grid.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-IDENTITY": {
+    "order is identity, facts line, primary action, secondary actions, the user's state, public scores, synopsis.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-IDENTITY.card-1.source. Inspect Detail composition and assert identity, facts, actions, state, scores and synopsis are ordered in the render tree.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-IDENTITY.card-1.source. Inspect Detail composition and assert identity, facts, actions, state, scores and synopsis are ordered in the render tree.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-IDENTITY.card-1 runs on web, iOS and Android independently. State Movie Detail populated. Assert accessibility order is identity, facts, primary action, secondary actions, user state, public scores and synopsis.",
+          "violations": []
+        }
+      }
+    },
+    "primary action full width on compact, inline after the facts from expanded.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-IDENTITY.card-2.source. Inspect Detail action layout and assert compact and expanded variants exist.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-IDENTITY.card-2.source. Inspect Detail action layout and assert compact and expanded variants exist.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-IDENTITY.card-2 runs on web, iOS and Android independently. State Movie Detail compact and expanded. Measure primary action width and position. Assert it spans compact content width and is inline after facts at expanded width.",
+          "violations": []
+        }
+      }
+    },
+    "artwork keeps its ratio (C-ARTWORK).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-IDENTITY.card-3.source. Inspect Detail artwork owner and assert aspect ratio is supplied by C-ARTWORK.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-IDENTITY.card-3.source. Inspect Detail artwork owner and assert aspect ratio is supplied by C-ARTWORK.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-IDENTITY.card-3 runs on web, iOS and Android independently. State Detail portrait, square, backdrop and missing art. Measure artwork rectangles. Assert aspect ratios match the selected C-ARTWORK variants, including placeholders.",
+          "violations": []
+        }
+      }
+    },
+    "the progress, public score and rating cards share one type: the top line is 18 semibold (\"7.9\", \"Rate this show\", \"Your Progress\") and the second line matches the vote count (12, or a 20 pt row of stars or the bar).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-IDENTITY.card-4.source. Inspect Detail score and progress card typography and assert shared type roles.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-IDENTITY.card-4.source. Inspect Detail score and progress card typography and assert shared type roles.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-IDENTITY.card-4 runs on web, iOS and Android independently. State Movie Detail progress, public score and rating. Measure top-line type at 18 semibold. Assert second-line count, 20 pt stars or progress bar align in the same card slot.",
+          "violations": []
+        }
+      }
+    },
+    "a season's picker leads the date line under the title; it never takes a row of its own.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-IDENTITY.card-5.source. Inspect season identity composition and assert picker is nested in the date line.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-IDENTITY.card-5.source. Inspect season identity composition and assert picker is nested in the date line.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-IDENTITY.card-5 runs on web, iOS and Android independently. State Season Detail with multiple seasons. Assert season picker precedes date in the same line container under the title. Measure bounds and assert no separate picker row.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-INSIGHT": {
+    "number or sentence first, then the chart, then the breakdown; metric tiles 2, 3 and 4–5 across by width.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-INSIGHT.card-1.source. Inspect Statistics insight composition and assert summary, chart and breakdown order with responsive metric grid owner.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-INSIGHT.card-1.source. Inspect Statistics insight composition and assert summary, chart and breakdown order with responsive metric grid owner.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-INSIGHT.card-1 runs on web, iOS and Android independently. State Statistics populated at compact, medium and expanded widths. Assert summary precedes chart and breakdown in accessibility order. Measure equal metric tiles in 2, 3 and 4–5 columns respectively. Assert an odd compact tile spans the full width.",
+          "violations": []
+        }
+      }
+    },
+    "every chart has a title saying what it answers (C-STATS).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-INSIGHT.card-2.source. Inspect Statistics chart components and assert each receives a title.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-INSIGHT.card-2.source. Inspect Statistics chart components and assert each receives a title.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-INSIGHT.card-2 runs on web, iOS and Android independently. State Statistics chart sections. For every chart assert a nonempty accessible title linked to the chart and compare it with the fixture question label.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-METRIC-DETAIL": {
+    "primary metric, then a hairline, then supporting metrics, then a breakdown or ranked list under its own S-HEAD-SELECT heading.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "awaiting-owner",
+      "check": "Proposed source test layout.S-METRIC-DETAIL.card-1.source. Inspect Statistics Streaks insight and assert primary, divider, supporting and ranked sections occur in order.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "awaiting-owner",
+          "check": "Proposed source test layout.S-METRIC-DETAIL.card-1.source. Inspect Statistics Streaks insight and assert primary, divider, supporting and ranked sections occur in order.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "awaiting-owner",
+          "check": "Proposed automated test layout.S-METRIC-DETAIL.card-1 runs on web, iOS and Android independently. State Statistics Streaks insight. Assert primary metric precedes hairline, supporting metrics and separately headed ranked content. Count one primary metric.",
+          "violations": []
+        }
+      }
+    },
+    "one primary metric per view; every figure has a label above it (C-STATS) and tabular figures (F-TYPE.6); a fact with a date range shows the range as its own line, not joined to the figure.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "awaiting-owner",
+      "check": "Proposed source test layout.S-METRIC-DETAIL.card-2.source. Inspect metric composition and assert label, value and date are separate nodes with tabular type role.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "awaiting-owner",
+          "check": "Proposed source test layout.S-METRIC-DETAIL.card-2.source. Inspect metric composition and assert label, value and date are separate nodes with tabular type role.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "awaiting-owner",
+          "check": "Proposed automated test layout.S-METRIC-DETAIL.card-2 runs on web, iOS and Android independently. State Statistics Streaks insight with dates. Assert one primary figure, a label above each figure and tabular numeral font feature. Measure date range on its own line rather than joined to the value.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-ROWS": {
+    "the group label is the only heading; consequences in a footer note; one add action; destructive rows last in their own group.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical group headings. Add, footer and destructive group ownership remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "partial",
+          "check": "scripts/ui_row_checks.test.mjs checks duplicate canonical group headings. Add, footer and destructive group ownership remain unmeasured.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-ROWS.card-1 runs on web, iOS and Android independently. State List Edit member controls. Count one group label and one Add action. Assert consequences appear in a footer and destructive rows occupy a separate final group.",
+          "violations": []
+        }
+      }
+    },
+    "rows follow C-ROW.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-ROWS.card-2.source. Inspect Settings Account row imports and assert C-ROW owns row interaction and value alignment.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-ROWS.card-2.source. Inspect Settings Account row imports and assert C-ROW owns row interaction and value alignment.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.S-ROWS.card-2.rendered on web, iOS and Android. On Account Settings run C-ROW checks on each row. Assert label and value alignment and full-row activation for switches.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-FACTS": {
+    "list or two-column grid on compact, up to 4–6 columns from expanded; uncontained.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-FACTS.card-1.source. Inspect Detail facts and assert no card wrapper and responsive column owner.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-FACTS.card-1.source. Inspect Detail facts and assert no card wrapper and responsive column owner.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-FACTS.card-1 runs on web, iOS and Android independently. State Movie Detail facts at compact and expanded widths. Assert facts have no enclosing card border. Measure one or two columns on compact and 4–6 on expanded where data permits.",
+          "violations": []
+        }
+      }
+    },
+    "missing facts are omitted, not shown as \"Unknown\" or a dash, unless the absence means something.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.S-FACTS.card-2.source. Inspect missing-value handling and assert optional absent fields are omitted unless marked meaningful.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-FACTS.card-2.source. Inspect missing-value handling and assert optional absent fields are omitted unless marked meaningful.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.S-FACTS.card-2 runs on web, iOS and Android independently. State Detail with missing metadata. Remove optional facts in the fixture. Assert no Unknown or dash nodes render unless the field is marked meaningful when absent.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "S-OPTIONAL": {
+    "never show an empty card frame, and one failed section does not stop the others.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "scripts/tests/test_ui_feedback_metrics.py tests supplied empty section anatomy. Live section isolation, recovery and rendered geometry remain unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.S-OPTIONAL.card-1.source. Inspect Detail Seasons state branches and assert empty frame suppression, local error boundary, retry action and loading skeleton ownership.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "scripts/tests/test_ui_feedback_metrics.py tests supplied empty section anatomy. Live section isolation, recovery and rendered geometry remain unmeasured.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-DETAIL": {
+    "on a 390 × 844 phone the title and primary action are visible without scrolling.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-DETAIL.card-1.source. Inspect Detail compact identity and primary action composition and assert both occur before supporting sections.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-DETAIL.card-1.source. Inspect Detail compact identity and primary action composition and assert both occur before supporting sections.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-DETAIL.card-1 runs on web, iOS and Android independently. State Movie Detail at 390 by 844. Measure title and primary action bounds against the initial viewport. Assert both are fully visible without scrolling.",
+          "violations": []
+        }
+      }
+    },
+    "on a phone a cover-led header centres the cover and puts the title under it, full width. A title is never squeezed into a column beside the cover.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-DETAIL.card-2.source. Inspect cover-led compact layout and assert cover precedes full-width title.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-DETAIL.card-2.source. Inspect cover-led compact layout and assert cover precedes full-width title.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-DETAIL.card-2 runs on web, iOS and Android independently. State Cover-led movie Detail on phone. Measure cover center and title bounds. Assert cover is centered above the title and title spans the content width.",
+          "violations": []
+        }
+      }
+    },
+    "primary column at most 840, supporting 280–360.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-DETAIL.card-3.source. Inspect Detail column constraints and assert primary maximum 840 and supporting range 280–360.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-DETAIL.card-3.source. Inspect Detail column constraints and assert primary maximum 840 and supporting range 280–360.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-DETAIL.card-3 runs on web, iOS and Android independently. State Movie Detail at wide width. Measure primary and supporting columns. Assert primary width is at most 840 and supporting width is 280–360.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-BROWSE": {
+    "Home and Library show identical cards for the same item; selection mode swaps toolbars without moving the grid.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-BROWSE.card-1.source. Inspect Home and Library card imports and assert shared MediaCard owner. Inspect selection mode and assert toolbar replacement leaves grid owner mounted.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-BROWSE.card-1.source. Inspect Home and Library card imports and assert shared MediaCard owner. Inspect selection mode and assert toolbar replacement leaves grid owner mounted.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-BROWSE.card-1 runs on web, iOS and Android independently. State Same item on Home and Library with Library selection. Compare card dimensions, typography and actions for the same item. Enter selection and assert toolbar changes while grid coordinates remain unchanged.",
+          "violations": []
+        }
+      }
+    },
+    "grid for media, list for text-led items, table only for comparisons from expanded.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-BROWSE.card-2.source. Inspect Library presentation selection and assert media grid, text list and comparison table variants.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-BROWSE.card-2.source. Inspect Library presentation selection and assert media grid, text list and comparison table variants.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-BROWSE.card-2 runs on web, iOS and Android independently. State Library media, text-led and comparison views at expanded width. Assert media renders a grid, text-led items a list and comparison data a table only at expanded width or wider.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-DASH": {
+    "every chart has a title, a one-line reading guide and a text alternative.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-DASH.card-1.source. Inspect Statistics chart composition and assert title, reading guide and text alternative props.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-DASH.card-1.source. Inspect Statistics chart composition and assert title, reading guide and text alternative props.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-DASH.card-1 runs on web, iOS and Android independently. State Statistics with populated and sparse chart data. For each chart assert a nonempty title, one-line reading guide and accessible text alternative. Measure guide line count and inspect accessibility tree for alternative text.",
+          "violations": []
+        }
+      }
+    },
+    "one display sentence per page; summary first and drill-down for the full list.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-DASH.card-2.source. Inspect Statistics page and insight composition and assert one display summary precedes drill-down.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-DASH.card-2.source. Inspect Statistics page and insight composition and assert one display summary precedes drill-down.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-DASH.card-2 runs on web, iOS and Android independently. State Statistics summary and Streaks insight. Count one display sentence on the page. Assert summary precedes drill-down and the insight exposes the full ranked list.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-READ": {
+    "at 1440 wide the column is at most 680; at 200 % text it reflows without horizontal scrolling.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests the 1440 reading cap and separately requires measured 200% document bounds. Live reading reflow remains unmeasured.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-READ.card-1.source. Inspect public List Detail reading style and assert maximum width 680 and wrapping without fixed text height.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "partial",
+          "check": "Partial pilot 05. ui_layout_metrics.py tests the 1440 reading cap and separately requires measured 200% document bounds. Live reading reflow remains unmeasured.",
+          "violations": []
+        }
+      }
+    },
+    "long text is uncontained on the page background.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-READ.card-2.source. Inspect public List Detail Markdown wrapper and assert no card surface.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-READ.card-2.source. Inspect public List Detail Markdown wrapper and assert no card surface.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-READ.card-2 runs on web, iOS and Android independently. State Public List Detail long Markdown. Assert body uses page background with no card border or fill. Measure paragraph gaps and verify links, lists, quotes and code remain in reading order.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-SETTINGS": {
+    "every setting shows its current value without opening it.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-SETTINGS.card-1.source. Inspect Settings Account row props and assert current values are supplied to visible rows.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-SETTINGS.card-1.source. Inspect Settings Account row props and assert current values are supplied to visible rows.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-SETTINGS.card-1 runs on web, iOS and Android independently. State Settings Account index and destination. Before opening each setting assert its current value is visible and exposed in its accessible label.",
+          "violations": []
+        }
+      }
+    },
+    "the page paints no surface around its sections (L-SURFACE) and secondary navigation sits above them (L-NAV).": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-SETTINGS.card-2.source. Inspect Settings page composition and assert navigation precedes sections with no outer surface.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-SETTINGS.card-2.source. Inspect Settings page composition and assert navigation precedes sections with no outer surface.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-SETTINGS.card-2 runs on web, iOS and Android independently. State Settings Account at compact and wide widths. Assert no outer page border or fill surrounds sections and secondary navigation bounds precede section bounds.",
+          "violations": []
+        }
+      }
+    },
+    "destructive actions in a final, separated group that opens a confirmation.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-SETTINGS.card-3.source. Inspect Settings Account destructive actions and assert final group opens confirmation before mutation.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-SETTINGS.card-3.source. Inspect Settings Account destructive actions and assert final group opens confirmation before mutation.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-SETTINGS.card-3 runs on web, iOS and Android independently. State Settings Account destructive action. Assert destructive group follows all other groups. Activate action and assert confirmation opens before any mutation request is sent.",
+          "violations": []
+        }
+      }
+    }
+  },
+  "A-EDITOR": {
+    "one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-EDITOR.card-1.source. Inspect Track form and assert one title and scroll owner with draft state retained on failure.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-1.source. Inspect Track form and assert one title and scroll owner with draft state retained on failure.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-EDITOR.card-1 runs on web, iOS and Android independently. State Library Track form with keyboard and failed save. Count one title and one scroll owner. Measure action bounds with keyboard open and assert reachable by scrolling. Force save failure and assert draft values are retained.",
+          "violations": []
+        }
+      }
+    },
+    "the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Reject body commits and verify platform placement and destructive confirmation.",
+      "violations": [
+        "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+      ],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "enforced",
+          "check": "scripts/check_ui_architecture.test.mjs — editor commits belong to the sheet toolbar or footer. Detect Save and submit controls inside the editor body.",
+          "violations": [
+            "frontend/ui/TrackForm.jsx:434 defines groupedFooter and renders it inside the scroll body at line 521."
+          ]
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-EDITOR.card-2 runs on web, iOS and Android independently. State Library Track form and Delete confirmation. Count one primary commit in iOS header, Android header toolbar or web footer and none in the body. Activate Delete and assert confirmation precedes mutation and only its button uses filled danger styling.",
+          "violations": []
+        }
+      }
+    },
+    "a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 04. ui_sheet_metrics.py checks supplied title, Close and subtitle alignment. Live editor alignment remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-3.source. Inspect sheet header layout and assert subtitle is below title and outside close-button row.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-EDITOR.card-3 runs on web, iOS and Android independently. State Track form with subtitle. Measure title and Close vertical centers and assert alignment. Assert subtitle starts below title and does not move the buttons.",
+          "violations": []
+        }
+      }
+    },
+    "on iPhone the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as the regular `Button` trailing (no `size` or shape override), all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.": {
+      "level": "Must",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-EDITOR.card-4.source. Inspect iPhone sheet toolbar and assert regular Button without size or shape override.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-4.source. Inspect iPhone sheet toolbar and assert regular Button without size or shape override.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.A-EDITOR.card-4.rendered on iOS. On iPhone open Track with and without a subtitle. Assert a 44 pt toolbar 20 pt below the top with 16 pt side insets. Check leading Cancel, centred title and trailing primary centres on one line. Compare button bounds before and after the subtitle and require positive clearance above controls.",
+          "violations": []
+        }
+      }
+    },
+    "action placement per F-PLAT.4.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-EDITOR.card-5.source. Inspect platform action hosts and assert F-PLAT.4 placement for web, iOS and Android.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-5.source. Inspect platform action hosts and assert F-PLAT.4 placement for web, iOS and Android.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-EDITOR.card-5 runs on web, iOS and Android independently. State Library Track form on web, iOS and Android. Assert action host matches F-PLAT.4 on each platform. Check commit bounds and accessibility order in the active host.",
+          "violations": []
+        }
+      }
+    },
+    "short fields are grouped rows, two groups side by side when they fit (L-COLUMNS, C-ROW.8); long text goes under them.": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "partial",
+      "check": "Partial pilot 05. ui_layout_metrics.py tests declared group pair sizes and caps. Live editor long-text placement remains unverified.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-6.source. Inspect List Edit field groups and assert grouped short fields and trailing long text.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed automated test layout.A-EDITOR.card-6 runs on web, iOS and Android independently. State List Edit short and long fields. Assert short fields use grouped rows and two columns only when they fit. Measure long text field position below both groups.",
+          "violations": []
+        }
+      }
+    },
+    "a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).": {
+      "level": "Default",
+      "disposition": "static",
+      "status": "missing",
+      "check": "Proposed source test layout.A-EDITOR.card-7.source. Inspect MusicParts Merge albums and assert one RowGroup of GroupedSelectRow controls labelled Remove and Keep, a Result value-row group, automatic preview and no Preview button.",
+      "violations": [],
+      "parts": {
+        "source": {
+          "disposition": "static",
+          "status": "missing",
+          "check": "Proposed source test layout.A-EDITOR.card-7.source. Inspect MusicParts Merge albums and assert one RowGroup of GroupedSelectRow controls labelled Remove and Keep, a Result value-row group, automatic preview and no Preview button.",
+          "violations": []
+        },
+        "rendered": {
+          "disposition": "runtime",
+          "status": "missing",
+          "check": "Proposed runtime test layout.A-EDITOR.card-7.rendered on web, iOS and Android. On Music album Detail open Merge albums. Assert one-word Remove and Keep selectors and no Preview button or introduction. Choose a valid pair and assert the result group appears automatically with one footer.",
+          "violations": []
+        }
+      }
+    }
+  }
+}

@@ -1,3 +1,11 @@
+import { headingFindings } from './ui_heading_checks.mjs';
+import { rowFindings } from './ui_row_checks.mjs';
+import { typeFindings } from './ui_type_checks.mjs';
+import { colorFindings } from './ui_color_checks.mjs';
+import { navigationFindings } from './ui_navigation_checks.mjs';
+import { choiceAdvisories, choiceFindings } from './ui_choice_checks.mjs';
+import { surfaceAdvisories, surfaceFindings } from './ui_surface_checks.mjs';
+import { toolbarAdvisories, toolbarFindings } from './ui_toolbar_checks.mjs';
 import { referenceReader } from './ui_review.mjs';
 import { composePlan, design, familyDesign, findContract, layoutPlan, matchRecords, recordText, taskDesign } from './ui_design.mjs';
 import { dirname, join } from 'node:path';
@@ -10,11 +18,13 @@ import { pathToFileURL } from 'node:url';
 const read = path => readFileSync(path, 'utf8');
 const syntax = source => parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program;
 const ignored = new Set(['start', 'end', 'loc', 'extra', 'leadingComments', 'trailingComments', 'innerComments', 'comments']);
+// Toolbar checks use selection as their catalog family.
+const toolbarIssues = issues => issues.map(issue => ({ ...issue, id: 'selection' }));
 // The shared Button owns its colours and height (C-ACTION.2). Taking a palette off a button, or naming its size or tone,
 // doesn't make it, or the dialog around it, a new control. A bar that gains a red button is still reported by name.
 const buttonLooks = new Set(['palette', 'buttonPalette', 'size', 'tone']);
 const isButton = holder => holder.type === 'JSXOpeningElement' && /Button$/.test(holder.name?.name || '');
-const fingerprint = node => createHash('sha256').update(JSON.stringify(node, function (k, v) {
+export const fingerprint = node => createHash('sha256').update(JSON.stringify(node, function (k, v) {
   if (ignored.has(k)) return undefined;
   if (k !== 'attributes' || !Array.isArray(v)) return v;
   return v.filter(a => !(isButton(this) ? buttonLooks.has(a.name?.name) : a.name?.name === 'buttonPalette'));
@@ -270,7 +280,12 @@ const RAW_PACKAGES = /^react-native($|-picker|-modal|-date|-datepicker|-communit
 
 export function candidates(program, file, patterns) {
   const owned = new Set(Object.values(patterns).flatMap(p => [...Object.keys(p.owners), ...Object.keys(p.successor || {})]));
-  if (owned.has(file)) return [];
+  const reviewed = [
+    ...choiceAdvisories(program, file, fingerprint),
+    ...surfaceAdvisories(program, file, fingerprint),
+    ...toolbarIssues(toolbarAdvisories(program, file, fingerprint)),
+  ].map(({ id, reason, line }) => ({ id, reason, line }));
+  if (owned.has(file)) return reviewed;
   const raw = new Map();
   for (const n of program.body) {
     if (n.type !== 'ImportDeclaration' || !RAW_PACKAGES.test(n.source.value)) continue;
@@ -289,7 +304,7 @@ export function candidates(program, file, patterns) {
       found.push({ id: 'confirmation', reason: 'bare Alert.alert', line: n.loc.start.line });
     }
   });
-  return found;
+  return [...found, ...reviewed];
 }
 
 export function inspectInteractions(source, file, patterns) {
@@ -305,6 +320,7 @@ export function constructions(source, file, program = syntax(source)) {
   const findings = [];
   const aliases = new Map();
   const namespaces = new Map();
+  const values = new Map();
   const ref = n => {
     if (!n) return {};
     if (n.object) return { name: n.property?.name || n.property?.value, from: namespaces.get(n.object.name) };
@@ -320,12 +336,51 @@ export function constructions(source, file, program = syntax(source)) {
       for (const s of n.specifiers) if (s.local) aliases.set(s.local.name, {name:s.local.name, from:'react-native'});
     }
     if (n.type === 'VariableDeclarator' && n.init) {
+      if (n.id.name) values.set(n.id.name, n.init);
       const from = n.init.callee?.name === 'require' ? n.init.arguments[0]?.value : namespaces.get(n.init.name);
       if (n.id.name && from) namespaces.set(n.id.name, from);
-      if (n.id.name && (aliases.has(n.init.name) || n.init.object)) aliases.set(n.id.name, ref(n.init));
+      if (n.id.name && (aliases.has(n.init.name) || n.init.object ||
+          (/^[A-Z]/.test(n.id.name) && /^[A-Z]/.test(n.init.name || '')))) aliases.set(n.id.name, ref(n.init));
       if (from) for (const p of n.id.properties || []) if (p.key) aliases.set(p.value.name, { name: p.key.name, from });
     }
   });
+  // Resolve local style declarations, including StyleSheet.create and aliases.
+  // Expressions involving measurements remain expressions and are never
+  // treated as fixed offsets.
+  function resolveValue(n, seen = new Set()) {
+    if (!n || seen.has(n)) return n;
+    seen.add(n);
+    if (n.type === 'Identifier' && values.has(n.name)) return resolveValue(values.get(n.name), seen);
+    if (n.type === 'CallExpression' && ref(n.callee.object).name === 'StyleSheet' &&
+        n.callee.property?.name === 'create') return resolveValue(n.arguments[0], seen);
+    if (n.type === 'MemberExpression') {
+      const object = resolveValue(n.object, seen);
+      const key = n.property?.name || n.property?.value;
+      const property = object?.properties?.find(p => (p.key?.name || p.key?.value) === key);
+      if (property) return resolveValue(property.value, seen);
+    }
+    return n;
+  }
+  function styleProperties(style) {
+    const resolved = resolveValue(style);
+    if (resolved?.type === 'ArrayExpression') return new Map(resolved.elements.flatMap(s => [...styleProperties(s)]));
+    if (resolved?.type !== 'ObjectExpression') return new Map();
+    return new Map(resolved.properties.filter(p => p.key).map(p => [p.key.name || p.key.value, p]));
+  }
+  function styleNameOf(style, seen = new Set()) {
+    if (!style || seen.has(style)) return '';
+    seen.add(style);
+    if (style.type === 'Identifier' && values.has(style.name)) return styleNameOf(values.get(style.name), seen);
+    return style.property?.name || '';
+  }
+  function fixedMenuOffsets(properties, backdrop) {
+    return [...properties].filter(([key, p]) => {
+      const value = resolveValue(p.value);
+      return (key === 'top' || (backdrop && ['paddingTop','marginTop'].includes(key))) &&
+        ((value?.type === 'NumericLiteral' && value.value !== 0) ||
+        (value?.type === 'StringLiteral' && /^-?\d+(?:\.\d+)?(?:px|dp|%)?$/.test(value.value) && parseFloat(value.value) !== 0));
+    }).map(([, p]) => p);
+  }
   function propsOf(attrs) {
     const expanded = attrs.flatMap(a => a.type === 'JSXSpreadAttribute' && a.argument.type === 'ObjectExpression'
       ? a.argument.properties : [a]);
@@ -340,6 +395,30 @@ export function constructions(source, file, program = syntax(source)) {
     };
     const direct = children.filter(child => child.type === 'JSXElement').map(child => child.openingElement);
     const hasChild = (...names) => direct.some(child => names.includes(ref(child.name).name));
+    // A menu rendered at a screen offset loses its relationship to its
+    // trigger when the screen scrolls, rotates or changes size.
+    const style = props.get('style');
+    const styleName = styleNameOf(style);
+    const label = props.get('accessibilityLabel')?.value || '';
+    const backdrop = /backdrop|menu overlay/i.test(styleName + ' ' + label);
+    const properties = styleProperties(style);
+    const offsets = fixedMenuOffsets(properties, backdrop);
+    if (offsets.length && node.type === 'JSXElement') {
+      const role = props.get('accessibilityRole')?.value || props.get('role')?.value;
+      const positioned = ['absolute','fixed'].includes(properties.get('position')?.value?.value);
+      const menuSurface = role === 'menu' || /menu|popover|backdrop/i.test(styleName + ' ' + label) || positioned;
+      let menu = ['menu','menuitem'].includes(role);
+      for (const child of children) walk(child, n => {
+        if (n.type !== 'JSXOpeningElement') return;
+        const childProps = propsOf(n.attributes);
+        if (['menu','menuitem'].includes(childProps.get('accessibilityRole')?.value || childProps.get('role')?.value)) menu = true;
+      });
+      if (menu && menuSurface) {
+        const reason = 'menu uses a fixed screen offset. Anchor it to its trigger with DropdownMenu';
+        findings.push({ id: 'selection', reason, line: node.loc.start.line,
+          key: 'menu-offset' + offsets.map(fingerprint).join('') });
+      }
+    }
     if (name === 'RowGroup' && hasChild('RowGroup', 'GroupSurface')) {
       report('group', 'nested group surfaces hide hierarchy. Put rows inside one RowGroup or use sibling sections');
     }
@@ -461,6 +540,108 @@ export function constructions(source, file, program = syntax(source)) {
       }
     }
   });
+  // Inspect rendered editor bodies, following local JSX values such as
+  // `groupedFooter` into the place where they are actually rendered.
+  function actionWords(node, seen = new Set()) {
+    if (!node || seen.has(node)) return '';
+    seen.add(node);
+    if (node.type === 'Identifier') return node.name + ' ' + actionWords(values.get(node.name), seen);
+    if (node.type === 'StringLiteral' || node.type === 'JSXText') return node.value;
+    if (node.type === 'MemberExpression') return actionWords(node.property, seen);
+    return Object.entries(node).filter(([key]) => !ignored.has(key)).flatMap(([, value]) =>
+      Array.isArray(value) ? value.map(v => actionWords(v, seen)) : value?.type ? [actionWords(value, seen)] : []).join(' ');
+  }
+  function actionLabels(node, seen = new Set()) {
+    if (!node || seen.has(node)) return [];
+    seen.add(node);
+    if (['StringLiteral','JSXText'].includes(node.type)) return [node.value.trim()];
+    if (node.type === 'Identifier') return values.has(node.name) ? actionLabels(values.get(node.name), seen) : [];
+    if (['MemberExpression','OptionalMemberExpression'].includes(node.type)) return [node.property?.name || ''];
+    if (node.type === 'ConditionalExpression') return [
+      ...actionLabels(node.consequent, new Set(seen)), ...actionLabels(node.alternate, new Set(seen))];
+    if (node.type === 'LogicalExpression') return [
+      ...actionLabels(node.left, new Set(seen)), ...actionLabels(node.right, new Set(seen))];
+    if (node.type === 'BinaryExpression' && node.operator === '+') {
+      const left = actionLabels(node.left, new Set(seen)), right = actionLabels(node.right, new Set(seen));
+      return left.length && right.length ? [left[0] + right[0]] : [];
+    }
+    if (node.type === 'JSXElement') return node.children.flatMap(child => actionLabels(child, new Set(seen)));
+    if (node.type === 'JSXExpressionContainer') return actionLabels(node.expression, seen);
+    return [];
+  }
+  const reportedActions = new Set();
+  function editorActions(node, context = {}, resolving = new Set()) {
+    if (!node?.type) return;
+    const next = { ...context };
+    if (['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node.type)) {
+      const name = node.id?.name || '';
+      if (name === 'TrackForm' || /EditorSheet$/.test(name)) next.editor = true;
+    }
+    // Definitions are inspected at their JSX use site, where the placement
+    // context is known. A declared button may also be used in a footer.
+    if (node.type === 'VariableDeclarator' && (next.editor || next.sheet)) return;
+    if (node.type === 'JSXElement') {
+      const opening = node.openingElement;
+      const name = ref(opening.name).name || '';
+      const props = propsOf(opening.attributes);
+      const sheet = /(?:PresentationSheet|RatingSheet|ModalSheet|EditorSheet)$/.test(name);
+      const boundary = /(?:Header|Toolbar|Footer|ActionBar|Confirmation|ConfirmDialog|Alert)$/.test(name) ||
+        /^(?:footer\w*|actions|toolbar\w*|header\w*)$/i.test(styleNameOf(props.get('style')));
+      if (sheet) next.sheet = true;
+      if (boundary) next.boundary = true;
+      const action = ['Button','Pressable','TouchableOpacity','TouchableHighlight','button','EditorActions'].includes(name);
+      if (action && (next.sheet || next.editor) && !next.boundary && !reportedActions.has(opening)) {
+        const labels = [props.get('label'), props.get('title'), props.get('accessibilityLabel'), props.get('aria-label'), ...node.children]
+          .flatMap(v => actionLabels(v)).filter(Boolean);
+        const handler = ['onPress','onClick','onSubmit','onSave'].map(k => actionWords(props.get(k))).join(' ');
+        const danger = /danger|destructive/i.test(actionWords(props.get('tone'))) || labels.some(label => /^(?:cancel|delete|remove)\b/i.test(label));
+        const commit = labels.some(label => /^(?:save(?: changes)?|saving(?:\.{3}|…)?|submit|apply(?: changes)?|(?:save|saving|submit|apply)Label|submitLabel)$/i.test(label)) ||
+          (!labels.length && /\b(?:onSubmit|onSave|handleSave|handleSubmit|submit)\b/.test(handler)) || name === 'EditorActions';
+        if (commit && !danger) {
+          reportedActions.add(opening);
+          findings.push({ id: 'action', reason: 'editor commit inside sheet body. Pass the primary action to the sheet header or footer',
+            line: opening.loc.start.line, key: 'editor-body-commit' + fingerprint(opening) });
+        }
+      }
+      for (const child of node.children) editorActions(child, next, resolving);
+      return;
+    }
+    if (node.type === 'JSXExpressionContainer' && (next.sheet || next.editor) && !next.boundary) {
+      const expand = (value, seen) => {
+        if (!value?.type || seen.has(value)) return;
+        seen.add(value);
+        if (value.type === 'Identifier' && values.has(value.name)) {
+          expand(values.get(value.name), seen);
+          return;
+        }
+        if (value.type === 'JSXElement' || value.type === 'JSXFragment') {
+          editorActions(value, next, seen);
+          return;
+        }
+        for (const [key, child] of Object.entries(value)) {
+          if (ignored.has(key)) continue;
+          if (Array.isArray(child)) child.forEach(v => expand(v, seen));
+          else if (child?.type) expand(child, seen);
+        }
+      };
+      expand(node.expression, new Set(resolving));
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (ignored.has(key)) continue;
+      if (Array.isArray(child)) child.forEach(v => editorActions(v, next, resolving));
+      else if (child?.type) editorActions(child, next, resolving);
+    }
+  }
+  editorActions(program);
+  findings.push(
+    ...headingFindings(program, file, fingerprint), ...rowFindings(program, file, fingerprint),
+    ...typeFindings(program, file, fingerprint).map(issue => ({ ...issue, id: 'typography' })),
+    ...colorFindings(program, file, fingerprint),
+    ...navigationFindings(program, file, fingerprint).map(issue => ({ ...issue, id: 'navigation' })),
+    ...choiceFindings(program, file, fingerprint), ...surfaceFindings(program, file, fingerprint),
+    ...toolbarIssues(toolbarFindings(program, file, fingerprint)),
+  );
   return findings;
 }
 
@@ -556,8 +737,13 @@ export function auditRange(base, head, patterns) {
   return errors;
 }
 
-function describe(file, {line, id, reason}, patterns) {
-  const names = Object.values(patterns[id].owners).flat().join(', ');
+export function describe(file, {line, id, reason}, patterns) {
+  const loaded = patterns[id]?.owners ? null : design();
+  const owners = patterns[id]?.owners || loaded?.index.records[id]?.owners;
+  if (!owners && loaded?.contracts.has(id))
+    return `${file}:${line}: ${reason}. Follow ${id}. Run npm run ui:find -- ${id}`;
+  if (!owners) throw new Error('Unknown UI family or presentation record ' + id);
+  const names = Object.values(owners).flat().join(', ');
   return `${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`;
 }
 

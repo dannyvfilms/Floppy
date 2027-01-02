@@ -16,6 +16,121 @@ const find = query => execFileSync(process.execPath, ['scripts/ui_patterns.mjs',
 const layouts = ['detail', 'browse', 'dashboard', 'reading', 'settings', 'editor'];
 const sections = ['S-HEAD', 'S-HEAD-SELECT', 'S-SHELF', 'S-IDENTITY', 'S-INSIGHT', 'S-METRIC-DETAIL', 'S-ROWS', 'S-FACTS', 'S-OPTIONAL'];
 
+function checkRuleCoverage(contracts, ledger) {
+  const expected = new Map();
+  for (const contract of contracts.values()) {
+    if (contract.id.includes('.')) continue;
+    const rules = new Map();
+    for (const level of ['Must', 'Default']) {
+      for (const text of contract.card[level] || []) {
+        assert.ok(!rules.has(text), `${contract.id}: duplicate rule ${text}`);
+        rules.set(text, level);
+      }
+    }
+    if (rules.size) expected.set(contract.id, rules);
+  }
+  assert.ok(ledger && typeof ledger === 'object' && !Array.isArray(ledger));
+  for (const [id, rules] of expected) {
+    assert.ok(Object.hasOwn(ledger, id), `Missing contract ${id}`);
+    for (const [text, level] of rules) {
+      assert.ok(Object.hasOwn(ledger[id], text), `${id}: missing rule ${text}`);
+      const entry = ledger[id][text];
+      assert.ok(entry && typeof entry === 'object' && !Array.isArray(entry), `${id}: invalid entry`);
+      assert.equal(entry.level, level, `${id}: ${text}`);
+      const checkPart = part => {
+        assert.ok(part && typeof part === 'object' && !Array.isArray(part), `${id}: invalid part`);
+        assert.ok(['static', 'runtime', 'visual'].includes(part.disposition), `${id}: invalid disposition`);
+        assert.ok(['enforced', 'partial', 'missing', 'awaiting-owner'].includes(part.status), `${id}: invalid status`);
+        assert.ok(typeof part.check === 'string' && part.check.trim(), `${id}: missing check`);
+        assert.ok(Array.isArray(part.violations) && part.violations.every(v => typeof v === 'string' && v.trim()), `${id}: invalid violations`);
+        if (part.disposition === 'visual') {
+          assert.ok(typeof part.whyVisual === 'string' && /\S\s+\S.*[.!?]$/.test(part.whyVisual.trim()),
+            `${id}: visual checks need a whyVisual sentence`);
+        }
+        if (contracts.get(id).proposed) assert.equal(part.status, 'awaiting-owner', `${id}: proposed rule must await owner`);
+        else assert.notEqual(part.status, 'awaiting-owner', `${id}: active rule cannot await owner`);
+      };
+      checkPart(entry);
+      if (entry.parts) {
+        assert.ok(typeof entry.parts === 'object' && !Array.isArray(entry.parts) && Object.keys(entry.parts).length, `${id}: invalid parts`);
+        for (const part of Object.values(entry.parts)) checkPart(part);
+      }
+    }
+  }
+  for (const [id, rules] of Object.entries(ledger)) {
+    assert.ok(expected.has(id), `Unknown contract ${id}`);
+    assert.ok(rules && typeof rules === 'object' && !Array.isArray(rules), `${id}: invalid rules`);
+    for (const text of Object.keys(rules)) assert.ok(expected.get(id).has(text), `${id}: unknown rule ${text}`);
+  }
+}
+
+test('contract rules include wrapped and later bullets and ignore examples', () => {
+  const parsed = parseContracts([
+    '## C-ROW — Rows', '> Status: proposed, awaiting maintainer approval.', '', '#### Card', '',
+    '- Use: rows', '  with labels.', '- Must: first', '  wrapped rule.', '- Review: visible', '  feedback.', '',
+    '### More guidance', '', '- Default: later', '  rule.', '  - Nested example', '',
+    '```md', '- Must: example', '```', '~~~jsx', '- Default: fake example', '## C-FAKE — Example', '~~~', '',
+    'Plain prose.', '## C-ACTION — Actions', '', '#### Card', '', '- Must: act',
+  ].join('\n'), 'fixture.md');
+  const row = parsed.get('C-ROW');
+  assert.equal(row.proposed, true);
+  assert.deepEqual(row.card.Use, ['rows with labels.']);
+  assert.deepEqual(row.card.Must, ['first wrapped rule.']);
+  assert.deepEqual(row.card.Review, ['visible feedback.']);
+  assert.deepEqual(row.card.Default, ['later rule.']);
+  assert.equal(parsed.get('C-ACTION').proposed, false);
+  assert.equal(parsed.has('C-FAKE'), false);
+  const ledger = {
+    'C-ROW': Object.fromEntries([['first wrapped rule.', 'Must'], ['later rule.', 'Default']].map(([text, level]) =>
+      [text, { level, disposition: 'visual', status: 'awaiting-owner', check: 'Review row on iOS',
+        whyVisual: 'The perceived balance requires human review.', violations: [] }])),
+    'C-ACTION': { act: { level: 'Must', disposition: 'static', status: 'missing', check: 'Test action', violations: [],
+      parts: { web: { disposition: 'static', status: 'missing', check: 'Test action', violations: [] } } } },
+  };
+  checkRuleCoverage(parsed, ledger);
+  delete ledger['C-ROW']['later rule.'];
+  assert.throws(() => checkRuleCoverage(parsed, ledger), /missing rule/);
+  ledger['C-ROW']['later rule.'] = { level: 'Default', disposition: 'visual', status: 'enforced',
+    check: 'Review row on iOS', whyVisual: 'The perceived balance requires human review.', violations: [] };
+  assert.throws(() => checkRuleCoverage(parsed, ledger), /await owner/);
+  ledger['C-ROW']['later rule.'].status = 'awaiting-owner';
+  ledger['C-ROW']['obsolete'] = ledger['C-ROW']['later rule.'];
+  assert.throws(() => checkRuleCoverage(parsed, ledger), /unknown rule/);
+});
+
+test('rule coverage rejects incomplete parents, parts and unsupported visual checks', () => {
+  const parsed = parseContracts('## C-ACTION — Actions\n\n#### Card\n\n- Must: act\n', 'fixture.md');
+  const part = { disposition: 'visual', status: 'missing', check: 'Review the action',
+    whyVisual: 'The perceived balance requires human review.', violations: [] };
+  const valid = { 'C-ACTION': { act: { ...part, level: 'Must', parts: { web: { ...part } } } } };
+  checkRuleCoverage(parsed, valid);
+  for (const field of ['level', 'disposition', 'status', 'check', 'violations', 'whyVisual']) {
+    const parent = structuredClone(valid);
+    delete parent['C-ACTION'].act[field];
+    assert.throws(() => checkRuleCoverage(parsed, parent), undefined, `parent ${field}`);
+    if (field === 'level') continue;
+    const child = structuredClone(valid);
+    delete child['C-ACTION'].act.parts.web[field];
+    assert.throws(() => checkRuleCoverage(parsed, child), undefined, `part ${field}`);
+  }
+  for (const value of ['', '   ', 'Looks good']) {
+    const invalid = structuredClone(valid);
+    invalid['C-ACTION'].act.parts.web.whyVisual = value;
+    assert.throws(() => checkRuleCoverage(parsed, invalid), /whyVisual/);
+  }
+  for (const location of ['parent', 'part']) {
+    const invalid = structuredClone(valid);
+    const entry = invalid['C-ACTION'].act;
+    (location === 'parent' ? entry : entry.parts.web).status = 'awaiting-owner';
+    assert.throws(() => checkRuleCoverage(parsed, invalid), /active rule cannot await owner/);
+  }
+});
+
+test('rule ledger matches every documented rule in both directions', () => {
+  const path = 'docs/ui/rule-coverage.json';
+  checkRuleCoverage(loaded.contracts, JSON.parse(read(path)));
+});
+
 test('every contract has one definition and a card, and every cited identifier resolves', () => {
   const top = [...contracts.keys()].filter(id => !id.includes('.'));
   for (const id of top) {
@@ -188,7 +303,7 @@ test('review guidance follows the changed files and never changes acceptance', (
   assert.deepEqual(reviewScope(registry, registry, ['frontend/ui/SomethingNew.jsx'], '', ''), []);
 });
 
-test('the proposed sheet navigation and metric contracts are found by the planning tools', () => {
+test('the approved sheet navigation and proposed metric contracts are found by the planning tools', () => {
   assert.match(find('S-METRIC-DETAIL'), /primary metric/);
   assert.match(find('C-SHEET-NAV'), /Back pops one level/);
   assert.match(find('sheet'), /C-SHEET-NAV/);
