@@ -77,3 +77,16 @@ export function dropdownPlacement(anchor, bounds, estimatedHeight = 112, width =
     ? { ...horizontal, bottom: Math.max(8 + inset.bottom, bounds.height - y + 4) }
     : { ...horizontal, top: below };
 }
+
+// Rows matching a search, in the caller's order (unlike `filterDropdownOptions`,
+// which sorts). An empty query keeps every row.
+export function searchDropdownOptions(options, query) {
+  return (options || []).filter(option => matchesText(String(option?.label ?? option?.value ?? ''), query));
+}
+
+// The chosen rows first, both groups keeping their order.
+export function pinDropdownOptions(options, pinned) {
+  const first = new Set(pinned || []);
+  return [...(options || []).filter(option => first.has(option.value)),
+    ...(options || []).filter(option => !first.has(option.value))];
+}

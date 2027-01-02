@@ -15,6 +15,8 @@ from rest_framework.response import Response
 from api.authentication import APIKeyAuthentication, BearerAuthentication
 from api.errors import failure_response
 from app import cache_utils, history_cache, statistics_cache
+from app.discover import language as discover_language
+from app.discover import tab_cache as discover_tab_cache
 from app.services.manual_access import openable_item
 from users import rating_scales
 from users.forms import NotificationSettingsForm
@@ -37,6 +39,7 @@ _CHOICE_PREFERENCE_FIELDS = (
     "mobile_grid_layout",
     "media_card_subtitle_display",
     "title_display_preference",
+    "discover_language_mode",
     "top_talent_sort_by",
     "rating_scale",
     "show_planned_on_home",
@@ -119,7 +122,13 @@ def tmdb_preference_choices():
     except Exception as exc:
         logger.warning("Could not load languages: %s", exc)
         languages = [["", f"Server Default ({settings.TMDB_LANG})"]]
-    return {"watch_provider_region": regions, "metadata_language": languages}
+    return {
+        "watch_provider_region": regions,
+        "metadata_language": languages,
+        "discover_languages": [
+            list(pair) for pair in discover_language.language_choices()
+        ],
+    }
 
 
 def _active_auto_pause_libraries(user):
@@ -158,6 +167,7 @@ def _serialize_preferences(user):
         "playback_webhook_configured": bool(user.playback_webhook_url.strip()),
         "watch_provider_region": user.watch_provider_region,
         "metadata_language": user.metadata_language,
+        "discover_languages": user.discover_languages or [],
         "auto_pause_rules": user.auto_pause_rules or [],
         "auto_pause_libraries": _active_auto_pause_libraries(user),
         "custom_rating_scale": (
@@ -355,6 +365,8 @@ class UserPreferencesView(drf_views.APIView):
 
                 reset_metadata_language_repair(user.pk)
             # Cache side effects mirrored from the web preferences view.
+            if changed & {"discover_language_mode", "discover_languages"}:
+                discover_tab_cache.reset_for_language_change(user.pk)
             if "game_logging_style" in changed:
                 history_cache.invalidate_history_cache(user.id)
                 history_cache.schedule_history_refresh(
@@ -406,6 +418,27 @@ class UserPreferencesView(drf_views.APIView):
                 setattr(user, field, value)
                 fields_to_update.append(field)
                 changed.add(field)
+        if "discover_languages" in data:
+            value = data["discover_languages"]
+            if not isinstance(value, list) or not all(
+                isinstance(code, str) for code in value
+            ):
+                return Response(
+                    {"detail": "discover_languages must be a list of codes."},
+                    status=HTTP.BAD_REQUEST,
+                )
+            cleaned = discover_language.clean_language_selection(value)
+            if len(cleaned) != len(
+                discover_language.normalize_language_codes(value)
+            ) or (value and not cleaned):
+                return Response(
+                    {"detail": "Invalid value for discover_languages."},
+                    status=HTTP.BAD_REQUEST,
+                )
+            if user.discover_languages != cleaned:
+                user.discover_languages = cleaned
+                fields_to_update.append("discover_languages")
+                changed.add("discover_languages")
         if "auto_pause_rules" in data:
             from users.views import _normalize_auto_pause_rules
 

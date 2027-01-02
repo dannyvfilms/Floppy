@@ -1320,10 +1320,13 @@ SelectField exposes optional trigger, text and label styles for the native manua
 
 Status: `Partial / coexisting`
 
+Discover Languages (#2766): web mounts a `SelectField` through `frontend/settings/mountDiscoverLanguages.jsx` in `src/templates/users/preferences.html`; Expo adds the two fields in `PreferencesSlot.jsx`. Both use `SelectField` (`searchable`) and `frontend/ui/discoverLanguages.mjs`.
+
 Expo consumes `frontend/ui/PreferencesForm.jsx`, `frontend/ui/SelectField.jsx`, `frontend/pages/SettingsPreferencesView.jsx` through `expo/app/surfaces/PreferencesSlot.jsx`. Native section frames, icons, dropdowns and card link remain partial parity. Currency saved/restored in browser; iOS and Android not verified. Django/Alpine remains until complete parity.
 
 - `expo/app/surfaces/SettingsSaveBar.jsx` adapts shared `FormSaveBar` to the Settings viewport; consumed by `SettingsScreen`, `PreferencesSlot`, `AppearanceSettingsSlot`. Home Screen uses an inline save action. Props-only shared presentation; native readiness Primitives.
 
+- `frontend/settings/mountDiscoverLanguages.jsx`
 - `src/templates/users/preferences.html`
 
 ## SET-APPEARANCE

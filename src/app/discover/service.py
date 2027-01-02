@@ -42,6 +42,7 @@ from app.discover.filters import (
     get_feedback_keys_by_media_type,
     get_tracked_keys_by_media_type,
 )
+from app.discover.language import apply_language_preference, preference_signature
 from app.discover.match_signals import (
     _row_match_signal,
     _row_match_signal_with_details,
@@ -63,10 +64,12 @@ from app.discover.provider_candidates import (
 from app.discover.registry import ALL_MEDIA_KEY, DISCOVER_MEDIA_TYPES, get_rows
 from app.discover.row_cache_schema import (
     ROW_CACHE_ACTIVITY_VERSION_META_KEY,
+    ROW_CACHE_LANGUAGE_META_KEY,
     _apply_row_definition_metadata,
     _is_row_cache_compatible,
     _required_row_cache_schema_version,
     _row_cache_matches_activity_version,
+    _row_cache_matches_language,
     _row_requires_artwork_rebuild,
 )
 from app.discover.schemas import (
@@ -941,6 +944,7 @@ def _prepare_row_from_candidates(
     show_more: bool = False,
     source_state: str = "live",
     blocked_statuses_override: set[str] | None = None,
+    apply_language: bool = True,
 ) -> tuple[RowResult, bool]:
     if not row_definition.allow_tracked:
         blocked_statuses = (
@@ -971,6 +975,11 @@ def _prepare_row_from_candidates(
     feedback_keys = _discover_feedback_keys(user, media_type)
     if feedback_keys:
         candidates = exclude_tracked_items(candidates, feedback_keys)
+
+    if apply_language:
+        candidates = apply_language_preference(
+            user, media_type, row_definition.key, candidates
+        )
 
     needs_async_artwork_refresh = False
     is_trakt_ranked_row = media_type in {
@@ -1157,6 +1166,9 @@ def _build_and_cache_row(
     if required_schema_version is not None:
         row_meta[ROW_CACHE_SCHEMA_META_KEY] = required_schema_version
     row_meta[ROW_CACHE_ACTIVITY_VERSION_META_KEY] = build_activity_version
+    row_meta[ROW_CACHE_LANGUAGE_META_KEY] = preference_signature(
+        user, media_type, row_definition.key
+    )
 
     row, needs_async_artwork_refresh = _prepare_row_from_candidates(
         user,
@@ -1363,6 +1375,9 @@ def get_discover_rows(
                     or not _row_cache_matches_activity_version(
                         user.id, media_type, cached_payload
                     )
+                    or not _row_cache_matches_language(
+                        user, media_type, row_definition.key, cached_payload
+                    )
                 ):
                     row = _build_and_cache_row(
                         user,
@@ -1519,7 +1534,14 @@ def get_discover_rows(
         if not row.items and not _allow_empty_row(media_type, row_definition.key):
             continue
 
-        if len(row.items) < row_definition.min_items and not _allow_empty_row(
+        # A language filter may leave one or two titles; show them rather than
+        # dropping the row.
+        min_items = (
+            1
+            if preference_signature(user, media_type, row_definition.key)
+            else row_definition.min_items
+        )
+        if len(row.items) < min_items and not _allow_empty_row(
             media_type,
             row_definition.key,
         ):
@@ -1598,6 +1620,9 @@ def get_live_row(
         profile_payload,
         candidates,
         blocked_statuses_override=blocked_statuses_override,
+        # The RSS feeds use this path. A shorter feed can make Radarr/Sonarr
+        # list cleaning remove library entries, so they are never filtered.
+        apply_language=False,
     )
     row.items = dedupe_candidates(row.items, seen_identities=set())[:MAX_ITEMS_PER_ROW]
     return row

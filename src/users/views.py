@@ -51,6 +51,8 @@ from app import (
 )
 from app import helpers as app_helpers
 from app.credit_ages import age_label
+from app.discover import language as discover_language
+from app.discover import tab_cache as discover_tab_cache
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
@@ -130,6 +132,7 @@ from users.media_type_chips import (
 from users.models import (
     HISTORY_VIEW_TYPE,
     DateFormatChoices,
+    DiscoverLanguageModeChoices,
     DurationFormatChoices,
     GameLoggingStyleChoices,
     ImportFrequencyChoices,
@@ -2087,6 +2090,25 @@ def preferences(request):
                 request.user.metadata_language = metadata_language
                 fields_to_update.append("metadata_language")
 
+        # Sent by the Discover Languages control as "fr,en"; absent when it
+        # did not load, which must leave the saved choice alone.
+        discover_mode = request.POST.get("discover_language_mode")
+        if (
+            discover_mode in DiscoverLanguageModeChoices.values
+            and request.user.discover_language_mode != discover_mode
+        ):
+            request.user.discover_language_mode = discover_mode
+            fields_to_update.append("discover_language_mode")
+
+        discover_languages = request.POST.get("discover_languages")
+        if discover_languages is not None:
+            discover_languages = discover_language.clean_language_selection(
+                discover_languages.split(","),
+            )
+            if request.user.discover_languages != discover_languages:
+                request.user.discover_languages = discover_languages
+                fields_to_update.append("discover_languages")
+
         session_duration = request.POST.get("session_duration")
         if session_duration is not None:
             try:
@@ -2103,6 +2125,10 @@ def preferences(request):
         if fields_to_update:
             request.user.save(update_fields=fields_to_update)
             request.user.refresh_from_db()
+            if {"discover_language_mode", "discover_languages"} & set(
+                fields_to_update
+            ):
+                discover_tab_cache.reset_for_language_change(request.user.pk)
             if "metadata_language" in fields_to_update:
                 from app.tasks_metadata_language import reset_metadata_language_repair
 
@@ -2138,6 +2164,22 @@ def preferences(request):
         "auto_pause_enabled": request.user.auto_pause_in_progress_enabled,
         "auto_pause_rules_json": json.dumps(request.user.auto_pause_rules or []),
         "library_labels_json": json.dumps(library_labels),
+        "discover_mode_props": {
+            "field": "mode",
+            "value": request.user.discover_language_mode,
+            "options": [
+                {"value": value, "label": str(label)}
+                for value, label in DiscoverLanguageModeChoices.choices
+            ],
+        },
+        "discover_languages_props": {
+            "field": "languages",
+            "value": request.user.discover_languages,
+            "options": [
+                {"value": code, "label": name}
+                for code, name in discover_language.language_choices()
+            ],
+        },
         "watch_provider_choices": watch_provider_regions,
         "metadata_language_choices": metadata_language_choices,
         "ui_language_choices": UiLanguageChoices.choices,

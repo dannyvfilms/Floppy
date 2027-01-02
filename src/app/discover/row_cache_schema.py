@@ -10,6 +10,7 @@ from app.discover.artwork import (
     _is_missing_image,
     _supports_provider_artwork_hydration,
 )
+from app.discover.language import preference_signature
 from app.discover.service_helpers import MAX_ITEMS_PER_ROW
 from app.discover.trakt_candidates import (
     MOVIE_CANON_ROW_SCHEMA_VERSION,
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from app.discover.schemas import RowDefinition, RowResult
 
 ROW_CACHE_ACTIVITY_VERSION_META_KEY = "activity_version"
+ROW_CACHE_LANGUAGE_META_KEY = "language_preference"
 
 MOVIE_PERSONALIZED_ROW_SCHEMA_VERSION = 8
 TV_ANIME_TRAKT_ROW_SCHEMA_VERSION = 1
@@ -141,3 +143,12 @@ def _row_cache_matches_activity_version(
     return cached_activity_version == tab_cache.get_activity_version(
         user_id, media_type
     )
+
+
+def _row_cache_matches_language(
+    user, media_type: str, row_key: str, cached_payload: dict
+) -> bool:
+    """Return whether the cached row was built with the current languages."""
+    meta = cached_payload.get("meta") or {}
+    built_with = str(meta.get(ROW_CACHE_LANGUAGE_META_KEY) or "")
+    return built_with == preference_signature(user, media_type, row_key)

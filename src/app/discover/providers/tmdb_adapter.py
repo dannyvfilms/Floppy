@@ -8,6 +8,7 @@ from datetime import date
 from django.conf import settings
 
 from app.discover import cache_repo
+from app.discover.language import normalize_language_codes
 from app.discover.schemas import CandidateItem
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
@@ -144,6 +145,7 @@ class TMDbDiscoverAdapter:
                     image=self._poster_url(item.get("poster_path")),
                     release_date=release_date,
                     genres=genres,
+                    languages=normalize_language_codes([item.get("original_language")]),
                     popularity=float(item["popularity"])
                     if item.get("popularity") is not None
                     else None,
